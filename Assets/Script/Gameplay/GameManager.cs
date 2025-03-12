@@ -213,8 +213,8 @@ namespace YARG.Gameplay
 
         private Action<EngineManager.EngineContainer, double> _updateUnisonParticipant;
 
-        // Default to SONG_END_DELAY, but this may get reset given certain conditions
-        private double _realEndDelay = SONG_END_DELAY;
+        private double _lastNoteEndTime;
+        private bool   _endIsAudioEnd;
 
         private void Awake()
         {
@@ -378,6 +378,16 @@ namespace YARG.Gameplay
             if (_songRunner.SongTime >= SongLength)
             {
                 if (EndSong())
+                {
+                    return;
+                }
+            }
+
+            // End early for silence after the last note
+            if (_endIsAudioEnd && _songRunner.SongTime >= _lastNoteEndTime + SONG_END_DELAY && CheckForSilence())
+            {
+                YargLogger.LogFormatDebug("Ending song early at {0} due to silence.", _songRunner.SongTime);
+                if (EndSong(true))
                 {
                     return;
                 }
@@ -620,7 +630,7 @@ namespace YARG.Gameplay
                 _pauseMenu.PopAllMenus();
             }
 
-            if (_songRunner.SongTime >= SongLength + _realEndDelay)
+            if (_songRunner.SongTime >= SongLength)
             {
                 return;
             }
@@ -699,7 +709,7 @@ namespace YARG.Gameplay
         public double GetVideoPlaybackTime()
             => _songRunner.GetAudioPlaybackTime(_songRunner.VisualTime);
 
-        private bool EndSong()
+        private bool EndSong(bool earlyEnd = false)
         {
             _crowdClapScheduler?.Dispose();
             // Dispose the crowd handler
@@ -711,13 +721,13 @@ namespace YARG.Gameplay
                 return false;
             }
 
-            if (_songRunner.SongTime < SongLength + _realEndDelay)
+            if (_songRunner.SongTime < SongLength && !earlyEnd)
             {
                 return false;
             }
 
-            // If we're ending before the end of the audio, fade out the audio
-            if (_songRunner.SongTime < _mixer.Length)
+            // If we're ending before the end of the audio, fade out the audio (unless we're ending due to silence)
+            if (_songRunner.SongTime < _mixer.Length && !earlyEnd)
             {
                 _mixer.FadeOut(0.5);
             }
