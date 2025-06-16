@@ -11,15 +11,14 @@ namespace YARG.Gameplay
 {
     public partial class GameManager
     {
-        private const double DEFAULT_VOLUME    = 1.0;
-        private const double MAX_END_SILENCE   = 0.333;
-        // This should equate to -65.22dBFS.
-        private const float  SILENCE_THRESHOLD = 16;
+        private const    double DEFAULT_VOLUME         = 1.0;
+        private const    double MAX_END_SILENCE        = 0.333;
+        private const    float  SILENCE_THRESHOLD_DBFS = -65.22f;
+        private readonly float  _silenceThreshold      = Mathf.Pow(10, SILENCE_THRESHOLD_DBFS / 20);
 
         private double _lastAudioCheck;
         private double _silenceLength;
-        // Apparently we need half the fft size in bins
-        private float[] _fftData = new float[128];
+        private readonly float[] _audioLevel = new float[1];
 
         public class StemState
         {
@@ -220,8 +219,7 @@ namespace YARG.Gameplay
 
         private bool CheckForSilence(double silenceTime = MAX_END_SILENCE)
         {
-            var audioLevel = new float[1];
-            var status = _mixer.GetLevel(audioLevel);
+            int status = _mixer.GetLevel(_audioLevel);
 
             if (status == -1)
             {
@@ -229,7 +227,7 @@ namespace YARG.Gameplay
                 return false;
             }
 
-            if (audioLevel[0] > SILENCE_THRESHOLD)
+            if (_audioLevel[0] > _silenceThreshold)
             {
                 return false;
             }
