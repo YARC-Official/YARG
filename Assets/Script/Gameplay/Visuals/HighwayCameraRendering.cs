@@ -29,6 +29,16 @@ namespace YARG.Gameplay.Visuals
         //In single player, allow more height
         private const float MAX_LANE_HEIGHT_SP = 0.72f;
 
+        // Static elements are authored around world x = STATIC_REGION_X and use a
+        // hardcoded static orthographic camera in highways.hlsl. They must still
+        // fall inside the highway render camera's frustum so they are not culled
+        // before the shader runs; this x-region is added to the culling bounds in
+        // RecalculateCameraBounds. Statics share the highway y-plane, so the depth
+        // slab (near/far along the camera's downward Y axis) already covers them.
+        // Keep in sync with YARG_STATIC_* in highways.hlsl.
+        public const float STATIC_REGION_X = -100f;
+        public const float STATIC_REGION_HALF_WIDTH = 16f;
+
         //This controls padding between lanes for multiple lanes by shrinking each lane from its full width
         //1.0f = no padding (full width), 0.9f means 90% of full width
         private const float MULTI_LANE_SCALE_FACTOR = 0.90f;
@@ -160,8 +170,22 @@ namespace YARG.Gameplay.Visuals
                 }
             }
 
+            // Always include the static-element region (around x = STATIC_REGION_X)
+            // so those meshes are not frustum-culled before highways.hlsl projects
+            // them through the static ortho camera. Highway visuals are driven by
+            // the shader's own matrices, so enlarging the culling bounds here does
+            // not change how the highways themselves look.
+            minWorld = Math.Min(minWorld, STATIC_REGION_X - STATIC_REGION_HALF_WIDTH);
+            maxWorld = Math.Max(maxWorld, STATIC_REGION_X + STATIC_REGION_HALF_WIDTH);
+
             _renderCamera.transform.position = _renderCamera.transform.position.WithX((minWorld + maxWorld) / 2);
             float safeAspect = Mathf.Max(_renderCamera.aspect, 0.001f);
+            // This camera looks straight down -Y (right = world X, up = world Z), so
+            // orthographicSize is the world-Z half-extent and the horizontal span
+            // (orthographicSize * aspect) is the world-X half-extent. Widening the X
+            // span via requiredHalfWidth is what keeps the x = -100 statics inside the
+            // frustum. Statics live on the highway plane (y = 100) so they already fall
+            // inside the camera's near/far depth slab along Y.
             float requiredHalfWidth = Math.Max(25, (maxWorld - minWorld) / safeAspect / 2f);
             _renderCamera.orthographicSize = requiredHalfWidth;
         }
