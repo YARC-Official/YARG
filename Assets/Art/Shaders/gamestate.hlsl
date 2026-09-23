@@ -23,6 +23,9 @@
 //   texel 13 = band accuracy, average note hit % (0.0-1.0)
 //   texel 14 = band combo multiplier, average player (>= 1)
 //   texel 15 = stars earned incl. progress into next star (0.0-6.0)
+//   texel 16 = time of star power activation (song time, seconds; 0 = never
+//              activated this session; only updated on the transition from
+//              no SP active to SP active)
 
 #ifndef YARG_GAMESTATE_INCLUDED
 #define YARG_GAMESTATE_INCLUDED
@@ -113,6 +116,11 @@ float YargGameStateComboMultiplier()
 float YargGameStateStars()
 {
     return YargGameState(15);
+}
+
+float YargGameStateStarPowerActivationTime()
+{
+    return YargGameState(16);
 }
 
 #endif
