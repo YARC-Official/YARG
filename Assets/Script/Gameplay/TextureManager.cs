@@ -39,6 +39,7 @@ namespace YARG.Gameplay
         private readonly ushort[] _gameStateData = new ushort[GAME_STATE_TEX_WIDTH];
 
         private bool _videoTexFound = false;
+        private bool _spWasActive = false;
 
         private List<Material> _videoMaterials = new List<Material>();
 
@@ -81,7 +82,10 @@ namespace YARG.Gameplay
         //  13: band accuracy, average note hit % (0.0-1.0)
         //  14: band combo multiplier, average player (>= 1)
         //  15: stars earned incl. progress into next star (0.0-6.0)
-        private const int GAME_STATE_TEX_WIDTH = 16;
+        //  16: time of star power activation (song time, seconds; 0 = never
+        //      activated this session; only updated on the transition from
+        //      no SP active to SP active)
+        private const int GAME_STATE_TEX_WIDTH = 17;
         private const int VIDEO_TEX_WIDTH = 256;
         private const int VIDEO_TEX_HEIGHT = 144;
 
@@ -358,6 +362,7 @@ namespace YARG.Gameplay
             float accuracySum = 0f;
             float multiplierSum = 0f;
             int playerCount = 0;
+            bool spActive = false;
 
             foreach (var engine in engineManager.Engines)
             {
@@ -366,7 +371,7 @@ namespace YARG.Gameplay
 
                 if (stats.IsStarPowerActive)
                 {
-                    _gameStateData[10] = ToF16(1f);
+                    spActive = true;
                 }
 
                 spCharge = MathF.Max(spCharge, (float) baseEngine.GetStarPowerBarAmount());
@@ -375,6 +380,17 @@ namespace YARG.Gameplay
                 multiplierSum += stats.ScoreMultiplier;
                 playerCount++;
             }
+
+            _gameStateData[10] = ToF16(spActive ? 1f : 0f);
+
+            // Only update the activation time on the transition from no SP active
+            // to SP active. If SP is already active and another player activates
+            // it, keep the original activation time.
+            if (spActive && !_spWasActive)
+            {
+                _gameStateData[16] = ToF16((float) GameManager.SongTime);
+            }
+            _spWasActive = spActive;
 
             _gameStateData[11] = ToF16(math.clamp(spCharge, 0f, 1f));
             _gameStateData[13] = ToF16(playerCount > 0 ? math.clamp(accuracySum / playerCount, 0f, 1f) : 1f);
