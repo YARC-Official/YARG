@@ -1,14 +1,9 @@
 using System;
 using System.Collections.Generic;
-using DG.Tweening;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
-using UnityEngine.Serialization;
-using UnityEngine.UI;
 using YARG.Core.Engine;
-using YARG.Core.Game;
 using YARG.Core.Logging;
-using YARG.Helpers.Extensions;
 using YARG.Settings;
 
 namespace YARG.Gameplay.HUD
@@ -19,181 +14,177 @@ namespace YARG.Gameplay.HUD
         On,
         NoMeter
     }
+
+    /// <summary>
+    /// Static highway rendering of the band fail meter.
+    ///
+    /// The meter bar is drawn entirely in the shader
+    /// (Assets/Art/Shaders/FailMeterStatic.shader) using the game state
+    /// globals for the fill value - no tweens, no UI. The per-player needles
+    /// are instantiated from the "Needle" template child (sprite ring +
+    /// pointer + instrument icon) and positioned from player happiness.
+    ///
+    /// The whole hierarchy lives in the static highway region (world
+    /// x = -100) so it is rendered into the highway output texture through
+    /// the fixed static orthographic camera (see highways.hlsl).
+    ///
+    /// Position and scale are edited through the HUD edit mode: TrackView
+    /// synchronizes a "Fail Meter Edit Target" DraggableHudElement with this
+    /// component (same pattern as the highway edit target).
+    /// </summary>
     public class FailMeter : MonoBehaviour
     {
         [SerializeField]
-        private GameObject _meterContainer;
-        [FormerlySerializedAs("Slider")]
-        [SerializeField]
-        private Slider _bandSlider;
-        [FormerlySerializedAs("FillImage")]
-        [SerializeField]
-        private Image _fillImage;
-        [SerializeField]
-        private Slider _sliderPrefab;
-        [SerializeField]
-        private Slider _needlePrefab;
-        [SerializeField]
-        private RectTransform _sliderContainer;
-        [SerializeField]
-        private Image _meterSpGlow;
+        private Transform _needleTemplate;
 
-        private Slider[]  _playerSliders;
-        private Slider[]  _needleSliders;
-        private Tweener[] _playerHappinessTweeners = Array.Empty<Tweener>();
-        private Tweener[] _needleHappinessTweeners = Array.Empty<Tweener>();
-        private Tweener[] _xposTweeners            = Array.Empty<Tweener>();
-        private Tweener   _meterRedTweener;
-        private Tweener   _meterYellowTweener;
-        private Tweener   _meterGreenTweener;
-        private Tweener   _bandFillTweener;
-        private Tweener   _meterPositionTweener;
-        private Tweener   _meterGlowFillTweener;
-        private Sequence  _meterGlowPulseSequence;
-        private float[]   _previousPlayerHappiness;
-        private float     _previousBandHappiness;
-        private bool      _sp;
+        // Needle layout relative to the meter root (which sits at the bar
+        // center). The needle template is the original 512x350 uGUI canvas
+        // (ring + pointer art are pre-offset inside it). The pointer stays at
+        // a fixed x for every player; only the ring + icon fan out when
+        // needles overlap. The canvas origin sits just right of the bar
+        // center so the ring lands on the bar's right edge, matching the
+        // reference layout.
+        private const float NEEDLE_LOCAL_X = 0.14f;
+        private const float NEEDLE_Y_MIN = -2.46f;
+        private const float NEEDLE_Y_RANGE = 4.92f;
 
-        private MeterColor _previousMeterColor;
-
-        private Vector2[] _xPosVectors;
-
-        private const float OFFSCREEN_Y = -400f;
-
-        private void Awake()
-        {
-            if (SettingsManager.Settings.NoFail.Value == NoFailMode.NoMeter)
-            {
-                _meterContainer.transform.position = new Vector3(
-                    _meterContainer.transform.position.x,
-                    OFFSCREEN_Y,
-                    _meterContainer.transform.position.z);
-            }
-        }
-
-        // TODO: Should probably make a more specific class we can reference here
-        private EngineManager _engineManager;
-        private GameManager _gameManager;
-
-        private readonly List<EngineManager.EngineContainer> _players = new();
+        // Ring (and icon) offset inside the needle canvas, in needle-local
+        // units - lands the ring art center on the pointer's tip side.
+        private const float RING_LOCAL_X = 1.045f;
 
         // Allows some overlap
         private const float HAPPINESS_COLLISION_RANGE = 0.06f;
-        private const float SPRITE_OVERLAP_OFFSET     = 28f;
-        private const float SPRITE_INITIAL_OFFSET     = 42f;
+        private const float NEEDLE_OVERLAP_OFFSET = 0.44f;
+
+        // Per-player depth: the highway render camera sorts transparents along
+        // +Z (see HighwayCameraRendering), matching the static ortho camera in
+        // highways.hlsl at (-100, 100, -20) looking at +Z. A smaller world z is
+        // closer to that camera and paints on top, so later players stack
+        // above earlier ones. Values are large enough to survive the render
+        // pipeline's sort-key quantization.
+        private const float PLAYER_DEPTH_STEP = 0.5f;
+
+        // Instrument icon size in world units inside the ring
+        private const float ICON_WORLD_SIZE = 0.38f;
+
+        // Approximate world-space size of the whole meter (bar + needles),
+        // used by the HUD edit mode to size the edit target.
+        public static readonly Vector2 MeterSizeWorld = new(1.6f, 5.5f);
+
+        private readonly List<EngineManager.EngineContainer> _players = new();
+        private readonly List<Transform> _needles = new();
+        private readonly List<Transform> _playerIcons = new();
+        private readonly List<float> _previousHappiness = new();
+        private readonly List<float> _xOffsets = new();
+
+        private EngineManager _engineManager;
+        private GameManager _gameManager;
+
+        private Vector3 _defaultWorldPos;
+
+        /// <summary>
+        /// World position of the meter with no HUD edit offset applied.
+        /// Only valid after <see cref="Initialize"/>.
+        /// </summary>
+        public Vector3 DefaultWorldPosition => _defaultWorldPos;
+
+        /// <summary>Current world position of the meter bar center.</summary>
+        public Vector3 MeterCenter => transform.position;
+
+        /// <summary>
+        /// Approximate world-space size of the meter (bar + needles).
+        /// Used by the HUD edit mode to size the edit target.
+        /// </summary>
+        public Vector2 SizeWorld => MeterSizeWorld;
 
         // GameManager will have to initialize us
         public void Initialize(EngineManager engineManager, GameManager gameManager)
         {
+            // Hidden in practice mode: failing is not possible there.
+            if (SettingsManager.Settings.NoFail.Value != NoFailMode.NoMeter && !gameManager.IsPractice)
+            {
+                this.gameObject.SetActive(true);
+            }
+
             _gameManager = gameManager;
             _engineManager = engineManager;
             _players.AddRange(engineManager.Engines);
 
-            _playerSliders = new Slider[_players.Count];
-            _needleSliders = new Slider[_players.Count];
-            _xposTweeners = new Tweener[_players.Count];
-            _playerHappinessTweeners = new Tweener[_players.Count];
-            _needleHappinessTweeners = new Tweener[_players.Count];
-            _previousPlayerHappiness = new float[_players.Count];
-            _xPosVectors = new Vector2[_players.Count];
+            _defaultWorldPos = transform.position;
 
-            // Cache tweens for later use
-            _meterRedTweener = _fillImage.DOColor(ColorProfile.DefaultRed.ToUnityColor(), 0.25f).
-                SetLoops(-1, LoopType.Yoyo).
-                SetEase(Ease.InOutSine).
-                SetAutoKill(false).
-                Pause().
-                SetLink(_fillImage.gameObject);
-
-            _meterYellowTweener = _fillImage.DOColor(ColorProfile.DefaultYellow.ToUnityColor(), 0.25f).
-                SetAutoKill(false).
-                Pause().
-                SetLink(_fillImage.gameObject);
-
-            _meterGreenTweener = _fillImage.DOColor(ColorProfile.DefaultGreen.ToUnityColor(), 0.25f).
-                SetAutoKill(false).
-                Pause().
-                SetLink(_fillImage.gameObject);
-
-            // 0.8f is an arbitrary placeholder
-            _bandFillTweener = _fillImage.DOFillAmount(0.8f, 0.125f).
-                SetAutoKill(false).
-                SetLink(_fillImage.gameObject);
-
-            // This is set up to move the container offscreen, but may later be used to move it back on
-            _meterPositionTweener = _meterContainer.transform.DOMoveY(OFFSCREEN_Y, 0.5f).
-                SetAutoKill(false).
-                Pause().
-                SetLink(_meterContainer);
-
-            // These values are unimportant, since they get changed in Update anyway
-            _meterGlowFillTweener = _meterSpGlow.DOFillAmount(1f, 0.8f)
-                .Pause()
-                .SetLink(_meterSpGlow.gameObject)
-                .SetAutoKill(false);
-
-            _meterGlowPulseSequence = DOTween.Sequence()
-                .Append(_meterSpGlow.transform.DOScaleX(0.9f, 0.7f))
-                .SetEase(Ease.InOutSine)
-                .SetLoops(-1, LoopType.Yoyo)
-                .Pause()
-                .SetLink(_meterSpGlow.gameObject)
-                .SetAutoKill(false);
-
-            // attach the slider instances to the scene and apply the correct icon
-            for (int i = _players.Count - 1; i >= 0; i--)
-            {
-                _playerSliders[i] = Instantiate(_sliderPrefab, _sliderContainer);
-                _needleSliders[i] = Instantiate(_needlePrefab, _sliderContainer);
-                // y value is ignored, so it is ok that it is zero here
-                var xOffset = SPRITE_INITIAL_OFFSET + (SPRITE_OVERLAP_OFFSET * i);
-                _xPosVectors[i] = new Vector2(xOffset, 0);
-
-                _xposTweeners[i] = _playerSliders[i].handleRect.DOAnchorPosX(_xPosVectors[i].x, 0.125f).SetAutoKill(false).SetLink(_playerSliders[i].gameObject);
-                _needleSliders[i].handleRect.DOAnchorPosX(SPRITE_INITIAL_OFFSET, 0.125f).SetAutoKill(false).SetLink(_needleSliders[i].gameObject);
-
-                var handleImage = _playerSliders[i].handleRect.GetComponentInChildren<Image>();
-                var spriteName = _players[i].GetInstrumentSprite(_gameManager.Song);
-
-                var sprite = Addressables.LoadAssetAsync<Sprite>(spriteName).WaitForCompletion();
-                handleImage.sprite = sprite;
-                handleImage.color = _gameManager.Players[i].Player.GetGameplayIconColor();
-
-                _playerSliders[i].value = 0.01f;
-                _needleSliders[i].value = 0.01f;
-                _playerSliders[i].gameObject.SetActive(true);
-                _needleSliders[i].gameObject.SetActive(true);
-
-                // Cached for reuse because starting a new tween generates garbage
-                _playerHappinessTweeners[i] = _playerSliders[i].DOValue(_players[i].Happiness, 0.5f).SetAutoKill(false).SetLink(_playerSliders[i].gameObject);
-                _needleHappinessTweeners[i] = _needleSliders[i].DOValue(_players[i].Happiness, 0.5f).SetAutoKill(false).SetLink(_needleSliders[i].gameObject);
-                _previousPlayerHappiness[i] = _players[i].Happiness;
-            }
+            CreateNeedles();
 
             YargLogger.LogDebug("Initialized fail meter");
         }
 
-        // Update is called once per frame
+        private void CreateNeedles()
+        {
+            for (int i = 0; i < _players.Count; i++)
+            {
+                var needle = Instantiate(_needleTemplate, transform);
+                needle.name = $"FailMeter Needle {i}";
+                needle.gameObject.SetActive(true);
+
+                // Icon from the player's instrument sprite, tinted with the
+                // player's gameplay icon color. Sprites are tight-packed, so scale
+                // the renderer to a consistent world size.
+                var icon = needle.Find("PlayerIcon").Find("Icon").GetComponent<SpriteRenderer>();
+                var spriteName = _players[i].GetInstrumentSprite(_gameManager.Song);
+                if (!string.IsNullOrEmpty(spriteName))
+                {
+                    var sprite = Addressables.LoadAssetAsync<Sprite>(spriteName).WaitForCompletion();
+                    if (sprite != null)
+                    {
+                        icon.sprite = sprite;
+                        // Sprites are tight-packed and vary in size; normalize the
+                        // icon to a consistent world size (accounting for the
+                        // needle's parent scale).
+                        icon.color = _gameManager.Players[i].Player.GetGameplayIconColor();
+                    }
+                }
+
+                // Depth layering instead of sorting orders: the whole needle
+                // stack gets a per-player z, and the ring/pointer get small
+                // local z offsets so they stack consistently within a needle.
+                var playerIcon = needle.Find("PlayerIcon");
+                playerIcon.localPosition = playerIcon.localPosition.WithZ(playerIcon.localPosition.z + PLAYER_DEPTH_STEP * i);
+
+                _needles.Add(needle);
+                _playerIcons.Add(playerIcon);
+                _previousHappiness.Add(_players[i].Happiness);
+                _xOffsets.Add(0f);
+
+                SetNeedleLocalPosition(i);
+            }
+        }
+
+        private void SetNeedleLocalPosition(int index)
+        {
+            float happiness = Mathf.Clamp01(_players[index].Happiness);
+            var needle = _needles[index];
+            needle.localPosition = needle.localPosition.WithY(NEEDLE_Y_MIN + happiness * NEEDLE_Y_RANGE);
+        }
+
+        private void SetIconOffset(int index)
+        {
+            var needle = _needles[index];
+            if (needle == null || needle.localScale.x == 0f)
+            {
+                return;
+            }
+
+            var x = _playerIcons[index].localPosition.x + _xOffsets[index] / needle.localScale.x;
+            _playerIcons[index].localPosition = _playerIcons[index].localPosition.WithX(x);
+        }
+
         private void Update()
         {
-            // Don't crash the whole game if we didn't get initialized and still manage to somehow become active
-            if (_engineManager == null)
-            {
-                return;
-            }
-
             // No need for any of this if we're paused anyway
-            if (_gameManager.Paused)
+            if (_engineManager == null || _gameManager == null || _gameManager.Paused)
             {
                 return;
             }
 
-            if (_previousBandHappiness != _engineManager.Happiness)
-            {
-                UpdateMeterFill();
-            }
-
-            bool anyPlayerInSp = false;
             for (var i = _players.Count - 1; i >= 0; i--)
             {
                 if (!_engineManager.IsRegistered(_players[i]))
@@ -202,12 +193,8 @@ namespace YARG.Gameplay.HUD
                     continue;
                 }
 
-                if (_players[i].BaseEngine.BaseStats.IsStarPowerActive)
-                {
-                    anyPlayerInSp = true;
-                }
+                // Check if we will overlap another needle
                 int overlap = 0;
-                // Check if we will overlap another icon
                 for (var j = i; j >= 0; j--)
                 {
                     if (j == i || !_engineManager.IsRegistered(_players[j]))
@@ -222,211 +209,62 @@ namespace YARG.Gameplay.HUD
                     }
                 }
 
-                // The extra SPRITE_INITIAL_OFFSET is to get the whole group a bit farther from the meter itself
-                var xOffset = SPRITE_INITIAL_OFFSET + (SPRITE_OVERLAP_OFFSET * overlap);
-                if (!Mathf.Approximately(_xPosVectors[i].x, xOffset))
+                var xOffset = NEEDLE_OVERLAP_OFFSET * overlap;
+                if (!Mathf.Approximately(_xOffsets[i], xOffset))
                 {
-                    _xPosVectors[i].x = xOffset;
-                    _xposTweeners[i].ChangeEndValue(_xPosVectors[i], 0.125f, true).Play();
+                    _xOffsets[i] = xOffset;
+                    SetIconOffset(i);
                 }
 
-                // This we can not do if the current player's happiness hasn't changed
-                if (_previousPlayerHappiness[i] != _players[i].Happiness)
+                // Position from happiness (direct assignment, no tween)
+                if (_previousHappiness[i] != _players[i].Happiness)
                 {
-                    _playerHappinessTweeners[i].ChangeValues(_playerSliders[i].value, _players[i].Happiness, 0.1f);
-                    _needleHappinessTweeners[i].ChangeValues(_needleSliders[i].value, _players[i].Happiness, 0.1f);
-
-                    // Not sure if strictly necessary, but it seems like good practice to not try to play a playing tween
-                    if (_playerHappinessTweeners[i].IsComplete())
-                    {
-                        _playerHappinessTweeners[i].Play();
-                    }
-                    else
-                    {
-                        _playerHappinessTweeners[i].Restart();
-                    }
-
-                    if (_needleHappinessTweeners[i].IsComplete())
-                    {
-                        _needleHappinessTweeners[i].Play();
-                    }
-                    else
-                    {
-                        _needleHappinessTweeners[i].Restart();
-                    }
+                    SetNeedleLocalPosition(i);
+                    _previousHappiness[i] = _players[i].Happiness;
                 }
-
-                _previousPlayerHappiness[i] = _players[i].Happiness;
-            }
-
-            UpdateMeterGlow(anyPlayerInSp);
-        }
-
-        private void UpdateMeterFill()
-        {
-            var happiness = _engineManager.Happiness;
-
-            var currentColor = GetMeterColor(happiness);
-            if (currentColor != _previousMeterColor)
-            {
-                ApplyColor(currentColor);
-                _previousMeterColor = currentColor;
-            }
-
-            _bandFillTweener.ChangeValues(_fillImage.fillAmount, happiness).Play();
-
-            _previousBandHappiness = _engineManager.Happiness;
-        }
-
-        private void UpdateMeterGlow(bool anyPlayerInSp)
-        {
-            // Happiness 0 = Glow Fill 0.05
-            // Happiness 1 = Glow Fill 0.95
-            // Everything else needs to be scaled between those two.
-            float glowHeight = _engineManager.Happiness switch
-            {
-                < 0 => 0f,
-                > 1 => 1f,
-                _   => Mathf.Lerp(0.05f, 0.95f, _engineManager.Happiness)
-            };
-
-            if (anyPlayerInSp && !_sp)
-            {
-                _meterGlowFillTweener.ChangeValues(_meterSpGlow.fillAmount, glowHeight, (0.8f * _engineManager.Happiness));
-                _meterGlowFillTweener.Restart();
-            }
-            else if (!anyPlayerInSp && _sp)
-            {
-                _meterGlowFillTweener.ChangeValues(_meterSpGlow.fillAmount, 0f, (0.8f * _engineManager.Happiness));
-                _meterGlowFillTweener.Restart();
-            }
-            else if (anyPlayerInSp && !_meterGlowFillTweener.IsPlaying())
-            {
-                var delta = Mathf.Max(Math.Abs(glowHeight - _meterSpGlow.fillAmount), 0.05f);
-                _meterGlowFillTweener.ChangeValues(_meterSpGlow.fillAmount, glowHeight, 0.8f * delta);
-                _meterGlowFillTweener.Restart();
-            }
-            _sp = anyPlayerInSp;
-        }
-
-        private void ApplyColor(MeterColor color)
-        {
-            if (_meterRedTweener.active)
-            {
-                _meterRedTweener.Pause();
-            }
-
-            if (_meterYellowTweener.active)
-            {
-                _meterYellowTweener.Pause();
-            }
-
-            if (_meterGreenTweener.active)
-            {
-                _meterGreenTweener.Pause();
-            }
-
-            switch (color)
-            {
-                case MeterColor.Red:
-                    _fillImage.color = Color.black;
-                    _meterRedTweener.Restart();
-                    break;
-                case MeterColor.Yellow:
-                    _meterYellowTweener.Restart();
-                    break;
-                case MeterColor.Green:
-                    _meterGreenTweener.Restart();
-                    break;
-            }
-        }
-
-        public void SetActive(bool active)
-        {
-            if (active)
-            {
-                // Move onscreen
-                _meterPositionTweener.PlayBackwards();
-            }
-
-            if (!active)
-            {
-                // Move offscreen
-                _meterPositionTweener.PlayForward();
             }
         }
 
         private void HidePlayerMeter(int index)
         {
-            if (_playerSliders[index].gameObject.activeSelf)
+            if (_needles[index] != null && _needles[index].gameObject.activeSelf)
             {
-                _playerSliders[index].gameObject.SetActive(false);
-                _needleSliders[index].gameObject.SetActive(false);
-                _playerHappinessTweeners[index].Pause();
-                _needleHappinessTweeners[index].Pause();
-                _xposTweeners[index].Pause();
+                _needles[index].gameObject.SetActive(false);
             }
         }
 
-        private static MeterColor GetMeterColor(float happiness) =>
-            happiness switch
-            {
-                < 0.333f => MeterColor.Red,
-                < 0.666f => MeterColor.Yellow,
-                _        => MeterColor.Green
-            };
+        /// <summary>
+        /// Applies an offset (in world units) from the default position.
+        /// Called by TrackView when the fail meter edit target is dragged.
+        /// </summary>
+        public void SetOffset(Vector2 offset)
+        {
+            transform.position = _defaultWorldPos + (Vector3) offset;
+        }
+
+        /// <summary>
+        /// Scales the whole meter uniformly. Called by TrackView when the
+        /// fail meter edit target is scaled.
+        /// </summary>
+        public void SetScale(float scale)
+        {
+            transform.localScale = Vector3.one * scale;
+        }
 
         private void OnDestroy()
         {
-            _meterRedTweener?.Kill();
-            _meterYellowTweener?.Kill();
-            _meterGreenTweener?.Kill();
-            _bandFillTweener?.Kill();
-            _meterPositionTweener?.Kill();
-            _meterGlowFillTweener?.Kill();
-            _meterGlowPulseSequence?.Kill();
-
-            if (_xposTweeners != null)
+            if (_needles != null)
             {
-                foreach (var tween in _xposTweeners)
+                foreach (var needle in _needles)
                 {
-                    tween?.Kill();
-                }
-            }
-
-            if (_needleSliders != null)
-            {
-                foreach (var slider in _needleSliders)
-                {
-                    if (slider != null && slider.handleRect != null)
+                    if (needle != null)
                     {
-                        slider.handleRect.DOKill();
+                        Destroy(needle.gameObject);
                     }
                 }
+                _needles.Clear();
+                _playerIcons.Clear();
             }
-
-            if (_playerHappinessTweeners != null)
-            {
-                foreach (var tween in _playerHappinessTweeners)
-                {
-                    tween?.Kill();
-                }
-            }
-
-            if (_needleHappinessTweeners != null)
-            {
-                foreach (var tween in _needleHappinessTweeners)
-                {
-                    tween?.Kill();
-                }
-            }
-        }
-
-        private enum MeterColor
-        {
-            Red,
-            Yellow,
-            Green
         }
     }
     internal static class FailMeterExtensions

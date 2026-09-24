@@ -48,9 +48,11 @@ Shader "HighwaysAlphaMask"
             half4 frag(Varyings IN) : SV_Target
             {
                 // Static elements are not tied to any highway fade; they are
-                // always fully visible.
+                // always fully visible. This pass writes the mask's R channel
+                // (max-blended) and Pass 1 min-blends it into the output alpha,
+                // so "fully visible" means R = 1.
                 if (YargIsStaticPos(IN.positionWS))
-                    return half4(1.0, 0, 0, 0);
+                    return half4(1, 0, 0, 0);
 
                 int index = WorldPosToIndex(IN.positionWS);
                 float fadeStartPos = _YargFadeParams[index * 2];

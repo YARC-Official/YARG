@@ -38,6 +38,16 @@ namespace YARG.Gameplay.Visuals
         // Keep in sync with YARG_STATIC_* in highways.hlsl.
         public const float STATIC_REGION_X = -100f;
         public const float STATIC_REGION_HALF_WIDTH = 16f;
+        public const float STATIC_REGION_Y = 100f;
+        public const float STATIC_REGION_HALF_HEIGHT = 9f;
+
+        /// <summary>
+        /// Full world size of the static region. The static orthographic
+        /// camera (see highways.hlsl) maps this region onto the entire
+        /// highway output.
+        /// </summary>
+        public static readonly Vector2 STATIC_REGION_SIZE = new(
+            STATIC_REGION_HALF_WIDTH * 2f, STATIC_REGION_HALF_HEIGHT * 2f);
 
         //This controls padding between lanes for multiple lanes by shrinking each lane from its full width
         //1.0f = no padding (full width), 0.9f means 90% of full width
@@ -870,6 +880,31 @@ namespace YARG.Gameplay.Visuals
         private static Vector2 ViewportToScreen(Vector2 viewportPosition)
         {
             return new Vector2(viewportPosition.x * Screen.width, (1f - viewportPosition.y) * Screen.height);
+        }
+
+        /// <summary>
+        /// Converts a world position in the static region (around
+        /// (STATIC_REGION_X, STATIC_REGION_Y)) to a screen point. The static
+        /// orthographic camera (see highways.hlsl) maps the whole region onto
+        /// the full highway output, which is displayed full-screen.
+        /// </summary>
+        public static Vector2 StaticWorldToScreenPoint(Vector2 worldPos)
+        {
+            var u = (worldPos.x - (STATIC_REGION_X - STATIC_REGION_HALF_WIDTH)) / STATIC_REGION_SIZE.x;
+            var v = (worldPos.y - (STATIC_REGION_Y - STATIC_REGION_HALF_HEIGHT)) / STATIC_REGION_SIZE.y;
+            return new Vector2(u * Screen.width, v * Screen.height);
+        }
+
+        /// <summary>
+        /// Inverse of StaticWorldToScreenPoint (at static-region depth z = 0).
+        /// </summary>
+        public static Vector2 StaticScreenPointToWorld(Vector2 screenPoint)
+        {
+            var u = screenPoint.x / Screen.width;
+            var v = screenPoint.y / Screen.height;
+            return new Vector2(
+                (STATIC_REGION_X - STATIC_REGION_HALF_WIDTH) + u * STATIC_REGION_SIZE.x,
+                (STATIC_REGION_Y - STATIC_REGION_HALF_HEIGHT) + v * STATIC_REGION_SIZE.y);
         }
 
         /// <summary>
