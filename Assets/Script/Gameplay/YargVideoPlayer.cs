@@ -15,7 +15,8 @@ using YARG.Core.Logging;
 /// (e.g. WSA), the VLC code path is compiled out entirely
 /// (see VLC_SUPPORTED) and the class behaves as a thin Unity VideoPlayer wrapper.
 /// </summary>
-// Before VLCMediaPlayer (on the same GameObject), whose Awake builds LibVLC itself unless one exists.
+// Awake must run before VLCMediaPlayer's (on the "Video Player" GameObject), which builds LibVLC
+// itself unless one exists. Unity wakes it at scene load even though it starts disabled.
 [DefaultExecutionOrder(-100)]
 public class YargVideoPlayer : MonoBehaviour
 {
@@ -530,6 +531,9 @@ public class YargVideoPlayer : MonoBehaviour
         // Without a usable libVLC, VLCMediaPlayer's own Awake would run Core.Initialize against a
         // path known not to work, poisoning VLC for the rest of the process. Remove it before it
         // wakes, and use Unity's player instead.
+        if (_vlcPlayer != null && _vlcPlayer.didAwake)
+            YargLogger.LogError("[YargVideoPlayer] VLCMediaPlayer woke first; its own libVLC init may have poisoned VLC for this session");
+
         if (_vlcPlayer != null && !VlcLibraryLoader.EnsureLoaded(_vlcPlayer))
         {
             DestroyImmediate(_vlcPlayer);
@@ -860,6 +864,10 @@ public class YargVideoPlayer : MonoBehaviour
             }
             Destroy(_vlcPlayer.gameObject);
         }
+
+        // Outside the check: scene unload can destroy the VLC player's GameObject before this one,
+        // making _vlcPlayer null here after it already released its renderer.
+        VlcLibraryLoader.ScheduleRendererCleanup();
 #endif
     }
 
@@ -912,6 +920,8 @@ public class YargVideoPlayer : MonoBehaviour
             _usingVLC = false;
             if (_vlcPlayer != null)
             {
+                // It was already enabled above, so it would otherwise keep updating.
+                Destroy(_vlcPlayer);
                 _vlcPlayer = null;
             }
             SwitchToVideoPlayerFallback();
