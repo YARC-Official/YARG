@@ -6,7 +6,7 @@ using UnityEngine;
 using YARG.Core.Logging;
 
 /// <summary>
-/// libVLC's watch_time timer for one <see cref="VLCMediaPlayer"/>: counts presented pictures,
+/// libVLC's watch_time timer for one <see cref="IVlcPlayer"/>: counts presented pictures,
 /// records the last one's timestamp, and decides when a seek has landed.
 /// </summary>
 /// <remarks>
@@ -31,7 +31,7 @@ public sealed class VlcTimeWatch
 
     public enum SeekStatus { None, Pending, Landed, TimedOut }
 
-    private readonly VLCMediaPlayer _owner;
+    private readonly IVlcPlayer _owner;
     private MediaPlayer _watchedPlayer;
     private VlcPlayerTeardownHook _teardownHook;
 
@@ -51,15 +51,16 @@ public sealed class VlcTimeWatch
     private long _seekFrameBaseline;
     private float _seekDeadline;
 
-    public VlcTimeWatch(VLCMediaPlayer owner)
+    public VlcTimeWatch(IVlcPlayer owner)
     {
         _owner = owner;
     }
 
     public bool Active => _watchedPlayer != null;
 
-    // Unity's null check: the VLCMediaPlayer can already be destroyed.
-    private bool OwnerAlive => _owner != null;
+    // Through the component: VlcUnityPlayer is a plain object, but the VLCMediaPlayer it wraps can
+    // already be destroyed.
+    private bool OwnerAlive => _owner != null && _owner.component != null;
 
     /// <summary>Pictures presented since this watch was created. Never resets.</summary>
     public long PicturesPresented => Interlocked.Read(ref _picturesPresented);
@@ -121,7 +122,7 @@ public sealed class VlcTimeWatch
 
         if (_teardownHook == null)
         {
-            var go = _owner.gameObject;
+            var go = _owner.component.gameObject;
             _teardownHook = go.GetComponent<VlcPlayerTeardownHook>();
             if (_teardownHook == null)
                 _teardownHook = go.AddComponent<VlcPlayerTeardownHook>();
