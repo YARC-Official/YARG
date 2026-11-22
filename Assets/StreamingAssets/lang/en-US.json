@@ -378,7 +378,39 @@
             "Disconnect": "Disconnect",
             "Done": "Done",
             "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu."
+            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu.",
+            "Band": {
+                "JoinPrompt": "Press a button on your instrument to join",
+                "Full": "Full ({0} of {0})",
+                "ChooseProfile": "Choose Profile",
+                "ChooseInstrument": "Choose Instrument",
+                "InUse": "(in use)",
+                "NewProfile": "New Profile",
+                "Cancel": "Cancel",
+                "NotInSong": "(not in this song)",
+                "NoBinding": "(no binding, set one up)",
+                "NeedsMicrophone": "(needs a microphone)",
+                "NeedsController": "(needs a controller)",
+                "SingersMustMatch": "(singers must match)",
+                "NoMicrophone": "No microphone assigned",
+                "NoController": "No controller assigned",
+                "Ready": "Ready",
+                "Unready": "Unready",
+                "SittingOut": "Sitting Out",
+                "Part": "Part {0}",
+                "ReadyCount": "{0} of {1} ready",
+                "Starting": "Starting...",
+                "NobodyPlaying": "Everyone is sitting out",
+                "NoPlayers": "Waiting for players",
+                "ShortDifficulty": {
+                    "Beginner": "BEG",
+                    "Easy": "EZ",
+                    "Medium": "MED",
+                    "Hard": "HRD",
+                    "Expert": "EXP",
+                    "ExpertPlus": "EXP+"
+                }
+            }
         },
         "GameModes": {
             "Options": {
@@ -2421,6 +2453,10 @@
             "SaveScoresWithBots": {
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
+            },
+            "OvershellJoinFlow": {
+                "Name": "Band Join Screen",
+                "Description": "Replaces the difficulty select screen with one column per player. Players join by pressing a button on their controller, and the song starts once everyone is ready."
             },
             "SfxVolume": {
                 "Name": "SFX Volume",
