@@ -280,8 +280,18 @@ namespace YARG.Menu.Overshell
 
         private void OnClicked(bool onHeader)
         {
-            if (!_session.CanClickCards || State != ColumnState.Main)
+            if (!_session.CanClickCards)
             {
+                return;
+            }
+
+            if (State != ColumnState.Main)
+            {
+                if (onHeader)
+                {
+                    CloseFromHeader();
+                }
+
                 return;
             }
 
@@ -300,6 +310,27 @@ namespace YARG.Menu.Overshell
             {
                 Back();
             }
+        }
+
+        /// <summary>
+        /// Closes whatever screen the card is on: cancels the profile picker, or collapses an overshell card
+        /// from any submenu.
+        /// </summary>
+        private void CloseFromHeader()
+        {
+            if (State == ColumnState.ProfilePicker)
+            {
+                CancelProfilePicker();
+                return;
+            }
+
+            if (!_session.CloseToCollapsed(Model))
+            {
+                return;
+            }
+
+            StopEditing();
+            View.SlideDownAndCollapse(Rebuild);
         }
 
         private void OnSelectionChanged(CardMenuItem selected, bool fromMouse)

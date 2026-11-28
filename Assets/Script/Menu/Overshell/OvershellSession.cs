@@ -316,6 +316,21 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        /// <summary>
+        /// Leaves any submenu and collapses an everywhere overshell column. Returns false if it can't be closed.
+        /// </summary>
+        public bool CloseToCollapsed(OvershellColumnModel column)
+        {
+            bool canClose = IsEverywhere && column.IsExpanded;
+            if (!canClose)
+            {
+                return false;
+            }
+
+            ResetForEverywhere(column);
+            return true;
+        }
+
         public void PushView(OvershellColumnModel column, ColumnState state, string focusKey = null,
             string settingTitle = null, List<SettingOption> settingOptions = null)
         {
@@ -796,11 +811,17 @@ namespace YARG.Menu.Overshell
             int columnCount = _seating.OccupiedCount;
             int readyPlayerCount = 0;
             bool allDecided = columnCount > 0;
+            bool anyConfirmable = false;
             foreach (var column in _seating.Slots)
             {
                 if (column == null)
                 {
                     continue;
+                }
+
+                if (HasAnythingToConfirm(column))
+                {
+                    anyConfirmable = true;
                 }
 
                 if (!IsDecided(column))
@@ -817,7 +838,17 @@ namespace YARG.Menu.Overshell
                 ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
                 : string.Empty;
             IsStartPending = allDecided && readyPlayerCount > 0;
-            IsGreenDisabled = columnCount == 0;
+            IsGreenDisabled = !anyConfirmable;
+        }
+
+        /// <summary>
+        /// False when the column's card only shows a message, such as no playable instruments or a locked sit out.
+        /// </summary>
+        private bool HasAnythingToConfirm(OvershellColumnModel column)
+        {
+            bool isStuckOnNoInstruments = column.State == ColumnState.Instrument && !HasPlayableInstrument(column);
+            bool isLockedSittingOut = column.State == ColumnState.SittingOut && column.IsLocked;
+            return !isStuckOnNoInstruments && !isLockedSittingOut;
         }
 
         private bool TryAutoSelectInstrument(OvershellColumnModel column)

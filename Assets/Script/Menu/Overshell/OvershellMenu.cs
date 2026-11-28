@@ -52,6 +52,7 @@ namespace YARG.Menu.Overshell
         private readonly StripAnimator _animator = new();
         private readonly List<JoinedColumn> _joinedBuffer = new();
         private readonly List<OvershellColumnModel> _cancelJoinBuffer = new();
+        private readonly List<int> _emptySeatBuffer = new();
 
         private JoinSlotStrip _joinSlots;
         private CardController _profilesInUseCard;
@@ -72,11 +73,30 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
+            EnsureInitialized();
+        }
+
+        /// <summary>
+        /// Sets up the strip once. A host on the same GameObject can open the overshell from its own OnEnable,
+        /// which may run before this component's Awake.
+        /// </summary>
+        private void EnsureInitialized()
+        {
+            if (_joinSlots != null)
+            {
+                return;
+            }
+
             _bandLayout = _overshellStrip.GetComponent<HorizontalLayoutGroup>();
             if (_overshellStrip.TryGetComponent(out _bandCanvas))
             {
                 _bandSortingOrder = _bandCanvas.sortingOrder;
             }
+
+            // Seat indexes are sibling indexes in the strip, so the template must not sit in it
+            _joinSlot.gameObject.SetActive(false);
+            _joinSlot.transform.SetParent(transform, false);
+
             _joinSlots = new JoinSlotStrip(_overshellStrip, _joinSlot, _animator, JoinWithoutDevice);
             _session.ColumnsChanged += OnSessionColumnsChanged;
         }
@@ -216,6 +236,8 @@ namespace YARG.Menu.Overshell
         private void OpenSession(List<SongEntry> songs, SongEntry currentSong, bool isCareer, bool isEverywhere,
             Func<bool> canEngage)
         {
+            EnsureInitialized();
+
             _joinSlot.gameObject.SetActive(false);
             _overshellStrip.gameObject.SetActive(true);
             _footer.gameObject.SetActive(!isEverywhere);
@@ -238,7 +260,9 @@ namespace YARG.Menu.Overshell
         private void ListenForPlayers()
         {
             InputManager.UnclaimedDevicePressed = OnUnclaimedDevicePressed;
+            PlayerContainer.PlayerAdded -= OnPlayerAdded;
             PlayerContainer.PlayerAdded += OnPlayerAdded;
+            PlayerContainer.PlayerRemoved -= OnPlayerRemoved;
             PlayerContainer.PlayerRemoved += OnPlayerRemoved;
         }
 
@@ -311,12 +335,14 @@ namespace YARG.Menu.Overshell
 
         private void SyncCardsWithSession()
         {
-            int joinSlotCount = 0;
-            foreach (var model in _session.Slots)
+            _emptySeatBuffer.Clear();
+            var slots = _session.Slots;
+            for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
             {
+                var model = slots[slotIndex];
                 if (model == null)
                 {
-                    joinSlotCount++;
+                    _emptySeatBuffer.Add(slotIndex);
                     continue;
                 }
 
@@ -332,7 +358,8 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            _joinSlots.SetCount(joinSlotCount);
+            _joinSlots.SetCount(_emptySeatBuffer.Count);
+            _joinSlots.MatchToSeats(_emptySeatBuffer);
 
             int joinSlotIndex = 0;
             foreach (var model in _session.Slots)
@@ -802,16 +829,16 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            bool isCardOpen = _profilesInUseCard != null || AnyCardExpanded();
+            bool isCardOpen = _profilesInUseCard != null || AnyCardOpenOrClosing();
             bool shouldRaiseAboveMenus = _session.IsEverywhere && isCardOpen;
             _bandCanvas.sortingOrder = shouldRaiseAboveMenus ? OPEN_CARD_SORTING_ORDER : _bandSortingOrder;
         }
 
-        private bool AnyCardExpanded()
+        private bool AnyCardOpenOrClosing()
         {
             foreach (var card in _cardsByModel.Values)
             {
-                if (card.IsExpanded)
+                if (card.IsExpanded || card.View.IsCollapsing)
                 {
                     return true;
                 }

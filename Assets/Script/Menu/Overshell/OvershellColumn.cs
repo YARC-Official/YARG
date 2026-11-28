@@ -22,6 +22,7 @@ namespace YARG.Menu.Overshell
     {
         private const float ROW_HEIGHT = 52f;
         public const float TWO_LINE_ROW_HEIGHT = 72f;
+        private const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
         public const float PROFILE_ROW_HEIGHT = 64f;
         public static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
 
@@ -129,6 +130,11 @@ namespace YARG.Menu.Overshell
         private float _appliedWidth = -1f;
         private Tween _rise;
         private Tween _collapse;
+
+        /// <summary>
+        /// True while the card is sliding down into its collapsed header.
+        /// </summary>
+        public bool IsCollapsing => _collapse != null && _collapse.IsActive();
 
         /// <summary>
         /// Raised when the card is left-clicked. The argument is true if the click was on the heading.
@@ -848,7 +854,8 @@ namespace YARG.Menu.Overshell
                 var layout = shown.Row.GetComponent<LayoutElement>();
                 if (shown.Row.WrapIfLong() && layout != null)
                 {
-                    layout.preferredHeight = TWO_LINE_ROW_HEIGHT;
+                    float singleLineHeight = shown.Item.Height ?? ROW_HEIGHT;
+                    layout.preferredHeight = singleLineHeight + WRAPPED_LINE_HEIGHT;
                 }
             }
         }

@@ -32,6 +32,8 @@ namespace YARG.Menu.Overshell
         private readonly StripAnimator _animator;
         private readonly Action<LayoutElement> _clicked;
         private readonly List<JoinSlotEntry> _entries = new();
+        private readonly List<JoinSlotEntry> _unmatchedBuffer = new();
+        private readonly List<int> _seatOfEntryBuffer = new();
 
         public JoinSlotStrip(RectTransform band, LayoutElement template, StripAnimator animator,
             Action<LayoutElement> clicked)
@@ -109,6 +111,46 @@ namespace YARG.Menu.Overshell
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Reorders the join slots so the n-th slot fills the n-th empty seat. A slot already sitting at an empty
+        /// seat's index keeps that seat, so only new or displaced slots change places.
+        /// Call after <see cref="SetCount"/> with one seat index per join slot.
+        /// </summary>
+        public void MatchToSeats(List<int> emptySeatIndexes)
+        {
+            _seatOfEntryBuffer.Clear();
+            foreach (var entry in _entries)
+            {
+                int siblingIndex = entry.Slot.transform.GetSiblingIndex();
+                _seatOfEntryBuffer.Add(emptySeatIndexes.IndexOf(siblingIndex));
+            }
+
+            _unmatchedBuffer.Clear();
+            var matched = new JoinSlotEntry?[emptySeatIndexes.Count];
+            for (int entryIndex = 0; entryIndex < _entries.Count; entryIndex++)
+            {
+                int seat = _seatOfEntryBuffer[entryIndex];
+                bool isSeatFree = seat >= 0 && matched[seat] == null;
+                if (isSeatFree)
+                {
+                    matched[seat] = _entries[entryIndex];
+                }
+                else
+                {
+                    _unmatchedBuffer.Add(_entries[entryIndex]);
+                }
+            }
+
+            _entries.Clear();
+            int unmatchedIndex = 0;
+            foreach (var entry in matched)
+            {
+                _entries.Add(entry ?? _unmatchedBuffer[unmatchedIndex++]);
+            }
+
+            _unmatchedBuffer.Clear();
         }
 
         /// <summary>

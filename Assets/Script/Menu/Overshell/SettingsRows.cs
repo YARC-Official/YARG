@@ -166,6 +166,7 @@ namespace YARG.Menu.Overshell
                 () => _openOptions(key, title, choices)));
             row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
             row.AllowTinyText = true;
+            row.WrapIfLong = true;
             MarkDefault(key, row);
         }
 
