@@ -93,6 +93,7 @@ namespace YARG.Menu.Overshell
 
             _animator.Kill(card);
             slot.gameObject.SetActive(false);
+            slot.transform.SetParent(null, false);
             UnityEngine.Object.Destroy(slot.gameObject);
         }
 

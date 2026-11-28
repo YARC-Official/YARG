@@ -701,6 +701,14 @@ namespace YARG.Menu.Overshell
                     Localize.Key("Menu.DifficultySelect.Band.NoPlayableInstruments")));
                 label.WrapText = true;
                 label.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
+
+                bool isFirstScreen = Model.ViewStack.Depth == 0;
+                if (isFirstScreen)
+                {
+                    AddSettingsEntryRow();
+                    AddPositionRow();
+                    AddDropOutRow();
+                }
             }
         }
 

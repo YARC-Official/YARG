@@ -53,6 +53,7 @@ namespace YARG.Menu.Overshell
         private readonly List<OvershellColumnModel> _cancelJoinBuffer = new();
         private readonly List<int> _emptySeatBuffer = new();
         private readonly List<CardController> _unseatedCardBuffer = new();
+        private readonly List<OvershellColumn> _dismissingViews = new();
 
         private JoinSlotStrip _joinSlots;
         private CardController _profilesInUseCard;
@@ -868,6 +869,7 @@ namespace YARG.Menu.Overshell
             _cardsByModel.Remove(card.Model);
             _animator.Kill(card.View.Card);
             card.View.DismissAndDestroy();
+            _dismissingViews.Add(card.View);
 
             RefreshProfilePickers(card);
             ShiftCards(shiftDelaySeconds: StripAnimator.SLIDE_SECONDS,
@@ -908,6 +910,12 @@ namespace YARG.Menu.Overshell
 
         private bool AnyCardOpenOrClosing()
         {
+            _dismissingViews.RemoveAll(view => view == null);
+            if (_dismissingViews.Count > 0)
+            {
+                return true;
+            }
+
             foreach (var card in _cardsByModel.Values)
             {
                 if (card.IsExpanded || card.View.IsCollapsing)

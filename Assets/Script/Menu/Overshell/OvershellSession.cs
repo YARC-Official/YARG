@@ -967,7 +967,9 @@ namespace YARG.Menu.Overshell
         /// </summary>
         private bool HasAnythingToConfirm(OvershellColumnModel column)
         {
-            bool isStuckOnNoInstruments = column.State == ColumnState.Instrument && !HasPlayableInstrument(column);
+            bool isOnNoInstruments = column.State == ColumnState.Instrument && !HasPlayableInstrument(column);
+            bool isInSubmenu = column.ViewStack.Depth > 0;
+            bool isStuckOnNoInstruments = isOnNoInstruments && isInSubmenu;
             bool isLockedSittingOut = column.State == ColumnState.SittingOut && column.IsLocked;
             return !isStuckOnNoInstruments && !isLockedSittingOut;
         }

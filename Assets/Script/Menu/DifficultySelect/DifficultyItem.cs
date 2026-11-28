@@ -74,6 +74,8 @@ namespace YARG.Menu.DifficultySelect
             // deselects it once the pointer selects it. Keep the pointer away
             // from it entirely; the row is a label, not a button.
             Button.SelectOnHover = false;
+            _canvasGroup.interactable = false;
+            _canvasGroup.blocksRaycasts = false;
 
             _header.gameObject.SetActive(true);
             _header.text = header;
