@@ -6,6 +6,8 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Core;
+using YARG.Core.Game;
+using YARG.Core.IO;
 using YARG.Gameplay.HUD;
 using YARG.Helpers.Extensions;
 using YARG.Menu.DifficultySelect;
@@ -84,6 +86,10 @@ namespace YARG.Menu.Overshell
         private TextMeshProUGUI _heading;
         [SerializeField]
         private Image _icon;
+        [SerializeField]
+        private GameObject _avatarMask;
+        [SerializeField]
+        private Image _avatar;
 
         [Header("Rows")]
         [SerializeField]
@@ -122,6 +128,10 @@ namespace YARG.Menu.Overshell
         private HorizontalLayoutGroup _headerContent;
         private Color _headingColor;
         private bool _wantsIcon;
+
+        private YARGImage _headerAvatarSource;
+        private Texture2D _headerAvatarTexture;
+        private Sprite _headerAvatarSprite;
 
         private RectMask2D _viewportMask;
         private int _expandedBottomPadding;
@@ -177,6 +187,7 @@ namespace YARG.Menu.Overshell
             _card.DOKill();
             _nav.SelectionChanged -= OnNavSelectionChanged;
             _playerHeader.ReleaseIcon();
+            ReleaseHeaderAvatar();
             ReleaseAvatars();
         }
 
@@ -443,8 +454,16 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            string mode = profile.GameMode.ToResourceName();
-            _playerHeader.SetIcon(mode == null ? null : $"InstrumentIcons[{mode}]");
+            bool hasAvatar = profile.Avatar != null && profile.Avatar.IsValid;
+            if (hasAvatar)
+            {
+                ShowHeaderAvatar(profile.Avatar);
+            }
+            else
+            {
+                ShowGameModeIcon(profile);
+            }
+
             SetHeaderText(profile.Name, showIcon: true);
             if (content.IsHeaderReady)
             {
@@ -452,12 +471,70 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void ShowGameModeIcon(YargProfile profile)
+        {
+            ReleaseHeaderAvatar();
+            _avatarMask.SetActive(false);
+            _icon.enabled = true;
+
+            string mode = profile.GameMode.ToResourceName();
+            string iconKey = mode == null ? null : $"InstrumentIcons[{mode}]";
+            _playerHeader.SetIcon(iconKey);
+        }
+
+        private void ShowHeaderAvatar(YARGImage avatar)
+        {
+            // Headers rebuild often, so only decode the avatar when the profile's image changes
+            if (avatar != _headerAvatarSource)
+            {
+                ReleaseHeaderAvatar();
+                _headerAvatarSource = avatar;
+                _headerAvatarTexture = avatar.LoadTexture(false);
+                _headerAvatarSprite = CreateSquareSprite(_headerAvatarTexture);
+            }
+
+            // Drop the game mode icon so the header's icon cache reloads it if the avatar is removed later
+            _playerHeader.ReleaseIcon();
+            _icon.enabled = false;
+            _avatar.sprite = _headerAvatarSprite;
+            _avatarMask.SetActive(true);
+        }
+
+        /// <summary>
+        /// Crops the texture's center square, so tall or wide avatars fill the circle without stretching.
+        /// </summary>
+        private static Sprite CreateSquareSprite(Texture2D texture)
+        {
+            float side = Mathf.Min(texture.width, texture.height);
+            float x = (texture.width - side) / 2f;
+            float y = (texture.height - side) / 2f;
+            var bounds = new Rect(x, y, side, side);
+            var pivot = new Vector2(0.5f, 0.5f);
+            return Sprite.Create(texture, bounds, pivot);
+        }
+
+        private void ReleaseHeaderAvatar()
+        {
+            if (_headerAvatarSource == null)
+            {
+                return;
+            }
+
+            _avatar.sprite = null;
+            Object.Destroy(_headerAvatarSprite);
+            Object.Destroy(_headerAvatarTexture);
+            _headerAvatarSprite = null;
+            _headerAvatarTexture = null;
+            _headerAvatarSource = null;
+        }
+
         private void SetHeaderText(string text, bool showIcon)
         {
             _heading.text = text;
             _heading.color = _headingColor;
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
-            _wantsIcon = showIcon && _icon.sprite != null;
+            bool hasImage = _icon.sprite != null || _headerAvatarSprite != null;
+            _wantsIcon = showIcon && hasImage;
             FitHeader();
         }
 
@@ -548,6 +625,7 @@ namespace YARG.Menu.Overshell
                 item.Toggled(on);
                 RefreshToggles();
             });
+            toggle.CenterTitle();
 
             _nav.AddNavigatable(toggle);
             _shownRows.Add(new ShownRow { Item = item, Toggle = toggle, Navigatable = toggle });

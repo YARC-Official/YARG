@@ -64,6 +64,7 @@ namespace YARG.Menu.Overshell
         private Canvas _bandCanvas;
         private int _bandSortingOrder;
         private float _fittedBandHeight;
+        private float _fittedStripWidth;
         private NavigationScheme _scheme;
         private DifficultyRing _ringTemplate;
 
@@ -143,6 +144,7 @@ namespace YARG.Menu.Overshell
                 StartSong();
             }
 
+            RefitOnStripResize();
             RefitOnBandResize();
             UpdateSortingOrder();
         }
@@ -323,6 +325,13 @@ namespace YARG.Menu.Overshell
             }
 
             SyncCardsWithSession();
+            ApplyColumnWidths();
+            UpdateStatus();
+        }
+
+        private void ApplyColumnWidths()
+        {
+            _fittedStripWidth = _overshellStrip.rect.width;
 
             float width = GetColumnWidth(_session.Slots.Count);
             string joinText = _session.IsFull
@@ -330,7 +339,21 @@ namespace YARG.Menu.Overshell
                 : Localize.Key("Menu.DifficultySelect.Band.JoinPrompt");
             _joinSlots.UpdateCards(width, joinText);
             ApplyColumnWidthsAndFocus(width);
-            UpdateStatus();
+        }
+
+        /// <summary>
+        /// Refits column widths when the strip's width changes, such as when the window is resized.
+        /// Running slides and resizes are finished first so they don't overwrite the new widths.
+        /// </summary>
+        private void RefitOnStripResize()
+        {
+            if (Mathf.Approximately(_overshellStrip.rect.width, _fittedStripWidth))
+            {
+                return;
+            }
+
+            _animator.CompleteAll();
+            ApplyColumnWidths();
         }
 
         private void SyncCardsWithSession()

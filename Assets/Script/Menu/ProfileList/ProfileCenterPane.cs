@@ -58,6 +58,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _leftyFlipToggle;
         [SerializeField]
+        private Toggle _canControlMenusToggle;
+        [SerializeField]
         private Toggle _rangeDisabledToggle;
         [SerializeField]
         private TMP_Dropdown _openLaneDisplayTypeDropdown;
@@ -224,6 +226,7 @@ namespace YARG.Menu.ProfileList
             _highwayLengthField.text = profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
             _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
             _leftyFlipToggle.isOn = profile.LeftyFlip;
+            _canControlMenusToggle.isOn = profile.CanControlMenus;
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
@@ -489,6 +492,14 @@ namespace YARG.Menu.ProfileList
         public void ChangeLeftyFlip()
         {
             Profile.LeftyFlip = _leftyFlipToggle.isOn;
+        }
+
+        /// <summary>
+        /// Saves the menu control toggle to the profile.
+        /// </summary>
+        public void ChangeCanControlMenus()
+        {
+            Profile.CanControlMenus = _canControlMenusToggle.isOn;
         }
 
         public void ChangeRangeDisabled()

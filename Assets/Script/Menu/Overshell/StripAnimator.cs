@@ -151,6 +151,33 @@ namespace YARG.Menu.Overshell
             _resizes.Clear();
         }
 
+        /// <summary>
+        /// Jumps every running slide and resize to its end, so cards sit settled in their slots.
+        /// </summary>
+        public void CompleteAll()
+        {
+            foreach (var shift in _shifts.Values)
+            {
+                CompleteIfActive(shift);
+            }
+
+            foreach (var resize in _resizes.Values)
+            {
+                CompleteIfActive(resize);
+            }
+
+            _shifts.Clear();
+            _resizes.Clear();
+        }
+
+        private static void CompleteIfActive(Tween tween)
+        {
+            if (tween.IsActive())
+            {
+                tween.Complete();
+            }
+        }
+
         private void Resize(RectTransform card, float fromWidth, float delaySeconds)
         {
             if (_resizes.Remove(card, out var running))

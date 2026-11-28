@@ -25,6 +25,7 @@ namespace YARG.Menu.DifficultySelect
         }
 
         private Action<bool> _activeChangedCallback;
+        private bool _isTitleCentered;
 
         private const float TITLE_FONT_SIZE_MIN = 4f;
         private const float SWITCH_WIDTH = 75f;
@@ -43,6 +44,16 @@ namespace YARG.Menu.DifficultySelect
             _activeChangedCallback = activeChangedCallback;
 
             Active = active;
+            FitToWidth();
+        }
+
+        /// <summary>
+        /// Centers the title across the whole row while the switch stays on the right.
+        /// </summary>
+        public void CenterTitle()
+        {
+            _isTitleCentered = true;
+            _title.horizontalAlignment = HorizontalAlignmentOptions.Center;
             FitToWidth();
         }
 
@@ -71,9 +82,31 @@ namespace YARG.Menu.DifficultySelect
                 FitSwitch(uncheckedToggle, scale);
             }
 
+            float rightInset = (SWITCH_MARGIN + SWITCH_WIDTH + TITLE_GAP) * scale;
+            float leftInset = TITLE_MARGIN * scale;
+
+            // Mirror the switch's inset so the title centers on the row, but only when that doesn't shrink it
+            if (CanCenterOnRow(width, rightInset))
+            {
+                leftInset = rightInset;
+            }
+
             var title = _title.rectTransform;
-            title.offsetMin = new Vector2(TITLE_MARGIN * scale, title.offsetMin.y);
-            title.offsetMax = new Vector2(-(SWITCH_MARGIN + SWITCH_WIDTH + TITLE_GAP) * scale, title.offsetMax.y);
+            title.offsetMin = new Vector2(leftInset, title.offsetMin.y);
+            title.offsetMax = new Vector2(-rightInset, title.offsetMax.y);
+        }
+
+        private bool CanCenterOnRow(float rowWidth, float switchInset)
+        {
+            if (!_isTitleCentered)
+            {
+                return false;
+            }
+
+            float centeredWidth = rowWidth - 2f * switchInset;
+            float unbounded = float.PositiveInfinity;
+            float titleWidth = _title.GetPreferredValues(_title.text, unbounded, unbounded).x;
+            return titleWidth <= centeredWidth;
         }
 
         private static void FitSwitch(RectTransform toggle, float scale)
