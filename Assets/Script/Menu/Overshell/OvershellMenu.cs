@@ -10,6 +10,7 @@ using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Gameplay.HUD;
 using YARG.Input;
+using YARG.Input.Bindings;
 using YARG.Localization;
 using YARG.Menu.Filters;
 using YARG.Menu.MusicLibrary;
@@ -219,7 +220,16 @@ namespace YARG.Menu.Overshell
 
             _session.Open(songs, currentSong, isCareer, isEverywhere, canEngage,
                 isDialogShowing: () => DialogManager.Instance.IsDialogShowing,
-                onGameModeChanged: FiltersMenu.ResetIntensityFiltersForProfile);
+                isProfilePickerOpen: () => _profilesInUseCard != null,
+                onGameModeChanged: FiltersMenu.ResetIntensityFiltersForProfile,
+                onSaveRequested: saveBindings =>
+                {
+                    PlayerContainer.SaveProfiles();
+                    if (saveBindings)
+                    {
+                        BindingsContainer.SaveBindings();
+                    }
+                });
         }
 
         private void ListenForPlayers()
@@ -454,7 +464,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var card = FindPlayerCard(context.Player);
+            var card = CardOf(_session.FindColumn(context.Player));
             if (card == null)
             {
                 return IsMenuExitAction(context.Action) && _session.AnyEverywhereColumnOpen();
@@ -528,11 +538,6 @@ namespace YARG.Menu.Overshell
             return CardOf(_session.ColumnFor(player));
         }
 
-        private CardController FindPlayerCard(YargPlayer player)
-        {
-            return CardOf(_session.FindColumn(player));
-        }
-
         private CardController CardOf(OvershellColumnModel model)
         {
             if (model == null || !_cardsByModel.TryGetValue(model, out var card))
@@ -548,16 +553,16 @@ namespace YARG.Menu.Overshell
             return _session.QueuePendingJoin(device);
         }
 
-        private CardController JoinWithoutDevice(LayoutElement slot, YargProfile chosen = null)
+        private void JoinWithoutDevice(LayoutElement slot)
         {
             if (!_joinSlots.Contains(slot))
             {
-                return null;
+                return;
             }
 
             int slotIndex = slot.transform.GetSiblingIndex();
             CaptureCardPositions();
-            if (!_session.TryStartJoinWithoutDevice(slotIndex, chosen, out var model, out bool needsProfilePicker,
+            if (!_session.TryStartJoinWithoutDevice(slotIndex, out var model, out bool needsProfilePicker,
                     out int replacedSlotIndex))
             {
                 if (needsProfilePicker)
@@ -565,10 +570,10 @@ namespace YARG.Menu.Overshell
                     ShowProfilesInUse(slot);
                 }
 
-                return null;
+                return;
             }
 
-            return FinishJoin(model, replacedSlotIndex);
+            FinishJoin(model, replacedSlotIndex);
         }
 
         private CardController FinishJoin(OvershellColumnModel model, int replacedSlotIndex)
@@ -606,10 +611,17 @@ namespace YARG.Menu.Overshell
         {
             var slot = _profilesInUseSlot;
             CloseProfilesInUse();
-            var joined = JoinWithoutDevice(slot, profile);
-            if (joined != null)
+            if (!_joinSlots.Contains(slot))
             {
-                ChooseJoinProfile(joined, profile);
+                return;
+            }
+
+            int slotIndex = slot.transform.GetSiblingIndex();
+            CaptureCardPositions();
+            if (_session.TryJoinWithChosenProfile(slotIndex, profile, out var model, out int replacedSlotIndex))
+            {
+                var card = FinishJoin(model, replacedSlotIndex);
+                RefreshProfilePickers(card);
             }
         }
 
@@ -684,7 +696,6 @@ namespace YARG.Menu.Overshell
 
             _profilesInUseCard = null;
             _profilesInUseSlot = null;
-            _session.CloseProfilePicker();
         }
 
         private void OnPlayerAdded(YargPlayer player)
@@ -793,7 +804,7 @@ namespace YARG.Menu.Overshell
                 _bandSortingOrder = _bandCanvas.sortingOrder;
             }
 
-            bool isCardOpen = _session.HasPendingProfilePicker || AnyCardExpanded();
+            bool isCardOpen = _profilesInUseCard != null || AnyCardExpanded();
             bool shouldRaiseAboveMenus = _session.IsEverywhere && isCardOpen;
             _bandCanvas.sortingOrder = shouldRaiseAboveMenus ? OPEN_CARD_SORTING_ORDER : _bandSortingOrder;
         }

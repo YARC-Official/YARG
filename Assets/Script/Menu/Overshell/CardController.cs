@@ -377,11 +377,6 @@ namespace YARG.Menu.Overshell
             _content.IsHeaderReady = Model.IsReady;
         }
 
-        private void PushView(ColumnState state, string focusKey)
-        {
-            _session.PushView(Model, state, focusKey);
-        }
-
         private void PopView()
         {
             _session.PopView(Model);
@@ -513,7 +508,7 @@ namespace YARG.Menu.Overshell
         private void AddPositionRow()
         {
             var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Position"),
-                () => PushView(ColumnState.Position, nameof(ColumnState.Position))));
+                () => _session.PushView(Model, ColumnState.Position, nameof(ColumnState.Position))));
             if (Model.ViewStack.RestoreFocusKey == nameof(ColumnState.Position))
             {
                 _content.DefaultItem = row;
@@ -523,7 +518,7 @@ namespace YARG.Menu.Overshell
         private void AddSettingsEntryRow()
         {
             var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Settings"),
-                () => PushView(ColumnState.Settings, nameof(ColumnState.Settings)), !Model.IsReady));
+                () => _session.PushView(Model, ColumnState.Settings, nameof(ColumnState.Settings)), !Model.IsReady));
             if (Model.ViewStack.RestoreFocusKey == nameof(ColumnState.Settings))
             {
                 _content.DefaultItem = row;
@@ -806,7 +801,8 @@ namespace YARG.Menu.Overshell
             float height = OvershellColumn.TWO_LINE_ROW_HEIGHT)
         {
             string key = state.ToString();
-            var row = _content.Add(CardMenuItem.Button(header, body, () => PushView(state, key), enabled));
+            var row = _content.Add(CardMenuItem.Button(header, body,
+                () => _session.PushView(Model, state, key), enabled));
             row.Height = height;
             if (enabled && Model.ViewStack.RestoreFocusKey == key)
             {
