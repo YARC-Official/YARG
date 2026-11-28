@@ -697,6 +697,7 @@ namespace YARG.Menu.Overshell
         private void StyleRows()
         {
             _dividers.Clear();
+            float dividerThickness = GetOneScreenPixel();
             foreach (Transform row in Rows)
             {
                 if (!row.gameObject.activeSelf)
@@ -714,7 +715,7 @@ namespace YARG.Menu.Overshell
                 GameObject divider = null;
                 if (_dividers.Count > 0)
                 {
-                    divider = AddDivider(row);
+                    divider = AddDivider(row, dividerThickness);
                     if (background != null)
                     {
                         divider.transform.SetSiblingIndex(background.GetSiblingIndex() + 1);
@@ -725,7 +726,22 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static GameObject AddDivider(Transform row)
+        /// <summary>
+        /// Returns the canvas size of one screen pixel. A thinner divider can fall between pixels and disappear
+        /// when the canvas is scaled down.
+        /// </summary>
+        private float GetOneScreenPixel()
+        {
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null)
+            {
+                return 1f;
+            }
+
+            return 1f / canvas.rootCanvas.scaleFactor;
+        }
+
+        private static GameObject AddDivider(Transform row, float thickness)
         {
             var divider = new GameObject("Divider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             var rect = (RectTransform) divider.transform;
@@ -733,7 +749,7 @@ namespace YARG.Menu.Overshell
             rect.anchorMin = new Vector2(0f, 1f);
             rect.anchorMax = Vector2.one;
             rect.pivot = new Vector2(0.5f, 1f);
-            rect.offsetMin = new Vector2(0f, -1f);
+            rect.offsetMin = new Vector2(0f, -thickness);
             rect.offsetMax = Vector2.zero;
 
             var image = divider.GetComponent<Image>();
