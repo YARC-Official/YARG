@@ -160,11 +160,15 @@ namespace YARG.Menu.Overshell
             var columns = new List<OvershellColumnModel>(PlayerContainer.Players.Count);
             foreach (var player in PlayerContainer.Players)
             {
-                var column = CreateColumn(player);
-                columns.Add(column);
+                columns.Add(new OvershellColumnModel { Player = player });
             }
 
             _seating.SeatColumns(columns);
+            foreach (var column in columns)
+            {
+                InitializeColumnForMode(column);
+            }
+
             SyncColumnsAndSlots();
         }
 
