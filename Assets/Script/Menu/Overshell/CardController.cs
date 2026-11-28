@@ -30,7 +30,7 @@ namespace YARG.Menu.Overshell
         private readonly SettingsRows _settingsRows;
 
         private ColumnState _builtState;
-        private CardMenuItem _editing;
+        private CardMenuItem _editingItem;
         private CardMenuItem _readyItem;
         private CardMenuItem _difficultyItem;
         private CardMenuItem _moveLeftItem;
@@ -77,7 +77,7 @@ namespace YARG.Menu.Overshell
             int? previousIndex = View.SelectedIndex;
             bool sameState = _builtState == State;
 
-            _editing = null;
+            _editingItem = null;
             BuildContent();
 
             _builtState = State;
@@ -90,39 +90,11 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Rebuilds the card, then slides it up from where its top edge was before.
-        /// </summary>
-        private void RebuildFromCurrentTop()
-        {
-            float top = View.TopEdge;
-            Rebuild();
-            View.RiseFrom(top - View.Card.rect.height);
-        }
-
-        /// <summary>
         /// Sizes the card to its rows, up to the height of the band area.
         /// </summary>
         public void FitRows()
         {
             View.Fit(Model.IsCollapsed, _getMaxCardHeight());
-        }
-
-        /// <summary>
-        /// Shows the card after the player's state changed between ready and not ready.
-        /// </summary>
-        private void ApplyReadyVisuals()
-        {
-            if (Ready)
-            {
-                View.SlideDownAndCollapse(Rebuild);
-                return;
-            }
-
-            RebuildFromCurrentTop();
-            if (_readyItem != null)
-            {
-                View.Select(_readyItem);
-            }
         }
 
         /// <summary>
@@ -173,7 +145,7 @@ namespace YARG.Menu.Overshell
             {
                 if (!StopEditing())
                 {
-                    _editing = selected;
+                    _editingItem = selected;
                     View.SetEditing(selected, true);
                 }
 
@@ -188,9 +160,9 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void NavigateVertical(int direction, bool isRepeat)
         {
-            if (_editing != null)
+            if (_editingItem != null)
             {
-                View.Step(_editing, -direction);
+                View.Step(_editingItem, -direction);
                 return;
             }
 
@@ -268,15 +240,43 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        /// <summary>
+        /// Shows the card after the player's state changed between ready and not ready.
+        /// </summary>
+        private void ApplyReadyVisuals()
+        {
+            if (Ready)
+            {
+                View.SlideDownAndCollapse(Rebuild);
+                return;
+            }
+
+            RebuildFromCurrentTop();
+            if (_readyItem != null)
+            {
+                View.Select(_readyItem);
+            }
+        }
+
+        /// <summary>
+        /// Rebuilds the card, then slides it up from where its top edge was before.
+        /// </summary>
+        private void RebuildFromCurrentTop()
+        {
+            float top = View.TopEdge;
+            Rebuild();
+            View.RiseFrom(top - View.Card.rect.height);
+        }
+
         private bool StopEditing()
         {
-            if (_editing == null)
+            if (_editingItem == null)
             {
                 return false;
             }
 
-            View.SetEditing(_editing, false);
-            _editing = null;
+            View.SetEditing(_editingItem, false);
+            _editingItem = null;
             return true;
         }
 
@@ -306,7 +306,7 @@ namespace YARG.Menu.Overshell
 
         private void OnSelectionChanged(CardMenuItem selected, bool fromMouse)
         {
-            if (_editing != null && selected != _editing)
+            if (_editingItem != null && selected != _editingItem)
             {
                 StopEditing();
             }
@@ -436,8 +436,9 @@ namespace YARG.Menu.Overshell
             bool isCurrent = Player != null && profile == Player.Profile;
             bool isTaken = !isCurrent && PlayerContainer.IsProfileTaken(profile);
 
+            bool isSelectable = !isTaken;
             var row = _content.Add(CardMenuItem.Button(profile.Name, () => ProfileChosen?.Invoke(this, profile),
-                !isTaken));
+                isSelectable));
             row.Style = CardRowStyle.Profile;
             row.Height = OvershellColumn.PROFILE_ROW_HEIGHT;
             row.Avatar = profile;
@@ -472,8 +473,8 @@ namespace YARG.Menu.Overshell
                 _content.Add(CardMenuItem.Label(Model.WarningMessage)).TextColor = WARNING_COLOR;
             }
 
-            _readyItem = _content.Add(CardMenuItem.Button(
-                Localize.Key("Menu.DifficultySelect.Band", Model.IsReady ? "Unready" : "Ready"),
+            string readyKey = Model.IsReady ? "Unready" : "Ready";
+            _readyItem = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band", readyKey),
                 ToggleReady));
             _readyItem.Style = CardRowStyle.Ready;
 
@@ -554,7 +555,8 @@ namespace YARG.Menu.Overshell
 
             var sameWay = direction < 0 ? _moveLeftItem : _moveRightItem;
             var otherWay = direction < 0 ? _moveRightItem : _moveLeftItem;
-            View.TrySelect(_session.CanMoveColumn(Model, direction) ? sameWay : otherWay);
+            bool canMoveSameWayAgain = _session.CanMoveColumn(Model, direction);
+            View.TrySelect(canMoveSameWayAgain ? sameWay : otherWay);
         }
 
         private void AddInstrumentRow()
@@ -820,6 +822,5 @@ namespace YARG.Menu.Overshell
         {
             return OvershellColumn.TWO_LINE_ROW_HEIGHT + Mathf.Max(0, lineCount - 1) * MODIFIER_LINE_HEIGHT;
         }
-
     }
 }

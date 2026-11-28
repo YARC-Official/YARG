@@ -45,44 +45,8 @@ namespace YARG.Menu.Overshell
         private const int SCROLL_FADE = 28;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
         private const int COLLAPSED_PADDING_TRIM = 19;
+        private const float SCROLL_EDGE_TOLERANCE = 0.5f;
         private static readonly Color DIVIDER_COLOR = new Color(0f, 0.48f, 0.72f, 0.3f);
-
-        [SerializeField]
-        private RectTransform _card;
-        [SerializeField]
-        private VerticalLayoutGroup _cardLayout;
-        [SerializeField]
-        private Image _border;
-        [SerializeField]
-        private TextMeshProUGUI _heading;
-        [SerializeField]
-        private Image _icon;
-        [SerializeField]
-        private ScrollRect _scroll;
-        [SerializeField]
-        private VerticalLayoutGroup _rowLayout;
-        [SerializeField]
-        private LayoutElement _viewportLayout;
-        [SerializeField]
-        private LayoutElement _layout;
-        [SerializeField]
-        private NavigationGroup _nav;
-
-        [Space]
-        [SerializeField]
-        private DifficultyItem _itemPrefab;
-        [SerializeField]
-        private DifficultyItem _readyPrefab;
-        [SerializeField]
-        private DifficultyItem _smallPrefab;
-        [SerializeField]
-        private DifficultyItem _profilePrefab;
-        [SerializeField]
-        private ModifierItem _modifierPrefab;
-        [SerializeField]
-        private Sprite _profileGenericSprite;
-        [SerializeField]
-        private Sprite _profileBotSprite;
 
         private sealed class ShownRow
         {
@@ -104,6 +68,50 @@ namespace YARG.Menu.Overshell
                 Divider = divider;
             }
         }
+
+        [Header("Card")]
+        [SerializeField]
+        private RectTransform _card;
+        [SerializeField]
+        private VerticalLayoutGroup _cardLayout;
+        [SerializeField]
+        private LayoutElement _layout;
+        [SerializeField]
+        private Image _border;
+
+        [Header("Heading")]
+        [SerializeField]
+        private TextMeshProUGUI _heading;
+        [SerializeField]
+        private Image _icon;
+
+        [Header("Rows")]
+        [SerializeField]
+        private ScrollRect _scroll;
+        [SerializeField]
+        private VerticalLayoutGroup _rowLayout;
+        [SerializeField]
+        private LayoutElement _viewportLayout;
+        [SerializeField]
+        private NavigationGroup _nav;
+
+        [Header("Row Prefabs")]
+        [SerializeField]
+        private DifficultyItem _itemPrefab;
+        [SerializeField]
+        private DifficultyItem _readyPrefab;
+        [SerializeField]
+        private DifficultyItem _smallPrefab;
+        [SerializeField]
+        private DifficultyItem _profilePrefab;
+        [SerializeField]
+        private ModifierItem _modifierPrefab;
+
+        [Header("Profile Avatars")]
+        [SerializeField]
+        private Sprite _profileGenericSprite;
+        [SerializeField]
+        private Sprite _profileBotSprite;
 
         private readonly List<ShownRow> _shownRows = new();
         private readonly List<DividerEntry> _dividers = new();
@@ -217,11 +225,11 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            for (int i = 0; i < _nav.Navigatables.Count; i++)
+            for (int navIndex = 0; navIndex < _nav.Navigatables.Count; navIndex++)
             {
-                if (_nav.Navigatables[i] == navigatable)
+                if (_nav.Navigatables[navIndex] == navigatable)
                 {
-                    _nav.SelectAt(i);
+                    _nav.SelectAt(navIndex);
                     return true;
                 }
             }
@@ -250,10 +258,13 @@ namespace YARG.Menu.Overshell
         public void SetEditing(CardMenuItem item, bool editing)
         {
             var shown = FindShownRow(item);
-            if (shown?.Row != null)
+            if (shown?.Row == null)
             {
-                shown.Row.SetBodyColor(editing ? READY_COLOR : null);
+                return;
             }
+
+            Color? bodyColor = editing ? READY_COLOR : null;
+            shown.Row.SetBodyColor(bodyColor);
         }
 
         /// <summary>
@@ -535,8 +546,7 @@ namespace YARG.Menu.Overshell
 
         private void AddButton(CardMenuItem item)
         {
-            var prefab = PrefabFor(item.Style);
-            var row = Object.Instantiate(prefab != null ? prefab : _itemPrefab, Rows);
+            var row = Object.Instantiate(PrefabFor(item.Style), Rows);
 
             bool isStepper = item.Kind == CardMenuItemKind.Stepper;
             string body = isStepper ? FormatStepper(item.Value()) : item.Body;
@@ -557,7 +567,8 @@ namespace YARG.Menu.Overshell
                 _nav.AddNavigatable(row.Button);
             }
 
-            var shown = new ShownRow { Item = item, Row = row, Navigatable = item.Enabled ? row.Button : null };
+            var navigatable = item.Enabled ? row.Button : null;
+            var shown = new ShownRow { Item = item, Row = row, Navigatable = navigatable };
             _shownRows.Add(shown);
 
             if (item.Avatar != null)
@@ -637,13 +648,15 @@ namespace YARG.Menu.Overshell
 
         private DifficultyItem PrefabFor(CardRowStyle style)
         {
-            return style switch
+            var prefab = style switch
             {
                 CardRowStyle.Small   => _smallPrefab,
                 CardRowStyle.Ready   => _readyPrefab,
                 CardRowStyle.Profile => _profilePrefab,
                 _                    => _itemPrefab,
             };
+
+            return prefab != null ? prefab : _itemPrefab;
         }
 
         private void SelectInitial(CardContent content, int? restoreIndex)
@@ -768,18 +781,19 @@ namespace YARG.Menu.Overshell
             var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(_scroll.viewport, item);
             var view = _scroll.viewport.rect;
 
-            float y = rows.anchoredPosition.y;
+            float scrollY = rows.anchoredPosition.y;
             if (bounds.max.y > view.yMax)
             {
-                y -= bounds.max.y - view.yMax;
+                scrollY -= bounds.max.y - view.yMax;
             }
             else if (bounds.min.y < view.yMin)
             {
-                y += view.yMin - bounds.min.y;
+                scrollY += view.yMin - bounds.min.y;
             }
 
             float maxScroll = Mathf.Max(0f, rows.rect.height - view.height);
-            rows.anchoredPosition = new Vector2(0f, Mathf.Clamp(y, 0f, maxScroll));
+            float clampedScrollY = Mathf.Clamp(scrollY, 0f, maxScroll);
+            rows.anchoredPosition = new Vector2(0f, clampedScrollY);
         }
 
         private void UpdateScrollbarLayout(bool scrollable)
@@ -794,11 +808,13 @@ namespace YARG.Menu.Overshell
 
         private void UpdateScrollFade()
         {
-            float hidden = Rows.rect.height - _scroll.viewport.rect.height;
-            float offset = Rows.anchoredPosition.y;
-            bool atTop = offset <= 0.5f;
-            bool atBottom = offset >= hidden - 0.5f;
-            _viewportMask.padding = new Vector4(0f, atBottom ? -SCROLL_FADE : 0f, 0f, atTop ? -SCROLL_FADE : 0f);
+            float maxScroll = Rows.rect.height - _scroll.viewport.rect.height;
+            float scrollY = Rows.anchoredPosition.y;
+            bool isAtTop = scrollY <= SCROLL_EDGE_TOLERANCE;
+            bool isAtBottom = scrollY >= maxScroll - SCROLL_EDGE_TOLERANCE;
+            float bottomFade = isAtBottom ? -SCROLL_FADE : 0f;
+            float topFade = isAtTop ? -SCROLL_FADE : 0f;
+            _viewportMask.padding = new Vector4(0f, bottomFade, 0f, topFade);
         }
 
         private void WrapLongRows()

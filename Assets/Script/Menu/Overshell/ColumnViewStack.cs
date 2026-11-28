@@ -76,7 +76,7 @@ namespace YARG.Menu.Overshell
                 ColumnState.Main       => !ready,
                 ColumnState.SittingOut => true,
                 ColumnState.Instrument => _history.Count == 0,
-                _                          => false,
+                _                      => false,
             };
         }
 
@@ -87,7 +87,7 @@ namespace YARG.Menu.Overshell
                 ColumnState.ChooseProfile => false,
                 ColumnState.SittingOut    => false,
                 ColumnState.Instrument    => _history.Count > 0 && _history.Peek().State == ColumnState.Main,
-                _                             => true,
+                _                         => true,
             };
         }
 

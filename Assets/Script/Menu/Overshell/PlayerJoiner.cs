@@ -11,8 +11,16 @@ using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
+    /// <summary>
+    /// Creates players for joins in progress and undoes them when a join is cancelled: tracks which device and
+    /// profile each joining player borrowed, and keeps the band from reacting to its own player add/remove events.
+    /// </summary>
     internal sealed class PlayerJoiner
     {
+        private const string NEW_PROFILE_NAME = "New Profile";
+        private const float NEW_PROFILE_NOTE_SPEED = 5f;
+        private const float NEW_PROFILE_HIGHWAY_LENGTH = 1f;
+
         private static readonly GameMode[] NEW_PROFILE_MODES =
         {
             GameMode.FiveFretGuitar,
@@ -206,9 +214,9 @@ namespace YARG.Menu.Overshell
             var instrument = mode.PossibleInstruments()[0];
             var profile = new YargProfile
             {
-                Name = PlayerContainer.GetUniqueProfileName("New Profile"),
-                NoteSpeed = 5,
-                HighwayLength = 1,
+                Name = PlayerContainer.GetUniqueProfileName(NEW_PROFILE_NAME),
+                NoteSpeed = NEW_PROFILE_NOTE_SPEED,
+                HighwayLength = NEW_PROFILE_HIGHWAY_LENGTH,
                 GameMode = mode,
                 CurrentInstrument = instrument,
                 PreferredInstrument = instrument,

@@ -30,18 +30,21 @@ namespace YARG.Menu.Overshell
         internal const float JOIN_STRIP_HEIGHT = 72f;
         private const int OPEN_CARD_SORTING_ORDER = 107;
 
+        [Header("Band Strip")]
         [SerializeField]
         private RectTransform _band;
+        [SerializeField]
+        private OvershellColumn _columnPrefab;
         [SerializeField]
         private LayoutElement _joinSlot;
         [SerializeField]
         private RectTransform _joinCard;
+
+        [Header("Footer")]
         [SerializeField]
         private TextMeshProUGUI _footer;
         [SerializeField]
         private RectTransform _footerBackground;
-        [SerializeField]
-        private OvershellColumn _columnPrefab;
 
         private readonly OvershellSession _session = new();
         private readonly Dictionary<OvershellColumnModel, CardController> _cardsByModel = new();
@@ -50,7 +53,7 @@ namespace YARG.Menu.Overshell
         private readonly List<OvershellColumnModel> _cancelJoinBuffer = new();
 
         private JoinSlotStrip _joinSlots;
-        private CardController _profilesInUse;
+        private CardController _profilesInUseCard;
         private LayoutElement _profilesInUseSlot;
         private HorizontalLayoutGroup _bandLayout;
         private Action _startSong;
@@ -74,6 +77,52 @@ namespace YARG.Menu.Overshell
             _session.ColumnsChanged += OnSessionColumnsChanged;
         }
 
+        private void OnEnable()
+        {
+            Subscribe();
+        }
+
+        private void OnDisable()
+        {
+            CancelStartDelay();
+            Unsubscribe();
+        }
+
+        private void OnDestroy()
+        {
+            _session.ColumnsChanged -= OnSessionColumnsChanged;
+            CancelStartDelay();
+            Unsubscribe();
+        }
+
+        private void Update()
+        {
+            if (!_session.IsOpen)
+            {
+                return;
+            }
+
+            _session.DrainPendingJoins(_joinedBuffer);
+            if (_joinedBuffer.Count > 0)
+            {
+                CaptureCardPositions();
+                for (int joinIndex = 0; joinIndex < _joinedBuffer.Count; joinIndex++)
+                {
+                    var joined = _joinedBuffer[joinIndex];
+                    FinishJoin(joined.Column, joined.ReplacedSlotIndex);
+                }
+            }
+
+            if (_session.StartPending)
+            {
+                _session.ConsumeStartPending();
+                StartSong();
+            }
+
+            RefitOnBandResize();
+            UpdateSortingOrder();
+        }
+
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,
             Action startSong)
         {
@@ -94,26 +143,6 @@ namespace YARG.Menu.Overshell
             OpenSession(songs: null, currentSong: null, isCareer: false, isEverywhere: true, canEngage: canEngage);
             Navigator.Instance.InputInterceptor = InterceptEverywhereInput;
             ListenForPlayers();
-        }
-
-        private void OpenSession(List<SongEntry> songs, SongEntry currentSong, bool isCareer, bool isEverywhere,
-            Func<bool> canEngage)
-        {
-            _joinSlot.gameObject.SetActive(false);
-            _band.gameObject.SetActive(true);
-            _footer.gameObject.SetActive(!isEverywhere);
-            ShowFooterBackground(!isEverywhere);
-
-            _session.Open(songs, currentSong, isCareer, isEverywhere, canEngage,
-                isDialogShowing: () => DialogManager.Instance.IsDialogShowing,
-                onGameModeChanged: FiltersMenu.ResetIntensityFiltersForProfile);
-        }
-
-        private void ListenForPlayers()
-        {
-            InputManager.UnclaimedDevicePressed = OnUnclaimedDevicePressed;
-            PlayerContainer.PlayerAdded += OnPlayerAdded;
-            PlayerContainer.PlayerRemoved += OnPlayerRemoved;
         }
 
         public void SetHidden(bool hidden)
@@ -162,12 +191,12 @@ namespace YARG.Menu.Overshell
             }
 
             _cardsByModel.Clear();
-            if (_profilesInUse != null)
+            if (_profilesInUseCard != null)
             {
-                Destroy(_profilesInUse.View.gameObject);
+                Destroy(_profilesInUseCard.View.gameObject);
             }
 
-            _profilesInUse = null;
+            _profilesInUseCard = null;
             _profilesInUseSlot = null;
 
             _band.gameObject.SetActive(false);
@@ -180,22 +209,24 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void OnEnable()
+        private void OpenSession(List<SongEntry> songs, SongEntry currentSong, bool isCareer, bool isEverywhere,
+            Func<bool> canEngage)
         {
-            Subscribe();
+            _joinSlot.gameObject.SetActive(false);
+            _band.gameObject.SetActive(true);
+            _footer.gameObject.SetActive(!isEverywhere);
+            ShowFooterBackground(!isEverywhere);
+
+            _session.Open(songs, currentSong, isCareer, isEverywhere, canEngage,
+                isDialogShowing: () => DialogManager.Instance.IsDialogShowing,
+                onGameModeChanged: FiltersMenu.ResetIntensityFiltersForProfile);
         }
 
-        private void OnDisable()
+        private void ListenForPlayers()
         {
-            CancelStartDelay();
-            Unsubscribe();
-        }
-
-        private void OnDestroy()
-        {
-            _session.ColumnsChanged -= OnSessionColumnsChanged;
-            CancelStartDelay();
-            Unsubscribe();
+            InputManager.UnclaimedDevicePressed = OnUnclaimedDevicePressed;
+            PlayerContainer.PlayerAdded += OnPlayerAdded;
+            PlayerContainer.PlayerRemoved += OnPlayerRemoved;
         }
 
         private void Subscribe()
@@ -245,34 +276,6 @@ namespace YARG.Menu.Overshell
             {
                 navigator.InputInterceptor = null;
             }
-        }
-
-        private void Update()
-        {
-            if (!_session.IsOpen)
-            {
-                return;
-            }
-
-            _session.DrainPendingJoins(_joinedBuffer);
-            if (_joinedBuffer.Count > 0)
-            {
-                CaptureCardPositions();
-                for (int joinIndex = 0; joinIndex < _joinedBuffer.Count; joinIndex++)
-                {
-                    var joined = _joinedBuffer[joinIndex];
-                    FinishJoin(joined.Column, joined.ReplacedSlotIndex);
-                }
-            }
-
-            if (_session.StartPending)
-            {
-                _session.ConsumeStartPending();
-                StartSong();
-            }
-
-            RefitOnBandResize();
-            UpdateSortingOrder();
         }
 
         private void OnSessionColumnsChanged()
@@ -336,9 +339,9 @@ namespace YARG.Menu.Overshell
 
         private void ApplyColumnWidthsAndFocus(float width)
         {
-            if (_profilesInUse != null)
+            if (_profilesInUseCard != null)
             {
-                _profilesInUse.View.SetWidth(width);
+                _profilesInUseCard.View.SetWidth(width);
             }
 
             bool hasKeyboard = PlayerContainer.HasConnectedKeyboardProfile();
@@ -361,9 +364,9 @@ namespace YARG.Menu.Overshell
         {
             _footer.text = _session.FooterText;
 
-            if (_scheme != null &&
-                _scheme.SetActionDisabled(MenuAction.Green, _session.GreenDisabled) &&
-                HelpBar.Instance != null)
+            bool greenStateChanged = _scheme != null
+                && _scheme.SetActionDisabled(MenuAction.Green, _session.GreenDisabled);
+            if (greenStateChanged && HelpBar.Instance != null)
             {
                 HelpBar.Instance.RefreshDisabledActions(_scheme);
             }
@@ -374,9 +377,9 @@ namespace YARG.Menu.Overshell
             return new NavigationScheme(new()
             {
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
-                    ctx => CardFor(ctx.Player)?.NavigateVertical(-1, ctx.IsRepeat)),
+                    ctx => CardForPlayerOrFocus(ctx.Player)?.NavigateVertical(-1, ctx.IsRepeat)),
                 new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down",
-                    ctx => CardFor(ctx.Player)?.NavigateVertical(1, ctx.IsRepeat)),
+                    ctx => CardForPlayerOrFocus(ctx.Player)?.NavigateVertical(1, ctx.IsRepeat)),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", OnConfirm),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", OnBack),
             }, allowsMusicPlayer: false);
@@ -389,7 +392,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = CardFor(context.Player);
+            var card = CardForPlayerOrFocus(context.Player);
             if (card != null && !card.Expand())
             {
                 card.Confirm();
@@ -403,7 +406,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = CardFor(context.Player);
+            var card = CardForPlayerOrFocus(context.Player);
             if (card == null || card.IsAtTopLevel)
             {
                 MenuManager.Instance.PopMenu();
@@ -423,21 +426,25 @@ namespace YARG.Menu.Overshell
                 _                => 0,
             };
 
-            if (direction != 0 && !_session.IsStartingSong)
+            if (direction == 0)
             {
-                var card = CardFor(context.Player);
+                return;
+            }
+
+            if (!_session.IsStartingSong)
+            {
+                var card = CardForPlayerOrFocus(context.Player);
                 if (card != null && card.AdjustSelection(direction))
                 {
                     return;
                 }
             }
 
-            if (direction == 0 || context.Player != null || _cardsByModel.Count == 0)
+            bool isSharedNavigation = context.Player == null;
+            if (isSharedNavigation && _cardsByModel.Count > 0)
             {
-                return;
+                _session.MoveFocus(direction);
             }
-
-            _session.MoveFocus(direction);
         }
 
         private bool InterceptEverywhereInput(NavigationContext context)
@@ -447,7 +454,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var card = FindCard(context.Player);
+            var card = FindPlayerCard(context.Player);
             if (card == null)
             {
                 return IsMenuExitAction(context.Action) && _session.AnyEverywhereColumnOpen();
@@ -516,16 +523,24 @@ namespace YARG.Menu.Overshell
             return action is MenuAction.Green or MenuAction.Red;
         }
 
-        private CardController CardFor(YargPlayer player)
+        private CardController CardForPlayerOrFocus(YargPlayer player)
         {
-            var model = _session.ColumnFor(player);
-            return model != null && _cardsByModel.TryGetValue(model, out var card) ? card : null;
+            return CardOf(_session.ColumnFor(player));
         }
 
-        private CardController FindCard(YargPlayer player)
+        private CardController FindPlayerCard(YargPlayer player)
         {
-            var model = _session.FindColumn(player);
-            return model != null && _cardsByModel.TryGetValue(model, out var card) ? card : null;
+            return CardOf(_session.FindColumn(player));
+        }
+
+        private CardController CardOf(OvershellColumnModel model)
+        {
+            if (model == null || !_cardsByModel.TryGetValue(model, out var card))
+            {
+                return null;
+            }
+
+            return card;
         }
 
         private bool OnUnclaimedDevicePressed(InputDevice device)
@@ -568,7 +583,7 @@ namespace YARG.Menu.Overshell
 
         private void ChooseJoinProfile(CardController card, YargProfile profile)
         {
-            if (card == _profilesInUse)
+            if (card == _profilesInUseCard)
             {
                 ChooseProfileForPendingSlot(profile);
                 return;
@@ -599,9 +614,9 @@ namespace YARG.Menu.Overshell
 
         private void RefreshProfilePickers(CardController changed)
         {
-            if (_profilesInUse != null)
+            if (_profilesInUseCard != null)
             {
-                _profilesInUse.Rebuild();
+                _profilesInUseCard.Rebuild();
             }
 
             foreach (var card in _cardsByModel.Values)
@@ -652,7 +667,7 @@ namespace YARG.Menu.Overshell
             view.SetWidth(slot.preferredWidth);
             card.ShowProfilesInUse();
 
-            _profilesInUse = card;
+            _profilesInUseCard = card;
             _profilesInUseSlot = slot;
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(view.Card);
@@ -661,12 +676,12 @@ namespace YARG.Menu.Overshell
 
         private void CloseProfilesInUse()
         {
-            if (_profilesInUse != null)
+            if (_profilesInUseCard != null)
             {
-                _profilesInUse.View.DismissAndDestroy();
+                _profilesInUseCard.View.DismissAndDestroy();
             }
 
-            _profilesInUse = null;
+            _profilesInUseCard = null;
             _profilesInUseSlot = null;
             _session.CloseProfilePicker();
         }
@@ -758,9 +773,9 @@ namespace YARG.Menu.Overshell
                 card.FitRows();
             }
 
-            if (_profilesInUse != null)
+            if (_profilesInUseCard != null)
             {
-                _profilesInUse.FitRows();
+                _profilesInUseCard.FitRows();
             }
         }
 
@@ -776,8 +791,9 @@ namespace YARG.Menu.Overshell
                 _bandSortingOrder = _bandCanvas.sortingOrder;
             }
 
-            bool raise = _session.IsEverywhere && (_session.HasPendingProfilePicker || AnyCardExpanded());
-            _bandCanvas.sortingOrder = raise ? OPEN_CARD_SORTING_ORDER : _bandSortingOrder;
+            bool isCardOpen = _session.HasPendingProfilePicker || AnyCardExpanded();
+            bool shouldRaiseAboveMenus = _session.IsEverywhere && isCardOpen;
+            _bandCanvas.sortingOrder = shouldRaiseAboveMenus ? OPEN_CARD_SORTING_ORDER : _bandSortingOrder;
         }
 
         private bool AnyCardExpanded()
@@ -806,11 +822,11 @@ namespace YARG.Menu.Overshell
             _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, helpBar.rect.height);
         }
 
-        private float GetColumnWidth(int slots)
+        private float GetColumnWidth(int slotCount)
         {
             float spacing = _bandLayout != null ? _bandLayout.spacing : 0f;
-            float available = _band.rect.width - spacing * (slots - 1);
-            return Mathf.Min(MAX_COLUMN_WIDTH, available / slots);
+            float available = _band.rect.width - spacing * (slotCount - 1);
+            return Mathf.Min(MAX_COLUMN_WIDTH, available / slotCount);
         }
 
         private void CaptureCardPositions()

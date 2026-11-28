@@ -14,6 +14,9 @@ using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
+    /// <summary>
+    /// One player's column in the overshell: who it belongs to, which screen it shows, and its ready state.
+    /// </summary>
     internal sealed class OvershellColumnModel
     {
         public YargPlayer Player { get; set; }
@@ -55,6 +58,10 @@ namespace YARG.Menu.Overshell
         }
     }
 
+    /// <summary>
+    /// Owns who is in the overshell and the rules for joining, leaving, readying up, and picking instruments.
+    /// Views react to <see cref="ColumnsChanged"/> and each column's rebuild requests.
+    /// </summary>
     internal sealed class OvershellSession
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
@@ -91,14 +98,25 @@ namespace YARG.Menu.Overshell
         public bool CanEngage => _canEngage != null && _canEngage();
         public bool HasPendingProfilePicker { get; private set; }
 
-        public bool CanClickCards =>
-            !IsStartingSong
-            && (_isDialogShowing == null || !_isDialogShowing())
-            && (!IsEverywhere || (!Hidden && CanEngage));
+        public bool CanClickCards
+        {
+            get
+            {
+                if (IsStartingSong || IsDialogShowing)
+                {
+                    return false;
+                }
+
+                bool isEverywhereEngaged = !Hidden && CanEngage;
+                return !IsEverywhere || isEverywhereEngaged;
+            }
+        }
 
         public bool IsJoinBlocked => !CanClickCards || IsFull || HasPendingProfilePicker;
 
         public OvershellColumnModel FocusedColumn => _seating.FocusedColumn;
+
+        private bool IsDialogShowing => _isDialogShowing != null && _isDialogShowing();
 
         public event Action ColumnsChanged;
 
@@ -483,24 +501,6 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        private bool TryStartJoinWithDevice(InputDevice device, out OvershellColumnModel column, out int replacedSlotIndex)
-        {
-            column = null;
-            replacedSlotIndex = -1;
-            if (PlayerContainer.IsControllerTaken(device))
-            {
-                return false;
-            }
-
-            if (!_joiner.TryAttachWithDevice(device, out var player, out var join))
-            {
-                return false;
-            }
-
-            column = InsertJoiningColumn(player, join, targetSlotIndex: -1, out replacedSlotIndex);
-            return true;
-        }
-
         public bool TryStartJoinWithoutDevice(int slotIndex, YargProfile chosen, out OvershellColumnModel column,
             out bool needsProfilePicker, out int replacedSlotIndex)
         {
@@ -730,6 +730,24 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
+            return true;
+        }
+
+        private bool TryStartJoinWithDevice(InputDevice device, out OvershellColumnModel column, out int replacedSlotIndex)
+        {
+            column = null;
+            replacedSlotIndex = -1;
+            if (PlayerContainer.IsControllerTaken(device))
+            {
+                return false;
+            }
+
+            if (!_joiner.TryAttachWithDevice(device, out var player, out var join))
+            {
+                return false;
+            }
+
+            column = InsertJoiningColumn(player, join, targetSlotIndex: -1, out replacedSlotIndex);
             return true;
         }
 

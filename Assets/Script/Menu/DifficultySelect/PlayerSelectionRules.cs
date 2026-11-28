@@ -12,6 +12,10 @@ using YARG.Player;
 
 namespace YARG.Menu.DifficultySelect
 {
+    /// <summary>
+    /// Song-aware rules for what a player can pick: playable instruments and difficulties, modifiers, and the
+    /// summary text shown for each choice. Shared by the difficulty select menu and the overshell.
+    /// </summary>
     public static class PlayerSelectionRules
     {
         // Modifiers relocated from the Modifiers menu to the Accessibility menu.
@@ -30,6 +34,13 @@ namespace YARG.Menu.DifficultySelect
             Instrument.SixFretRhythm,
             Instrument.SixFretCoopGuitar,
         };
+
+        private const int HIGH_TIER_INTENSITY = 5;
+        private const int TOP_TIER_INTENSITY = 6;
+        private const string HIGH_TIER_COLOR = "#FF8400";
+        private const string TOP_TIER_COLOR = "#FB443F";
+        private const int TIER_LINE_FONT_SIZE = 18;
+        private const string TIER_LINE_COLOR = "#FFFFFF80";
 
         public static void PickInstrument(YargProfile profile, Instrument instrument,
             IReadOnlyCollection<Instrument> availableInstruments, int maxHarmonyIndex)
@@ -82,17 +93,17 @@ namespace YARG.Menu.DifficultySelect
             // Get the possible difficulties for the player's instrument in the song
             foreach (var difficulty in EnumExtensions<Difficulty>.Values)
             {
-                bool invalidDifficulty = false;
+                bool isMissingFromAnySong = false;
                 foreach (var song in songs)
                 {
                     if (!HasPlayableDifficulty(song, profile.CurrentInstrument, difficulty))
                     {
-                        invalidDifficulty = true;
+                        isMissingFromAnySong = true;
                         break;
                     }
                 }
 
-                if (!invalidDifficulty)
+                if (!isMissingFromAnySong)
                 {
                     possibleDifficulties.Add(difficulty);
                 }
@@ -100,26 +111,28 @@ namespace YARG.Menu.DifficultySelect
 
             // TODO: Handle difficulty fallback better in play a show mode
 
-            var diff = (int) profile.DifficultyFallback;
-            while (diff >= (int) Difficulty.Beginner && !possibleDifficulties.Contains((Difficulty) diff))
+            var candidateDifficulty = (int) profile.DifficultyFallback;
+            while (candidateDifficulty >= (int) Difficulty.Beginner
+                && !possibleDifficulties.Contains((Difficulty) candidateDifficulty))
             {
-                --diff;
+                --candidateDifficulty;
             }
 
-            if (diff < (int) Difficulty.Beginner)
+            bool foundEasierDifficulty = candidateDifficulty >= (int) Difficulty.Beginner;
+            if (!foundEasierDifficulty)
             {
-                diff = (int) profile.DifficultyFallback;
-                while (diff < (int) Difficulty.ExpertPlus)
+                candidateDifficulty = (int) profile.DifficultyFallback;
+                while (candidateDifficulty < (int) Difficulty.ExpertPlus)
                 {
-                    ++diff;
-                    if (possibleDifficulties.Contains((Difficulty) diff))
+                    ++candidateDifficulty;
+                    if (possibleDifficulties.Contains((Difficulty) candidateDifficulty))
                     {
                         break;
                     }
                 }
             }
 
-            profile.CurrentDifficulty = (Difficulty) diff;
+            profile.CurrentDifficulty = (Difficulty) candidateDifficulty;
         }
 
         public static Modifier CollectPossibleModifiers(YargProfile profile, List<Modifier> possibleModifiers)
@@ -166,6 +179,11 @@ namespace YARG.Menu.DifficultySelect
                 return $"{name} (5-Lane)";
             }
             return name;
+        }
+
+        public static bool IsVocalsInstrument(Instrument instrument)
+        {
+            return instrument is Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals;
         }
 
         public static bool SongHasInstrument(SongEntry entry, Instrument instrument)
@@ -326,7 +344,8 @@ namespace YARG.Menu.DifficultySelect
         {
             var tierValues = song[instrument];
 
-            if (instrument is Instrument.Harmony or Instrument.PartyVocals && !tierValues.IsActive())
+            bool readsHarmonyVocals = instrument is Instrument.Harmony or Instrument.PartyVocals;
+            if (readsHarmonyVocals && !tierValues.IsActive())
             {
                 tierValues = song[Instrument.Vocals];
             }
@@ -351,9 +370,9 @@ namespace YARG.Menu.DifficultySelect
             // at 5, the ring segments' red at 6+.
             return values.Intensity switch
             {
-                >= 6 => $"<color=#FB443F>{text}</color>",
-                5    => $"<color=#FF8400>{text}</color>",
-                _    => text,
+                >= TOP_TIER_INTENSITY => $"<color={TOP_TIER_COLOR}>{text}</color>",
+                HIGH_TIER_INTENSITY   => $"<color={HIGH_TIER_COLOR}>{text}</color>",
+                _                     => text,
             };
         }
 
@@ -361,8 +380,9 @@ namespace YARG.Menu.DifficultySelect
         // second line (mirroring the header text style).
         public static string GetInstrumentLabelWithTier(SongEntry song, Instrument instrument, GameMode gameMode)
         {
+            string tierLabel = GetTierLabel(GetTierValues(song, instrument));
             return GetInstrumentDisplayName(instrument, gameMode)
-                + $"\n<size=18><color=#FFFFFF80>{GetTierLabel(GetTierValues(song, instrument))}</color></size>";
+                + $"\n<size={TIER_LINE_FONT_SIZE}><color={TIER_LINE_COLOR}>{tierLabel}</color></size>";
         }
 
         // One positive "No Range Shifts" switch backed by both range
@@ -395,16 +415,6 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        private static string LocalizeHeader(string key)
-        {
-            return Localize.Key("Menu.DifficultySelect", key);
-        }
-
-        public static bool IsVocalsInstrument(Instrument instrument)
-        {
-            return instrument is Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals;
-        }
-
         public static int GetMaxHarmonyIndex(SongEntry currentSong, IReadOnlyList<SongEntry> songs)
         {
             int max = currentSong.VocalsCount;
@@ -413,11 +423,11 @@ namespace YARG.Menu.DifficultySelect
                 return max;
             }
 
-            for (int i = 0; i < songs.Count; i++)
+            for (int songIndex = 0; songIndex < songs.Count; songIndex++)
             {
-                if (songs[i].VocalsCount < max)
+                if (songs[songIndex].VocalsCount < max)
                 {
-                    max = songs[i].VocalsCount;
+                    max = songs[songIndex].VocalsCount;
                 }
             }
 
@@ -517,9 +527,8 @@ namespace YARG.Menu.DifficultySelect
                 return Localize.Key("Menu.DifficultySelect.Band.NeedsController");
             }
 
-            for (int i = 0; i < modeBuffer.Count; i++)
+            foreach (var candidate in modeBuffer)
             {
-                var candidate = modeBuffer[i];
                 if (player.DeviceInfo.HasGameplayBindingsForMode(candidate))
                 {
                     mode = candidate;
@@ -528,6 +537,11 @@ namespace YARG.Menu.DifficultySelect
             }
 
             return Localize.Key("Menu.DifficultySelect.Band.NoBinding");
+        }
+
+        private static string LocalizeHeader(string key)
+        {
+            return Localize.Key("Menu.DifficultySelect", key);
         }
     }
 }
