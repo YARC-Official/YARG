@@ -8,7 +8,6 @@ using UnityEngine.UI;
 using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Core.Song;
-using YARG.Gameplay.HUD;
 using YARG.Input;
 using YARG.Input.Bindings;
 using YARG.Localization;
@@ -30,6 +29,7 @@ namespace YARG.Menu.Overshell
         private const float MAX_COLUMN_WIDTH = 460f;
         internal const float JOIN_STRIP_HEIGHT = 72f;
         private const int OPEN_CARD_SORTING_ORDER = 107;
+        private const float JOIN_RISE_DELAY_SECONDS = StripAnimator.SLIDE_SECONDS * 2f;
 
         [Header("Band Strip")]
         [SerializeField]
@@ -64,17 +64,20 @@ namespace YARG.Menu.Overshell
         private int _bandSortingOrder;
         private float _fittedBandHeight;
         private NavigationScheme _scheme;
+        private DifficultyRing _ringTemplate;
 
-        private DifficultyRing RingTemplate { get; set; }
         private float MaxCardHeight => _overshellStrip.rect.height;
 
         public bool IsOpen => _session.IsOpen;
-        public bool IsEverywhere => _session.IsEverywhere;
 
         private void Awake()
         {
             _bandLayout = _overshellStrip.GetComponent<HorizontalLayoutGroup>();
-            _joinSlots = new JoinSlotStrip(_overshellStrip, _joinSlot, _animator, slot => JoinWithoutDevice(slot));
+            if (_overshellStrip.TryGetComponent(out _bandCanvas))
+            {
+                _bandSortingOrder = _bandCanvas.sortingOrder;
+            }
+            _joinSlots = new JoinSlotStrip(_overshellStrip, _joinSlot, _animator, JoinWithoutDevice);
             _session.ColumnsChanged += OnSessionColumnsChanged;
         }
 
@@ -127,7 +130,7 @@ namespace YARG.Menu.Overshell
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,
             Action startSong)
         {
-            RingTemplate = ringTemplate;
+            _ringTemplate = ringTemplate;
             _startSong = startSong;
 
             OpenSession(songs, currentSong, isCareer, isEverywhere: false, canEngage: null);
@@ -580,7 +583,7 @@ namespace YARG.Menu.Overshell
         {
             var card = SeatCard(model, replacedSlotIndex);
             ShiftCards(shiftDelaySeconds: StripAnimator.SLIDE_SECONDS,
-                riseDelaySeconds: StripAnimator.SLIDE_SECONDS * 2f);
+                riseDelaySeconds: JOIN_RISE_DELAY_SECONDS);
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(card.View.Card);
             card.View.RiseFrom(_joinCard.rect.height - card.View.Card.rect.height);
@@ -733,7 +736,7 @@ namespace YARG.Menu.Overshell
 
         private CardController CreateCardController(OvershellColumnModel model, OvershellColumn view)
         {
-            var card = new CardController(_session, model, view, () => MaxCardHeight, RingTemplate);
+            var card = new CardController(_session, model, view, () => MaxCardHeight, _ringTemplate);
             card.DisconnectRequested += Disconnect;
             card.CloseProfilesInUseRequested += _ => CloseProfilesInUse();
             card.ProfileChosen += ChooseJoinProfile;
@@ -796,12 +799,7 @@ namespace YARG.Menu.Overshell
         {
             if (_bandCanvas == null)
             {
-                if (!_overshellStrip.TryGetComponent(out _bandCanvas))
-                {
-                    return;
-                }
-
-                _bandSortingOrder = _bandCanvas.sortingOrder;
+                return;
             }
 
             bool isCardOpen = _profilesInUseCard != null || AnyCardExpanded();
@@ -824,6 +822,12 @@ namespace YARG.Menu.Overshell
 
         private void ShowFooterBackground(bool show)
         {
+            // The standalone everywhere prefab has no footer background, since it never shows a footer
+            if (_footerBackground == null)
+            {
+                return;
+            }
+
             _footerBackground.gameObject.SetActive(show);
 
             if (!show || HelpBar.Instance == null)

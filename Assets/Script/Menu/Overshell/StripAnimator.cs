@@ -13,6 +13,7 @@ namespace YARG.Menu.Overshell
     {
         internal const float SLIDE_DISTANCE = 900f;
         internal const float SLIDE_SECONDS = 0.3f;
+        private const float POSITION_SETTLE_TOLERANCE = 0.5f;
 
         private readonly struct CardSnapshot
         {
@@ -99,7 +100,7 @@ namespace YARG.Menu.Overshell
             }
 
             float offset = captured ? snapshot.Position - GetSlotPositionX(card) : 0f;
-            bool settled = Mathf.Abs(offset) < 0.5f;
+            bool settled = Mathf.Abs(offset) < POSITION_SETTLE_TOLERANCE;
             card.anchoredPosition = new Vector2(settled ? 0f : offset, card.anchoredPosition.y);
             if (settled)
             {
@@ -158,7 +159,7 @@ namespace YARG.Menu.Overshell
             }
 
             float to = card.sizeDelta.x;
-            if (Mathf.Abs(to - fromWidth) < 0.5f)
+            if (Mathf.Abs(to - fromWidth) < POSITION_SETTLE_TOLERANCE)
             {
                 return;
             }

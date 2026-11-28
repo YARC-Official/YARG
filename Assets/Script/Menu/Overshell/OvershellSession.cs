@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Game;
-using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Gameplay.Visuals;
 using YARG.Localization;
@@ -77,12 +76,12 @@ namespace YARG.Menu.Overshell
         private Func<bool> _isProfilePickerOpen;
         private Action<YargProfile> _onGameModeChanged;
         private Action<bool> _onSaveRequested;
+        private IReadOnlyList<SongEntry> _songs;
+        private bool _isCareer;
 
         public IReadOnlyList<OvershellColumnModel> Slots => _seating.Slots;
         public IReadOnlyList<Instrument> Instruments => _instruments;
-        public IReadOnlyList<SongEntry> Songs { get; private set; }
         public SongEntry CurrentSong { get; private set; }
-        public bool IsCareer { get; private set; }
         public int MaxHarmonyPartCount { get; private set; }
 
         public bool IsOpen { get; private set; }
@@ -112,7 +111,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool IsJoinBlocked => !CanClickCards || IsFull || IsProfilePickerOpen;
+        private bool IsJoinBlocked => !CanClickCards || IsFull || IsProfilePickerOpen;
 
         public OvershellColumnModel FocusedColumn => _seating.FocusedColumn;
 
@@ -125,9 +124,9 @@ namespace YARG.Menu.Overshell
             Func<bool> canEngage, Func<bool> isDialogShowing = null, Func<bool> isProfilePickerOpen = null,
             Action<YargProfile> onGameModeChanged = null, Action<bool> onSaveRequested = null)
         {
-            Songs = songs;
+            _songs = songs;
             CurrentSong = currentSong;
-            IsCareer = isCareer;
+            _isCareer = isCareer;
             IsEverywhere = isEverywhere;
             _canEngage = canEngage;
             _isDialogShowing = isDialogShowing;
@@ -192,7 +191,12 @@ namespace YARG.Menu.Overshell
             }
 
             _pendingJoins.Clear();
+            CancelOrCollapseExpandedColumns(cancelledJoins);
+            return true;
+        }
 
+        private void CancelOrCollapseExpandedColumns(List<OvershellColumnModel> cancelledJoins)
+        {
             var slots = _seating.Slots;
             for (int slotIndex = slots.Count - 1; slotIndex >= 0; slotIndex--)
             {
@@ -212,23 +216,21 @@ namespace YARG.Menu.Overshell
                     column.RequestRebuild();
                 }
             }
-
-            return true;
         }
 
-        public bool IsSittingOut(OvershellColumnModel column)
+        private bool IsSittingOut(OvershellColumnModel column)
         {
             bool isInstrumentMissingPlayable = column.State == ColumnState.Instrument && !HasPlayableInstrument(column);
             return column.State == ColumnState.SittingOut || isInstrumentMissingPlayable;
         }
 
-        public bool IsDecided(OvershellColumnModel column)
+        private bool IsDecided(OvershellColumnModel column)
         {
             bool isReadyOnMain = column.State == ColumnState.Main && column.IsReady;
             return IsSittingOut(column) || isReadyOnMain;
         }
 
-        public bool HasPlayableInstrument(OvershellColumnModel column)
+        private bool HasPlayableInstrument(OvershellColumnModel column)
         {
             foreach (var instrument in _instruments)
             {
@@ -256,7 +258,7 @@ namespace YARG.Menu.Overshell
                 instrument, _otherInstrumentBuffer, out mode, _modeBuffer);
         }
 
-        public void ResetForEverywhere(OvershellColumnModel column)
+        private void ResetForEverywhere(OvershellColumnModel column)
         {
             column.IsReady = false;
             column.WarningMessage = null;
@@ -265,7 +267,7 @@ namespace YARG.Menu.Overshell
             column.ViewStack.SetRoot(ColumnState.Main);
         }
 
-        public void InitializeForSong(OvershellColumnModel column)
+        private void InitializeForSong(OvershellColumnModel column)
         {
             column.Player.Profile.RestoreSavedModifiers();
             column.IsReady = false;
@@ -273,7 +275,7 @@ namespace YARG.Menu.Overshell
             column.IsLocked = false;
             column.IsManuallyCollapsed = false;
 
-            if (IsCareer && column.Player.Profile.IsBot)
+            if (_isCareer && column.Player.Profile.IsBot)
             {
                 column.IsLocked = true;
                 column.ViewStack.SetRoot(ColumnState.SittingOut);
@@ -336,7 +338,7 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public void SetRootState(OvershellColumnModel column, ColumnState state)
+        private void SetRootState(OvershellColumnModel column, ColumnState state)
         {
             column.ViewStack.SetRoot(state);
             column.IsManuallyCollapsed = false;
@@ -614,7 +616,7 @@ namespace YARG.Menu.Overshell
             return removed != null ? RemoveColumn(removed) : -1;
         }
 
-        public int RemoveColumn(OvershellColumnModel column)
+        private int RemoveColumn(OvershellColumnModel column)
         {
             int slotIndex = _seating.Remove(column);
             _joiner.UntrackJoin(column.Player);
@@ -715,11 +717,11 @@ namespace YARG.Menu.Overshell
             IsStartPending = false;
         }
 
-        public void CollectOptions(OvershellColumnModel column)
+        private void CollectOptions(OvershellColumnModel column)
         {
             column.ExcusableModifiers =
                 PlayerSelectionRules.CollectPossibleModifiers(column.Player.Profile, column.Modifiers);
-            PlayerSelectionRules.CollectPossibleDifficulties(column.Player.Profile, Songs, column.Difficulties);
+            PlayerSelectionRules.CollectPossibleDifficulties(column.Player.Profile, _songs, column.Difficulties);
         }
 
         private void InitializeColumnForMode(OvershellColumnModel column)
@@ -858,8 +860,8 @@ namespace YARG.Menu.Overshell
         private void UpdateInstruments()
         {
             var song = CurrentSong;
-            MaxHarmonyPartCount = PlayerSelectionRules.GetMaxHarmonyPartCount(song, Songs);
-            PlayerSelectionRules.CollectSongInstruments(song, Songs, _instruments);
+            MaxHarmonyPartCount = PlayerSelectionRules.GetMaxHarmonyPartCount(song, _songs);
+            PlayerSelectionRules.CollectSongInstruments(song, _songs, _instruments);
         }
     }
 }

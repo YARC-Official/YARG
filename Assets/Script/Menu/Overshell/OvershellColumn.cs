@@ -6,7 +6,6 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Core;
-using YARG.Core.Game;
 using YARG.Gameplay.HUD;
 using YARG.Helpers.Extensions;
 using YARG.Menu.DifficultySelect;
@@ -21,7 +20,7 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class OvershellColumn : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
-        public const float ROW_HEIGHT = 52f;
+        private const float ROW_HEIGHT = 52f;
         public const float TWO_LINE_ROW_HEIGHT = 72f;
         public const float PROFILE_ROW_HEIGHT = 64f;
         public static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
@@ -381,7 +380,11 @@ namespace YARG.Menu.Overshell
         {
             _nav.SelectionChanged -= OnNavSelectionChanged;
             _layout.ignoreLayout = true;
-            gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            if (!TryGetComponent(out CanvasGroup group))
+            {
+                group = gameObject.AddComponent<CanvasGroup>();
+            }
+            group.blocksRaycasts = false;
 
             _card.DOKill();
             _card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
@@ -473,9 +476,9 @@ namespace YARG.Menu.Overshell
             _nav.ClearNavigatables();
             ReleaseAvatars();
             _shownRows.Clear();
-            for (int i = Rows.childCount - 1; i >= 0; i--)
+            for (int childIndex = Rows.childCount - 1; childIndex >= 0; childIndex--)
             {
-                var child = Rows.GetChild(i).gameObject;
+                var child = Rows.GetChild(childIndex).gameObject;
                 child.SetActive(false);
                 Object.Destroy(child);
             }

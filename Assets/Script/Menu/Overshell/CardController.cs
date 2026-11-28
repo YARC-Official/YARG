@@ -34,6 +34,16 @@ namespace YARG.Menu.Overshell
         private CardMenuItem _moveLeftItem;
         private CardMenuItem _moveRightItem;
 
+        public OvershellColumnModel Model { get; }
+        public OvershellColumn View { get; }
+        public ColumnState State => Model.State;
+        public bool IsJoining => Model.IsJoining;
+        public bool IsExpanded => Model.IsExpanded;
+        public bool IsAtTopLevel => Model.IsAtTopLevel;
+
+        private YargPlayer Player => Model.Player;
+        private bool IsReady => Model.IsReady;
+
         public event Action<CardController> DisconnectRequested;
         public event Action<CardController> CloseProfilesInUseRequested;
         public event Action<CardController, YargProfile> ProfileChosen;
@@ -56,16 +66,6 @@ namespace YARG.Menu.Overshell
                 (key, title, choices) => _session.PushView(Model, ColumnState.SettingOptions, key, title, choices),
                 mode => _session.ChangeInputMode(Model, mode));
         }
-
-        public OvershellColumnModel Model { get; }
-        public OvershellColumn View { get; }
-
-        public YargPlayer Player => Model.Player;
-        public ColumnState State => Model.State;
-        public bool IsReady => Model.IsReady;
-        public bool IsJoining => Model.IsJoining;
-        public bool IsExpanded => Model.IsExpanded;
-        public bool IsAtTopLevel => Model.IsAtTopLevel;
 
         /// <summary>
         /// Builds the current screen again and shows it, keeping the selection if the screen did not change.

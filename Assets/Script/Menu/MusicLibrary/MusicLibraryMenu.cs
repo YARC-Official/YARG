@@ -19,7 +19,6 @@ using YARG.Menu.ListMenu;
 using YARG.Menu.Navigation;
 using YARG.Menu.Overshell;
 using YARG.Menu.Persistent;
-using YARG.Menu.Settings;
 using YARG.Player;
 using YARG.Playlists;
 using YARG.Scores;

@@ -10,7 +10,7 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class Seating
     {
-        public const int MIN_SLOTS = 4;
+        private const int MIN_SLOTS = 4;
 
         private static readonly Dictionary<YargPlayer, int> _savedSeats = new();
 

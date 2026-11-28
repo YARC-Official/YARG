@@ -199,19 +199,6 @@ namespace YARG.Menu.ProfileList
             }
         }
 
-        private void RemoveDropdownOption(TMP_Dropdown dropdown, List<Guid> presetsByIndex, Guid guid)
-        {
-            for (int i = presetsByIndex.Count - 1; i >= 0; i--)
-            {
-                if (presetsByIndex[i] == guid)
-                {
-                    dropdown.options.RemoveAt(i);
-                    presetsByIndex.RemoveAt(i);
-                    break;
-                }
-            }
-        }
-
         public void UpdateCenterPane(YargProfile profile, ProfileView profileView)
         {
             Profile = profile;

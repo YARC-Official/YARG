@@ -109,30 +109,35 @@ namespace YARG.Menu.DifficultySelect
                 }
             }
 
-            // TODO: Handle difficulty fallback better in play a show mode
+            profile.CurrentDifficulty = FindFallbackDifficulty(profile.DifficultyFallback, possibleDifficulties);
+        }
 
-            var candidateDifficulty = (int) profile.DifficultyFallback;
+        private static Difficulty FindFallbackDifficulty(Difficulty fallback, List<Difficulty> possibleDifficulties)
+        {
+            // TODO: Handle difficulty fallback better in play a show mode
+            int candidateDifficulty = (int) fallback;
             while (candidateDifficulty >= (int) Difficulty.Beginner
                 && !possibleDifficulties.Contains((Difficulty) candidateDifficulty))
             {
                 --candidateDifficulty;
             }
 
-            bool foundEasierDifficulty = candidateDifficulty >= (int) Difficulty.Beginner;
-            if (!foundEasierDifficulty)
+            if (candidateDifficulty >= (int) Difficulty.Beginner)
             {
-                candidateDifficulty = (int) profile.DifficultyFallback;
-                while (candidateDifficulty < (int) Difficulty.ExpertPlus)
+                return (Difficulty) candidateDifficulty;
+            }
+
+            candidateDifficulty = (int) fallback;
+            while (candidateDifficulty < (int) Difficulty.ExpertPlus)
+            {
+                ++candidateDifficulty;
+                if (possibleDifficulties.Contains((Difficulty) candidateDifficulty))
                 {
-                    ++candidateDifficulty;
-                    if (possibleDifficulties.Contains((Difficulty) candidateDifficulty))
-                    {
-                        break;
-                    }
+                    break;
                 }
             }
 
-            profile.CurrentDifficulty = (Difficulty) candidateDifficulty;
+            return (Difficulty) candidateDifficulty;
         }
 
         public static Modifier CollectPossibleModifiers(YargProfile profile, List<Modifier> possibleModifiers)
@@ -199,7 +204,7 @@ namespace YARG.Menu.DifficultySelect
             };
         }
 
-        public static bool HasPlayableDifficulty(SongEntry entry, in Instrument instrument, in Difficulty difficulty)
+        private static bool HasPlayableDifficulty(SongEntry entry, in Instrument instrument, in Difficulty difficulty)
         {
             // For vocals, insert special difficulties
             if (instrument is Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals)
@@ -213,7 +218,6 @@ namespace YARG.Menu.DifficultySelect
                 return false;
             }
 
-            // Otherwise, we can do this
             return entry[instrument][difficulty] || instrument switch
             {
                 // Allow 5 -> 4-lane conversions to be played on 4-lane
@@ -282,8 +286,15 @@ namespace YARG.Menu.DifficultySelect
             {
                 foreach (var modifier in possibleModifiers)
                 {
-                    if ((modifier & ACCESSIBILITY_MODIFIERS) != 0) continue;
-                    if (!profile.IsModifierActive(modifier)) continue;
+                    if ((modifier & ACCESSIBILITY_MODIFIERS) != 0)
+                    {
+                        continue;
+                    }
+
+                    if (!profile.IsModifierActive(modifier))
+                    {
+                        continue;
+                    }
 
                     text += modifier.ToLocalizedName() + "\n";
                 }
@@ -325,9 +336,20 @@ namespace YARG.Menu.DifficultySelect
 
             foreach (var modifier in possibleModifiers)
             {
-                if ((modifier & ACCESSIBILITY_MODIFIERS) == 0) continue;
-                if (modifier == Modifier.RangeCompress) continue; // covered above
-                if (!profile.IsModifierActive(modifier)) continue;
+                if ((modifier & ACCESSIBILITY_MODIFIERS) == 0)
+                {
+                    continue;
+                }
+
+                if (modifier == Modifier.RangeCompress)
+                {
+                    continue; // covered above
+                }
+
+                if (!profile.IsModifierActive(modifier))
+                {
+                    continue;
+                }
 
                 text += modifier.ToLocalizedName() + "\n";
             }
@@ -461,7 +483,7 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        public static void GetCandidateModes(SongEntry song, YargProfile profile, Instrument instrument,
+        private static void GetCandidateModes(SongEntry song, YargProfile profile, Instrument instrument,
             List<GameMode> destination)
         {
             destination.Clear();
@@ -500,21 +522,8 @@ namespace YARG.Menu.DifficultySelect
 
             if (IsVocalsInstrument(instrument))
             {
-                foreach (var otherInstrument in otherChosenInstruments)
-                {
-                    if (IsVocalsInstrument(otherInstrument) && otherInstrument != instrument)
-                    {
-                        return Localize.Key("Menu.DifficultySelect.Band.SingersMustMatch");
-                    }
-                }
-
                 mode = GameMode.Vocals;
-                if (profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned)
-                {
-                    return null;
-                }
-
-                return Localize.Key("Menu.DifficultySelect.Band.NeedsMicrophone");
+                return GetVocalsBlocker(player, instrument, otherChosenInstruments);
             }
 
             if (profile.IsBot)
@@ -537,6 +546,25 @@ namespace YARG.Menu.DifficultySelect
             }
 
             return Localize.Key("Menu.DifficultySelect.Band.NoBinding");
+        }
+
+        private static string GetVocalsBlocker(YargPlayer player, Instrument instrument,
+            IEnumerable<Instrument> otherChosenInstruments)
+        {
+            foreach (var otherInstrument in otherChosenInstruments)
+            {
+                if (IsVocalsInstrument(otherInstrument) && otherInstrument != instrument)
+                {
+                    return Localize.Key("Menu.DifficultySelect.Band.SingersMustMatch");
+                }
+            }
+
+            if (player.Profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned)
+            {
+                return null;
+            }
+
+            return Localize.Key("Menu.DifficultySelect.Band.NeedsMicrophone");
         }
 
         private static string LocalizeHeader(string key)

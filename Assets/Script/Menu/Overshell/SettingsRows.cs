@@ -197,7 +197,8 @@ namespace YARG.Menu.Overshell
 
         private static float Step(float value, int direction, float step, float min, float max)
         {
-            float stepped = (float) Math.Round(value + direction * step, 3);
+            const int STEP_PRECISION_DIGITS = 3;
+            float stepped = (float) Math.Round(value + direction * step, STEP_PRECISION_DIGITS);
             return Math.Clamp(stepped, min, max);
         }
     }
