@@ -99,7 +99,7 @@ namespace YARG.Menu.DifficultySelect
         [SerializeField]
         private ModifierItem _modifierItemPrefab;
         [SerializeField]
-        private OvershellMenu _band;
+        private OvershellMenu _overshell;
         [SerializeField]
         private TextMeshProUGUI _headerText;
 
@@ -824,7 +824,7 @@ namespace YARG.Menu.DifficultySelect
             }
 
             // Get the possible harmonies for this show
-            _maxHarmonyIndex = PlayerSelectionRules.GetMaxHarmonyIndex(song, _songList);
+            _maxHarmonyIndex = PlayerSelectionRules.GetMaxHarmonyPartCount(song, _songList);
 
             // Resolve the effective harmony index for this song from the player's last
             // explicit selection (clamped to the available parts). Uses ResolveHarmonyIndex
@@ -853,9 +853,9 @@ namespace YARG.Menu.DifficultySelect
 
         private void OnDisable()
         {
-            if (_band.IsOpen)
+            if (_overshell.IsOpen)
             {
-                _band.Close();
+                _overshell.Close();
                 return;
             }
 
@@ -881,7 +881,7 @@ namespace YARG.Menu.DifficultySelect
                 : new List<SongEntry> { GlobalVariables.State.CurrentSong };
 
             var state = GlobalVariables.State;
-            _band.Open(_songList, state.CurrentSong, state.CurrentCareer is not null, _difficultyRing, LoadGameplay);
+            _overshell.Open(_songList, state.CurrentSong, state.CurrentCareer is not null, _difficultyRing, LoadGameplay);
         }
 
         private void LoadGameplay()

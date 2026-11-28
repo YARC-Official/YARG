@@ -117,15 +117,15 @@ namespace YARG.Menu.Overshell
                         direction => profile.InputCalibrationMilliseconds += direction);
                     break;
                 case ProfileSettingStrings.LEFTY_FLIP:
-                    _content.Add(CardMenuItem.Toggle(SettingLabel("LeftyFlip"), () => profile.LeftyFlip,
+                    _content.Add(CardMenuItem.Toggle(GetSettingLabel("LeftyFlip"), () => profile.LeftyFlip,
                         on => profile.LeftyFlip = on));
                     break;
                 case ProfileSettingStrings.RANGE_DISABLE:
-                    _content.Add(CardMenuItem.Toggle(SettingLabel("RangeDisable"), () => profile.RangeEnabled,
+                    _content.Add(CardMenuItem.Toggle(GetSettingLabel("RangeDisable"), () => profile.RangeEnabled,
                         on => profile.RangeEnabled = on));
                     break;
                 case ProfileSettingStrings.USE_CYMBAL_MODELS:
-                    _content.Add(CardMenuItem.Toggle(SettingLabel("UseCymbalModels"), () => profile.UseCymbalModels,
+                    _content.Add(CardMenuItem.Toggle(GetSettingLabel("UseCymbalModels"), () => profile.UseCymbalModels,
                         on => profile.UseCymbalModels = on));
                     break;
                 case ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE:
@@ -160,7 +160,7 @@ namespace YARG.Menu.Overshell
 
         private void AddChoiceRow(string key, string value, IEnumerable<SettingOption> options)
         {
-            string title = SettingLabel(key);
+            string title = GetSettingLabel(key);
             var choices = options.ToList();
             var row = _content.Add(CardMenuItem.Button(title, value,
                 () => _openOptions(key, title, choices)));
@@ -171,7 +171,7 @@ namespace YARG.Menu.Overshell
 
         private void AddNumberRow(string key, Func<string> format, Action<int> step)
         {
-            var row = _content.Add(CardMenuItem.Stepper(SettingLabel(key), format, step));
+            var row = _content.Add(CardMenuItem.Stepper(GetSettingLabel(key), format, step));
             row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
             row.AllowTinyText = true;
             MarkDefault(key, row);
@@ -185,7 +185,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static string SettingLabel(string key)
+        private static string GetSettingLabel(string key)
         {
             return Localize.Key(SETTING_LABEL_PREFIX, key, "Title");
         }

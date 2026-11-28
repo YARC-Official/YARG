@@ -408,12 +408,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: adb229afd09e47c8b44d74735a7c9cea, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.DifficultySelect.BandSelectMenu
-  _band: {fileID: 5165068450065891852}
+  _overshellStrip: {fileID: 5165068450065891852}
+  _columnPrefab: {fileID: 6029383437272622616, guid: 1e4c33d8b951280c48ffbc9b7d8e513a, type: 3}
   _joinSlot: {fileID: 2930127108258796759}
   _joinCard: {fileID: 5323238074735485331}
   _footer: {fileID: 3468149682906826047}
   _footerBackground: {fileID: 0}
-  _columnPrefab: {fileID: 6029383437272622616, guid: 1e4c33d8b951280c48ffbc9b7d8e513a, type: 3}
 --- !u!1 &6319817611163542357
 GameObject:
   m_ObjectHideFlags: 0

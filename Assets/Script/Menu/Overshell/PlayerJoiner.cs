@@ -36,14 +36,14 @@ namespace YARG.Menu.Overshell
         internal readonly struct PendingJoin
         {
             public readonly InputDevice Device;
-            public readonly bool Owned;
-            public readonly YargProfile Created;
+            public readonly bool IsDeviceOwned;
+            public readonly YargProfile CreatedProfile;
 
-            public PendingJoin(InputDevice device, bool owned, YargProfile created)
+            public PendingJoin(InputDevice device, bool isDeviceOwned, YargProfile createdProfile)
             {
                 Device = device;
-                Owned = owned;
-                Created = created;
+                IsDeviceOwned = isDeviceOwned;
+                CreatedProfile = createdProfile;
             }
         }
 
@@ -86,7 +86,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            join = new PendingJoin(null, owned: true, created: null);
+            join = new PendingJoin(null, isDeviceOwned: true, createdProfile: null);
             return true;
         }
 
@@ -119,7 +119,7 @@ namespace YARG.Menu.Overshell
             var join = _joins[player];
             _joins.Remove(player);
 
-            if (!join.Owned)
+            if (!join.IsDeviceOwned)
             {
                 player.DisableInputs();
                 player.DeviceInfo.RemoveController(join.Device);
@@ -127,9 +127,9 @@ namespace YARG.Menu.Overshell
 
             DisposePlayer(player);
 
-            if (join.Created != null)
+            if (join.CreatedProfile != null)
             {
-                PlayerContainer.RemoveProfile(join.Created);
+                PlayerContainer.RemoveProfile(join.CreatedProfile);
             }
         }
 

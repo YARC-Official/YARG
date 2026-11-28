@@ -415,7 +415,7 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        public static int GetMaxHarmonyIndex(SongEntry currentSong, IReadOnlyList<SongEntry> songs)
+        public static int GetMaxHarmonyPartCount(SongEntry currentSong, IReadOnlyList<SongEntry> songs)
         {
             int max = currentSong.VocalsCount;
             if (songs == null)

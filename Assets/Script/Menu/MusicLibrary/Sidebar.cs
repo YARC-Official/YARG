@@ -561,7 +561,7 @@ namespace YARG.Menu.MusicLibrary
 
         public void UpdatePlayButtonLabel(bool setListNotEmpty)
         {
-            bool visible = !MenuManager.UseOvershell;
+            bool visible = !MenuManager.IsOvershellEverywhere;
             _playButton.transform.parent.gameObject.SetActive(visible);
             if (!visible)
             {

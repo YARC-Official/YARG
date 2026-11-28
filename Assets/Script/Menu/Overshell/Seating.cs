@@ -17,14 +17,14 @@ namespace YARG.Menu.Overshell
         private readonly List<OvershellColumnModel> _slots = new();
 
         public IReadOnlyList<OvershellColumnModel> Slots => _slots;
-        public int FocusIndex { get; private set; }
+        public int FocusedColumnIndex { get; private set; }
 
         public OvershellColumnModel FocusedColumn
         {
             get
             {
                 int count = OccupiedCount;
-                return count > 0 ? GetOccupiedColumn(Math.Clamp(FocusIndex, 0, count - 1)) : null;
+                return count > 0 ? GetOccupiedColumn(Math.Clamp(FocusedColumnIndex, 0, count - 1)) : null;
             }
         }
 
@@ -50,7 +50,7 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void SeatColumns(IReadOnlyList<OvershellColumnModel> columns)
         {
-            FocusIndex = 0;
+            FocusedColumnIndex = 0;
             var savedSeats = new Dictionary<YargPlayer, int>(_savedSeats);
             int joinSlotCount = Math.Max(MIN_SLOTS, columns.Count + 1) - columns.Count;
             int slotCount = columns.Count + joinSlotCount;
@@ -107,7 +107,7 @@ namespace YARG.Menu.Overshell
             int emptyJoinSlotCount = keepEmptyJoinSlot ? 1 : 0;
             AdjustJoinSlotsToCount(Math.Max(MIN_SLOTS, columnCount + emptyJoinSlotCount));
             SaveSeats();
-            FocusIndex = Math.Clamp(FocusIndex, 0, Math.Max(0, columnCount - 1));
+            FocusedColumnIndex = Math.Clamp(FocusedColumnIndex, 0, Math.Max(0, columnCount - 1));
         }
 
         /// <summary>
@@ -153,12 +153,12 @@ namespace YARG.Menu.Overshell
         public bool Focus(OvershellColumnModel column)
         {
             int columnIndex = IndexOfOccupiedColumn(column);
-            if (columnIndex < 0 || columnIndex == FocusIndex)
+            if (columnIndex < 0 || columnIndex == FocusedColumnIndex)
             {
                 return false;
             }
 
-            FocusIndex = columnIndex;
+            FocusedColumnIndex = columnIndex;
             return true;
         }
 
@@ -173,13 +173,13 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            int nextFocusIndex = Math.Clamp(FocusIndex + direction, 0, count - 1);
-            if (nextFocusIndex == FocusIndex)
+            int nextFocusIndex = Math.Clamp(FocusedColumnIndex + direction, 0, count - 1);
+            if (nextFocusIndex == FocusedColumnIndex)
             {
                 return false;
             }
 
-            FocusIndex = nextFocusIndex;
+            FocusedColumnIndex = nextFocusIndex;
             return true;
         }
 
@@ -209,7 +209,7 @@ namespace YARG.Menu.Overshell
             var focusedColumn = FocusedColumn;
             (_slots[currentSlotIndex], _slots[targetSlotIndex]) =
                 (_slots[targetSlotIndex], _slots[currentSlotIndex]);
-            FocusIndex = focusedColumn != null ? Math.Max(0, IndexOfOccupiedColumn(focusedColumn)) : 0;
+            FocusedColumnIndex = focusedColumn != null ? Math.Max(0, IndexOfOccupiedColumn(focusedColumn)) : 0;
             return true;
         }
 
@@ -221,9 +221,9 @@ namespace YARG.Menu.Overshell
         {
             int replacedSlotIndex = PlaceColumnInSlot(model, targetSlotIndex);
             int columnIndex = IndexOfOccupiedColumn(model);
-            if (OccupiedCount > 1 && columnIndex <= FocusIndex)
+            if (OccupiedCount > 1 && columnIndex <= FocusedColumnIndex)
             {
-                FocusIndex++;
+                FocusedColumnIndex++;
             }
 
             return replacedSlotIndex;

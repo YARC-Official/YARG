@@ -32,7 +32,7 @@ namespace YARG.Menu.Overshell
         public List<Difficulty> Difficulties { get; } = new();
 
         public ColumnState State => ViewStack.State;
-        public bool IsJoining => State == ColumnState.ChooseProfile;
+        public bool IsJoining => State == ColumnState.ProfilePicker;
         public bool IsCollapsed => State == ColumnState.Main && (IsReady || IsManuallyCollapsed);
         public bool IsExpanded => !IsCollapsed;
         public bool IsAtTopLevel => ViewStack.IsAtTopLevel(IsReady);
@@ -82,16 +82,16 @@ namespace YARG.Menu.Overshell
         public IReadOnlyList<SongEntry> Songs { get; private set; }
         public SongEntry CurrentSong { get; private set; }
         public bool IsCareer { get; private set; }
-        public int MaxHarmonyIndex { get; private set; }
+        public int MaxHarmonyPartCount { get; private set; }
 
         public bool IsOpen { get; private set; }
         public bool IsEverywhere { get; private set; }
-        public bool Hidden { get; private set; }
+        public bool IsHidden { get; private set; }
         public bool IsStartingSong { get; private set; }
-        public bool StartPending { get; private set; }
-        public int FocusIndex => _seating.FocusIndex;
+        public bool IsStartPending { get; private set; }
+        public int FocusIndex => _seating.FocusedColumnIndex;
         public string FooterText { get; private set; } = string.Empty;
-        public bool GreenDisabled { get; private set; }
+        public bool IsGreenDisabled { get; private set; }
 
         public bool IsFull => PlayerContainer.Players.Count >= MAX_PLAYERS;
         public bool IsSuppressingPlayerEvents => _joiner.IsSuppressingPlayerEvents;
@@ -107,7 +107,7 @@ namespace YARG.Menu.Overshell
                     return false;
                 }
 
-                bool isEverywhereEngaged = !Hidden && CanEngage;
+                bool isEverywhereEngaged = !IsHidden && CanEngage;
                 return !IsEverywhere || isEverywhereEngaged;
             }
         }
@@ -130,10 +130,10 @@ namespace YARG.Menu.Overshell
             _canEngage = canEngage;
             _isDialogShowing = isDialogShowing;
             _onGameModeChanged = onGameModeChanged;
-            Hidden = false;
+            IsHidden = false;
             HasPendingProfilePicker = false;
             IsOpen = true;
-            StartPending = false;
+            IsStartPending = false;
             IsStartingSong = false;
             _pendingJoins.Clear();
 
@@ -162,7 +162,7 @@ namespace YARG.Menu.Overshell
             }
 
             IsOpen = false;
-            StartPending = false;
+            IsStartPending = false;
             HasPendingProfilePicker = false;
             _pendingJoins.Clear();
             var cancelledPlayers = _joiner.SnapshotJoiningPlayers();
@@ -177,13 +177,13 @@ namespace YARG.Menu.Overshell
 
         public bool SetHidden(bool hidden, List<OvershellColumnModel> cancelledJoins)
         {
-            bool shouldUpdateVisibility = IsOpen && IsEverywhere && hidden != Hidden;
+            bool shouldUpdateVisibility = IsOpen && IsEverywhere && hidden != IsHidden;
             if (!shouldUpdateVisibility)
             {
                 return false;
             }
 
-            Hidden = hidden;
+            IsHidden = hidden;
             if (!hidden)
             {
                 return true;
@@ -343,7 +343,7 @@ namespace YARG.Menu.Overshell
             SyncColumnsAndSlots();
         }
 
-        public void OpenPicker(OvershellColumnModel column, bool canCancel)
+        public void OpenInstrumentPicker(OvershellColumnModel column, bool canCancel)
         {
             if (column.IsLocked)
             {
@@ -370,7 +370,7 @@ namespace YARG.Menu.Overshell
             }
 
             SetGameMode(column.Player, mode);
-            PlayerSelectionRules.PickInstrument(column.Player.Profile, instrument, _instruments, MaxHarmonyIndex);
+            PlayerSelectionRules.PickInstrument(column.Player.Profile, instrument, _instruments, MaxHarmonyPartCount);
             CollectOptions(column);
             column.IsReady = false;
             column.WarningMessage = null;
@@ -387,7 +387,7 @@ namespace YARG.Menu.Overshell
         public void CycleHarmonyPart(OvershellColumnModel column)
         {
             var profile = column.Player.Profile;
-            profile.HarmonyIndex = (byte) ((profile.HarmonyIndex + 1) % MaxHarmonyIndex);
+            profile.HarmonyIndex = (byte) ((profile.HarmonyIndex + 1) % MaxHarmonyPartCount);
             column.RequestRebuild();
         }
 
@@ -575,7 +575,7 @@ namespace YARG.Menu.Overshell
             return RemoveColumn(column);
         }
 
-        public OvershellColumnModel HandleExternalPlayerAdded(YargPlayer player, out int replacedSlotIndex)
+        public OvershellColumnModel AddExternalPlayer(YargPlayer player, out int replacedSlotIndex)
         {
             var model = new OvershellColumnModel { Player = player };
             InitializeColumnForMode(model);
@@ -583,7 +583,7 @@ namespace YARG.Menu.Overshell
             return model;
         }
 
-        public int HandleExternalPlayerRemoved(YargPlayer player, out OvershellColumnModel removed)
+        public int RemoveExternalPlayer(YargPlayer player, out OvershellColumnModel removed)
         {
             _seating.ForgetSeat(player);
             if (_joiner.IsSuppressingPlayerEvents)
@@ -694,7 +694,7 @@ namespace YARG.Menu.Overshell
 
         public void ConsumeStartPending()
         {
-            StartPending = false;
+            IsStartPending = false;
         }
 
         public void CollectOptions(OvershellColumnModel column)
@@ -756,7 +756,7 @@ namespace YARG.Menu.Overshell
         {
             var model = new OvershellColumnModel { Player = player };
             model.IsReady = false;
-            model.ViewStack.SetRoot(ColumnState.ChooseProfile);
+            model.ViewStack.SetRoot(ColumnState.ProfilePicker);
 
             replacedSlotIndex = _seating.Insert(model, targetSlotIndex);
             _joiner.TrackJoin(player, join);
@@ -768,8 +768,8 @@ namespace YARG.Menu.Overshell
             if (IsEverywhere)
             {
                 FooterText = string.Empty;
-                StartPending = false;
-                GreenDisabled = false;
+                IsStartPending = false;
+                IsGreenDisabled = false;
                 return;
             }
 
@@ -796,8 +796,8 @@ namespace YARG.Menu.Overshell
             FooterText = allDecided && readyPlayerCount == 0
                 ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
                 : string.Empty;
-            StartPending = allDecided && readyPlayerCount > 0;
-            GreenDisabled = columnCount == 0;
+            IsStartPending = allDecided && readyPlayerCount > 0;
+            IsGreenDisabled = columnCount == 0;
         }
 
         private bool TryAutoSelectInstrument(OvershellColumnModel column)
@@ -817,7 +817,7 @@ namespace YARG.Menu.Overshell
 
                 SetGameMode(column.Player, mode);
                 profile.CurrentInstrument = candidate;
-                profile.ResolveHarmonyIndex(MaxHarmonyIndex);
+                profile.ResolveHarmonyIndex(MaxHarmonyPartCount);
                 return true;
             }
 
@@ -840,7 +840,7 @@ namespace YARG.Menu.Overshell
         private void UpdateInstruments()
         {
             var song = CurrentSong;
-            MaxHarmonyIndex = PlayerSelectionRules.GetMaxHarmonyIndex(song, Songs);
+            MaxHarmonyPartCount = PlayerSelectionRules.GetMaxHarmonyPartCount(song, Songs);
             PlayerSelectionRules.CollectSongInstruments(song, Songs, _instruments);
         }
     }

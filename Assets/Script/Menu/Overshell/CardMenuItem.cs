@@ -34,7 +34,7 @@ namespace YARG.Menu.Overshell
         public string Body { get; set; }
         public CardRowStyle Style { get; set; }
         public float? Height { get; set; }
-        public bool Enabled { get; set; } = true;
+        public bool IsEnabled { get; set; } = true;
         public Color? TextColor { get; set; }
         public bool WrapIfLong { get; set; }
         public bool WrapText { get; set; }
@@ -62,7 +62,7 @@ namespace YARG.Menu.Overshell
                 Kind = CardMenuItemKind.Button,
                 Body = body,
                 Picked = picked,
-                Enabled = enabled,
+                IsEnabled = enabled,
             };
         }
 
@@ -85,7 +85,7 @@ namespace YARG.Menu.Overshell
             {
                 Kind = CardMenuItemKind.Label,
                 Body = text,
-                Enabled = false,
+                IsEnabled = false,
             };
         }
 
@@ -127,7 +127,7 @@ namespace YARG.Menu.Overshell
 
         public string HeaderText { get; set; }
         public YargProfile HeaderProfile { get; set; }
-        public bool HeaderReady { get; set; }
+        public bool IsHeaderReady { get; set; }
         public IReadOnlyList<CardMenuItem> Items => _items;
 
         /// <summary>
@@ -157,7 +157,7 @@ namespace YARG.Menu.Overshell
             _items.Clear();
             HeaderText = null;
             HeaderProfile = null;
-            HeaderReady = false;
+            IsHeaderReady = false;
             FocusItem = null;
             DefaultItem = null;
         }

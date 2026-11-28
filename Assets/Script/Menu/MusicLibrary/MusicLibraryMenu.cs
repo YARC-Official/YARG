@@ -150,7 +150,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private VerticalLayoutGroup _sidebarLayout;
 
-        private bool _overshellLayoutActive;
+        private bool _isOvershellLayoutActive;
 
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.gameObject.activeSelf;
@@ -243,8 +243,8 @@ namespace YARG.Menu.MusicLibrary
             SetNavigationScheme();
 
             SettingsManager.Settings.ShowOvershell.OnChange += OnOvershellSettingChanged;
-            _overshellLayoutActive = MenuManager.UseOvershell;
-            SetOvershellLayout(_overshellLayoutActive);
+            _isOvershellLayoutActive = MenuManager.IsOvershellEverywhere;
+            SetOvershellLayout(_isOvershellLayoutActive);
 
             // Restore search
             if (SearchAllowed)
@@ -532,7 +532,7 @@ namespace YARG.Menu.MusicLibrary
         private NavigationScheme.Entry CreateGreenEntry()
         {
             return new NavigationScheme.Entry(MenuAction.Green, GetGreenLabelKey(), OnGreenTap,
-                holdSeconds: GREEN_HOLD_SECONDS, onHoldHandler: OnGreenHold, hide: !MenuManager.UseOvershell);
+                holdSeconds: GREEN_HOLD_SECONDS, onHoldHandler: OnGreenHold, hide: !MenuManager.IsOvershellEverywhere);
         }
 
         private string GetGreenLabelKey()
@@ -560,7 +560,7 @@ namespace YARG.Menu.MusicLibrary
 
         public void RefreshGreenHint()
         {
-            bool showsGreenHint = MenuManager.UseOvershell && MenuState != MenuState.PlaylistSelect;
+            bool showsGreenHint = MenuManager.IsOvershellEverywhere && MenuState != MenuState.PlaylistSelect;
             if (!showsGreenHint || _navigationScheme is null || HelpBar.Instance == null)
             {
                 return;
@@ -1135,13 +1135,13 @@ namespace YARG.Menu.MusicLibrary
 
         private void OnOvershellSettingChanged(OvershellMode _)
         {
-            if (MenuManager.UseOvershell == _overshellLayoutActive)
+            if (MenuManager.IsOvershellEverywhere == _isOvershellLayoutActive)
             {
                 return;
             }
 
-            _overshellLayoutActive = MenuManager.UseOvershell;
-            SetOvershellLayout(_overshellLayoutActive);
+            _isOvershellLayoutActive = MenuManager.IsOvershellEverywhere;
+            SetOvershellLayout(_isOvershellLayoutActive);
             _sidebar.UpdatePlayButtonLabel(ShowPlaylist.Count > 0);
             _needsNavigationSchemeRefresh = true;
         }

@@ -25,10 +25,10 @@ namespace YARG.Menu.DifficultySelect
         // field is focused (blue row highlight, backdrop visible) and further
         // when another field has focus (black row, where the backdrop is
         // invisible). The intensity number is deliberately left undimmed.
-        private const float RING_DIM_FOCUSSED = 0.6f;
-        private const float RING_DIM_UNFOCUSSED = 0.2f;
-        private const float ICON_DIM_FOCUSSED = 0.45f;
-        private const float ICON_DIM_UNFOCUSSED = 0.3f;
+        private const float RING_DIM_FOCUSED = 0.6f;
+        private const float RING_DIM_UNFOCUSED = 0.2f;
+        private const float ICON_DIM_FOCUSED = 0.45f;
+        private const float ICON_DIM_UNFOCUSED = 0.3f;
 
         /// <summary>
         /// Clones the given ring into a centered horizontal group on a new
@@ -107,9 +107,9 @@ namespace YARG.Menu.DifficultySelect
                     if (rings[i] != selectedRing)
                     {
                         rings[i].SetRingOpacity(
-                            focused ? RING_DIM_FOCUSSED : RING_DIM_UNFOCUSSED);
+                            focused ? RING_DIM_FOCUSED : RING_DIM_UNFOCUSED);
                         rings[i].SetIconColor(Color.white.WithAlpha(
-                            focused ? ICON_DIM_FOCUSSED : ICON_DIM_UNFOCUSSED));
+                            focused ? ICON_DIM_FOCUSED : ICON_DIM_UNFOCUSED));
                     }
                 }
             }

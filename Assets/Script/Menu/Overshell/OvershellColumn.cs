@@ -437,7 +437,7 @@ namespace YARG.Menu.Overshell
             string mode = profile.GameMode.ToResourceName();
             _playerHeader.SetIcon(mode == null ? null : $"InstrumentIcons[{mode}]");
             SetHeaderText(profile.Name, showIcon: true);
-            if (content.HeaderReady)
+            if (content.IsHeaderReady)
             {
                 _heading.color = READY_COLOR;
             }
@@ -561,13 +561,13 @@ namespace YARG.Menu.Overshell
             }
 
             row.GetComponent<LayoutElement>().preferredHeight = item.Height ?? ROW_HEIGHT;
-            row.SetInteractable(item.Enabled);
-            if (item.Enabled)
+            row.SetInteractable(item.IsEnabled);
+            if (item.IsEnabled)
             {
                 _nav.AddNavigatable(row.Button);
             }
 
-            var navigatable = item.Enabled ? row.Button : null;
+            var navigatable = item.IsEnabled ? row.Button : null;
             var shown = new ShownRow { Item = item, Row = row, Navigatable = navigatable };
             _shownRows.Add(shown);
 

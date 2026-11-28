@@ -43,7 +43,7 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void Capture(RectTransform card)
         {
-            _snapshots[card] = new CardSnapshot(CardPosition(card), card.sizeDelta.x);
+            _snapshots[card] = new CardSnapshot(GetCardPositionX(card), card.sizeDelta.x);
         }
 
         /// <summary>
@@ -60,15 +60,15 @@ namespace YARG.Menu.Overshell
         /// <summary>
         /// Slides a captured card to its slot, or rises an uncaptured one from below when a rise delay is given.
         /// </summary>
-        public void ShiftOrRise(RectTransform card, float delay, float? riseDelay)
+        public void ShiftOrRise(RectTransform card, float shiftDelaySeconds, float? riseDelaySeconds)
         {
             if (_snapshots.ContainsKey(card))
             {
-                Shift(card, delay);
+                Shift(card, shiftDelaySeconds);
                 return;
             }
 
-            if (riseDelay is not { } rise)
+            if (riseDelaySeconds is not { } rise)
             {
                 return;
             }
@@ -85,7 +85,7 @@ namespace YARG.Menu.Overshell
         /// <summary>
         /// Slides and resizes a card from its captured position and width to where the layout put it.
         /// </summary>
-        public void Shift(RectTransform card, float delay)
+        public void Shift(RectTransform card, float shiftDelaySeconds)
         {
             if (_shifts.Remove(card, out var running))
             {
@@ -95,10 +95,10 @@ namespace YARG.Menu.Overshell
             bool captured = _snapshots.TryGetValue(card, out var snapshot);
             if (captured)
             {
-                Resize(card, snapshot.Width, delay);
+                Resize(card, snapshot.Width, shiftDelaySeconds);
             }
 
-            float offset = captured ? snapshot.Position - SlotPosition(card) : 0f;
+            float offset = captured ? snapshot.Position - GetSlotPositionX(card) : 0f;
             bool settled = Mathf.Abs(offset) < 0.5f;
             card.anchoredPosition = new Vector2(settled ? 0f : offset, card.anchoredPosition.y);
             if (settled)
@@ -107,7 +107,7 @@ namespace YARG.Menu.Overshell
             }
 
             _shifts[card] = card.DOAnchorPosX(0f, SLIDE_SECONDS)
-                .SetDelay(delay)
+                .SetDelay(shiftDelaySeconds)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
@@ -150,7 +150,7 @@ namespace YARG.Menu.Overshell
             _resizes.Clear();
         }
 
-        private void Resize(RectTransform card, float from, float delay)
+        private void Resize(RectTransform card, float fromWidth, float delaySeconds)
         {
             if (_resizes.Remove(card, out var running))
             {
@@ -158,31 +158,31 @@ namespace YARG.Menu.Overshell
             }
 
             float to = card.sizeDelta.x;
-            if (Mathf.Abs(to - from) < 0.5f)
+            if (Mathf.Abs(to - fromWidth) < 0.5f)
             {
                 return;
             }
 
-            card.sizeDelta = new Vector2(from, card.sizeDelta.y);
+            card.sizeDelta = new Vector2(fromWidth, card.sizeDelta.y);
             _resizes[card] = DOTween.To(
                     () => card.sizeDelta.x,
                     x => card.sizeDelta = new Vector2(x, card.sizeDelta.y),
                     to,
                     SLIDE_SECONDS)
-                .SetDelay(delay)
+                .SetDelay(delaySeconds)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
         }
 
-        private static float SlotPosition(RectTransform card)
+        private static float GetSlotPositionX(RectTransform card)
         {
             return card.parent.localPosition.x;
         }
 
-        private static float CardPosition(RectTransform card)
+        private static float GetCardPositionX(RectTransform card)
         {
-            return SlotPosition(card) + card.anchoredPosition.x;
+            return GetSlotPositionX(card) + card.anchoredPosition.x;
         }
     }
 }

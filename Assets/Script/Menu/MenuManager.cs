@@ -51,7 +51,7 @@ namespace YARG.Menu
         [SerializeField]
         private OvershellMenu _overshellPrefab;
 
-        public static bool UseOvershell => SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Everywhere;
+        public static bool IsOvershellEverywhere => SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Everywhere;
 
         public static bool NeedsPlayers =>
             PlayerContainer.Players.Count <= 0 && SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Off;
@@ -184,7 +184,7 @@ namespace YARG.Menu
         public void RefreshOvershell()
         {
             MenuObject host = null;
-            if (UseOvershell && _openMenus.TryPeek(out var top) && _menus.TryGetValue(top, out var menu) &&
+            if (IsOvershellEverywhere && _openMenus.TryPeek(out var top) && _menus.TryGetValue(top, out var menu) &&
                 menu.SupportsOvershell && menu.gameObject.activeInHierarchy)
             {
                 host = menu;

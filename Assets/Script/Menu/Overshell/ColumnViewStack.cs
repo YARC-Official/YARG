@@ -3,9 +3,12 @@ using System.Collections.Generic;
 
 namespace YARG.Menu.Overshell
 {
+    /// <summary>
+    /// Active submenu or screen state for a player's band column.
+    /// </summary>
     internal enum ColumnState
     {
-        ChooseProfile,
+        ProfilePicker,
         Main,
         Difficulty,
         Instrument,
@@ -15,7 +18,9 @@ namespace YARG.Menu.Overshell
         OpenLane,
         SittingOut,
         Position,
+        /// <summary>Lists the player's settings categories/entries.</summary>
         Settings,
+        /// <summary>Generic picker submenu showing selectable values for a single chosen setting.</summary>
         SettingOptions,
     }
 
@@ -25,13 +30,13 @@ namespace YARG.Menu.Overshell
     internal readonly struct SettingOption
     {
         public readonly string Label;
-        public readonly bool Current;
+        public readonly bool IsCurrent;
         public readonly Action Pick;
 
-        public SettingOption(string label, bool current, Action pick)
+        public SettingOption(string label, bool isCurrent, Action pick)
         {
             Label = label;
-            Current = current;
+            IsCurrent = isCurrent;
             Pick = pick;
         }
     }
@@ -84,7 +89,7 @@ namespace YARG.Menu.Overshell
         {
             return State switch
             {
-                ColumnState.ChooseProfile => false,
+                ColumnState.ProfilePicker => false,
                 ColumnState.SittingOut    => false,
                 ColumnState.Instrument    => _history.Count > 0 && _history.Peek().State == ColumnState.Main,
                 _                         => true,
