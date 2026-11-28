@@ -6,6 +6,9 @@ using UnityEngine.UI;
 
 namespace YARG.Gameplay.HUD
 {
+    /// <summary>
+    /// Drives a player card's heading row: loads the instrument icon and shrinks the name to fit beside it.
+    /// </summary>
     public sealed class PlayerCardHeader
     {
         private const float MARGIN = 40f;
@@ -19,6 +22,9 @@ namespace YARG.Gameplay.HUD
         private AsyncOperationHandle<Sprite> _iconHandle;
         private string                       _iconKey;
 
+        /// <summary>
+        /// Wraps the heading text and icon. The heading needs a <see cref="LayoutElement"/>.
+        /// </summary>
         public PlayerCardHeader(TextMeshProUGUI heading, Image icon)
         {
             _heading = heading;
@@ -28,6 +34,9 @@ namespace YARG.Gameplay.HUD
             _layout = heading.GetComponentInParent<HorizontalLayoutGroup>(true);
         }
 
+        /// <summary>
+        /// Loads the Addressable sprite for <paramref name="key"/> into the icon, or clears it when null.
+        /// </summary>
         public void SetIcon(string key)
         {
             if (key == _iconKey)
@@ -46,6 +55,9 @@ namespace YARG.Gameplay.HUD
             _icon.sprite = _iconHandle.WaitForCompletion();
         }
 
+        /// <summary>
+        /// Clears the icon and releases its Addressable sprite.
+        /// </summary>
         public void ReleaseIcon()
         {
             _icon.sprite = null;
@@ -56,6 +68,9 @@ namespace YARG.Gameplay.HUD
             }
         }
 
+        /// <summary>
+        /// Sizes the heading to the card width, letting the name shrink only when it would not fit.
+        /// </summary>
         public void Fit(float cardWidth, float margin = MARGIN)
         {
             if (cardWidth <= 0f)
@@ -66,10 +81,7 @@ namespace YARG.Gameplay.HUD
             float maxWidth = cardWidth - margin;
             if (_icon.gameObject.activeSelf)
             {
-                float iconWidth = _iconLayout != null && _iconLayout.preferredWidth > 0f
-                    ? _iconLayout.preferredWidth
-                    : _icon.rectTransform.sizeDelta.x;
-                maxWidth -= iconWidth + (_layout != null ? _layout.spacing : 0f);
+                maxWidth -= GetIconWidth() + GetSpacing();
             }
 
             _heading.enableAutoSizing = false;
@@ -78,6 +90,17 @@ namespace YARG.Gameplay.HUD
             float preferred = _heading.preferredWidth;
             _headingLayout.preferredWidth = Mathf.Min(preferred, maxWidth);
             _heading.enableAutoSizing = preferred > maxWidth;
+        }
+
+        private float GetIconWidth()
+        {
+            bool hasLayoutWidth = _iconLayout != null && _iconLayout.preferredWidth > 0f;
+            return hasLayoutWidth ? _iconLayout.preferredWidth : _icon.rectTransform.sizeDelta.x;
+        }
+
+        private float GetSpacing()
+        {
+            return _layout != null ? _layout.spacing : 0f;
         }
     }
 }

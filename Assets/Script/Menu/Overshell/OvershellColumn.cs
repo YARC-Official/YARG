@@ -22,11 +22,13 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class OvershellColumn : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
-        private const float ROW_HEIGHT = 52f;
         public const float TWO_LINE_ROW_HEIGHT = 72f;
-        private const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
         public const float PROFILE_ROW_HEIGHT = 64f;
         public static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
+
+        private const float ROW_HEIGHT = 52f;
+        private const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
+        private const string ROW_BACKGROUND_NAME = "Background";
 
         private const float UNFOCUSED_BORDER_BRIGHTNESS = 0.5f;
 
@@ -156,9 +158,24 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public event Action<CardMenuItem, bool> SelectionChanged;
 
+        /// <summary>
+        /// The card's rect, which slides and resizes inside the column.
+        /// </summary>
         public RectTransform Card => _card;
+
+        /// <summary>
+        /// The y position of the card's top edge in the column.
+        /// </summary>
         public float TopEdge => _card.anchoredPosition.y + _card.rect.height;
+
+        /// <summary>
+        /// The index of the selected row among the selectable rows, or null.
+        /// </summary>
         public int? SelectedIndex => _nav.SelectedIndex;
+
+        /// <summary>
+        /// The item of the selected row, or null.
+        /// </summary>
         public CardMenuItem SelectedItem => FindShownRow(_nav.SelectedBehaviour)?.Item;
 
         private RectTransform Rows => _scroll.content;
@@ -253,16 +270,25 @@ namespace YARG.Menu.Overshell
             return false;
         }
 
+        /// <summary>
+        /// Selects the row above.
+        /// </summary>
         public void SelectPrevious(bool isRepeat)
         {
             _nav.SelectPrevious(isRepeat);
         }
 
+        /// <summary>
+        /// Selects the row below.
+        /// </summary>
         public void SelectNext(bool isRepeat)
         {
             _nav.SelectNext(isRepeat);
         }
 
+        /// <summary>
+        /// Uses the selected row.
+        /// </summary>
         public void ConfirmSelection()
         {
             _nav.ConfirmSelection();
@@ -321,6 +347,9 @@ namespace YARG.Menu.Overshell
             UpdateScrollFade();
         }
 
+        /// <summary>
+        /// Dims the border when another card has focus.
+        /// </summary>
         public void SetFocused(bool focused)
         {
             _border.color = focused
@@ -328,6 +357,9 @@ namespace YARG.Menu.Overshell
                 : (_borderColor * UNFOCUSED_BORDER_BRIGHTNESS).WithAlpha(_borderColor.a);
         }
 
+        /// <summary>
+        /// Sets the card width and refits avatars and the heading to it.
+        /// </summary>
         public void SetWidth(float width)
         {
             if (Mathf.Approximately(_appliedWidth, width))
@@ -349,6 +381,9 @@ namespace YARG.Menu.Overshell
             FitHeader();
         }
 
+        /// <summary>
+        /// Slides the card up to its resting position from <paramref name="offset"/> below it.
+        /// </summary>
         public void RiseFrom(float offset)
         {
             _rise?.Kill();
@@ -358,16 +393,14 @@ namespace YARG.Menu.Overshell
                 .SetUpdate(true);
         }
 
+        /// <summary>
+        /// Slides the card off the bottom of the screen and stops it taking clicks.
+        /// </summary>
         public void SlideOut()
         {
             _rise?.Kill();
             _collapse?.Kill();
-            if (!TryGetComponent(out CanvasGroup group))
-            {
-                group = gameObject.AddComponent<CanvasGroup>();
-            }
-
-            group.blocksRaycasts = false;
+            StopBlockingRaycasts();
             _card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
                 .SetEase(Ease.InCubic)
                 .SetUpdate(true)
@@ -393,15 +426,14 @@ namespace YARG.Menu.Overshell
                 });
         }
 
+        /// <summary>
+        /// Slides the card off screen, takes it out of the layout, and destroys it.
+        /// </summary>
         public void DismissAndDestroy()
         {
             _nav.SelectionChanged -= OnNavSelectionChanged;
             _layout.ignoreLayout = true;
-            if (!TryGetComponent(out CanvasGroup group))
-            {
-                group = gameObject.AddComponent<CanvasGroup>();
-            }
-            group.blocksRaycasts = false;
+            StopBlockingRaycasts();
 
             _card.DOKill();
             _card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
@@ -411,6 +443,9 @@ namespace YARG.Menu.Overshell
                 .OnComplete(() => Destroy(gameObject));
         }
 
+        /// <summary>
+        /// Raises <see cref="Clicked"/> for left clicks on the card.
+        /// </summary>
         public void OnPointerClick(PointerEventData eventData)
         {
             if (eventData.button != PointerEventData.InputButton.Left)
@@ -423,14 +458,29 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            bool onHeader = !RectTransformUtility.RectangleContainsScreenPoint((RectTransform) _scroll.transform,
-                eventData.position, eventData.pressEventCamera);
+            var rowsRect = (RectTransform) _scroll.transform;
+            bool onRows = RectTransformUtility.RectangleContainsScreenPoint(rowsRect, eventData.position,
+                eventData.pressEventCamera);
+            bool onHeader = !onRows;
             Clicked?.Invoke(onHeader);
         }
 
+        /// <summary>
+        /// Forwards wheel scrolling anywhere on the card to the row list.
+        /// </summary>
         public void OnScroll(PointerEventData eventData)
         {
             _scroll.OnScroll(eventData);
+        }
+
+        private void StopBlockingRaycasts()
+        {
+            if (!TryGetComponent(out CanvasGroup group))
+            {
+                group = gameObject.AddComponent<CanvasGroup>();
+            }
+
+            group.blocksRaycasts = false;
         }
 
         private void OnNavSelectionChanged(NavigatableBehaviour selected, SelectionOrigin origin)
@@ -454,8 +504,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            bool hasAvatar = profile.Avatar != null && profile.Avatar.IsValid;
-            if (hasAvatar)
+            if (HasValidAvatar(profile))
             {
                 ShowHeaderAvatar(profile.Avatar);
             }
@@ -655,7 +704,13 @@ namespace YARG.Menu.Overshell
             var navigatable = item.IsEnabled ? row.Button : null;
             var shown = new ShownRow { Item = item, Row = row, Navigatable = navigatable };
             _shownRows.Add(shown);
+            DecorateButton(shown, isStepper);
+        }
 
+        private void DecorateButton(ShownRow shown, bool isStepper)
+        {
+            var item = shown.Item;
+            var row = shown.Row;
             if (item.Avatar != null)
             {
                 ShowAvatar(shown);
@@ -673,13 +728,14 @@ namespace YARG.Menu.Overshell
 
             if (item.RingTemplate != null)
             {
-                row.gameObject.AddComponent<DifficultyItemRings>()
-                    .ShowInstrumentTiers(item.RingTemplate, item.RingInstruments, item.RingCurrent, item.RingSong);
+                var rings = row.gameObject.AddComponent<DifficultyItemRings>();
+                rings.ShowInstrumentTiers(item.RingTemplate, item.RingInstruments, item.RingCurrent, item.RingSong);
             }
 
             if (isStepper)
             {
-                row.Button.gameObject.AddComponent<SettingStepClick>().Stepped = direction => Step(item, direction);
+                var stepClick = row.Button.gameObject.AddComponent<SettingStepClick>();
+                stepClick.Stepped = direction => Step(item, direction);
             }
         }
 
@@ -698,7 +754,7 @@ namespace YARG.Menu.Overshell
         {
             var profile = shown.Item.Avatar;
             var row = shown.Row;
-            if (profile.Avatar != null && profile.Avatar.IsValid)
+            if (HasValidAvatar(profile))
             {
                 var texture = profile.Avatar.LoadTexture(false);
                 _avatarTextures.Add(texture);
@@ -707,7 +763,8 @@ namespace YARG.Menu.Overshell
             }
             else
             {
-                row.SetAvatar(profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
+                var placeholder = profile.IsBot ? _profileBotSprite : _profileGenericSprite;
+                row.SetAvatar(placeholder, flipped: false);
             }
 
             shown.AvatarLayout = row.GetComponent<VerticalLayoutGroup>();
@@ -781,7 +838,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var background = row.Find("Background");
+                var background = row.Find(ROW_BACKGROUND_NAME);
                 if (background != null && background.TryGetComponent<Image>(out var image))
                 {
                     image.sprite = null;
@@ -993,14 +1050,25 @@ namespace YARG.Menu.Overshell
             return FindShownRow(item)?.Navigatable;
         }
 
+        private static bool HasValidAvatar(YargProfile profile)
+        {
+            return profile.Avatar != null && profile.Avatar.IsValid;
+        }
+
         private static string FormatStepper(string value)
         {
             return $"<noparse><</noparse>  {value}  <noparse>></noparse>";
         }
     }
 
+    /// <summary>
+    /// List helpers for the overshell cards.
+    /// </summary>
     internal static class OvershellColumnExtensions
     {
+        /// <summary>
+        /// Returns true if <paramref name="instruments"/> contains <paramref name="target"/>.
+        /// </summary>
         public static bool ContainsInstrument(this IReadOnlyList<Instrument> instruments, Instrument target)
         {
             foreach (var instrument in instruments)

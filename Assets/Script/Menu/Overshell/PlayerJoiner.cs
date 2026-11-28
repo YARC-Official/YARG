@@ -33,6 +33,9 @@ namespace YARG.Menu.Overshell
             GameMode.Vocals,
         };
 
+        /// <summary>
+        /// What a join borrowed, so cancelling it can give the device back and delete a profile made for it.
+        /// </summary>
         internal readonly struct PendingJoin
         {
             public readonly InputDevice Device;
@@ -49,8 +52,14 @@ namespace YARG.Menu.Overshell
 
         private readonly Dictionary<YargPlayer, PendingJoin> _joins = new();
 
+        /// <summary>
+        /// True while this joiner is adding or removing players, so the band can ignore its own player events.
+        /// </summary>
         public bool IsSuppressingPlayerEvents { get; private set; }
 
+        /// <summary>
+        /// Creates a player for a device press, using the device's profile, the most recent free profile, or a new one.
+        /// </summary>
         public bool TryAttachWithDevice(InputDevice device, out YargPlayer player, out PendingJoin join)
         {
             var profile = FindProfileForDevice(device);
@@ -77,6 +86,9 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        /// <summary>
+        /// Creates a player for <paramref name="profile"/> using the devices already bound to it.
+        /// </summary>
         public bool TryAttachWithoutDevice(YargProfile profile, out YargPlayer player, out PendingJoin join)
         {
             player = AttachPlayer(profile, null, out _);
@@ -90,6 +102,9 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        /// <summary>
+        /// Swaps a joining player to another profile, keeping the device that started the join.
+        /// </summary>
         public bool TryReattachProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
         {
             var device = _joins[currentPlayer].Device;
@@ -99,21 +114,33 @@ namespace YARG.Menu.Overshell
             return player != null;
         }
 
+        /// <summary>
+        /// Remembers what a join borrowed until it completes or is cancelled.
+        /// </summary>
         public void TrackJoin(YargPlayer player, PendingJoin join)
         {
             _joins[player] = join;
         }
 
+        /// <summary>
+        /// Keeps the joined player and forgets its pending join.
+        /// </summary>
         public void CompleteJoin(YargPlayer player)
         {
             _joins.Remove(player);
         }
 
+        /// <summary>
+        /// Forgets a pending join without undoing it, such as when its column was removed.
+        /// </summary>
         public void UntrackJoin(YargPlayer player)
         {
             _joins.Remove(player);
         }
 
+        /// <summary>
+        /// Undoes a join: returns a borrowed device, disposes the player, and deletes a profile made for it.
+        /// </summary>
         public void ReleaseJoin(YargPlayer player)
         {
             var join = _joins[player];
@@ -133,16 +160,25 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        /// <summary>
+        /// Disposes the player without the band reacting to the removal.
+        /// </summary>
         public void DisposePlayer(YargPlayer player)
         {
             RunWithSuppressedPlayerEvents(() => PlayerContainer.DisposePlayer(player));
         }
 
+        /// <summary>
+        /// Returns a copy of every player whose join is still in progress.
+        /// </summary>
         public List<YargPlayer> SnapshotJoiningPlayers()
         {
             return new List<YargPlayer>(_joins.Keys);
         }
 
+        /// <summary>
+        /// Returns the most recently used free profile, preferring humans over bots, or null.
+        /// </summary>
         public static YargProfile FindAvailableProfile()
         {
             return PlayerContainer.Profiles

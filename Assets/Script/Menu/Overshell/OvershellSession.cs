@@ -5,13 +5,22 @@ using YARG.Core;
 using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Gameplay.Visuals;
-using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.ProfileList;
 using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
+    /// <summary>
+    /// Input device a column needs before it can ready up.
+    /// </summary>
+    internal enum MissingDevice
+    {
+        None,
+        Microphone,
+        Controller,
+    }
+
     /// <summary>
     /// One player's column in the overshell: who it belongs to, which screen it shows, and its ready state.
     /// </summary>
@@ -23,7 +32,7 @@ namespace YARG.Menu.Overshell
         public bool IsReady { get; set; }
         public bool IsManuallyCollapsed { get; set; }
         public bool IsLocked { get; set; }
-        public string WarningMessage { get; set; }
+        public MissingDevice MissingDevice { get; set; }
 
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
@@ -41,9 +50,15 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public event Action RebuildRequested;
 
+        /// <summary>
+        /// Asks the column's card to rebuild its current screen.
+        /// </summary>
         public void RequestRebuild() => RebuildRequested?.Invoke();
     }
 
+    /// <summary>
+    /// A column seated by a device join, and the join slot index it replaced (-1 if it was added at the end).
+    /// </summary>
     internal readonly struct JoinedColumn
     {
         public readonly OvershellColumnModel Column;
@@ -64,13 +79,6 @@ namespace YARG.Menu.Overshell
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
 
-        private readonly PlayerJoiner _joiner = new();
-        private readonly Seating _seating = new();
-        private readonly List<InputDevice> _pendingJoins = new();
-        private readonly List<Instrument> _instruments = new();
-        private readonly List<GameMode> _modeBuffer = new();
-        private readonly List<Instrument> _otherInstrumentBuffer = new();
-
         private Func<bool> _canEngage;
         private Func<bool> _isDialogShowing;
         private Func<bool> _isProfilePickerOpen;
@@ -90,7 +98,7 @@ namespace YARG.Menu.Overshell
         public bool IsStartingSong { get; private set; }
         public bool IsStartPending { get; private set; }
         public int FocusIndex => _seating.FocusedColumnIndex;
-        public string FooterText { get; private set; } = string.Empty;
+        public bool IsNobodyPlaying { get; private set; }
         public bool IsGreenDisabled { get; private set; }
 
         public bool IsFull => PlayerContainer.Players.Count >= MAX_PLAYERS;
@@ -111,15 +119,20 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool IsJoinBlocked => !CanClickCards || IsFull || IsProfilePickerOpen;
-
         public OvershellColumnModel FocusedColumn => _seating.FocusedColumn;
 
+        private bool IsJoinBlocked => !CanClickCards || IsFull || IsProfilePickerOpen;
         private bool IsDialogShowing => _isDialogShowing != null && _isDialogShowing();
         private bool IsProfilePickerOpen => _isProfilePickerOpen != null && _isProfilePickerOpen();
 
+        /// <summary>
+        /// Raised after the seated columns, focus, or band status change.
+        /// </summary>
         public event Action ColumnsChanged;
 
+        /// <summary>
+        /// Starts a session for the given songs, or for the everywhere overshell when <paramref name="isEverywhere"/> is set, and seats every connected player.
+        /// </summary>
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, bool isEverywhere,
             Func<bool> canEngage, Func<bool> isDialogShowing = null, Func<bool> isProfilePickerOpen = null,
             Action<YargProfile> onGameModeChanged = null, Action<bool> onSaveRequested = null)
@@ -147,15 +160,17 @@ namespace YARG.Menu.Overshell
             var columns = new List<OvershellColumnModel>(PlayerContainer.Players.Count);
             foreach (var player in PlayerContainer.Players)
             {
-                var model = new OvershellColumnModel { Player = player };
-                InitializeColumnForMode(model);
-                columns.Add(model);
+                var column = CreateColumn(player);
+                columns.Add(column);
             }
 
             _seating.SeatColumns(columns);
             SyncColumnsAndSlots();
         }
 
+        /// <summary>
+        /// Ends the session, cancels any joins in progress, and returns the players whose joins were cancelled.
+        /// </summary>
         public List<YargPlayer> Close()
         {
             if (!IsOpen)
@@ -176,6 +191,9 @@ namespace YARG.Menu.Overshell
             return cancelledPlayers;
         }
 
+        /// <summary>
+        /// Hides or shows the everywhere overshell. Hiding cancels joins in progress, adding them to <paramref name="cancelledJoins"/>, and collapses open columns. Returns false if nothing changed.
+        /// </summary>
         public bool SetHidden(bool hidden, List<OvershellColumnModel> cancelledJoins)
         {
             bool shouldUpdateVisibility = IsOpen && IsEverywhere && hidden != IsHidden;
@@ -194,6 +212,545 @@ namespace YARG.Menu.Overshell
             CancelOrCollapseExpandedColumns(cancelledJoins);
             return true;
         }
+
+        /// <summary>
+        /// Returns why the column can't pick <paramref name="instrument"/>, or null if it can, given what the other columns already chose.
+        /// </summary>
+        public string GetInstrumentBlocker(OvershellColumnModel column, Instrument instrument, out GameMode mode)
+        {
+            _otherInstrumentBuffer.Clear();
+            foreach (var otherColumn in _seating.Slots)
+            {
+                bool isOtherColumn = otherColumn != null && otherColumn != column;
+                if (isOtherColumn && otherColumn.HasChosenInstrument)
+                {
+                    _otherInstrumentBuffer.Add(otherColumn.Player.Profile.CurrentInstrument);
+                }
+            }
+
+            return PlayerSelectionRules.GetInstrumentBlocker(CurrentSong, column.Player,
+                instrument, _otherInstrumentBuffer, out mode, _modeBuffer);
+        }
+
+        /// <summary>
+        /// Opens a manually collapsed main screen. Returns false if the column can't expand.
+        /// </summary>
+        public bool ExpandColumn(OvershellColumnModel column)
+        {
+            bool canExpand = column.State == ColumnState.Main && !column.IsReady && column.IsManuallyCollapsed;
+            if (!canExpand)
+            {
+                return false;
+            }
+
+            column.IsManuallyCollapsed = false;
+            return true;
+        }
+
+        /// <summary>
+        /// Collapses an open main screen. Returns false if the column can't collapse.
+        /// </summary>
+        public bool CollapseColumn(OvershellColumnModel column)
+        {
+            bool canCollapse = column.State == ColumnState.Main && !column.IsReady && !column.IsManuallyCollapsed;
+            if (!canCollapse)
+            {
+                return false;
+            }
+
+            column.IsManuallyCollapsed = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Leaves any submenu and collapses an everywhere overshell column. Returns false if it can't be closed.
+        /// </summary>
+        public bool CloseToCollapsed(OvershellColumnModel column)
+        {
+            bool canClose = IsEverywhere && column.IsExpanded;
+            if (!canClose)
+            {
+                return false;
+            }
+
+            ResetForEverywhere(column);
+            return true;
+        }
+
+        /// <summary>
+        /// Opens a submenu on the column, remembering <paramref name="focusKey"/> so Back re-selects the row that opened it.
+        /// </summary>
+        public void PushView(OvershellColumnModel column, ColumnState state, string focusKey = null,
+            string settingTitle = null, List<SettingOption> settingOptions = null)
+        {
+            column.ViewStack.Push(state, focusKey, settingTitle, settingOptions);
+            column.IsManuallyCollapsed = false;
+            column.RequestRebuild();
+            SyncColumnsAndSlots();
+        }
+
+        /// <summary>
+        /// Returns the column to its previous screen. Returns false if it is already on its first screen.
+        /// </summary>
+        public bool PopView(OvershellColumnModel column)
+        {
+            if (!column.ViewStack.Pop())
+            {
+                return false;
+            }
+
+            column.IsManuallyCollapsed = false;
+            column.RequestRebuild();
+            SyncColumnsAndSlots();
+            return true;
+        }
+
+        /// <summary>
+        /// Unreadies the column and shows its instrument picker, as a submenu when <paramref name="canCancel"/> is set.
+        /// </summary>
+        public void OpenInstrumentPicker(OvershellColumnModel column, bool canCancel)
+        {
+            if (column.IsLocked)
+            {
+                return;
+            }
+
+            column.IsReady = false;
+            if (canCancel)
+            {
+                PushView(column, ColumnState.Instrument, nameof(ColumnState.Instrument));
+            }
+            else
+            {
+                SetRootState(column, ColumnState.Instrument);
+            }
+        }
+
+        /// <summary>
+        /// Switches the column to <paramref name="instrument"/> and returns to its main screen. Returns false if the instrument is blocked.
+        /// </summary>
+        public bool PickInstrument(OvershellColumnModel column, Instrument instrument)
+        {
+            if (GetInstrumentBlocker(column, instrument, out var mode) != null)
+            {
+                column.RequestRebuild();
+                return false;
+            }
+
+            SetGameMode(column.Player, mode);
+            PlayerSelectionRules.PickInstrument(column.Player.Profile, instrument, _instruments, MaxHarmonyPartCount);
+            CollectOptions(column);
+            column.IsReady = false;
+            column.MissingDevice = MissingDevice.None;
+            SetRootState(column, ColumnState.Main);
+            return true;
+        }
+
+        /// <summary>
+        /// Sets the column's difficulty and returns to its main screen.
+        /// </summary>
+        public void ConfirmDifficulty(OvershellColumnModel column, Difficulty difficulty)
+        {
+            var profile = column.Player.Profile;
+            profile.CurrentDifficulty = difficulty;
+            profile.DifficultyFallback = difficulty;
+            SetRootState(column, ColumnState.Main);
+        }
+
+        /// <summary>
+        /// Moves the column to the next harmony part.
+        /// </summary>
+        public void CycleHarmonyPart(OvershellColumnModel column)
+        {
+            var profile = column.Player.Profile;
+            profile.HarmonyIndex = (byte) ((profile.HarmonyIndex + 1) % MaxHarmonyPartCount);
+            column.RequestRebuild();
+        }
+
+        /// <summary>
+        /// Switches the column's profile to another game mode and applies that mode's defaults.
+        /// </summary>
+        public void ChangeInputMode(OvershellColumnModel column, GameMode mode)
+        {
+            var profile = column.Player.Profile;
+            if (profile.GameMode == mode)
+            {
+                return;
+            }
+
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
+            SetGameMode(column.Player, mode);
+            _onGameModeChanged?.Invoke(profile);
+        }
+
+        /// <summary>
+        /// Readies or unreadies the column. Returns false, with a warning on the column, if a required device is missing.
+        /// </summary>
+        public bool ToggleReady(OvershellColumnModel column)
+        {
+            if (!column.IsReady && !HasRequiredInputDevice(column))
+            {
+                column.RequestRebuild();
+                return false;
+            }
+
+            column.MissingDevice = MissingDevice.None;
+            column.IsManuallyCollapsed = false;
+            column.IsReady = !column.IsReady;
+            SyncColumnsAndSlots();
+            return true;
+        }
+
+        /// <summary>
+        /// Queues a join for an unclaimed device. Returns true if the press should be swallowed because joining is blocked.
+        /// </summary>
+        public bool QueuePendingJoin(InputDevice device)
+        {
+            if (IsJoinBlocked)
+            {
+                return true;
+            }
+
+            if (!_pendingJoins.Contains(device))
+            {
+                _pendingJoins.Add(device);
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Starts the next queued join that can still go ahead. Returns false once the queue is empty. The caller
+        /// seats each column's card before starting the next, so every sync sees a card for every seated column.
+        /// </summary>
+        public bool TryStartPendingJoin(out JoinedColumn joined)
+        {
+            while (_pendingJoins.Count > 0)
+            {
+                var device = _pendingJoins[0];
+                _pendingJoins.RemoveAt(0);
+                if (!IsJoinBlocked && TryStartJoinWithDevice(device, out var column, out int replacedSlotIndex))
+                {
+                    joined = new JoinedColumn(column, replacedSlotIndex);
+                    return true;
+                }
+            }
+
+            joined = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Focuses the column. Returns false if focus did not change.
+        /// </summary>
+        public bool FocusColumn(OvershellColumnModel column)
+        {
+            if (!_seating.Focus(column))
+            {
+                return false;
+            }
+
+            SyncColumnsAndSlots();
+            return true;
+        }
+
+        /// <summary>
+        /// Moves focus left or right. Returns false if focus did not change.
+        /// </summary>
+        public bool MoveFocus(int direction)
+        {
+            if (!_seating.MoveFocus(direction))
+            {
+                return false;
+            }
+
+            SyncColumnsAndSlots();
+            return true;
+        }
+
+        /// <summary>
+        /// Returns true if the column can swap with its neighbour in the given direction.
+        /// </summary>
+        public bool CanMoveColumn(OvershellColumnModel column, int direction)
+        {
+            return _seating.CanMove(column, direction);
+        }
+
+        /// <summary>
+        /// Swaps the column with its neighbour and saves the new order. Returns false if it can't move.
+        /// </summary>
+        public bool MoveColumn(OvershellColumnModel column, int direction)
+        {
+            if (!_seating.Move(column, direction))
+            {
+                return false;
+            }
+
+            SyncColumnsAndSlots();
+            _onSaveRequested?.Invoke(false);
+
+            foreach (var otherColumn in _seating.Slots)
+            {
+                bool isOtherColumn = otherColumn != null && otherColumn != column;
+                if (isOtherColumn && otherColumn.State == ColumnState.Position)
+                {
+                    otherColumn.RequestRebuild();
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Starts a mouse join in an empty slot with the best free profile. Sets <paramref name="needsProfilePicker"/> when every profile is in use.
+        /// </summary>
+        public bool TryStartJoinWithoutDevice(int slotIndex, out OvershellColumnModel column,
+            out bool needsProfilePicker, out int replacedSlotIndex)
+        {
+            column = null;
+            needsProfilePicker = false;
+            replacedSlotIndex = -1;
+
+            if (IsJoinBlocked || !_seating.IsEmptySlot(slotIndex))
+            {
+                return false;
+            }
+
+            var profile = PlayerJoiner.FindAvailableProfile();
+            if (profile == null)
+            {
+                needsProfilePicker = true;
+                return false;
+            }
+
+            if (!_joiner.TryAttachWithoutDevice(profile, out var player, out var join))
+            {
+                return false;
+            }
+
+            column = InsertJoiningColumn(player, join, slotIndex, out replacedSlotIndex);
+            return true;
+        }
+
+        /// <summary>
+        /// Seats a player with the profile chosen from the in-use picker in an empty slot. Like the other joins,
+        /// the caller creates the card and then calls <see cref="SyncColumnsAndSlots"/>.
+        /// </summary>
+        public bool TryJoinWithChosenProfile(int slotIndex, YargProfile profile, out OvershellColumnModel column,
+            out int replacedSlotIndex)
+        {
+            column = null;
+            replacedSlotIndex = -1;
+
+            if (IsJoinBlocked || !_seating.IsEmptySlot(slotIndex))
+            {
+                return false;
+            }
+
+            if (!_joiner.TryAttachWithoutDevice(profile, out var player, out _))
+            {
+                return false;
+            }
+
+            column = CreateColumn(player);
+            replacedSlotIndex = _seating.Insert(column, slotIndex);
+            return true;
+        }
+
+        /// <summary>
+        /// Finishes a join with the chosen profile. Returns false, removing the column, if the profile could not be attached.
+        /// </summary>
+        public bool ChooseJoinProfile(OvershellColumnModel column, YargProfile profile)
+        {
+            if (profile != column.Player.Profile)
+            {
+                var oldPlayer = column.Player;
+                if (!_joiner.TryReattachProfile(oldPlayer, profile, out var newPlayer))
+                {
+                    RemoveColumn(column);
+                    return false;
+                }
+
+                column.Player = newPlayer;
+            }
+
+            _joiner.CompleteJoin(column.Player);
+            InitializeColumnForMode(column);
+
+            SyncColumnsAndSlots();
+            _onSaveRequested?.Invoke(true);
+            return true;
+        }
+
+        /// <summary>
+        /// Undoes a join in progress and removes its column.
+        /// </summary>
+        public void CancelJoin(OvershellColumnModel column)
+        {
+            _joiner.ReleaseJoin(column.Player);
+            RemoveColumn(column);
+        }
+
+        /// <summary>
+        /// Removes the column's player from the band.
+        /// </summary>
+        public void Disconnect(OvershellColumnModel column)
+        {
+            if (column.IsJoining)
+            {
+                CancelJoin(column);
+                return;
+            }
+
+            _joiner.DisposePlayer(column.Player);
+            RemoveColumn(column);
+        }
+
+        /// <summary>
+        /// Seats a player that was added outside the overshell.
+        /// </summary>
+        public OvershellColumnModel AddExternalPlayer(YargPlayer player, out int replacedSlotIndex)
+        {
+            var model = CreateColumn(player);
+            replacedSlotIndex = _seating.Insert(model, targetSlotIndex: -1);
+            return model;
+        }
+
+        /// <summary>
+        /// Removes the column of a player that was removed outside the overshell.
+        /// </summary>
+        public void RemoveExternalPlayer(YargPlayer player)
+        {
+            _seating.ForgetSeat(player);
+            if (_joiner.IsSuppressingPlayerEvents)
+            {
+                return;
+            }
+
+            var removed = FindColumn(player);
+            if (removed != null)
+            {
+                RemoveColumn(removed);
+            }
+        }
+
+        /// <summary>
+        /// Pushes the seat order to the player list, settles empty join slots, updates the band status, and raises <see cref="ColumnsChanged"/>.
+        /// </summary>
+        public void SyncColumnsAndSlots()
+        {
+            if (!IsOpen)
+            {
+                return;
+            }
+
+            var playerOrder = new List<YargPlayer>(_seating.OccupiedCount);
+            bool anyJoining = false;
+            foreach (var column in _seating.Slots)
+            {
+                if (column == null)
+                {
+                    continue;
+                }
+
+                playerOrder.Add(column.Player);
+                if (column.IsJoining)
+                {
+                    anyJoining = true;
+                }
+            }
+
+            PlayerContainer.SetPlayerOrder(playerOrder);
+            _seating.Settle(keepEmptyJoinSlot: !anyJoining);
+            ComputeStatus();
+            ColumnsChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Returns true if any controller player has an everywhere column open.
+        /// </summary>
+        public bool AnyEverywhereColumnOpen()
+        {
+            foreach (var column in _seating.Slots)
+            {
+                if (column == null)
+                {
+                    continue;
+                }
+
+                bool hasActiveControllerColumn = column.IsExpanded
+                    && !IsSittingOut(column)
+                    && column.Player.DeviceInfo.HasControllerAssigned;
+                if (hasActiveControllerColumn)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Returns the player's column, or the focused column for shared input.
+        /// </summary>
+        public OvershellColumnModel ColumnFor(YargPlayer player)
+        {
+            return player == null ? FocusedColumn : FindColumn(player);
+        }
+
+        /// <summary>
+        /// Returns the player's column, or null.
+        /// </summary>
+        public OvershellColumnModel FindColumn(YargPlayer player)
+        {
+            return _seating.Find(player);
+        }
+
+        /// <summary>
+        /// Marks the song as starting, records who sits out, and shares the lead singer's vocal modifiers.
+        /// </summary>
+        public void MarkStartingSong()
+        {
+            IsStartingSong = true;
+            var players = new List<YargPlayer>(_seating.OccupiedCount);
+            YargPlayer vocalLeader = null;
+            foreach (var column in _seating.Slots)
+            {
+                if (column == null)
+                {
+                    continue;
+                }
+
+                column.Player.SittingOut = IsSittingOut(column);
+                players.Add(column.Player);
+                bool isActiveVocalist = !column.Player.SittingOut
+                    && column.Player.Profile.GameMode == GameMode.Vocals;
+                if (vocalLeader == null && isActiveVocalist)
+                {
+                    vocalLeader = column.Player;
+                }
+            }
+
+            if (vocalLeader != null)
+            {
+                PlayerSelectionRules.ShareVocalModifiers(vocalLeader, players);
+            }
+        }
+
+        /// <summary>
+        /// Clears the start request once the menu has acted on it.
+        /// </summary>
+        public void ConsumeStartPending()
+        {
+            IsStartPending = false;
+        }
+
+        private readonly PlayerJoiner _joiner = new();
+        private readonly Seating _seating = new();
+        private readonly List<InputDevice> _pendingJoins = new();
+        private readonly List<Instrument> _instruments = new();
+        private readonly List<GameMode> _modeBuffer = new();
+        private readonly List<Instrument> _otherInstrumentBuffer = new();
 
         private void CancelOrCollapseExpandedColumns(List<OvershellColumnModel> cancelledJoins)
         {
@@ -243,25 +800,10 @@ namespace YARG.Menu.Overshell
             return false;
         }
 
-        public string GetInstrumentBlocker(OvershellColumnModel column, Instrument instrument, out GameMode mode)
-        {
-            _otherInstrumentBuffer.Clear();
-            foreach (var otherColumn in _seating.Slots)
-            {
-                if (otherColumn != null && otherColumn != column && otherColumn.HasChosenInstrument)
-                {
-                    _otherInstrumentBuffer.Add(otherColumn.Player.Profile.CurrentInstrument);
-                }
-            }
-
-            return PlayerSelectionRules.GetInstrumentBlocker(CurrentSong, column.Player,
-                instrument, _otherInstrumentBuffer, out mode, _modeBuffer);
-        }
-
         private void ResetForEverywhere(OvershellColumnModel column)
         {
             column.IsReady = false;
-            column.WarningMessage = null;
+            column.MissingDevice = MissingDevice.None;
             column.IsLocked = false;
             column.IsManuallyCollapsed = true;
             column.ViewStack.SetRoot(ColumnState.Main);
@@ -271,7 +813,7 @@ namespace YARG.Menu.Overshell
         {
             column.Player.Profile.RestoreSavedModifiers();
             column.IsReady = false;
-            column.WarningMessage = null;
+            column.MissingDevice = MissingDevice.None;
             column.IsLocked = false;
             column.IsManuallyCollapsed = false;
 
@@ -292,67 +834,6 @@ namespace YARG.Menu.Overshell
             column.ViewStack.SetRoot(ColumnState.Instrument);
         }
 
-        public bool ExpandColumn(OvershellColumnModel column)
-        {
-            bool canExpand = column.State == ColumnState.Main && !column.IsReady && column.IsManuallyCollapsed;
-            if (!canExpand)
-            {
-                return false;
-            }
-
-            column.IsManuallyCollapsed = false;
-            return true;
-        }
-
-        public bool CollapseColumn(OvershellColumnModel column)
-        {
-            bool canCollapse = column.State == ColumnState.Main && !column.IsReady && !column.IsManuallyCollapsed;
-            if (!canCollapse)
-            {
-                return false;
-            }
-
-            column.IsManuallyCollapsed = true;
-            return true;
-        }
-
-        /// <summary>
-        /// Leaves any submenu and collapses an everywhere overshell column. Returns false if it can't be closed.
-        /// </summary>
-        public bool CloseToCollapsed(OvershellColumnModel column)
-        {
-            bool canClose = IsEverywhere && column.IsExpanded;
-            if (!canClose)
-            {
-                return false;
-            }
-
-            ResetForEverywhere(column);
-            return true;
-        }
-
-        public void PushView(OvershellColumnModel column, ColumnState state, string focusKey = null,
-            string settingTitle = null, List<SettingOption> settingOptions = null)
-        {
-            column.ViewStack.Push(state, focusKey, settingTitle, settingOptions);
-            column.IsManuallyCollapsed = false;
-            column.RequestRebuild();
-            SyncColumnsAndSlots();
-        }
-
-        public bool PopView(OvershellColumnModel column)
-        {
-            if (!column.ViewStack.Pop())
-            {
-                return false;
-            }
-
-            column.IsManuallyCollapsed = false;
-            column.RequestRebuild();
-            SyncColumnsAndSlots();
-            return true;
-        }
-
         private void SetRootState(OvershellColumnModel column, ColumnState state)
         {
             column.ViewStack.SetRoot(state);
@@ -361,375 +842,11 @@ namespace YARG.Menu.Overshell
             SyncColumnsAndSlots();
         }
 
-        public void OpenInstrumentPicker(OvershellColumnModel column, bool canCancel)
+        private void RemoveColumn(OvershellColumnModel column)
         {
-            if (column.IsLocked)
-            {
-                return;
-            }
-
-            column.IsReady = false;
-            if (canCancel)
-            {
-                PushView(column, ColumnState.Instrument, nameof(ColumnState.Instrument));
-            }
-            else
-            {
-                SetRootState(column, ColumnState.Instrument);
-            }
-        }
-
-        public bool PickInstrument(OvershellColumnModel column, Instrument instrument)
-        {
-            if (GetInstrumentBlocker(column, instrument, out var mode) != null)
-            {
-                column.RequestRebuild();
-                return false;
-            }
-
-            SetGameMode(column.Player, mode);
-            PlayerSelectionRules.PickInstrument(column.Player.Profile, instrument, _instruments, MaxHarmonyPartCount);
-            CollectOptions(column);
-            column.IsReady = false;
-            column.WarningMessage = null;
-            SetRootState(column, ColumnState.Main);
-            return true;
-        }
-
-        public void ConfirmDifficulty(OvershellColumnModel column, Difficulty difficulty)
-        {
-            column.Player.Profile.CurrentDifficulty = column.Player.Profile.DifficultyFallback = difficulty;
-            SetRootState(column, ColumnState.Main);
-        }
-
-        public void CycleHarmonyPart(OvershellColumnModel column)
-        {
-            var profile = column.Player.Profile;
-            profile.HarmonyIndex = (byte) ((profile.HarmonyIndex + 1) % MaxHarmonyPartCount);
-            column.RequestRebuild();
-        }
-
-        public void ChangeInputMode(OvershellColumnModel column, GameMode mode)
-        {
-            var profile = column.Player.Profile;
-            if (profile.GameMode == mode)
-            {
-                return;
-            }
-
-            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
-            SetGameMode(column.Player, mode);
-            _onGameModeChanged?.Invoke(profile);
-        }
-
-        public bool ToggleReady(OvershellColumnModel column)
-        {
-            if (!column.IsReady && !HasRequiredInputDevice(column))
-            {
-                column.RequestRebuild();
-                return false;
-            }
-
-            column.WarningMessage = null;
-            column.IsManuallyCollapsed = false;
-            column.IsReady = !column.IsReady;
-            SyncColumnsAndSlots();
-            return true;
-        }
-
-        public bool QueuePendingJoin(InputDevice device)
-        {
-            if (IsJoinBlocked)
-            {
-                return true;
-            }
-
-            if (!_pendingJoins.Contains(device))
-            {
-                _pendingJoins.Add(device);
-            }
-
-            return false;
-        }
-
-        public void DrainPendingJoins(List<JoinedColumn> joined)
-        {
-            joined.Clear();
-            if (_pendingJoins.Count == 0)
-            {
-                return;
-            }
-
-            foreach (var device in _pendingJoins)
-            {
-                if (!IsJoinBlocked && TryStartJoinWithDevice(device, out var column, out int replacedSlotIndex))
-                {
-                    joined.Add(new JoinedColumn(column, replacedSlotIndex));
-                }
-            }
-
-            _pendingJoins.Clear();
-        }
-
-        public bool FocusColumn(OvershellColumnModel column)
-        {
-            if (!_seating.Focus(column))
-            {
-                return false;
-            }
-
-            SyncColumnsAndSlots();
-            return true;
-        }
-
-        public bool MoveFocus(int direction)
-        {
-            if (!_seating.MoveFocus(direction))
-            {
-                return false;
-            }
-
-            SyncColumnsAndSlots();
-            return true;
-        }
-
-        public bool CanMoveColumn(OvershellColumnModel column, int direction)
-        {
-            return _seating.CanMove(column, direction);
-        }
-
-        public bool MoveColumn(OvershellColumnModel column, int direction)
-        {
-            if (!_seating.Move(column, direction))
-            {
-                return false;
-            }
-
-            SyncColumnsAndSlots();
-            _onSaveRequested?.Invoke(false);
-
-            foreach (var otherColumn in _seating.Slots)
-            {
-                if (otherColumn != null && otherColumn != column && otherColumn.State == ColumnState.Position)
-                {
-                    otherColumn.RequestRebuild();
-                }
-            }
-
-            return true;
-        }
-
-        public bool TryStartJoinWithoutDevice(int slotIndex, out OvershellColumnModel column,
-            out bool needsProfilePicker, out int replacedSlotIndex)
-        {
-            column = null;
-            needsProfilePicker = false;
-            replacedSlotIndex = -1;
-
-            if (IsJoinBlocked || !_seating.IsEmptySlot(slotIndex))
-            {
-                return false;
-            }
-
-            var profile = PlayerJoiner.FindAvailableProfile();
-            if (profile == null)
-            {
-                needsProfilePicker = true;
-                return false;
-            }
-
-            if (!_joiner.TryAttachWithoutDevice(profile, out var player, out var join))
-            {
-                return false;
-            }
-
-            column = InsertJoiningColumn(player, join, slotIndex, out replacedSlotIndex);
-            return true;
-        }
-
-        public bool TryJoinWithChosenProfile(int slotIndex, YargProfile profile, out OvershellColumnModel column,
-            out int replacedSlotIndex)
-        {
-            column = null;
-            replacedSlotIndex = -1;
-
-            if (IsJoinBlocked || !_seating.IsEmptySlot(slotIndex))
-            {
-                return false;
-            }
-
-            if (!_joiner.TryAttachWithoutDevice(profile, out var player, out _))
-            {
-                return false;
-            }
-
-            column = new OvershellColumnModel { Player = player };
-            InitializeColumnForMode(column);
-            replacedSlotIndex = _seating.Insert(column, slotIndex);
-            SyncColumnsAndSlots();
-            _onSaveRequested?.Invoke(true);
-            return true;
-        }
-
-        public bool ChooseJoinProfile(OvershellColumnModel column, YargProfile profile)
-        {
-            if (profile != column.Player.Profile)
-            {
-                var oldPlayer = column.Player;
-                if (!_joiner.TryReattachProfile(oldPlayer, profile, out var newPlayer))
-                {
-                    RemoveColumn(column);
-                    return false;
-                }
-
-                column.Player = newPlayer;
-            }
-
-            _joiner.CompleteJoin(column.Player);
-            InitializeColumnForMode(column);
-
-            SyncColumnsAndSlots();
-            _onSaveRequested?.Invoke(true);
-            return true;
-        }
-
-        public int CancelJoin(OvershellColumnModel column)
-        {
-            _joiner.ReleaseJoin(column.Player);
-            return RemoveColumn(column);
-        }
-
-        public int Disconnect(OvershellColumnModel column)
-        {
-            if (column.IsJoining)
-            {
-                return CancelJoin(column);
-            }
-
-            _joiner.DisposePlayer(column.Player);
-            return RemoveColumn(column);
-        }
-
-        public OvershellColumnModel AddExternalPlayer(YargPlayer player, out int replacedSlotIndex)
-        {
-            var model = new OvershellColumnModel { Player = player };
-            InitializeColumnForMode(model);
-            replacedSlotIndex = _seating.Insert(model, targetSlotIndex: -1);
-            return model;
-        }
-
-        public int RemoveExternalPlayer(YargPlayer player, out OvershellColumnModel removed)
-        {
-            _seating.ForgetSeat(player);
-            if (_joiner.IsSuppressingPlayerEvents)
-            {
-                removed = null;
-                return -1;
-            }
-
-            removed = FindColumn(player);
-            return removed != null ? RemoveColumn(removed) : -1;
-        }
-
-        private int RemoveColumn(OvershellColumnModel column)
-        {
-            int slotIndex = _seating.Remove(column);
+            _seating.Remove(column);
             _joiner.UntrackJoin(column.Player);
             SyncColumnsAndSlots();
-            return slotIndex;
-        }
-
-        public void SyncColumnsAndSlots()
-        {
-            if (!IsOpen)
-            {
-                return;
-            }
-
-            var playerOrder = new List<YargPlayer>(_seating.OccupiedCount);
-            bool anyJoining = false;
-            foreach (var column in _seating.Slots)
-            {
-                if (column == null)
-                {
-                    continue;
-                }
-
-                playerOrder.Add(column.Player);
-                if (column.IsJoining)
-                {
-                    anyJoining = true;
-                }
-            }
-
-            PlayerContainer.SetPlayerOrder(playerOrder);
-            _seating.Settle(keepEmptyJoinSlot: !anyJoining);
-            ComputeStatus();
-            ColumnsChanged?.Invoke();
-        }
-
-        public bool AnyEverywhereColumnOpen()
-        {
-            foreach (var column in _seating.Slots)
-            {
-                if (column == null)
-                {
-                    continue;
-                }
-
-                bool hasActiveControllerColumn = column.IsExpanded
-                    && !IsSittingOut(column)
-                    && column.Player.DeviceInfo.HasControllerAssigned;
-                if (hasActiveControllerColumn)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        public OvershellColumnModel ColumnFor(YargPlayer player)
-        {
-            return player == null ? FocusedColumn : FindColumn(player);
-        }
-
-        public OvershellColumnModel FindColumn(YargPlayer player)
-        {
-            return _seating.Find(player);
-        }
-
-        public void MarkStartingSong()
-        {
-            IsStartingSong = true;
-            var players = new List<YargPlayer>(_seating.OccupiedCount);
-            YargPlayer vocalLeader = null;
-            foreach (var column in _seating.Slots)
-            {
-                if (column == null)
-                {
-                    continue;
-                }
-
-                column.Player.SittingOut = IsSittingOut(column);
-                players.Add(column.Player);
-                bool isActiveVocalist = !column.Player.SittingOut
-                    && column.Player.Profile.GameMode == GameMode.Vocals;
-                if (vocalLeader == null && isActiveVocalist)
-                {
-                    vocalLeader = column.Player;
-                }
-            }
-
-            if (vocalLeader != null)
-            {
-                PlayerSelectionRules.ShareVocalModifiers(vocalLeader, players);
-            }
-        }
-
-        public void ConsumeStartPending()
-        {
-            IsStartPending = false;
         }
 
         private void CollectOptions(OvershellColumnModel column)
@@ -737,6 +854,13 @@ namespace YARG.Menu.Overshell
             column.ExcusableModifiers =
                 PlayerSelectionRules.CollectPossibleModifiers(column.Player.Profile, column.Modifiers);
             PlayerSelectionRules.CollectPossibleDifficulties(column.Player.Profile, _songs, column.Difficulties);
+        }
+
+        private OvershellColumnModel CreateColumn(YargPlayer player)
+        {
+            var column = new OvershellColumnModel { Player = player };
+            InitializeColumnForMode(column);
+            return column;
         }
 
         private void InitializeColumnForMode(OvershellColumnModel column)
@@ -755,13 +879,13 @@ namespace YARG.Menu.Overshell
         {
             if (column.Player.IsMissingMicrophone)
             {
-                column.WarningMessage = Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+                column.MissingDevice = MissingDevice.Microphone;
                 return false;
             }
 
             if (column.Player.IsMissingController)
             {
-                column.WarningMessage = Localize.Key("Menu.DifficultySelect.Band.NoController");
+                column.MissingDevice = MissingDevice.Controller;
                 return false;
             }
 
@@ -790,7 +914,6 @@ namespace YARG.Menu.Overshell
             int targetSlotIndex, out int replacedSlotIndex)
         {
             var model = new OvershellColumnModel { Player = player };
-            model.IsReady = false;
             model.ViewStack.SetRoot(ColumnState.ProfilePicker);
 
             replacedSlotIndex = _seating.Insert(model, targetSlotIndex);
@@ -802,7 +925,7 @@ namespace YARG.Menu.Overshell
         {
             if (IsEverywhere)
             {
-                FooterText = string.Empty;
+                IsNobodyPlaying = false;
                 IsStartPending = false;
                 IsGreenDisabled = false;
                 return;
@@ -834,9 +957,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            FooterText = allDecided && readyPlayerCount == 0
-                ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
-                : string.Empty;
+            IsNobodyPlaying = allDecided && readyPlayerCount == 0;
             IsStartPending = allDecided && readyPlayerCount > 0;
             IsGreenDisabled = !anyConfirmable;
         }

@@ -8,6 +8,9 @@ using YARG.Settings.Customization;
 
 namespace YARG.Menu.ProfileList
 {
+    /// <summary>
+    /// Profile setting choices and limits shared by the profile editor and the overshell card settings.
+    /// </summary>
     public static class ProfileSettingsCatalog
     {
         public const string NUMBER_FORMAT = "0.0###";
@@ -51,6 +54,9 @@ namespace YARG.Menu.ProfileList
             ProfileSettingStrings.MENU_CONTROL,
         };
 
+        /// <summary>
+        /// Returns true if the engine preset can be used with the game mode.
+        /// </summary>
         public static bool IsEngineAllowed(GameMode mode, Guid enginePresetId)
         {
             if (enginePresetId == EnginePreset.SoloTaps.Id)
@@ -66,6 +72,9 @@ namespace YARG.Menu.ProfileList
             return enginePresetId != EnginePreset.Precision.Id || mode is not GameMode.ProKeys;
         }
 
+        /// <summary>
+        /// Switches the profile to <paramref name="mode"/>, picking its first instrument and resetting an engine preset the mode does not allow.
+        /// </summary>
         public static void ApplyGameModeDefaults(YargProfile profile, GameMode mode)
         {
             profile.GameMode = mode;
@@ -76,11 +85,17 @@ namespace YARG.Menu.ProfileList
             }
         }
 
+        /// <summary>
+        /// Clamps a typed note speed to the allowed range.
+        /// </summary>
         public static float ClampNoteSpeed(float value)
         {
             return Math.Clamp(value, NOTE_SPEED_MIN, NOTE_SPEED_MAX);
         }
 
+        /// <summary>
+        /// Clamps a typed highway length to the allowed range.
+        /// </summary>
         public static float ClampHighwayLength(float value)
         {
             return Math.Clamp(value, HIGHWAY_LENGTH_MIN, HIGHWAY_LENGTH_MAX);

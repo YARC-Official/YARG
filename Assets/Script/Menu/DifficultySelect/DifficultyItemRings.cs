@@ -30,6 +30,10 @@ namespace YARG.Menu.DifficultySelect
         private const float ICON_DIM_FOCUSED = 0.45f;
         private const float ICON_DIM_UNFOCUSED = 0.3f;
 
+        private const float RING_ROW_PADDING = 8f;
+        private const float RING_NATIVE_SIZE = 65f;
+        private const float SELECTION_RIM_SIZE = 8f;
+
         /// <summary>
         /// Clones the given ring into a centered horizontal group on a new
         /// layout row below the text, and returns the created rings.
@@ -71,8 +75,15 @@ namespace YARG.Menu.DifficultySelect
             return rings;
         }
 
-        public static float RingRowHeight(float size) => size + 8f;
+        /// <summary>
+        /// Height of the ring row added by <see cref="AttachRingRow"/> for rings of the given size.
+        /// </summary>
+        public static float RingRowHeight(float size) => size + RING_ROW_PADDING;
 
+        /// <summary>
+        /// Adds a ring per instrument showing its charted tier, marks the current instrument, and dims the other
+        /// rings while the row is not focused.
+        /// </summary>
         public void ShowInstrumentTiers(DifficultyRing template, IReadOnlyList<Instrument> instruments,
             Instrument currentInstrument, SongEntry song, float ringSize = INSTRUMENT_RING_SIZE)
         {
@@ -80,43 +91,48 @@ namespace YARG.Menu.DifficultySelect
             var rings = AttachRingRow(template, instruments.Count, ringSize);
             DifficultyRing selectedRing = null;
 
-            for (int i = 0; i < instruments.Count; i++)
+            for (int ringIndex = 0; ringIndex < instruments.Count; ringIndex++)
             {
-                var instrument = instruments[i];
-                rings[i].SetInfo(
-                    GetInstrumentRingAsset(instrument, song.VocalsCount),
-                    instrument,
-                    PlayerSelectionRules.GetTierValues(song, instrument));
+                var instrument = instruments[ringIndex];
+                var ring = rings[ringIndex];
+                string iconName = GetInstrumentRingAsset(instrument, song.VocalsCount);
+                var tierValues = PlayerSelectionRules.GetTierValues(song, instrument);
+                ring.SetInfo(iconName, instrument, tierValues);
 
                 if (instrument == currentInstrument)
                 {
                     // Extra size is in the ring's native units; scale it
                     // so the circle extends four *screen* pixels per
                     // side, giving the ring a prominent rim.
-                    rings[i].ShowSelectionBackdrop(SELECTED_INSTRUMENT_COLOR,
-                        extraSize: 8f * 65f / ringSize);
-                    selectedRing = rings[i];
-                }
-            }
-
-            void ApplyInstrumentFieldFocus(bool focused)
-            {
-                selectedRing?.SetBackdropVisible(focused);
-                for (int i = 0; i < rings.Length; i++)
-                {
-                    if (rings[i] != selectedRing)
-                    {
-                        rings[i].SetRingOpacity(
-                            focused ? RING_DIM_FOCUSED : RING_DIM_UNFOCUSED);
-                        rings[i].SetIconColor(Color.white.WithAlpha(
-                            focused ? ICON_DIM_FOCUSED : ICON_DIM_UNFOCUSED));
-                    }
+                    float rimSize = SELECTION_RIM_SIZE * RING_NATIVE_SIZE / ringSize;
+                    ring.ShowSelectionBackdrop(SELECTED_INSTRUMENT_COLOR, extraSize: rimSize);
+                    selectedRing = ring;
                 }
             }
 
             item.Button.SelectionStateChanged += (_, selected, _) =>
-                ApplyInstrumentFieldFocus(selected);
-            ApplyInstrumentFieldFocus(item.Button.Selected);
+                ApplyInstrumentFieldFocus(rings, selectedRing, selected);
+            ApplyInstrumentFieldFocus(rings, selectedRing, item.Button.Selected);
+        }
+
+        private static void ApplyInstrumentFieldFocus(DifficultyRing[] rings, DifficultyRing selectedRing,
+            bool focused)
+        {
+            selectedRing?.SetBackdropVisible(focused);
+
+            float ringOpacity = focused ? RING_DIM_FOCUSED : RING_DIM_UNFOCUSED;
+            float iconAlpha = focused ? ICON_DIM_FOCUSED : ICON_DIM_UNFOCUSED;
+            var iconColor = Color.white.WithAlpha(iconAlpha);
+            foreach (var ring in rings)
+            {
+                if (ring == selectedRing)
+                {
+                    continue;
+                }
+
+                ring.SetRingOpacity(ringOpacity);
+                ring.SetIconColor(iconColor);
+            }
         }
 
         // Resolve the bare Addressable icon name for the ring. Handles the 22-fret

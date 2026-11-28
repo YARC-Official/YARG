@@ -50,9 +50,9 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session = new();
         private readonly Dictionary<OvershellColumnModel, CardController> _cardsByModel = new();
         private readonly StripAnimator _animator = new();
-        private readonly List<JoinedColumn> _joinedBuffer = new();
         private readonly List<OvershellColumnModel> _cancelJoinBuffer = new();
         private readonly List<int> _emptySeatBuffer = new();
+        private readonly List<CardController> _unseatedCardBuffer = new();
 
         private JoinSlotStrip _joinSlots;
         private CardController _profilesInUseCard;
@@ -70,35 +70,14 @@ namespace YARG.Menu.Overshell
 
         private float MaxCardHeight => _overshellStrip.rect.height;
 
+        /// <summary>
+        /// True while the band strip is showing, on the difficulty select menu or everywhere.
+        /// </summary>
         public bool IsOpen => _session.IsOpen;
 
         private void Awake()
         {
             EnsureInitialized();
-        }
-
-        /// <summary>
-        /// Sets up the strip once. A host on the same GameObject can open the overshell from its own OnEnable,
-        /// which may run before this component's Awake.
-        /// </summary>
-        private void EnsureInitialized()
-        {
-            if (_joinSlots != null)
-            {
-                return;
-            }
-
-            _bandLayout = _overshellStrip.GetComponent<HorizontalLayoutGroup>();
-            if (_overshellStrip.TryGetComponent(out _bandCanvas))
-            {
-                _bandSortingOrder = _bandCanvas.sortingOrder;
-            }
-
-            _joinSlot.gameObject.SetActive(false);
-            _joinSlot.transform.SetParent(transform, false);
-
-            _joinSlots = new JoinSlotStrip(_overshellStrip, _joinSlot, _animator, JoinWithoutDevice);
-            _session.ColumnsChanged += OnSessionColumnsChanged;
         }
 
         private void OnEnable()
@@ -126,15 +105,10 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _session.DrainPendingJoins(_joinedBuffer);
-            if (_joinedBuffer.Count > 0)
+            while (_session.TryStartPendingJoin(out var joined))
             {
                 CaptureCardPositions();
-                for (int joinIndex = 0; joinIndex < _joinedBuffer.Count; joinIndex++)
-                {
-                    var joined = _joinedBuffer[joinIndex];
-                    FinishJoin(joined.Column, joined.ReplacedSlotIndex);
-                }
+                FinishJoin(joined.Column, joined.ReplacedSlotIndex);
             }
 
             if (_session.IsStartPending)
@@ -148,6 +122,34 @@ namespace YARG.Menu.Overshell
             UpdateSortingOrder();
         }
 
+        /// <summary>
+        /// Sets up the strip once. A host on the same GameObject can open the overshell from its own OnEnable,
+        /// which may run before this component's Awake.
+        /// </summary>
+        private void EnsureInitialized()
+        {
+            if (_joinSlots != null)
+            {
+                return;
+            }
+
+            _bandLayout = _overshellStrip.GetComponent<HorizontalLayoutGroup>();
+            if (_overshellStrip.TryGetComponent(out _bandCanvas))
+            {
+                _bandSortingOrder = _bandCanvas.sortingOrder;
+            }
+
+            _joinSlot.gameObject.SetActive(false);
+            _joinSlot.transform.SetParent(transform, false);
+
+            _joinSlots = new JoinSlotStrip(_overshellStrip, _joinSlot, _animator, JoinWithoutDevice);
+            _session.ColumnsChanged += OnSessionColumnsChanged;
+        }
+
+        /// <summary>
+        /// Opens the band strip on the difficulty select menu. <paramref name="startSong"/> runs once every player
+        /// is ready and the cards have slid away.
+        /// </summary>
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,
             Action startSong)
         {
@@ -163,6 +165,10 @@ namespace YARG.Menu.Overshell
             ListenForPlayers();
         }
 
+        /// <summary>
+        /// Opens the collapsed band strip on a regular menu. <paramref name="canEngage"/> says whether players can
+        /// open their cards right now.
+        /// </summary>
         public void OpenEverywhere(Func<bool> canEngage)
         {
             OpenSession(songs: null, currentSong: null, isCareer: false, isEverywhere: true, canEngage: canEngage);
@@ -170,6 +176,9 @@ namespace YARG.Menu.Overshell
             ListenForPlayers();
         }
 
+        /// <summary>
+        /// Hides or shows the everywhere strip, cancelling joins and closing the profile picker when hidden.
+        /// </summary>
         public void SetHidden(bool hidden)
         {
             _cancelJoinBuffer.Clear();
@@ -194,6 +203,9 @@ namespace YARG.Menu.Overshell
             _overshellStrip.gameObject.SetActive(!hidden);
         }
 
+        /// <summary>
+        /// Closes the strip, destroys every card, and stops listening for players.
+        /// </summary>
         public void Close()
         {
             if (!_session.IsOpen)
@@ -248,14 +260,16 @@ namespace YARG.Menu.Overshell
                 isDialogShowing: () => DialogManager.Instance.IsDialogShowing,
                 isProfilePickerOpen: () => _profilesInUseCard != null,
                 onGameModeChanged: FiltersMenu.ResetIntensityFiltersForProfile,
-                onSaveRequested: saveBindings =>
-                {
-                    PlayerContainer.SaveProfiles();
-                    if (saveBindings)
-                    {
-                        BindingsContainer.SaveBindings();
-                    }
-                });
+                onSaveRequested: SaveProfiles);
+        }
+
+        private static void SaveProfiles(bool saveBindings)
+        {
+            PlayerContainer.SaveProfiles();
+            if (saveBindings)
+            {
+                BindingsContainer.SaveBindings();
+            }
         }
 
         private void ListenForPlayers()
@@ -326,6 +340,41 @@ namespace YARG.Menu.Overshell
             SyncCardsWithSession();
             ApplyColumnWidths();
             UpdateStatus();
+            RemoveUnseatedCards();
+        }
+
+        /// <summary>
+        /// Slides away the cards whose columns the session no longer seats. Runs after widths are applied so the
+        /// remaining cards shift to their final positions.
+        /// </summary>
+        private void RemoveUnseatedCards()
+        {
+            _unseatedCardBuffer.Clear();
+            foreach (var card in _cardsByModel.Values)
+            {
+                if (!IsSeated(card.Model))
+                {
+                    _unseatedCardBuffer.Add(card);
+                }
+            }
+
+            foreach (var card in _unseatedCardBuffer)
+            {
+                RemoveCard(card);
+            }
+        }
+
+        private bool IsSeated(OvershellColumnModel model)
+        {
+            foreach (var seated in _session.Slots)
+            {
+                if (seated == model)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void ApplyColumnWidths()
@@ -410,12 +459,14 @@ namespace YARG.Menu.Overshell
             int columnIndex = 0;
             foreach (var model in _session.Slots)
             {
-                if (model == null || !_cardsByModel.TryGetValue(model, out var card))
+                var card = CardOf(model);
+                if (card == null)
                 {
                     continue;
                 }
 
-                bool isFocused = _session.IsEverywhere || (columnIndex == _session.FocusIndex && !hasKeyboard);
+                bool isFocusedColumn = columnIndex == _session.FocusIndex && !hasKeyboard;
+                bool isFocused = _session.IsEverywhere || isFocusedColumn;
                 card.View.SetWidth(width);
                 card.View.SetFocused(isFocused);
                 columnIndex++;
@@ -424,7 +475,9 @@ namespace YARG.Menu.Overshell
 
         private void UpdateStatus()
         {
-            _footer.text = _session.FooterText;
+            _footer.text = _session.IsNobodyPlaying
+                ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
+                : string.Empty;
 
             bool greenStateChanged = _scheme != null
                 && _scheme.SetActionDisabled(MenuAction.Green, _session.IsGreenDisabled);
@@ -652,16 +705,9 @@ namespace YARG.Menu.Overshell
 
         private void ChooseJoinProfile(CardController card, YargProfile profile)
         {
-            if (card == _profilesInUseCard)
-            {
-                ChooseProfileForPendingSlot(profile);
-                return;
-            }
-
             CaptureCardPositions();
             if (!_session.ChooseJoinProfile(card.Model, profile))
             {
-                RemoveCard(card);
                 return;
             }
 
@@ -681,11 +727,14 @@ namespace YARG.Menu.Overshell
 
             int slotIndex = slot.transform.GetSiblingIndex();
             CaptureCardPositions();
-            if (_session.TryJoinWithChosenProfile(slotIndex, profile, out var model, out int replacedSlotIndex))
+            if (!_session.TryJoinWithChosenProfile(slotIndex, profile, out var model, out int replacedSlotIndex))
             {
-                var card = FinishJoin(model, replacedSlotIndex);
-                RefreshProfilePickers(card);
+                return;
             }
+
+            var card = FinishJoin(model, replacedSlotIndex);
+            SaveProfiles(saveBindings: true);
+            RefreshProfilePickers(card);
         }
 
         private void RefreshProfilePickers(CardController changed)
@@ -708,14 +757,12 @@ namespace YARG.Menu.Overshell
         {
             CaptureCardPositions();
             _session.CancelJoin(card.Model);
-            RemoveCard(card);
         }
 
         private void Disconnect(CardController card)
         {
             CaptureCardPositions();
             _session.Disconnect(card.Model);
-            RemoveCard(card);
         }
 
         private bool MoveColumn(CardController card, int direction)
@@ -739,7 +786,9 @@ namespace YARG.Menu.Overshell
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
 
-            var card = CreateCardController(new OvershellColumnModel(), view);
+            var card = new CardController(_session, new OvershellColumnModel(), view, () => MaxCardHeight);
+            card.DisconnectRequested += _ => CloseProfilesInUse();
+            card.ProfileChosen += (_, profile) => ChooseProfileForPendingSlot(profile);
             view.SetWidth(slot.preferredWidth);
             card.ShowProfilesInUse();
 
@@ -778,29 +827,19 @@ namespace YARG.Menu.Overshell
         private void OnPlayerRemoved(YargPlayer player)
         {
             CaptureCardPositions();
-            _session.RemoveExternalPlayer(player, out var removedModel);
-            if (removedModel != null && _cardsByModel.TryGetValue(removedModel, out var card))
-            {
-                RemoveCard(card);
-            }
+            _session.RemoveExternalPlayer(player);
         }
 
         private CardController CreateCard(OvershellColumnModel model)
         {
             var view = Instantiate(_columnPrefab, _overshellStrip);
-            var card = CreateCardController(model, view);
-            _cardsByModel[model] = card;
-            RefreshProfilePickers(card);
-            return card;
-        }
-
-        private CardController CreateCardController(OvershellColumnModel model, OvershellColumn view)
-        {
             var card = new CardController(_session, model, view, () => MaxCardHeight, _ringTemplate);
             card.DisconnectRequested += Disconnect;
-            card.CloseProfilesInUseRequested += _ => CloseProfilesInUse();
             card.ProfileChosen += ChooseJoinProfile;
             card.MoveRequested += MoveColumn;
+
+            _cardsByModel[model] = card;
+            RefreshProfilePickers(card);
             return card;
         }
 

@@ -54,24 +54,38 @@ namespace YARG.Menu.Overshell
 
             if (includeInputMode)
             {
-                AddChoiceRow(INPUT_MODE_KEY, profile.GameMode.ToLocalizedName(),
-                    ProfileSettingsCatalog.GAME_MODES.Select(mode => new SettingOption(
-                        mode.ToLocalizedName(),
-                        mode == profile.GameMode,
-                        () => _changeInputMode(mode))));
+                AddInputModeRow(profile);
             }
 
-            foreach (var setting in profile.GameMode.PossibleProfileSettings(new()).Select(s => s.setting).Distinct())
+            var settings = profile.GameMode.PossibleProfileSettings(new()).Select(s => s.setting).Distinct();
+            foreach (var setting in settings)
             {
-                bool isIrrelevantForBot = profile.IsBot &&
-                    ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(setting);
-                if (SETTINGS_OUTSIDE_CARD.Contains(setting) || isIrrelevantForBot)
+                if (IsEditableOnCard(profile, setting))
                 {
-                    continue;
+                    AddSetting(profile, setting);
                 }
-
-                AddSetting(profile, setting);
             }
+        }
+
+        private static bool IsEditableOnCard(YargProfile profile, string setting)
+        {
+            if (SETTINGS_OUTSIDE_CARD.Contains(setting))
+            {
+                return false;
+            }
+
+            bool isIrrelevantForBot = ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(setting);
+            return !profile.IsBot || !isIrrelevantForBot;
+        }
+
+        private void AddInputModeRow(YargProfile profile)
+        {
+            string current = profile.GameMode.ToLocalizedName();
+            var options = ProfileSettingsCatalog.GAME_MODES.Select(mode => new SettingOption(
+                mode.ToLocalizedName(),
+                mode == profile.GameMode,
+                () => _changeInputMode(mode)));
+            AddChoiceRow(INPUT_MODE_KEY, current, options);
         }
 
         private void AddSetting(YargProfile profile, string setting)
@@ -80,7 +94,8 @@ namespace YARG.Menu.Overshell
             {
                 case ProfileSettingStrings.ENGINE_PRESET:
                     AddPresetRow("EnginePreset", CustomContentManager.EnginePresets, profile.EnginePreset,
-                        id => profile.EnginePreset = id, id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id));
+                        id => profile.EnginePreset = id,
+                        id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id));
                     break;
                 case ProfileSettingStrings.THEME_SELECT:
                     AddPresetRow("NoteTheme", CustomContentManager.ThemePresets, profile.ThemePreset,
@@ -103,14 +118,7 @@ namespace YARG.Menu.Overshell
                         id => profile.RockMeterPreset = id);
                     break;
                 case ProfileSettingStrings.NOTE_SPEED_AND_HIGHWAY_LENGTH:
-                    AddNumberRow("NoteSpeed", () => FormatNumber(profile.NoteSpeed), direction =>
-                        profile.NoteSpeed = Step(profile.NoteSpeed, direction, ProfileSettingsCatalog.NOTE_SPEED_STEP,
-                            ProfileSettingsCatalog.NOTE_SPEED_MIN, ProfileSettingsCatalog.NOTE_SPEED_MAX));
-                    AddNumberRow("HighwayLength", () => FormatNumber(profile.HighwayLength), direction =>
-                        profile.HighwayLength = Step(profile.HighwayLength, direction,
-                            ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
-                            ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN,
-                            ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
+                    AddNoteSpeedAndHighwayLengthRows(profile);
                     break;
                 case ProfileSettingStrings.INPUT_CALIBRATION:
                     AddNumberRow("InputCalibration", () => $"{profile.InputCalibrationMilliseconds} ms",
@@ -133,20 +141,44 @@ namespace YARG.Menu.Overshell
                         on => profile.UseCymbalModels = on));
                     break;
                 case ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE:
-                    AddChoiceRow("DedicatedOpenNoteLane", profile.OpenLaneDisplayType.ToLocalizedName(),
-                        ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES.Select(type => new SettingOption(
-                            type.ToLocalizedName(),
-                            type == profile.OpenLaneDisplayType,
-                            () => profile.OpenLaneDisplayType = type)));
+                    AddOpenLaneRow(profile);
                     break;
                 case ProfileSettingStrings.DRUM_STAR_POWER_ACTIVATION_TYPE:
-                    AddChoiceRow("StarPowerActivationType", profile.StarPowerActivationType.ToLocalizedName(),
-                        ProfileSettingsCatalog.STAR_POWER_ACTIVATION_TYPES.Select(type => new SettingOption(
-                            type.ToLocalizedName(),
-                            type == profile.StarPowerActivationType,
-                            () => profile.StarPowerActivationType = type)));
+                    AddStarPowerActivationRow(profile);
                     break;
             }
+        }
+
+        private void AddNoteSpeedAndHighwayLengthRows(YargProfile profile)
+        {
+            AddNumberRow("NoteSpeed", () => FormatNumber(profile.NoteSpeed), direction =>
+                profile.NoteSpeed = Step(profile.NoteSpeed, direction, ProfileSettingsCatalog.NOTE_SPEED_STEP,
+                    ProfileSettingsCatalog.NOTE_SPEED_MIN, ProfileSettingsCatalog.NOTE_SPEED_MAX));
+            AddNumberRow("HighwayLength", () => FormatNumber(profile.HighwayLength), direction =>
+                profile.HighwayLength = Step(profile.HighwayLength, direction,
+                    ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
+                    ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN,
+                    ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
+        }
+
+        private void AddOpenLaneRow(YargProfile profile)
+        {
+            string current = profile.OpenLaneDisplayType.ToLocalizedName();
+            var options = ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES.Select(type => new SettingOption(
+                type.ToLocalizedName(),
+                type == profile.OpenLaneDisplayType,
+                () => profile.OpenLaneDisplayType = type));
+            AddChoiceRow("DedicatedOpenNoteLane", current, options);
+        }
+
+        private void AddStarPowerActivationRow(YargProfile profile)
+        {
+            string current = profile.StarPowerActivationType.ToLocalizedName();
+            var options = ProfileSettingsCatalog.STAR_POWER_ACTIVATION_TYPES.Select(type => new SettingOption(
+                type.ToLocalizedName(),
+                type == profile.StarPowerActivationType,
+                () => profile.StarPowerActivationType = type));
+            AddChoiceRow("StarPowerActivationType", current, options);
         }
 
         private void AddPresetRow(string key, CustomContent container, Guid current, Action<Guid> pick,
@@ -158,8 +190,9 @@ namespace YARG.Menu.Overshell
                 .ToList();
 
             string currentName = presets.FirstOrDefault(preset => preset.Id == current)?.Name ?? string.Empty;
-            AddChoiceRow(key, currentName, presets.Select(preset =>
-                new SettingOption(preset.Name, preset.Id == current, () => pick(preset.Id))));
+            var options = presets.Select(preset =>
+                new SettingOption(preset.Name, preset.Id == current, () => pick(preset.Id)));
+            AddChoiceRow(key, currentName, options);
         }
 
         private void AddChoiceRow(string key, string value, IEnumerable<SettingOption> options)

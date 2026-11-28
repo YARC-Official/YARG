@@ -51,17 +51,23 @@ namespace YARG.Menu
         [SerializeField]
         private OvershellMenu _overshellPrefab;
 
-        public static bool IsOvershellEverywhere => SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Everywhere;
-
-        public static bool NeedsPlayers =>
-            PlayerContainer.Players.Count <= 0 && SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Off;
-
         private Dictionary<Menu, MenuObject> _menus;
         private OvershellMenu _overshell;
         private MenuObject _overshellHost;
 
         private readonly Stack<Menu> _openMenus = new();
         private Coroutine _reactivateCoroutine;
+
+        /// <summary>
+        /// True when the overshell setting shows the band strip on every menu that supports it.
+        /// </summary>
+        public static bool IsOvershellEverywhere => SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Everywhere;
+
+        /// <summary>
+        /// True when no players are connected and the overshell is off, so the player must add one elsewhere.
+        /// </summary>
+        public static bool NeedsPlayers =>
+            PlayerContainer.Players.Count <= 0 && SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Off;
 
         protected override void SingletonAwake()
         {
@@ -181,21 +187,35 @@ namespace YARG.Menu
             RefreshOvershell();
         }
 
+        /// <summary>
+        /// Moves the everywhere overshell onto the top menu if it supports one, or closes it, and hides it while an
+        /// overlay menu is open.
+        /// </summary>
         public void RefreshOvershell()
         {
-            MenuObject host = null;
-            if (IsOvershellEverywhere && _openMenus.TryPeek(out var top) && _menus.TryGetValue(top, out var menu) &&
-                menu.SupportsOvershell && menu.gameObject.activeInHierarchy)
-            {
-                host = menu;
-            }
-
+            var host = FindOvershellHost();
             SetOvershellHost(host);
 
             if (_overshell != null)
             {
                 _overshell.SetHidden(IsOvershellHidden());
             }
+        }
+
+        private MenuObject FindOvershellHost()
+        {
+            if (!IsOvershellEverywhere)
+            {
+                return null;
+            }
+
+            if (!_openMenus.TryPeek(out var top) || !_menus.TryGetValue(top, out var menu))
+            {
+                return null;
+            }
+
+            bool canHost = menu.SupportsOvershell && menu.gameObject.activeInHierarchy;
+            return canHost ? menu : null;
         }
 
         private void SetOvershellHost(MenuObject host)
@@ -216,22 +236,30 @@ namespace YARG.Menu
                 return;
             }
 
-            if (_overshell == null)
+            if (!TryAttachOvershell(host.transform))
             {
-                if (_overshellPrefab == null)
-                {
-                    return;
-                }
-
-                _overshell = Instantiate(_overshellPrefab, host.transform, false);
-            }
-            else
-            {
-                _overshell.transform.SetParent(host.transform, false);
+                return;
             }
 
             _overshell.transform.SetAsLastSibling();
             _overshell.OpenEverywhere(CanEngageOvershell);
+        }
+
+        private bool TryAttachOvershell(Transform parent)
+        {
+            if (_overshell != null)
+            {
+                _overshell.transform.SetParent(parent, false);
+                return true;
+            }
+
+            if (_overshellPrefab == null)
+            {
+                return false;
+            }
+
+            _overshell = Instantiate(_overshellPrefab, parent, false);
+            return true;
         }
 
         private static bool CanEngageOvershell()
@@ -241,8 +269,11 @@ namespace YARG.Menu
 
         private static bool IsOvershellHidden()
         {
-            return (SettingsMenu.Instance != null && SettingsMenu.Instance.gameObject.activeSelf) ||
-                (FiltersMenu.Instance != null && FiltersMenu.Instance.gameObject.activeInHierarchy);
+            var settingsMenu = SettingsMenu.Instance;
+            var filtersMenu = FiltersMenu.Instance;
+            bool isSettingsOpen = settingsMenu != null && settingsMenu.gameObject.activeSelf;
+            bool isFiltersOpen = filtersMenu != null && filtersMenu.gameObject.activeInHierarchy;
+            return isSettingsOpen || isFiltersOpen;
         }
 
         // Disables the current menu without popping it from the stack

@@ -137,10 +137,13 @@ namespace YARG.Menu.DifficultySelect
 
             bool useBand = SettingsManager.Settings.ShowOvershell.Value != OvershellMode.Off;
 
+            bool useClassicMenu = !useBand;
+            var classicMenuPanel = _container.GetComponentInParent<ScrollRect>(true).transform.parent.gameObject;
+
             _classicHeaderText ??= _headerText.text;
             _headerText.text = useBand ? LocalizeHeader("Band.Title") : _classicHeaderText;
-            _container.GetComponentInParent<ScrollRect>(true).transform.parent.gameObject.SetActive(!useBand);
-            _loadingPhrase.gameObject.SetActive(!useBand);
+            classicMenuPanel.SetActive(useClassicMenu);
+            _loadingPhrase.gameObject.SetActive(useClassicMenu);
 
             if (useBand)
             {
@@ -864,11 +867,15 @@ namespace YARG.Menu.DifficultySelect
 
         private void OpenBand()
         {
+            var state = GlobalVariables.State;
+            var song = state.CurrentSong;
+
             _speedInput.text = $"{Mathf.RoundToInt(_songSpeed * 100f)}%";
-            _songTitleText.text = GlobalVariables.State.CurrentSong.Name;
-            _artistText.text = GlobalVariables.State.CurrentSong.Artist;
-            _sourceIcon.sprite = SongSources.SourceToIcon(GlobalVariables.State.CurrentSong.Source);
-            _sourceIcon.gameObject.SetActive(_sourceIcon.sprite != null);
+            _songTitleText.text = song.Name;
+            _artistText.text = song.Artist;
+            _sourceIcon.sprite = SongSources.SourceToIcon(song.Source);
+            bool hasSourceIcon = _sourceIcon.sprite != null;
+            _sourceIcon.gameObject.SetActive(hasSourceIcon);
             ShowWarning(null);
 
             if (_difficultyRing != null)
@@ -878,18 +885,21 @@ namespace YARG.Menu.DifficultySelect
 
             _songList = Setlist.IsPlaying
                 ? Setlist.ResolveSongs()
-                : new List<SongEntry> { GlobalVariables.State.CurrentSong };
+                : new List<SongEntry> { song };
 
-            var state = GlobalVariables.State;
-            _overshell.Open(_songList, state.CurrentSong, state.CurrentCareer is not null, _difficultyRing, LoadGameplay);
+            bool isCareer = state.CurrentCareer is not null;
+            _overshell.Open(_songList, song, isCareer, _difficultyRing, LoadGameplay);
         }
 
         private void LoadGameplay()
         {
+            const float MIN_SONG_SPEED = 0.1f;
+            const float MAX_SONG_SPEED = 50.0f;
+
             // This will always work (as it's set up in the input field)
             // The max speed that the game can keep up with is 5000%
             float speed = float.Parse(_speedInput.text.TrimEnd('%')) / 100f;
-            speed = Mathf.Clamp(speed, 0.1f, 50.0f);
+            speed = Mathf.Clamp(speed, MIN_SONG_SPEED, MAX_SONG_SPEED);
             _songSpeed = speed;
             GlobalVariables.State.SongSpeed = speed;
 
