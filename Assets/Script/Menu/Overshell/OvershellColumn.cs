@@ -704,8 +704,8 @@ namespace YARG.Menu.Overshell
             {
                 var texture = profile.Avatar.LoadTexture(false);
                 _avatarTextures.Add(texture);
-                row.SetAvatar(Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height),
-                    new Vector2(0.5f, 0.5f)), flipped: true);
+                var sprite = CreateSquareSprite(texture);
+                row.SetAvatar(sprite, flipped: true);
             }
             else
             {
