@@ -1000,6 +1000,10 @@
                             "Title": "Lefty Flip",
                             "Text": "Reorient guitar and drum charts for left-handed gameplay."
                         },
+                        "MenuControl": {
+                            "Title": "Menu Control",
+                            "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
+                        },
                         "EnginePreset": {
                             "Title": "Engine Preset",
                             "Text": "Select a set of parameters to control gameplay engine behavior. The available options depend on your Input Mode."

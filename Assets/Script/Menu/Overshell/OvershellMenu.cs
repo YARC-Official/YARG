@@ -422,7 +422,10 @@ namespace YARG.Menu.Overshell
                     ctx => CardForPlayerOrFocus(ctx.Player)?.NavigateVertical(1, ctx.IsRepeat)),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", OnConfirm),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", OnBack),
-            }, allowsMusicPlayer: false);
+            }, allowsMusicPlayer: false)
+            {
+                AllowsRestrictedPlayers = true,
+            };
         }
 
         private void OnConfirm(NavigationContext context)
@@ -447,14 +450,22 @@ namespace YARG.Menu.Overshell
             }
 
             var card = CardForPlayerOrFocus(context.Player);
-            if (card == null || card.IsAtTopLevel)
+            bool isAtTopLevel = card == null || card.IsAtTopLevel;
+            if (!isAtTopLevel)
+            {
+                card.Back();
+                return;
+            }
+
+            if (CanControlMenus(context.Player))
             {
                 MenuManager.Instance.PopMenu();
             }
-            else
-            {
-                card.Back();
-            }
+        }
+
+        private static bool CanControlMenus(YargPlayer player)
+        {
+            return player == null || player.Profile.CanControlMenus;
         }
 
         private void OnNavigationEvent(NavigationContext context)

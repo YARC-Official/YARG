@@ -261,6 +261,11 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
+            if (IsBlockedFromMenus(context))
+            {
+                return;
+            }
+
             if (_schemeStack.Count > 0 &&
                 _schemeStack.Peek().TryGetHoldSeconds(context.Action, out var holdSeconds))
             {
@@ -342,9 +347,35 @@ namespace YARG.Menu.Navigation
             }
         }
 
+        /// <summary>
+        /// True when the context's player has menu control turned off and the current menu doesn't accept them.
+        /// Only applies in the menu scene, so restricted players can still pause and resume gameplay.
+        /// </summary>
+        private bool IsBlockedFromMenus(NavigationContext ctx)
+        {
+            var player = ctx.Player;
+            if (player == null || player.Profile.CanControlMenus)
+            {
+                return false;
+            }
+
+            if (GlobalVariables.Instance.CurrentScene != SceneIndex.Menu)
+            {
+                return false;
+            }
+
+            bool schemeAcceptsRestrictedPlayers = _schemeStack.Count > 0 && _schemeStack.Peek().AllowsRestrictedPlayers;
+            return !schemeAcceptsRestrictedPlayers;
+        }
+
         private void InvokeNavigationEvent(NavigationContext ctx)
         {
             if (ShouldBlockInputs() || InputInterceptor?.Invoke(ctx) == true)
+            {
+                return;
+            }
+
+            if (IsBlockedFromMenus(ctx))
             {
                 return;
             }
@@ -363,7 +394,7 @@ namespace YARG.Menu.Navigation
 
         private void InvokeHoldOffEvent(NavigationContext ctx)
         {
-            if (ShouldBlockInputs())
+            if (ShouldBlockInputs() || IsBlockedFromMenus(ctx))
             {
                 return;
             }
@@ -377,6 +408,11 @@ namespace YARG.Menu.Navigation
         private void InvokeHoldEvent(NavigationContext ctx)
         {
             if (ShouldBlockInputs() || InputInterceptor?.Invoke(ctx) == true)
+            {
+                return;
+            }
+
+            if (IsBlockedFromMenus(ctx))
             {
                 return;
             }

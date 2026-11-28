@@ -116,6 +116,10 @@ namespace YARG.Menu.Overshell
                     AddNumberRow("InputCalibration", () => $"{profile.InputCalibrationMilliseconds} ms",
                         direction => profile.InputCalibrationMilliseconds += direction);
                     break;
+                case ProfileSettingStrings.MENU_CONTROL:
+                    _content.Add(CardMenuItem.Toggle(GetSettingLabel("MenuControl"), () => profile.CanControlMenus,
+                        on => profile.CanControlMenus = on));
+                    break;
                 case ProfileSettingStrings.LEFTY_FLIP:
                     _content.Add(CardMenuItem.Toggle(GetSettingLabel("LeftyFlip"), () => profile.LeftyFlip,
                         on => profile.LeftyFlip = on));
