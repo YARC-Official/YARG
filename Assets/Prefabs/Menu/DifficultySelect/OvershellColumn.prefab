@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 6147063867829048041}
   - component: {fileID: 6029383437272622616}
   m_Layer: 0
-  m_Name: BandColumn
+  m_Name: OvershellColumn
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

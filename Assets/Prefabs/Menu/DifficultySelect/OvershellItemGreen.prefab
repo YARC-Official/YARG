@@ -198,7 +198,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6260733495192604488, guid: aaad0bd4bf6af2c4a958ed68b782cf2a, type: 3}
       propertyPath: m_Name
-      value: BandItemGreen
+      value: OvershellItemGreen
       objectReference: {fileID: 0}
     - target: {fileID: 8655275648354553669, guid: aaad0bd4bf6af2c4a958ed68b782cf2a, type: 3}
       propertyPath: m_fontSize

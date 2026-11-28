@@ -198,7 +198,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6260733495192604488, guid: 71c91d33532d65b41b618d77343257ce, type: 3}
       propertyPath: m_Name
-      value: BandItemSmallRed
+      value: OvershellItemSmallRed
       objectReference: {fileID: 0}
     - target: {fileID: 8655275648354553669, guid: 71c91d33532d65b41b618d77343257ce, type: 3}
       propertyPath: m_fontSize
