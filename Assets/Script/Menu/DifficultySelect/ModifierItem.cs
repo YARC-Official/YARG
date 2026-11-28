@@ -85,7 +85,6 @@ namespace YARG.Menu.DifficultySelect
             float rightInset = (SWITCH_MARGIN + SWITCH_WIDTH + TITLE_GAP) * scale;
             float leftInset = TITLE_MARGIN * scale;
 
-            // Mirror the switch's inset so the title centers on the row, but only when that doesn't shrink it
             if (CanCenterOnRow(width, rightInset))
             {
                 leftInset = rightInset;

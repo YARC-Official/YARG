@@ -466,7 +466,7 @@ GameObject:
   - component: {fileID: 6440657331135933990}
   - component: {fileID: 4284351989817058936}
   m_Layer: 0
-  m_Name: Band
+  m_Name: OvershellStrip
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -584,7 +584,7 @@ GameObject:
   - component: {fileID: 9079888938631165159}
   - component: {fileID: 3468149682906826047}
   m_Layer: 5
-  m_Name: Band Footer
+  m_Name: Footer
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

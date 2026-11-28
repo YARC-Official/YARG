@@ -45,10 +45,16 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Returns the card inside a join slot.
+        /// Returns the cached card inside a tracked join slot.
         /// </summary>
-        public static RectTransform CardOf(LayoutElement slot)
+        public RectTransform CardOf(LayoutElement slot)
         {
+            int entryIndex = IndexOf(slot);
+            if (entryIndex >= 0)
+            {
+                return _entries[entryIndex].Card;
+            }
+
             return (RectTransform) slot.transform.GetChild(0);
         }
 
@@ -78,13 +84,14 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            var card = CardOf(slot);
             int entryIndex = IndexOf(slot);
             if (entryIndex >= 0)
             {
                 _entries.RemoveAt(entryIndex);
             }
 
-            _animator.Kill(CardOf(slot));
+            _animator.Kill(card);
             slot.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(slot.gameObject);
         }
@@ -221,7 +228,7 @@ namespace YARG.Menu.Overshell
             slot.transform.SetSiblingIndex(siblingIndex);
             slot.preferredWidth = -1f;
 
-            var card = CardOf(slot);
+            var card = (RectTransform) slot.transform.GetChild(0);
             card.anchoredPosition = Vector2.zero;
             foreach (var graphic in card.GetComponentsInChildren<Graphic>())
             {

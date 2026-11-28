@@ -343,7 +343,7 @@ namespace YARG.Menu.DifficultySelect
 
                 if (modifier == Modifier.RangeCompress)
                 {
-                    continue; // covered above
+                    continue;
                 }
 
                 if (!profile.IsModifierActive(modifier))

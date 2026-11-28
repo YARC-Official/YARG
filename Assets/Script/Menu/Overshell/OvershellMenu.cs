@@ -94,7 +94,6 @@ namespace YARG.Menu.Overshell
                 _bandSortingOrder = _bandCanvas.sortingOrder;
             }
 
-            // Seat indexes are sibling indexes in the strip, so the template must not sit in it
             _joinSlot.gameObject.SetActive(false);
             _joinSlot.transform.SetParent(transform, false);
 
@@ -816,7 +815,7 @@ namespace YARG.Menu.Overshell
             if (replacedSlot != null)
             {
                 card.View.transform.SetSiblingIndex(replacedSlotIndex);
-                _animator.RemapSnapshot(JoinSlotStrip.CardOf(replacedSlot), card.View.Card);
+                _animator.RemapSnapshot(_joinSlots.CardOf(replacedSlot), card.View.Card);
                 _joinSlots.Destroy(replacedSlot);
             }
 
@@ -883,7 +882,6 @@ namespace YARG.Menu.Overshell
 
         private void ShowFooterBackground(bool show)
         {
-            // The standalone everywhere prefab has no footer background, since it never shows a footer
             if (_footerBackground == null)
             {
                 return;

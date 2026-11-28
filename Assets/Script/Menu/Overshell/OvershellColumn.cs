@@ -484,7 +484,6 @@ namespace YARG.Menu.Overshell
 
         private void ShowHeaderAvatar(YARGImage avatar)
         {
-            // Headers rebuild often, so only decode the avatar when the profile's image changes
             if (avatar != _headerAvatarSource)
             {
                 ReleaseHeaderAvatar();
@@ -493,7 +492,6 @@ namespace YARG.Menu.Overshell
                 _headerAvatarSprite = CreateSquareSprite(_headerAvatarTexture);
             }
 
-            // Drop the game mode icon so the header's icon cache reloads it if the avatar is removed later
             _playerHeader.ReleaseIcon();
             _icon.enabled = false;
             _avatar.sprite = _headerAvatarSprite;
