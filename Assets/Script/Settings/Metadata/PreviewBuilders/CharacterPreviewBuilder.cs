@@ -136,10 +136,8 @@ namespace YARG.Settings.Metadata
             previewTexture.texture = CameraPreviewTexture.PreviewTexture;
             previewTexture.color = Color.white;
 
-            // Size raw image
-            var rect = previewTexture.rectTransform.ToViewportSpaceCentered(v: false, scale: 0.9f);
-            rect.y = 0f;
-            previewTexture.uvRect = rect;
+            // Size raw image, and keep it sized when the preview panel's layout changes
+            previewTexture.gameObject.AddComponent<PreviewTextureFitter>();
         }
 
         public static void ChangeCharacter(string path)
