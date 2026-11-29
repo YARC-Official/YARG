@@ -352,7 +352,7 @@ namespace YARG.Menu.ProfileList
             else
             {
                 // Set the name. Make sure to record the name change in the scores.
-                BindingSet.Name = _nameInput.text;
+                BindingSet.Name = ReusableBindingSet.SanitizeName(_nameInput.text);
 
                 // Update the UI
                 _name.text = BindingSet.Name;
