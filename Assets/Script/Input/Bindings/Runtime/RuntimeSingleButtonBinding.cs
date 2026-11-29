@@ -42,7 +42,8 @@ namespace YARG.Input.Bindings
                 return;
             }
 
-            SetState(_debounceTimer.Stop());
+            float nextState = _debounceTimer.Stop();
+            CommitDebouncedState(time, nextState);
         }
 
         public override void UpdateState(double time, float value)
@@ -55,18 +56,37 @@ namespace YARG.Input.Bindings
                 return;
             }
 
+            float nextState = _debounceTimer.Stop();
+            CommitDebouncedState(time, nextState);
+        }
+
+        private void CommitDebouncedState(double time, float newState)
+        {
             bool wasPressed = IsPressed;
-            SetState(_debounceTimer.Stop());
+            SetState(newState);
 
             // Only arm the debounce timer for a real pressed-state transition, so a held
             // control cannot keep re-arming the window and swallow subsequent presses.
-            if (IsPressed != wasPressed &&
-                (DebounceMode == DebounceMode.PressAndRelease ||
-                 (IsPressed && DebounceMode == DebounceMode.Press) ||
-                 (!IsPressed && DebounceMode == DebounceMode.Release)))
+            if (ShouldArmDebounce(wasPressed))
             {
                 _debounceTimer.Start(time);
             }
+        }
+
+        private bool ShouldArmDebounce(bool wasPressed)
+        {
+            if (IsPressed == wasPressed)
+            {
+                return false;
+            }
+
+            return DebounceMode switch
+            {
+                DebounceMode.Press => IsPressed,
+                DebounceMode.Release => !IsPressed,
+                DebounceMode.PressAndRelease => true,
+                _ => false,
+            };
         }
 
         private void SetState(float newState)
