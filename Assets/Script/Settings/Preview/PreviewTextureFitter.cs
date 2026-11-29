@@ -1,13 +1,14 @@
 using UnityEngine;
 using UnityEngine.UI;
+using YARG.Helpers;
 using YARG.Helpers.Extensions;
 
 namespace YARG.Settings.Preview
 {
     /// <summary>
-    /// Keeps a settings preview <see cref="RawImage"/>'s UV rect matched to its on-screen size,
-    /// so the camera preview texture doesn't stretch when the preview panel's layout changes
-    /// after the preview was built (panel width changes, setting description header resizes).
+    /// Keeps a settings preview <see cref="RawImage"/> showing the camera preview texture
+    /// without stretching. Refits the UV rect when the preview panel's layout changes, and
+    /// recreates the preview texture when the window is resized so its aspect matches the screen.
     /// </summary>
     [RequireComponent(typeof(RawImage))]
     public class PreviewTextureFitter : MonoBehaviour
@@ -23,6 +24,23 @@ namespace YARG.Settings.Preview
 
         private void OnEnable()
         {
+            Fit();
+        }
+
+        private void LateUpdate()
+        {
+            bool screenHasSize = Screen.width > 0 && Screen.height > 0;
+            if (screenHasSize && !CameraPreviewTexture.MatchesScreenSize())
+            {
+                CameraPreviewTexture.SetAllPreviews();
+            }
+
+            if (_rawImage.texture == CameraPreviewTexture.PreviewTexture)
+            {
+                return;
+            }
+
+            _rawImage.texture = CameraPreviewTexture.PreviewTexture;
             Fit();
         }
 

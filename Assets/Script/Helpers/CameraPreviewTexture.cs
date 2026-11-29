@@ -24,6 +24,21 @@ namespace YARG.Helpers
             GetComponent<Camera>().targetTexture = PreviewTexture;
         }
 
+        /// <summary>
+        /// Whether the preview texture exists and still matches the current screen size.
+        /// </summary>
+        public static bool MatchesScreenSize()
+        {
+            if (PreviewTexture == null)
+            {
+                return false;
+            }
+
+            bool widthMatches = PreviewTexture.width == Screen.width;
+            bool heightMatches = PreviewTexture.height == Screen.height;
+            return widthMatches && heightMatches;
+        }
+
         public static void SetAllPreviews()
         {
             if (PreviewTexture != null)
