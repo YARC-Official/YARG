@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
 using YARG.Assets.Script.Menu.ProfileList;
 using YARG.Helpers;
@@ -13,8 +14,17 @@ using YARG.Menu.ProfileInfo;
 
 namespace YARG.Menu.ProfileList
 {
-    public class ReusableSingleButtonBindView : ReusableSingleBindView<ReusableButtonBinding, bool, ReusableSingleButtonBinding, float>
+    public class ReusableSingleButtonBindView : ReusableSingleBindView<ReusableButtonBinding, bool, ReusableSingleButtonBinding, float>,
+        IInputStateChangeMonitor
     {
+        // Some MIDI drum modules send a hit's note-off together with its note-on, so polling once per frame never
+        // sees the hit. Values are caught as they arrive instead, and presses shorter than a frame are held on screen.
+        private const float SHORT_PRESS_HOLD_SECONDS = 0.3f;
+
+        private float _peakSinceLastFrame = float.NegativeInfinity;
+        private float _heldValue;
+        private float _heldUntil = float.NegativeInfinity;
+
         [SerializeField]
         private AxisDisplay _valueDisplay;
         [SerializeField]
@@ -141,12 +151,63 @@ namespace YARG.Menu.ProfileList
         protected override bool UpdateDummyInputVisuals(InputControl<float> dummyControl)
         {
             var calibrated = dummyControl.value * (SingleBinding.Inverted ? -1 : 1);
+
+            if (_peakSinceLastFrame > calibrated)
+            {
+                _heldValue = _peakSinceLastFrame;
+                _heldUntil = Time.unscaledTime + SHORT_PRESS_HOLD_SECONDS;
+            }
+            _peakSinceLastFrame = float.NegativeInfinity;
+
+            if (Time.unscaledTime < _heldUntil && _heldValue > calibrated)
+            {
+                calibrated = _heldValue;
+            }
+
             _valueDisplay.Value = calibrated;
             var pressPoint = GetEffectivePressPoint(dummyControl);
             _valueDisplay.PressPoint = pressPoint;
             var pressed = calibrated >= pressPoint;
             _pressedIndicator.IsPressed = pressed;
             return pressed;
+        }
+
+        protected override void OnDummyInputControlChanged(InputControl previous, InputControl current)
+        {
+            if (previous is not null)
+            {
+                InputState.RemoveChangeMonitor(previous, this);
+            }
+
+            _peakSinceLastFrame = float.NegativeInfinity;
+            _heldUntil = float.NegativeInfinity;
+
+            if (current is InputControl<float>)
+            {
+                InputState.AddChangeMonitor(current, this);
+            }
+        }
+
+        void IInputStateChangeMonitor.NotifyControlStateChanged(InputControl control, double time,
+            InputEventPtr eventPtr, long monitorIndex)
+        {
+            if (control != _dummyInputControl || control is not InputControl<float> floatControl)
+            {
+                return;
+            }
+
+            var value = eventPtr.valid ? floatControl.ReadValueFromEvent(eventPtr) : floatControl.ReadValue();
+            value *= SingleBinding.Inverted ? -1 : 1;
+
+            if (value > _peakSinceLastFrame)
+            {
+                _peakSinceLastFrame = value;
+            }
+        }
+
+        void IInputStateChangeMonitor.NotifyTimerExpired(InputControl control, double time, long monitorIndex,
+            int timerIndex)
+        {
         }
 
         private void UpdateAxisDisplayThreshold()
