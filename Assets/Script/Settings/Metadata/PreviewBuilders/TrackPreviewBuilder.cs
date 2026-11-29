@@ -205,10 +205,9 @@ namespace YARG.Settings.Metadata
 
             // Show the raw image
             var previewTexture = go.GetComponentInChildren<RawImage>();
-            previewTexture.texture = CameraPreviewTexture.PreviewTexture;
             previewTexture.color = Color.white;
 
-            // Size raw image, and keep it sized when the preview panel's layout changes
+            // Bind the preview texture and keep it sized as the panel layout and window change
             previewTexture.gameObject.AddComponent<PreviewTextureFitter>();
         }
     }

@@ -24,28 +24,29 @@ namespace YARG.Settings.Preview
 
         private void OnEnable()
         {
-            Fit();
+            ShowCurrentTexture();
         }
 
         private void LateUpdate()
         {
-            bool screenHasSize = Screen.width > 0 && Screen.height > 0;
-            if (screenHasSize && !CameraPreviewTexture.MatchesScreenSize())
-            {
-                CameraPreviewTexture.SetAllPreviews();
-            }
+            CameraPreviewTexture.RecreateIfScreenResized();
 
             if (_rawImage.texture == CameraPreviewTexture.PreviewTexture)
             {
                 return;
             }
 
-            _rawImage.texture = CameraPreviewTexture.PreviewTexture;
-            Fit();
+            ShowCurrentTexture();
         }
 
         private void OnRectTransformDimensionsChange()
         {
+            Fit();
+        }
+
+        private void ShowCurrentTexture()
+        {
+            _rawImage.texture = CameraPreviewTexture.PreviewTexture;
             Fit();
         }
 

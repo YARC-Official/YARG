@@ -25,9 +25,21 @@ namespace YARG.Helpers
         }
 
         /// <summary>
-        /// Whether the preview texture exists and still matches the current screen size.
+        /// Recreates the preview texture if the window was resized since it was created, so the
+        /// previews keep the screen's aspect ratio. Skipped while the screen has no size (minimized).
         /// </summary>
-        public static bool MatchesScreenSize()
+        public static void RecreateIfScreenResized()
+        {
+            bool screenHasSize = Screen.width > 0 && Screen.height > 0;
+            if (!screenHasSize || MatchesScreenSize())
+            {
+                return;
+            }
+
+            SetAllPreviews();
+        }
+
+        private static bool MatchesScreenSize()
         {
             if (PreviewTexture == null)
             {
