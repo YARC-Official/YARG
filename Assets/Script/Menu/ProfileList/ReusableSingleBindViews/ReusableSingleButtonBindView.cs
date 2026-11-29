@@ -103,7 +103,7 @@ namespace YARG.Menu.ProfileList
 
             if (
                 (_current is null && _profilesMenu.CurrentBindingSetFilter is ControllerFamily.MidiDevice) ||
-                (_current is not null && _current.Value.Layout is LayoutStrings.MIDI_NOTE)
+                (_current is not null && _current.Value.Layout is LayoutStrings.MIDI_BUTTON)
             )
             {
                 SingleBinding.Inverted = false;

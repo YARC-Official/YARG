@@ -294,7 +294,7 @@ namespace YARG.Helpers
 
         private static float? GetDefaultPressPoint(string sourceLayout, string controlPath, string controlLayout)
         {
-            if (controlLayout is LayoutStrings.MIDI_NOTE)
+            if (controlLayout is LayoutStrings.MIDI_BUTTON)
             {
                 return 1f / 127f;
             }
