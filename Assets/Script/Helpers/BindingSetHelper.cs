@@ -77,6 +77,7 @@ namespace YARG.Helpers
             return control.Layout is
                 LayoutStrings.BUTTON or
                 LayoutStrings.MIDI_NOTE or
+                LayoutStrings.MIDI_VALUE or
                 LayoutStrings.KEY
                 || (control.Layout is LayoutStrings.AXIS && control.ParentPath is null);
         }
