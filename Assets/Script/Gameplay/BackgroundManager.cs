@@ -874,7 +874,16 @@ namespace YARG.Gameplay
                 _videoStartTime = GameManager.Song.VideoStartTimeSeconds;
                 _videoEndTime = GameManager.Song.VideoEndTimeSeconds;
 
-                player.time = _videoStartTime;
+                // Seeking a freshly prepared Unity video by only a few milliseconds leaves it frozen on its first frame
+                bool startTimeIsSet = Math.Abs(_videoStartTime) >= startTimeThreshold;
+                if (startTimeIsSet)
+                {
+                    player.time = _videoStartTime;
+                }
+                else
+                {
+                    _videoStartTime = 0;
+                }
                 player.playbackSpeed = GameManager.SongSpeed;
 
                 // Only loop the video if it's not around the same length as the song
