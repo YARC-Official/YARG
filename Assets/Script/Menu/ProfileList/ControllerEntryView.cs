@@ -61,7 +61,7 @@ namespace YARG.Menu.ProfileList
 
         public void Init(YargProfile profile, ProfileView profileView, ProfileCenterPane centerPane, InputDevice controller, bool drawerOpen)
         {
-            _name.text = controller.displayName;
+            _name.text = YARG.Input.DeviceIdentity.GetName(controller);
             Profile = profile;
             _profileView = profileView;
             _centerPane = centerPane;
@@ -157,6 +157,21 @@ namespace YARG.Menu.ProfileList
         private void UpdateMenuBindingsStatus()
         {
             _menuIndicator.SetLit(_menuBindingSetDropdown.value is not 0);
+        }
+
+        // Lights the name while a button is held on the controller, to tell which one this is
+        private static readonly Color _pressedColor = new(0.18f, 0.85f, 1f);
+        private Color? _nameColor;
+
+        private void Update()
+        {
+            if (Controller is null)
+            {
+                return;
+            }
+
+            _nameColor ??= _name.color;
+            _name.color = YARG.Input.DeviceIdentity.IsAnyButtonPressed(Controller) ? _pressedColor : _nameColor.Value;
         }
 
         public void ToggleDrawer()
