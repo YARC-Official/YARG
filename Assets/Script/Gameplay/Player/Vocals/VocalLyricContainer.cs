@@ -42,7 +42,7 @@ namespace YARG.Gameplay.Player
         private TextMeshPro[] _scrollingWidthTesters;
         private TextMeshPro[] _staticWidthTesters;
 
-        private static float VocalFontScale =>
+        public static float VocalFontScale =>
             1f + SettingsManager.Settings.VocalFontScaling.Value / 100f;
 
         public static int GetLaneIndex(int totalHarms, int harmIndex)
