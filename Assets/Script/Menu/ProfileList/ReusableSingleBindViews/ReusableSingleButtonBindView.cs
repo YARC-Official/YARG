@@ -205,6 +205,7 @@ namespace YARG.Menu.ProfileList
             }
         }
 
+        //Required by IInputStateChangeMonitor but not timeouts are registered
         void IInputStateChangeMonitor.NotifyTimerExpired(InputControl control, double time, long monitorIndex,
             int timerIndex)
         {
