@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using YARG.Assets.Script.Helpers;
@@ -41,6 +41,7 @@ namespace YARG.Helpers.Extensions
             List<(string setting, string? overrideText)> unconditionallyValidInAllModes = new()
             {
                 (ProfileSettingStrings.INSTRUMENT_SELECT, null),
+                (ProfileSettingStrings.CONTROLLERS, null),
                 (ProfileSettingStrings.ENGINE_PRESET, null),
                 (ProfileSettingStrings.COLOR_PROFILE_SELECT, null),
                 (ProfileSettingStrings.ROCK_METER_PRESET, null),
@@ -96,6 +97,10 @@ namespace YARG.Helpers.Extensions
                     (ProfileSettingStrings.RANGE_DISABLE, "5-LANE RANGE SHIFT MARKERS"),
                     (ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE, "DEDICATED OPEN NOTE LANE"),
                 },
+                GameMode.Vocals or GameMode.PartyVocals => new()
+                {
+                    (ProfileSettingStrings.MICROPHONES, null)
+                },
                 _ => new()
             };
 
@@ -145,6 +150,17 @@ namespace YARG.Helpers.Extensions
 
             return conditionalSettings;
         }
-        #nullable disable
+#nullable disable
+
+        public static bool HasLeftyNames(this GameMode gameMode)
+        {
+            return gameMode is GameMode.FiveFretGuitar or GameMode.SixFretGuitar or GameMode.FourLaneDrums or GameMode.EliteDrums;
+        }
+
+        public static bool IsQuickBindable(this GameMode gameMode)
+        {
+            return gameMode is GameMode.FourLaneDrums or GameMode.ProKeys or
+                    GameMode.FiveLaneDrums or GameMode.EliteDrums;
+        }
     }
 }

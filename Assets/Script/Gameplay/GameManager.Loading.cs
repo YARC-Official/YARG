@@ -233,7 +233,7 @@ namespace YARG.Gameplay
             // Spawn players
             CreatePlayers();
             YargLogger.LogFormatDebug("Calculating star cutoffs for {0} players", _players.Count);
-            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.BaseEngine.StarScoreThresholds));
+            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.EngineContainer));
             YargLogger.LogFormatDebug("Star score thresholds: {0}", string.Join(", ", EngineManager.StarScoreThresholds));
 
 
@@ -466,7 +466,7 @@ namespace YARG.Gameplay
                     {
                         // Reset microphones (resets channel buffers)
                         // We probably wanna do this no matter what, so put it up here
-                        foreach (var mic in player.Bindings.Microphones)
+                        foreach (var mic in player.DeviceInfo.Microphones)
                         {
                             mic.Reset();
                         }

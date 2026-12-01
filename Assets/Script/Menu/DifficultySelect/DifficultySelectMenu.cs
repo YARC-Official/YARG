@@ -379,17 +379,17 @@ namespace YARG.Menu.DifficultySelect
             var player = CurrentPlayer;
 
             bool tooManyMics = player.Profile.GameMode == GameMode.PartyVocals &&
-                !player.Profile.IsBot && !player.IsReplay && player.Bindings.Microphones.Count + player.Bindings.UnresolvedMicrophones.Count > VocalsEngineParameters.MAX_PARTY_MIC_COUNT;
+                !player.Profile.IsBot && !player.IsReplay && player.DeviceInfo.Microphones.Count + player.DeviceInfo.UnresolvedMicrophones.Count > VocalsEngineParameters.MAX_PARTY_MIC_COUNT;
             if (tooManyMics)
             {
                 ShowWarning(LocalizeHeader("PartyMicLimit"));
             }
             else if (!player.IsReplay && !player.Profile.IsBot &&
                 player.Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals) &&
-                player.Bindings.UnresolvedMicrophones.Count > 0)
+                player.DeviceInfo.UnresolvedMicrophones.Count > 0)
             {
-                int available = player.Bindings.Microphones.Count;
-                var missing = player.Bindings.UnresolvedMicrophones;
+                int available = player.DeviceInfo.Microphones.Count;
+                var missing = player.DeviceInfo.UnresolvedMicrophones;
                 ShowWarning(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
                     available, available + missing.Count, string.Join(", ", missing.Select(mic => mic.Name))));
             }
@@ -397,7 +397,7 @@ namespace YARG.Menu.DifficultySelect
             {
                 ShowWarning(Localize.Key("Menu.DifficultySelect.WarningVocalistNoMicrophone"));
             }
-            else if (player.IsMissingInputDevice)
+            else if (player.IsMissingController)
             {
                 ShowWarning(Localize.Key("Menu.DifficultySelect.WarningPlayerNoInputDevice"));
             }

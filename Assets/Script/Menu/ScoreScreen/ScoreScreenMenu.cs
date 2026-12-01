@@ -131,14 +131,14 @@ namespace YARG.Menu.ScoreScreen
             {
                 var text = Localize.Key("Menu.ScoreScreen.BandScoreNotSaved");
                 _scoreStatusPill.SetValues(text,
-                    ColoredPillElement.ColoredPillPreset.HarderModifier);
+                    ColoredPillElement.ColoredPillPreset.HarshRed);
                 _scoreStatusPill.gameObject.SetActive(true);
             }
             else if (isReplay && GlobalVariables.State.ScoreScreenStats is {ReplayWasConsistent: false})
             {
                 var text = Localize.Key("Menu.ScoreScreen.InconsistentReplay");
                 _scoreStatusPill.SetValues(text,
-                    ColoredPillElement.ColoredPillPreset.HarderModifier);
+                    ColoredPillElement.ColoredPillPreset.HarshRed);
                 _scoreStatusPill.gameObject.SetActive(true);
             }
             else
@@ -413,7 +413,7 @@ namespace YARG.Menu.ScoreScreen
                 var analysisResult = results[i];
 
                 // Always print the stats in debug mode
-#if UNITY_EDITOR || YARG_TEST_BUILD
+#if UNITY_EDITOR || YARG_DEV_BUILD
                 YargLogger.LogFormatInfo("({0}, {1}/{2}) Verification Result: {3}. Stats:\n{4}",
                     data.Frames[i].Profile.Name, data.Frames[i].Profile.CurrentInstrument,
                     data.Frames[i].Profile.CurrentDifficulty, item4: analysisResult.Passed ? "Passed" : "Failed",
@@ -422,7 +422,7 @@ namespace YARG.Menu.ScoreScreen
 
                 if (!analysisResult.Passed)
                 {
-#if !(UNITY_EDITOR || YARG_TEST_BUILD)
+#if !(UNITY_EDITOR || YARG_DEV_BUILD)
                     YargLogger.LogFormatWarning("({0}, {1}/{2}) FAILED verification. Stats:\n{3}",
                         data.Frames[i].Profile.Name, data.Frames[i].Profile.CurrentInstrument,
                         data.Frames[i].Profile.CurrentDifficulty, item4: analysisResult.StatLog);
@@ -459,7 +459,7 @@ namespace YARG.Menu.ScoreScreen
                         if (Setlist.TryAdvance(out var nextSong))
                         {
                             // Reset CurrentSong and launch back into the Gameplay scene
-                            GlobalVariables.State.CurrentSong = nextSong;
+                            GlobalVariables.State.SetPlaybackSong(nextSong);
                             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
                         }
                         else

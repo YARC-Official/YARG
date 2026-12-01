@@ -123,8 +123,8 @@ namespace YARG.Gameplay.Player
             _chartSource = chartSource;
             var multiTrack = chart.GetVocalsTrack(_chartSource);
             if (IsPartySession && !player.IsReplay)
-                _microphoneSlots = player.Bindings.Microphones.Select(mic => mic.Serialize())
-                    .Concat(player.Bindings.UnresolvedMicrophones).ToList();
+                _microphoneSlots = player.DeviceInfo.Microphones.Select(mic => mic.Serialize())
+                    .Concat(player.DeviceInfo.UnresolvedMicrophones).ToList();
             _micCount = IsPartySession
                 ? (player.IsReplay ? ((VocalsEngineParameters) player.EngineParameterOverride).PartyVocalsMicCount
                     : Mathf.Max(1, _microphoneSlots.Count))
@@ -203,15 +203,15 @@ namespace YARG.Gameplay.Player
                 connectedSlots = new bool[_micCount];
                 // Session slots contain connected bindings first, then unresolved bindings.
                 // A name match cannot distinguish two microphones of the same model.
-                for (int mic = 0; mic < player.Bindings.Microphones.Count; mic++)
+                for (int mic = 0; mic < player.DeviceInfo.Microphones.Count; mic++)
                     connectedSlots[mic] = true;
             }
             _hud.ShowPlayerName(player, _needleIds, connectedSlots);
 
             // Create and start an input context for the mics
-            if (!Player.IsReplay && (player.Bindings.Microphones.Count > 0 || _microphoneSlots?.Count > 0))
+            if (!Player.IsReplay && (player.DeviceInfo.Microphones.Count > 0 || _microphoneSlots?.Count > 0))
             {
-                _inputContext = new MicInputContext(player.Bindings.Microphones, GameManager, IsPartySession, _microphoneSlots);
+                _inputContext = new MicInputContext(player.DeviceInfo.Microphones, GameManager, IsPartySession, _microphoneSlots);
                 _inputContext.Start();
             }
 
