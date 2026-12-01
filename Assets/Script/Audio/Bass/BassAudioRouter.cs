@@ -22,7 +22,6 @@ namespace YARG.Audio.BASS
         private readonly object                _songsLock = new();
         private          bool                  _disposed;
         private          ReadAheadStats       _finishedReadAheadStats;
-        private          ulong                _observedUnderrunEvents;
         private          BassOutput?          _output;
         private          int                  _outputDeviceId = -1;
         private          double               _volume         = 1;
@@ -64,7 +63,6 @@ namespace YARG.Audio.BASS
                 _finishedReadAheadStats = default;
             }
 
-            _observedUnderrunEvents = 0;
             _output = output;
             _outputDeviceId = deviceId;
             output.SetVolume(_volume);
@@ -283,14 +281,6 @@ namespace YARG.Audio.BASS
 
                 return total;
             }
-        }
-
-        internal ulong TakeReadAheadUnderruns()
-        {
-            ulong underrunEvents = GetReadAheadStats().UnderrunEvents;
-            ulong previous = _observedUnderrunEvents;
-            _observedUnderrunEvents = underrunEvents;
-            return underrunEvents >= previous ? underrunEvents - previous : underrunEvents;
         }
 
         private bool AttachSongs(BassOutput output)

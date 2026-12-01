@@ -208,6 +208,11 @@ namespace YARG.Input.Serialization
                     _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
                 };
 
+                if (bindings is not null)
+                {
+                    MidiControlNameMigration.Apply(bindings);
+                }
+
                 return bindings;
             }
             catch (Exception ex)
@@ -240,6 +245,11 @@ namespace YARG.Input.Serialization
                     4 => DeserializeBindingSetV4(jObject),
                     _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
                 };
+
+                if (deserialized is not null)
+                {
+                    MidiControlNameMigration.Apply(deserialized);
+                }
 
                 return deserialized;
             }

@@ -869,16 +869,30 @@ namespace YARG.Gameplay
             const double endTimeThreshold = 0;
             const double dontLoopThreshold = 0.85;
 
-            if (_source == VenueSource.Song && !GameManager.Song.VideoLoop)
+            bool isSongVideo = _source == VenueSource.Song;
+            bool songForcesLoop = isSongVideo && GameManager.Song.VideoLoop == true;
+            bool songForbidsLoop = isSongVideo && GameManager.Song.VideoLoop == false;
+
+            if (isSongVideo && !songForcesLoop)
             {
                 _videoStartTime = GameManager.Song.VideoStartTimeSeconds;
                 _videoEndTime = GameManager.Song.VideoEndTimeSeconds;
 
-                player.time = _videoStartTime;
+                // Seeking a freshly prepared Unity video by only a few milliseconds leaves it frozen on its first frame
+                bool startTimeIsSet = Math.Abs(_videoStartTime) >= startTimeThreshold;
+                if (startTimeIsSet)
+                {
+                    player.time = _videoStartTime;
+                }
+                else
+                {
+                    _videoStartTime = 0;
+                }
                 player.playbackSpeed = GameManager.SongSpeed;
 
                 // Only loop the video if it's not around the same length as the song
-                if (Math.Abs(_videoStartTime) < startTimeThreshold &&
+                if (!songForbidsLoop &&
+                    Math.Abs(_videoStartTime) < startTimeThreshold &&
                     _videoEndTime <= endTimeThreshold &&
                     player.length < GameManager.SongLength * dontLoopThreshold)
                 {
