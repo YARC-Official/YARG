@@ -16,6 +16,19 @@ using YARG.Song;
 
 namespace YARG.Scores
 {
+    public enum PerformanceCriteria
+    {
+        Percentage,
+        Score,
+    }
+
+    public enum PerformanceSearchArea
+    {
+        AllDifficulties,
+        HighestPlayedDifficulty,
+        CurrentDifficultyOnly,
+    }
+
     public enum HighScoreHistoryMode
     {
         HighestPercentageOverall = 0,
@@ -47,17 +60,17 @@ namespace YARG.Scores
         private static bool       _scoresWereFetched;
 
         private static bool HighestDifficultyOnly
-            => SettingsManager.Settings.HighScoreHistory.Value is
+            => SettingsManager.Settings.HighScoreHistory is
                 HighScoreHistoryMode.HighestPercentageDifficulty or
                 HighScoreHistoryMode.HighestScoreDifficulty;
 
         private static bool CurrentDifficultyOnly
-            => SettingsManager.Settings.HighScoreHistory.Value is
+            => SettingsManager.Settings.HighScoreHistory is
                 HighScoreHistoryMode.HighestPercentageCurrentDifficulty or
                 HighScoreHistoryMode.HighestScoreCurrentDifficulty;
 
         private static bool UseHighestScore
-            => SettingsManager.Settings.HighScoreHistory.Value is
+            => SettingsManager.Settings.HighScoreHistory is
                 HighScoreHistoryMode.HighestScoreOverall or
                 HighScoreHistoryMode.HighestScoreDifficulty or
                 HighScoreHistoryMode.HighestScoreCurrentDifficulty;
@@ -505,7 +518,7 @@ namespace YARG.Scores
 
             var profile = PlayerContainer.GetProfileById(playerId);
             var currentDifficulty = profile?.CurrentDifficulty ?? Difficulty.Expert;
-            var currentHighScoreHistoryMode = SettingsManager.Settings.HighScoreHistory.Value;
+            var currentHighScoreHistoryMode = SettingsManager.Settings.HighScoreHistory;
             string instrumentKey = BuildInstrumentSetKey(instruments);
 
             if (_currentPlayerId == playerId &&
@@ -782,10 +795,10 @@ namespace YARG.Scores
                 var drumInstruments = MidiDrumkitHelper.GetInstruments(profile.GameMode);
                 List<PlayerScoreWithChecksum> records = drumInstruments != null
                     ? _db.QueryPlayerBestStarsForInstruments(
-                        profile, drumInstruments, SettingsManager.Settings.HighScoreHistory.Value,
+                        profile, drumInstruments, SettingsManager.Settings.HighScoreHistory,
                         SongContainer.SongsByHash.Keys, SongContainer.LibraryRevision)
                     : _db.QueryPlayerBestStars(
-                        profile, SettingsManager.Settings.HighScoreHistory.Value, SongContainer.SongsByHash.Keys,
+                        profile, SettingsManager.Settings.HighScoreHistory, SongContainer.SongsByHash.Keys,
                         SongContainer.LibraryRevision);
                 Dictionary<HashWrapper, StarAmount> result = new Dictionary<HashWrapper, StarAmount>();
                 var vocalPreference = GetRequestedVocalChartSelection();

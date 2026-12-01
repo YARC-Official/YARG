@@ -61,7 +61,7 @@ namespace YARG.Menu.MusicLibrary
                 profile?.CurrentInstrument ?? Instrument.FiveFretGuitar,
                 profile?.CurrentDifficulty ?? Difficulty.Expert,
                 PlayerContainer.Players.Count(player => !player.Profile.IsBot),
-                SettingsManager.Settings.HighScoreHistory.Value);
+                SettingsManager.Settings.HighScoreHistory);
         }
 
         public bool Equals(ScoreContext other)
