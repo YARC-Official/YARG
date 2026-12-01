@@ -58,6 +58,7 @@ namespace YARG.Menu.Dialogs
         public void Initialize(MusicLibraryMenu musicLibrary)
         {
             MusicLibrary = musicLibrary;
+            musicLibrary.ApplyModeArtwork(gameObject);
             _showCategoriesProvider = new ShowCategories(musicLibrary);
             _categories = _showCategoriesProvider.GetCategories();
             _players = PlayerContainer.Players.Where(e => !e.Profile.IsBot).ToList();

@@ -2783,6 +2783,33 @@ MonoBehaviour:
   _sidebar: {fileID: 5958352451011471034}
   _popupMenu: {fileID: 8587405506642610385}
   _helpBarSpacer: {fileID: 757758303345910622}
+  _modeSprites:
+  - Quickplay: {fileID: 21300000, guid: c5201ccb219e20342adfc548baa6fd62, type: 3}
+    Practice: {fileID: 21300000, guid: 631c5d2d8ffac4c49ad5f52675010b08, type: 3}
+  - Quickplay: {fileID: 21300000, guid: d89566a5d616a3a4b813c80dbdb7705c, type: 3}
+    Practice: {fileID: 21300000, guid: 86758dee67740c245b0fa5ba47971071, type: 3}
+  - Quickplay: {fileID: 21300000, guid: 39c873e18ca2e7340b55e7bff8cb7b2e, type: 3}
+    Practice: {fileID: 21300000, guid: d9f375380552ab046afb88dfccd1c1e9, type: 3}
+  - Quickplay: {fileID: 21300000, guid: d89a92adc14690744a665ed3a961bd5e, type: 3}
+    Practice: {fileID: 21300000, guid: 94b97c78497bb86489f9297724addc95, type: 3}
+  - Quickplay: {fileID: 21300000, guid: 1d1676b47e9f31e489a52d8804289bfb, type: 3}
+    Practice: {fileID: 21300000, guid: 6310573a98f8f64468432c8a5ffdd3ed, type: 3}
+  - Quickplay: {fileID: 21300000, guid: e2192da8e97319446a16b8a92bf3e838, type: 3}
+    Practice: {fileID: 21300000, guid: 6655e4cd67091f641beffefeaf190bfe, type: 3}
+  - Quickplay: {fileID: 21300000, guid: 38b244b6a7be5ed4698898a0e862ba1e, type: 3}
+    Practice: {fileID: 21300000, guid: 2ff2162b6323cff40af841d0f014da88, type: 3}
+  - Quickplay: {fileID: 21300000, guid: b96ac41a0d93818459ed3ac67bd7a48b, type: 3}
+    Practice: {fileID: 21300000, guid: cc8f9a3a134f798438366344b85385bb, type: 3}
+  - Quickplay: {fileID: 21300000, guid: 9607c8fccc20fb142af0045d37d74152, type: 3}
+    Practice: {fileID: 21300000, guid: 8270ae4b596ed2546b0d37957d924a39, type: 3}
+  - Quickplay: {fileID: 21300000, guid: dea4499115e37e246a12a7abc0689a50, type: 3}
+    Practice: {fileID: 21300000, guid: e82ad982a2742034fa831498092c1ee4, type: 3}
+  - Quickplay: {fileID: 21300000, guid: a5398da3c96bb0d4ea6cca987969ea1c, type: 3}
+    Practice: {fileID: 21300000, guid: f84b9ab134cffc0498b759170538b682, type: 3}
+  - Quickplay: {fileID: 21300000, guid: b65c934f265ae514cb17b66a3382c49f, type: 3}
+    Practice: {fileID: 21300000, guid: 49b81886d09960a43874623dc06e0a09, type: 3}
+  - Quickplay: {fileID: 21300000, guid: b3de50b291f77bc42a9022ed57f06e82, type: 3}
+    Practice: {fileID: 21300000, guid: 19325cbb415d45a45a0a3a4bca871300, type: 3}
   _sortInfoHeaderPrimaryText: {fileID: 7173456613399233765}
   _sortInfoHeaderSongCountText: {fileID: 3509007690705291402}
   _sortInfoHeaderStarCountText: {fileID: 3962095324017665022}

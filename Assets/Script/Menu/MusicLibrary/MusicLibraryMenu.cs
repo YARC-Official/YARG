@@ -145,6 +145,16 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private LayoutElement _helpBarSpacer;
 
+        [Serializable]
+        private struct ModeSpritePair
+        {
+            public Sprite Quickplay;
+            public Sprite Practice;
+        }
+
+        [SerializeField]
+        private ModeSpritePair[] _modeSprites = Array.Empty<ModeSpritePair>();
+
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.gameObject.activeSelf;
 
@@ -208,9 +218,38 @@ namespace YARG.Menu.MusicLibrary
             InitializeCollapsedHeaderSets();
         }
 
+        protected override void OnViewObjectCreated(SongView viewObject)
+        {
+            ApplyModeArtwork(viewObject.gameObject);
+        }
+
+        internal void ApplyModeArtwork(GameObject root)
+        {
+            bool practice = LibraryMode == MusicLibraryMode.Practice;
+            foreach (var image in root.GetComponentsInChildren<Image>(true))
+            {
+                if (image.sprite == null)
+                {
+                    continue;
+                }
+
+                foreach (var pair in _modeSprites)
+                {
+                    var source = practice ? pair.Quickplay : pair.Practice;
+                    var target = practice ? pair.Practice : pair.Quickplay;
+                    if (image.sprite == source && target != null)
+                    {
+                        image.sprite = target;
+                        break;
+                    }
+                }
+            }
+        }
+
         protected override void OnEnable()
         {
             base.OnEnable();
+            ApplyModeArtwork(gameObject);
 
             // Start Set marks the show as playing before opening Difficulty Select, and every way out of that menu
             // short of gameplay pops back here. Anything else that starts a show needs its own way to end it.
