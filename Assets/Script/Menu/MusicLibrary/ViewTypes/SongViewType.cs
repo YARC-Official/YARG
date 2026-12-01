@@ -10,13 +10,6 @@ using YARG.Song;
 
 namespace YARG.Menu.MusicLibrary
 {
-    public enum HighScoreInfoMode
-    {
-        Stars,
-        Score,
-        Off
-    }
-
     public class SongViewType : ViewType
     {
         public override BackgroundType Background => BackgroundType.Normal;
@@ -84,6 +77,12 @@ namespace YARG.Menu.MusicLibrary
             builder.AppendFormat("<mspace=.5em><color={1}>{0:N0}</color></mspace>",
                 _playerScoreRecord.Score, scoreColor);
             return builder.ToString();
+        }
+
+        public int GetDisplayedScore()
+        {
+            FetchHighScores();
+            return _bandScoreRecord?.BandScore ?? _playerScoreRecord?.Score ?? 0;
         }
 
         public override ScoreInfo? GetScoreInfo()
