@@ -554,18 +554,12 @@ namespace YARG.Settings
             public VolumeSetting VocalReverb { get; } =
                 new(0.25f, 1f, VocalReverbCallback);
 
-            private bool _automaticPlaybackBufferWasEnabled = true;
-
-            public ToggleSetting AutomaticPlaybackBuffer { get; }
-
             public IntSetting PlaybackBufferLength { get; }
                 = new(75, 0, GlobalAudioHandler.MaximumBufferLength,
                     GlobalAudioHandler.SetBufferLength);
 
             public SettingContainer()
             {
-                AutomaticPlaybackBuffer = new(true, AutomaticPlaybackBufferChanged);
-                PlaybackBufferLength.EditableWhen = () => !AutomaticPlaybackBuffer.Value;
                 MuteOnlyWhenAllPlayersMiss.EditableWhen = () => MuteOnMiss.Value != AudioFxMode.Off;
             }
 
@@ -989,16 +983,6 @@ namespace YARG.Settings
             #endregion
 
             #region Callbacks
-
-            private void AutomaticPlaybackBufferChanged(bool enabled)
-            {
-                var wasEnabled = _automaticPlaybackBufferWasEnabled;
-                _automaticPlaybackBufferWasEnabled = enabled;
-                if (IsInitialized && enabled && !wasEnabled)
-                {
-                    PlaybackBufferLength.Value = 0;
-                }
-            }
 
             private static void SetLogLevelCallback(LogLevel level)
             {

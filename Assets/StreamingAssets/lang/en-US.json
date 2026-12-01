@@ -2623,10 +2623,6 @@
                 "Name": "DMX Pulse Duration (MS)",
                 "Description": "How long a DMX channel stays on after receiving a trigger, in milliseconds. Increase this value if lights are not firing reliably. Set to 0 to disable pulse stretching entirely."
             },
-            "AutomaticPlaybackBuffer": {
-                "Name": "Automatic Buffer Setting",
-                "Description": "Automatically increases the playback buffer by 1 millisecond for each audio underrun."
-            },
             "PlaybackBufferLength": {
                 "Name": "Playback Buffer Length",
                 "Description": "The size of the song playback read-ahead buffer, in milliseconds. Set to 0 to use the minimum size. Larger buffers provide more stability, but increase latency."
