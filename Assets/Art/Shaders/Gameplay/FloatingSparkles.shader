@@ -61,7 +61,9 @@ Shader "YARG/Gameplay/FloatingSparkles"
                 WriteMask [_StencilWriteMask]
             }
 
-            Blend One One
+            // Additive color; alpha standard over so the effect survives being
+            // composited out of a render texture (see the fragment's alpha).
+            Blend One One, One OneMinusSrcAlpha
             ZWrite Off
             ZTest Always
             Cull Off
@@ -244,8 +246,16 @@ Shader "YARG/Gameplay/FloatingSparkles"
                 float edgeFade = saturate(min(edge.x, edge.y) / 0.08);
                 acc *= edgeFade * edgeFade;
 
-                // Premultiplied additive: framebuffer alpha untouched
-                return fixed4(acc, 0.0);
+                // Additive color, but alpha has to be written too: when this is
+                // drawn into the highway output texture, that texture is
+                // composited as straight alpha (uGUI RawImage), so pixels with
+                // alpha 0 are discarded - the sparkles would only be visible
+                // where something else already wrote alpha (i.e. over the
+                // meter bar) and get cut off everywhere they overhang it.
+                // The over-blend above keeps alpha <= 1 even on top of an
+                // opaque bar, and bright cores saturate to 1.
+                half alpha = saturate(max(acc.r, max(acc.g, acc.b)));
+                return fixed4(acc, alpha);
             }
 
             ENDCG
