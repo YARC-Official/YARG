@@ -563,7 +563,10 @@ namespace YARG.Gameplay.Visuals
                     };
                     maskHandle = renderGraph.CreateTexture(descriptor);
 
-                    builder.SetRenderAttachment(maskHandle, 0, AccessFlags.WriteAll);
+                    // Write, not WriteAll: WriteAll implies Discard, which drops the
+                    // descriptor's clear. The transient is recycled from the graph's pool,
+                    // so a non-cleared mask would be max-blended on top of stale contents.
+                    builder.SetRenderAttachment(maskHandle, 0, AccessFlags.Write);
                     builder.AllowPassCulling(false);
 
                     // Create renderer list for transparents
