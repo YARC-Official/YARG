@@ -213,7 +213,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.pipeline": {
-      "version": "0.9.1-exp.1",
+      "version": "1.0.1",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -392,17 +392,9 @@
       "depth": 0,
       "source": "git",
       "dependencies": {
-        "jp.keijiro.rtmidi": "1.0.4",
         "com.unity.inputsystem": "1.0.1"
       },
-      "hash": "29dee9f786d99cfae145d1972a39fb79117c1b8f"
-    },
-    "jp.keijiro.rtmidi": {
-      "version": "1.0.4",
-      "depth": 1,
-      "source": "registry",
-      "dependencies": {},
-      "url": "https://registry.npmjs.com"
+      "hash": "b4cc48ab1c1cac2fa364157db7ce81401e5cfd28"
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",

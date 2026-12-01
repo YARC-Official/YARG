@@ -262,6 +262,7 @@ namespace YARG.Menu.ProfileList
 
             bool selectedController = false;
             bool xinputDialogShowing = false;
+            var listButtons = new List<(InputDevice controller, YARG.Menu.ColoredButton button, string text)>();
 
             // Add InputSystem devices immediately — fast, no probe
             foreach (var controller in InputSystem.devices)
@@ -278,14 +279,14 @@ namespace YARG.Menu.ProfileList
                 }
 
                 var text = (existingUser is null) ?
-                    controller.displayName :
-                    Localize.KeyFormat("Menu.ProfileList.StealDevice", controller.displayName, existingUser.Profile.Name);
+                    DeviceIdentity.GetName(controller) :
+                    Localize.KeyFormat("Menu.ProfileList.StealDevice", DeviceIdentity.GetName(controller), existingUser.Profile.Name);
 
                 // Only Windows awaits the XInput mode prompt. Non-Windows omits async to prevent CS1998 warning.
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                dialog.AddListButton(text, async () =>
+                var listButton = dialog.AddListButton(text, async () =>
 #else
-                dialog.AddListButton(text, () =>
+                var listButton = dialog.AddListButton(text, () =>
 #endif
                 {
                     if (existingUser is not null)
@@ -312,9 +313,28 @@ namespace YARG.Menu.ProfileList
 
                     selectedController = true;
                 });
+                listButtons.Add((controller, listButton, text));
             }
 
-            await dialog.WaitUntilClosed();
+            // While the list is up, a controller's entry lights up when a button is pressed on it, so
+            // that two of the same kind can be told apart
+            bool open = true;
+            dialog.WaitUntilClosed().ContinueWith(() => open = false).Forget();
+            while (open)
+            {
+                foreach (var (controller, listButton, text) in listButtons)
+                {
+                    if (listButton == null)
+                    {
+                        continue;
+                    }
+
+                    bool pressed = controller.added && DeviceIdentity.IsAnyButtonPressed(controller);
+                    listButton.Text.text = pressed ? $"<color=#2DD9FE>\u25ba {text} \u25c4</color>" : text;
+                }
+
+                await UniTask.Yield();
+            }
 
             if (xinputDialogShowing)
             {

@@ -15,6 +15,8 @@ namespace YARG.Menu.ProfileList
 {
     public class ReusableSingleAxisBindView : ReusableSingleBindView<ReusableAxisBinding, float, ReusableSingleAxisBinding, float>
     {
+        private const string MIDI_PITCH_BEND_PATH = "pitchBend";
+
         [SerializeField]
         private AxisDisplay _rawValueDisplay;
         [SerializeField]
@@ -144,7 +146,7 @@ namespace YARG.Menu.ProfileList
             // a bunch of buttons when the player is more likely to want a pitchwheel, accelerometer, CC dial, etc.
             var midiPitchControls = new List<DropdownControl>();
             var axisControls = new List<DropdownControl>();
-            var midiValueControls = new List<DropdownControl>();
+            var midiAxisControls = new List<DropdownControl>();
             var integerControls = new List<DropdownControl>();
             var buttonControls = new List<DropdownControl>();
             var keyControls = new List<DropdownControl>();
@@ -155,9 +157,9 @@ namespace YARG.Menu.ProfileList
             {
                 var relevantList = control.Layout switch
                 {
-                    LayoutStrings.MIDI_PITCH => midiPitchControls,
+                    LayoutStrings.MIDI_AXIS when IsMidiPitchBend(control) => midiPitchControls,
                     LayoutStrings.AXIS => axisControls,
-                    LayoutStrings.MIDI_VALUE => midiValueControls,
+                    LayoutStrings.MIDI_AXIS => midiAxisControls,
                     LayoutStrings.INTEGER => integerControls,
                     LayoutStrings.BUTTON => buttonControls,
                     LayoutStrings.KEY => keyControls,
@@ -169,7 +171,7 @@ namespace YARG.Menu.ProfileList
 
             _dropdownControls = midiPitchControls
                 .Concat(axisControls)
-                .Concat(midiValueControls)
+                .Concat(midiAxisControls)
                 .Concat(integerControls)
                 .Concat(buttonControls)
                 .Concat(keyControls)
@@ -183,6 +185,11 @@ namespace YARG.Menu.ProfileList
                     DisambiguateDisplayName(control.KnownControl.Value)
                 ));
             }
+        }
+
+        private static bool IsMidiPitchBend(ControlItemInfo control)
+        {
+            return string.Equals(control.ControlPath, MIDI_PITCH_BEND_PATH, StringComparison.OrdinalIgnoreCase);
         }
 
         // Unsure if this is too hacky/hardcoded

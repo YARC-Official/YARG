@@ -79,7 +79,10 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            if (_progressDirty)
+            // If everyone sat out, there's no save to load, so keep showing the current progress
+            // and reload it once someone is playing again.
+            bool shouldReloadProgress = _progressDirty && HasActivePlayers();
+            if (shouldReloadProgress)
             {
                 _progressDirty = false;
 
@@ -213,6 +216,11 @@ namespace YARG.Menu.Career
             RequestViewListUpdate();
             StartBackgroundLoad(career);
             CheckUnlocks();
+        }
+
+        private static bool HasActivePlayers()
+        {
+            return PlayerContainer.Players.Any(player => !player.SittingOut && !player.Profile.IsBot);
         }
 
         public static CareerEvaluation LoadProgress(CareerPreset career)
