@@ -337,6 +337,18 @@
                 "UnavailableSong": {
                     "Title": "Unavailable Song",
                     "Description": "A song compatible with the selected play is not present in your library! Most likely deleted!"
+                },
+                "ReplayLoadError": {
+                    "NoReplayGenerated": "This playthrough did not generate an accompanying replay!",
+                    "ReplayFileNotFound": "The replay for this song does not exist! It has probably been deleted!",
+                    "MetadataOnly": "The replay for this song cannot be played with this version of YARG",
+                    "InvalidVersion": "The replay for this song has an invalid version and is most likely corrupted or *very* out of date",
+                    "DataMismatch": "The replay data for this song does not match the expected data.",
+                    "FileNotFound": "The replay for this song does not exist! It has probably been deleted!",
+                    "NotAReplay": "A file was found, but it is not a replay.",
+                    "Corrupted": "The replay for this song is corrupted (checksum does not match)",
+                    "HashMismatch": "The replay's hash does not match the hash present in the database! Was the database modified?",
+                    "Unknown": "The replay for this song is most likely corrupted, or out of date!"
                 }
             }
         },
@@ -371,6 +383,26 @@
         },
         "History": {
             "Name": "History",
+            "ReplayVersions": {
+                "4-0": "v0.12.0-v0.12.1",
+                "5-0": "v0.12.2-v0.12.6",
+                "6-0": "Nightly b2809-b2814",
+                "7-1": "Nightly b2818-b2828",
+                "7-2": "Nightly b2834-b3000",
+                "8-3": "v0.13.0-v0.13.2",
+                "9-4": "v0.14.0",
+                "10-4": "Nightly b3430-b3458",
+                "11-4": "Nightly b3461-b3658",
+                "12-4": "Nightly b3661-b3663",
+                "13-4": "Nightly b3669-b3739",
+                "14-4": "Nightly b3741-b3765",
+                "15-5": "v0.15.0",
+                "16-5": "Nightly b3880-b3912",
+                "17-5": "Nightly b3913-b3954",
+                "18-5": "Nightly b3957-b4132",
+                "19-6": "Nightly b4135-Current",
+                "Unknown": "Unknown version"
+            },
             "Time": {
                 "Today": "Today",
                 "Yesterday": "Yesterday",
