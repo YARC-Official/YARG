@@ -68,6 +68,8 @@ namespace YARG.Gameplay
 
         protected override void GameplayDestroy()
         {
+            PracticeCacheManager.Save();
+
             if (Navigator.Instance != null)
             {
                 Navigator.Instance.NavigationEvent -= OnNavigationEvent;
@@ -248,7 +250,7 @@ namespace YARG.Gameplay
             }
 
             HasUpdatedAbPositions = true;
-            PracticeCacheManager.SaveABLoop(GameManager.Song.Hash, TimeStart, TimeEnd);
+            PracticeCacheManager.SetABLoop(GameManager.Song.Hash, TimeStart, TimeEnd);
         }
 
         public void SetBPosition(double time)
@@ -266,7 +268,7 @@ namespace YARG.Gameplay
             }
 
             HasUpdatedAbPositions = true;
-            PracticeCacheManager.SaveABLoop(GameManager.Song.Hash, TimeStart, TimeEnd);
+            PracticeCacheManager.SetABLoop(GameManager.Song.Hash, TimeStart, TimeEnd);
         }
 
         public void ResetAbPositions()

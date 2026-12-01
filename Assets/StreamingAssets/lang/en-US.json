@@ -2244,11 +2244,7 @@
             },
              "UseMeasureSnapping": {
                 "Name": "Use Measure Snapping",
-                "Description": "Snap A/B sections to nearest measure in Practice Mode.",
-                "Dropdown": {
-                    "Measures": "Measure",
-                    "Time": "Time"
-                }
+                "Description": "Snap A/B sections to nearest measure in Practice Mode."
             },
             "PreviewVolume": {
                 "Name": "Preview Volume",

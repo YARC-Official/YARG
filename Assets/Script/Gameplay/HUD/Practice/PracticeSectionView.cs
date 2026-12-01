@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Assets.Script.Helpers;
+using YARG.Localization;
 
 namespace YARG.Gameplay.HUD
 {
@@ -86,8 +87,7 @@ namespace YARG.Gameplay.HUD
             // Set text
             if (isRestoreRow)
             {
-                // Use Localize.Key("Menu.Practice.RestoreLast") if using YARG.Localization
-                _sectionName.text = "Restore Last Session";
+                _sectionName.text = Localize.Key("Menu.Pause.Practice.RestoreLast");
             }
             else
             {

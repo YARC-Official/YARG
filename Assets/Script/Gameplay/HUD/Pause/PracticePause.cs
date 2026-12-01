@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using YARG.Core.Input;
 using YARG.Menu.Navigation;
 using YARG.Settings;
+using YARG.Gameplay.Practice;
 
 namespace YARG.Gameplay.HUD
 {
@@ -59,6 +60,7 @@ namespace YARG.Gameplay.HUD
             {
                 Navigator.Instance.NavigationEvent -= OnNavigationEvent;
             }
+            PracticeCacheManager.Save();
             base.OnDisable();
         }
 

@@ -31,6 +31,7 @@ namespace YARG.Gameplay.Practice
     {
         public static string PracticeDirectory { get; private set; }
         private static string _cachePath;
+        private static bool _isDirty;
 
         private static readonly JsonSerializerSettings _jsonSettings = new()
         {
@@ -54,6 +55,7 @@ namespace YARG.Gameplay.Practice
 
             if (!File.Exists(_cachePath))
             {
+                _isDirty = true;
                 Save();
                 return;
             }
@@ -84,7 +86,7 @@ namespace YARG.Gameplay.Practice
 
         public static void Save()
         {
-            if (string.IsNullOrEmpty(_cachePath))
+            if (!_isDirty || string.IsNullOrEmpty(_cachePath))
             {
                 return;
             }
@@ -93,6 +95,7 @@ namespace YARG.Gameplay.Practice
             {
                 var text = JsonConvert.SerializeObject(_sessions.Values, _jsonSettings);
                 File.WriteAllText(_cachePath, text);
+                _isDirty = false;
             }
             catch (Exception ex)
             {
@@ -107,6 +110,7 @@ namespace YARG.Gameplay.Practice
 
         public static void SaveSections(HashWrapper songHash, int startIdx, int endIdx)
         {
+            _isDirty = true;
             _sessions[songHash] = new PracticeSessionData
             {
                 SongHash = songHash,
@@ -119,8 +123,8 @@ namespace YARG.Gameplay.Practice
             Save();
         }
 
-        public static void SaveABLoop(HashWrapper songHash, double startTime, double endTime)
-        {
+        public static void SetABLoop(HashWrapper songHash, double startTime, double endTime)
+        {           
             if (!_sessions.TryGetValue(songHash, out var data))
             {
                 data = new PracticeSessionData { SongHash = songHash };
@@ -129,17 +133,17 @@ namespace YARG.Gameplay.Practice
 
             data.LoopStartTime = startTime;
             data.LoopEndTime = endTime;
+            _isDirty = true;
 
-            Save();
         }
 
         public static void ClearABLoop(HashWrapper songHash)
         {
             if (_sessions.TryGetValue(songHash, out var data))
             {
+                _isDirty = true;
                 data.LoopStartTime = null;
                 data.LoopEndTime = null;
-                Save();
             }
         }
 
@@ -171,6 +175,7 @@ namespace YARG.Gameplay.Practice
 
             if (replaced > 0)
             {
+                _isDirty = true;
                 Save();
                 YargLogger.LogInfo($"Replaced {replaced} updated song hashes in practice sessions");
             }
