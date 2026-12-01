@@ -327,15 +327,54 @@ namespace YARG.Gameplay.Visuals
             }
 
             float scaling = 1.0f;
-            var descriptor = new RenderTextureDescriptor(
-                (int)(Screen.width * scaling), (int)(Screen.height * scaling),
-                RenderTextureFormat.RFloat)
+            var targetSize = GetRenderTargetSize();
+            int width = (int) (targetSize.x * scaling);
+            int height = (int) (targetSize.y * scaling);
+            var descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.RFloat)
             {
                 mipCount = 0,
             };
             _highwaysAlphaTexture = new RenderTexture(descriptor);
             _highwaysAlphaTextureHandle = RTHandles.Alloc(_highwaysAlphaTexture);
             Shader.SetGlobalTexture(YargHighwaysAlphaTextureID, _highwaysAlphaTexture);
+        }
+
+        /// <summary>
+        /// The size the render camera draws at: its target texture if it has one, otherwise the screen.
+        /// </summary>
+        private Vector2Int GetRenderTargetSize()
+        {
+            var screenSize = new Vector2Int(Screen.width, Screen.height);
+            if (_renderCamera == null)
+            {
+                return screenSize;
+            }
+
+            var target = _renderCamera.targetTexture;
+            if (target == null)
+            {
+                return screenSize;
+            }
+
+            return new Vector2Int(target.width, target.height);
+        }
+
+        /// <summary>
+        /// Recreates the fade alpha texture if the camera's render target changed size (for example the
+        /// settings preview texture being recreated after a window resize), since the fade pass requires
+        /// both attachments to have the same dimensions.
+        /// </summary>
+        private void MatchAlphaTextureToRenderTarget()
+        {
+            var targetSize = GetRenderTargetSize();
+            bool widthMatches = _highwaysAlphaTexture.width == targetSize.x;
+            bool heightMatches = _highwaysAlphaTexture.height == targetSize.y;
+            if (widthMatches && heightMatches)
+            {
+                return;
+            }
+
+            ResetHighwayAlphaTexture();
         }
 
         private void OnDisable()
@@ -385,6 +424,7 @@ namespace YARG.Gameplay.Visuals
                 _needsCameraReset = false;
             }
 
+            MatchAlphaTextureToRenderTarget();
             RecalculateFadeParams();
 
             int highwayIndex = 0;

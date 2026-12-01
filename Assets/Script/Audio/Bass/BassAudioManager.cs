@@ -82,29 +82,6 @@ namespace YARG.Audio.BASS
 
         protected override bool OpenOutputControlPanel() => _output?.OpenControlPanel() ?? false;
 
-        protected override void Update()
-        {
-            var underruns = _router.TakeReadAheadUnderruns();
-            if (underruns == 0)
-            {
-                return;
-            }
-
-            if (!SettingsManager.SettingContainer.IsInitialized ||
-                !SettingsManager.Settings.AutomaticPlaybackBuffer.Value)
-            {
-                return;
-            }
-
-            var setting = SettingsManager.Settings.PlaybackBufferLength;
-            if (setting.Value == setting.Max)
-            {
-                return;
-            }
-
-            setting.Value++;
-        }
-
         protected override AudioOutputMode GetOutputMode(string name) => _outputFactory.ModeFor(name);
 
         protected override List<(int id, string name)> GetAllOutputDevices() => _outputFactory.GetAllDevices();
