@@ -1,6 +1,6 @@
 // Static highway rendering of the band fail meter bar.
 //
-// Uses the SAME textures and layering as the old uGUI meter, with the dynamic
+// Uses the same textures and layering as the old uGUI meter, with the dynamic
 // values read from the game state global texture
 // (Assets/Art/Shaders/gamestate.hlsl) instead of tweened UI components.
 // The bar is projected through the fixed static orthographic camera defined
@@ -9,10 +9,7 @@
 // Layering (old -> bottom, new -> top, same as the uGUI hierarchy):
 //   1. Fill     - MeterFill.png (white rect), tinted red/yellow/green by the
 //                 fill value, clipped bottom-up (was Image.type = Filled).
-//   2. SP glow  - MeterGlowMask.png (hollow tube frame), tinted yellow-white,
-//                 filled bottom-up to the glow height while star power is
-//                 active. Uses the same fill height as the fill sprite.
-//   3. Tube     - FailMeter.png (dark outline + white sheen + segment gaps)
+//   2. Tube     - FailMeter.png (dark outline + white sheen + segment gaps)
 //                 drawn on top with full alpha.
 //
 // The mesh is a simple quad placed in the static region (around x = -100);
@@ -35,6 +32,10 @@ Shader "YARG/Gameplay/FailMeterStatic"
 
             ZWrite Off
             Cull Off
+            // The static region is projected through its own ortho camera in the
+            // vertex shader, so its depth is not comparable with the highway
+            // plane's; skip the depth test like the meter's sprites do.
+            ZTest Always
             Blend SrcAlpha OneMinusSrcAlpha
 
             HLSLPROGRAM
@@ -46,11 +47,8 @@ Shader "YARG/Gameplay/FailMeterStatic"
             #include "Assets/Art/Shaders/gamestate.hlsl"
 
             TEXTURE2D(_TubeTex); SAMPLER(sampler_TubeTex);
-            TEXTURE2D(_FillTex); SAMPLER(sampler_FillTex);
-            TEXTURE2D(_GlowTex); SAMPLER(sampler_GlowTex);
 
             CBUFFER_START(UnityPerMaterial)
-            half4 _GlowColor;
             float4 _FillRect;
             CBUFFER_END
 
@@ -97,8 +95,7 @@ Shader "YARG/Gameplay/FailMeterStatic"
 
                 half4 col = half4(fillColor.rgb, fillMask);
 
-
-                // 3. Tube on top: dark outline + white sheen + segment gaps.
+                // 2. Tube on top: dark outline + white sheen + segment gaps.
                 half4 tube = SAMPLE_TEXTURE2D(_TubeTex, sampler_TubeTex, uv);
                 col.rgb = tube.rgb * tube.a + col.rgb * (1.0 - tube.a);
                 col.a   = tube.a + col.a * (1.0 - tube.a);

@@ -19,8 +19,10 @@ inline int WorldPosToIndex(float3 positionWS)
 // ---------------------------------------------------------------------------
 // Static highway-space elements
 // ---------------------------------------------------------------------------
-// Static elements are authored around world x = -100 to keep them clearly
-// separate from the highways (which live at x = index * 100, i.e. 0, 100, ...).
+// Static elements are authored inside a reserved region around world x = -100
+// (the static region spans x in [-116, -84], see STATIC_REGION_* in
+// HighwayCameraRendering.cs) to keep them clearly separate from the highways
+// (which live at x = index * 100, i.e. 0, 100, ...).
 // They are rendered in the context of the highway camera but through a fixed
 // orthographic camera whose matrices are hardcoded below. This keeps them in
 // the same output texture as the highways while giving them a static,
@@ -35,6 +37,9 @@ inline int WorldPosToIndex(float3 positionWS)
 // The hardcoded matrices mirror the "... Preview Camera (DO NOT MODIFY ...)"
 // GameObject in the Gameplay scene: position (-100, 100, -20), rotation
 // identity, orthographic half-height 9 / half-width 16 (16:9), near 0.3, far 100.
+// The framing is a fixed 16:9 mapping onto the entire highway output, so on
+// other aspect ratios the statics stretch horizontally with it (C# side
+// matches, see HighwayCameraRendering.StaticWorldToScreenPoint).
 //
 // Do NOT move that camera or change its settings without updating these
 // constants; the preview camera and these matrices must stay in lockstep.

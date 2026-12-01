@@ -265,8 +265,9 @@ namespace YARG.Gameplay.HUD
             var meterScreen = HighwayCameraRendering.StaticWorldToScreenPoint(_failMeter.MeterCenter);
             _failMeterEditContainer.position = meterScreen;
 
-            // Size the edit box to the meter bounds in canvas units
-            var size = _failMeter.SizeWorld;
+            // Size the edit box to the meter bounds in canvas units (the meter
+            // itself is scaled uniformly by HUD edit mode).
+            var size = _failMeter.SizeWorld * _failMeter.transform.localScale.x;
             float width = size.x / HighwayCameraRendering.STATIC_REGION_SIZE.x * Screen.width / _failMeterEditCanvas.scaleFactor;
             float height = size.y / HighwayCameraRendering.STATIC_REGION_SIZE.y * Screen.height / _failMeterEditCanvas.scaleFactor;
             _failMeterEditContainer.sizeDelta = new Vector2(width, height);
