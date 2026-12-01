@@ -84,6 +84,7 @@ namespace YARG.Menu.ProfileList
 
             if (bindingSet is null)
             {
+                Locked = false;
                 _leftyNamesGroup.SetActive(false);
                 _userCountGroup.SetActive(false);
                 return;
@@ -93,6 +94,7 @@ namespace YARG.Menu.ProfileList
 
             if (bindingSet.IsHardcoded)
             {
+                Locked = false;
                 _userCountGroup.SetActive(false);
             }
             else
