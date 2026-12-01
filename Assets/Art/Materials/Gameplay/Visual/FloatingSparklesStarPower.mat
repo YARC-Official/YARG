@@ -37,11 +37,11 @@ Material:
     m_Ints: []
     m_Floats:
     - _BeatPulse: 1
-    - _Density: 1
+    - _Density: 1.2
     - _Fill: 0.7
     - _Glow: 1
-    - _GlowAmount: 12
-    - _Scale: 0.22
+    - _GlowAmount: 14
+    - _Scale: 0.6
     - _Speed: 1
     - _StarPowerOnly: 1
     - _Stencil: 0
@@ -50,8 +50,8 @@ Material:
     - _StencilReadMask: 255
     - _StencilWriteMask: 255
     m_Colors:
-    - _Color: {r: 1, g: 0.9687811, b: 0, a: 1}
-    - _GlowColor: {r: 1, g: 0.95554936, b: 0, a: 1}
+    - _Color: {r: 1, g: 1, b: 0, a: 1}
+    - _GlowColor: {r: 7.7844467, g: 6.7137256, b: 1.254902, a: 0.7058824}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &7159527650649292227
