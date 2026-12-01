@@ -863,7 +863,23 @@ namespace YARG.Input
             }
             _activeMenuRuntimeBindings.Clear();
 
+            ReleaseControllers();
             ReleaseMicrophones();
+        }
+
+        /// <summary>
+        /// Returns every resolved controller to the unresolved list, so the profile can be matched to
+        /// (and auto-connected by) its controllers again after its player is disposed.
+        /// </summary>
+        private void ReleaseControllers()
+        {
+            foreach (var controller in _controllers)
+            {
+                _selectedGameplayBindings.Remove(controller);
+                _unresolvedControllers.Add(controller.Serialize());
+            }
+
+            _controllers.Clear();
         }
 
 #nullable enable
