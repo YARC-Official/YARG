@@ -25,10 +25,13 @@ namespace YARG.Gameplay.HUD
     /// pointer + instrument icon) and positioned from player happiness.
     ///
     /// The whole hierarchy lives in the static highway region (world
-    /// x ~ -90, y ~ 105) so it is rendered into the highway output texture
-    /// through the fixed static orthographic camera (see highways.hlsl). The
-    /// prefab position reproduces the old uGUI meter's on-screen spot (80%
-    /// across, 76% up at 16:9); HUD edit mode offsets it from there.
+    /// x = -115.333, y = 100) so it is rendered into the highway output
+    /// texture through the fixed static orthographic camera (see
+    /// highways.hlsl). The prefab position and sizes reproduce the old uGUI
+    /// meter's on-screen spot (its bar centered 2% across, 50% up at 16:9);
+    /// HUD edit mode offsets it from there. Note the static render happens
+    /// inside the highway render target, so the highway camera's
+    /// post-processing grades these colors, unlike the old overlay UI.
     ///
     /// Position and scale are edited through the HUD edit mode: TrackView
     /// synchronizes a "Fail Meter Edit Target" DraggableHudElement with this
@@ -42,16 +45,20 @@ namespace YARG.Gameplay.HUD
         // Needle layout lives in the prefab (the art is the original 512x350
         // uGUI canvas, with the ring + pointer pre-offset inside it). The
         // pointer stays at a fixed x for every player; only the ring + icon
-        // fan out when needles overlap. Needle y is confined to the bar.
-        private const float NEEDLE_Y_MIN = -2.46f;
-        private const float NEEDLE_Y_RANGE = 4.92f;
+        // fan out when needles overlap.
+        //
+        // Values reproduce the old uGUI meter: the tooltip travels the same
+        // span as the fill rect (bottom 2.87 world below the bar center to
+        // 2.87 above it), so the pointer sits exactly at the fill level.
+        private const float NEEDLE_Y_MIN = -2.8667f;
+        private const float NEEDLE_Y_RANGE = 5.7333f;
 
         // Allows some overlap
         private const float HAPPINESS_COLLISION_RANGE = 0.06f;
 
-        // World-unit fan-out per overlapping needle (converted to needle-local
-        // by dividing by the needle scale).
-        private const float NEEDLE_OVERLAP_OFFSET = 0.44f;
+        // World-unit fan-out per overlapping ring (converted to needle-local
+        // by dividing by the needle scale). 28 canvas px of the old meter.
+        private const float NEEDLE_OVERLAP_OFFSET = 0.4667f;
 
         // The meter sprites share a render queue above the bar's (see
         // FailMeterSprite.mat / FailMeterStatic.mat render queues), so layering
@@ -63,7 +70,7 @@ namespace YARG.Gameplay.HUD
 
         // Approximate world-space size of the whole meter (bar + needles),
         // used by the HUD edit mode to size the edit target.
-        public static readonly Vector2 MeterSizeWorld = new(1.6f, 5.5f);
+        public static readonly Vector2 MeterSizeWorld = new(1.6f, 6.0952f);
 
         private readonly List<EngineManager.EngineContainer> _players = new();
         private readonly List<Transform> _needles = new();

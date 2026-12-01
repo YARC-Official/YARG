@@ -19,7 +19,7 @@ Shader "YARG/Gameplay/FailMeterStatic"
     Properties
     {
         _TubeTex ("Tube (FailMeter.png)", 2D) = "white" {}
-        _FillRect ("Fill Rect (x, y, w, h in tube UV)", Vector) = (0.1474, 0.1069, 0.7052, 0.7862)
+        _FillRect ("Fill Rect (x, y, w, h in tube UV)", Vector) = (0.3125, 0.0297, 0.375, 0.9406)
     }
 
     SubShader
@@ -43,6 +43,7 @@ Shader "YARG/Gameplay/FailMeterStatic"
             #pragma fragment frag
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
             #include "Assets/Art/Shaders/highways.hlsl"
             #include "Assets/Art/Shaders/gamestate.hlsl"
 
@@ -78,11 +79,13 @@ Shader "YARG/Gameplay/FailMeterStatic"
             {
                 float2 uv = IN.uv;
 
-                // Fill value + color from game state (band happiness).
+                // Fill value + color from game state (band happiness). The
+                // color constants are sRGB (ColorProfile.Default*); the
+                // highway output texture is linear, so convert before use.
                 float fill = saturate(YargGameStateFailMeter());
-                half3 fillColor = fill < 0.333 ? half3(1.0, 0.114, 0.137)   // #FF1D23
-                                : fill < 0.666 ? half3(1.0, 0.914, 0.0)     // #FFE900
-                                : half3(0.474, 0.827, 0.016);               // #79D304
+                half3 fillColor = fill < 0.333 ? SRGBToLinear(half3(1.0, 0.114, 0.137))  // #FF1D23
+                                : fill < 0.666 ? SRGBToLinear(half3(1.0, 0.914, 0.0))    // #FFE900
+                                : SRGBToLinear(half3(0.474, 0.827, 0.016));              // #79D304
 
                 // 1. Fill: white rect tinted by the fill color, clipped
                 //    bottom-up across its rect (same mapping as the old
@@ -96,11 +99,17 @@ Shader "YARG/Gameplay/FailMeterStatic"
                 half4 col = half4(fillColor.rgb, fillMask);
 
                 // 2. Tube on top: dark outline + white sheen + segment gaps.
+                // Composite "tube over fill" in straight alpha, matching the
+                // old uGUI draw order (fill quad, then outline quad):
+                //   outA = aTube + aFill * (1 - aTube)
+                //   outRGB = (rgbTube*aTube + rgbFill*aFill*(1 - aTube)) / outA
                 half4 tube = SAMPLE_TEXTURE2D(_TubeTex, sampler_TubeTex, uv);
-                col.rgb = tube.rgb * tube.a + col.rgb * (1.0 - tube.a);
-                col.a   = tube.a + col.a * (1.0 - tube.a);
+                half outA = tube.a + col.a * (1.0 - tube.a);
+                half3 outRGB = outA > 1e-4
+                    ? (tube.rgb * tube.a + col.rgb * col.a * (1.0 - tube.a)) / outA
+                    : half3(0.0, 0.0, 0.0);
 
-                return col;
+                return half4(outRGB, outA);
             }
             ENDHLSL
         }

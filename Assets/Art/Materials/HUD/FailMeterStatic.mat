@@ -27,5 +27,5 @@ Material:
     m_Ints: []
     m_Floats: []
     m_Colors:
-    - _FillRect: {r: 0.1474, g: 0.1069, b: 0.7052, a: 0.7862}
+    - _FillRect: {r: 0.3125, g: 0.0297, b: 0.375, a: 0.9406}
   m_BuildTextureStacks: []
