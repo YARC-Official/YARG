@@ -25,8 +25,10 @@ namespace YARG.Gameplay.HUD
     /// pointer + instrument icon) and positioned from player happiness.
     ///
     /// The whole hierarchy lives in the static highway region (world
-    /// x = -100) so it is rendered into the highway output texture through
-    /// the fixed static orthographic camera (see highways.hlsl).
+    /// x ~ -90, y ~ 105) so it is rendered into the highway output texture
+    /// through the fixed static orthographic camera (see highways.hlsl). The
+    /// prefab position reproduces the old uGUI meter's on-screen spot (80%
+    /// across, 76% up at 16:9); HUD edit mode offsets it from there.
     ///
     /// Position and scale are edited through the HUD edit mode: TrackView
     /// synchronizes a "Fail Meter Edit Target" DraggableHudElement with this
@@ -37,35 +39,27 @@ namespace YARG.Gameplay.HUD
         [SerializeField]
         private Transform _needleTemplate;
 
-        // Needle layout relative to the meter root (which sits at the bar
-        // center). The needle template is the original 512x350 uGUI canvas
-        // (ring + pointer art are pre-offset inside it). The pointer stays at
-        // a fixed x for every player; only the ring + icon fan out when
-        // needles overlap. The canvas origin sits just right of the bar
-        // center so the ring lands on the bar's right edge, matching the
-        // reference layout.
-        private const float NEEDLE_LOCAL_X = 0.14f;
+        // Needle layout lives in the prefab (the art is the original 512x350
+        // uGUI canvas, with the ring + pointer pre-offset inside it). The
+        // pointer stays at a fixed x for every player; only the ring + icon
+        // fan out when needles overlap. Needle y is confined to the bar.
         private const float NEEDLE_Y_MIN = -2.46f;
         private const float NEEDLE_Y_RANGE = 4.92f;
 
-        // Ring (and icon) offset inside the needle canvas, in needle-local
-        // units - lands the ring art center on the pointer's tip side.
-        private const float RING_LOCAL_X = 1.045f;
-
         // Allows some overlap
         private const float HAPPINESS_COLLISION_RANGE = 0.06f;
+
+        // World-unit fan-out per overlapping needle (converted to needle-local
+        // by dividing by the needle scale).
         private const float NEEDLE_OVERLAP_OFFSET = 0.44f;
 
-        // Per-player depth: the highway render camera sorts transparents along
-        // +Z (see HighwayCameraRendering), matching the static ortho camera in
-        // highways.hlsl at (-100, 100, -20) looking at +Z. A smaller world z is
-        // closer to that camera and paints on top, so later players stack
-        // above earlier ones. Values are large enough to survive the render
-        // pipeline's sort-key quantization.
-        private const float PLAYER_DEPTH_STEP = 0.5f;
-
-        // Instrument icon size in world units inside the ring
-        private const float ICON_WORLD_SIZE = 0.38f;
+        // The meter sprites share a render queue above the bar's (see
+        // FailMeterSprite.mat / FailMeterStatic.mat render queues), so layering
+        // between them is decided by sorting order: icon below ring below
+        // pointer, and later players above earlier ones. The base keeps the
+        // meter clear of unrelated renderers that use the default order 0.
+        private const int PLAYER_SORT_ORDER_BASE = 1000;
+        private const int PLAYER_SORT_ORDER_STEP = 3;
 
         // Approximate world-space size of the whole meter (bar + needles),
         // used by the HUD edit mode to size the edit target.
@@ -74,6 +68,7 @@ namespace YARG.Gameplay.HUD
         private readonly List<EngineManager.EngineContainer> _players = new();
         private readonly List<Transform> _needles = new();
         private readonly List<Transform> _playerIcons = new();
+        private readonly List<float> _iconBaseX = new();
         private readonly List<float> _previousHappiness = new();
         private readonly List<float> _xOffsets = new();
 
@@ -126,9 +121,9 @@ namespace YARG.Gameplay.HUD
                 needle.gameObject.SetActive(true);
 
                 // Icon from the player's instrument sprite, tinted with the
-                // player's gameplay icon color. Sprites are tight-packed, so scale
-                // the renderer to a consistent world size.
-                var icon = needle.Find("PlayerIcon").Find("Icon").GetComponent<SpriteRenderer>();
+                // player's gameplay icon color.
+                var playerIcon = needle.Find("PlayerIcon");
+                var icon = playerIcon.Find("Icon").GetComponent<SpriteRenderer>();
                 var spriteName = _players[i].GetInstrumentSprite(_gameManager.Song);
                 if (!string.IsNullOrEmpty(spriteName))
                 {
@@ -136,21 +131,21 @@ namespace YARG.Gameplay.HUD
                     if (sprite != null)
                     {
                         icon.sprite = sprite;
-                        // Sprites are tight-packed and vary in size; normalize the
-                        // icon to a consistent world size (accounting for the
-                        // needle's parent scale).
                         icon.color = _gameManager.Players[i].Player.GetGameplayIconColor();
                     }
                 }
 
-                // Depth layering instead of sorting orders: the whole needle
-                // stack gets a per-player z, and the ring/pointer get small
-                // local z offsets so they stack consistently within a needle.
-                var playerIcon = needle.Find("PlayerIcon");
-                playerIcon.localPosition = playerIcon.localPosition.WithZ(playerIcon.localPosition.z + PLAYER_DEPTH_STEP * i);
+                // Explicit sorting orders: the render queue is shared, and the
+                // render camera's transparency sort (view distance along -Y)
+                // is dominated by needle height, so it cannot order players.
+                int sortOrder = PLAYER_SORT_ORDER_BASE + PLAYER_SORT_ORDER_STEP * i;
+                icon.sortingOrder = sortOrder;
+                playerIcon.Find("Ring").GetComponent<SpriteRenderer>().sortingOrder = sortOrder + 1;
+                needle.Find("Pointer").GetComponent<SpriteRenderer>().sortingOrder = sortOrder + 2;
 
                 _needles.Add(needle);
                 _playerIcons.Add(playerIcon);
+                _iconBaseX.Add(playerIcon.localPosition.x);
                 _previousHappiness.Add(_players[i].Happiness);
                 _xOffsets.Add(0f);
 
@@ -173,7 +168,7 @@ namespace YARG.Gameplay.HUD
                 return;
             }
 
-            var x = _playerIcons[index].localPosition.x + _xOffsets[index] / needle.localScale.x;
+            var x = _iconBaseX[index] + _xOffsets[index] / needle.localScale.x;
             _playerIcons[index].localPosition = _playerIcons[index].localPosition.WithX(x);
         }
 
@@ -264,6 +259,7 @@ namespace YARG.Gameplay.HUD
                 }
                 _needles.Clear();
                 _playerIcons.Clear();
+                _iconBaseX.Clear();
             }
         }
     }

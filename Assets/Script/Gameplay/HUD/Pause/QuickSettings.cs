@@ -56,7 +56,7 @@ namespace YARG.Gameplay.HUD
 
         protected override void OnSongStarted()
         {
-            _failMeter = FindObjectsByType<FailMeter>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault();
+            _failMeter = FindAnyObjectByType<FailMeter>();
             _noFailText = _noFailButton.GetComponentInChildren<TextMeshProUGUI>();
             _venuePostProcessingText = _venuePostProcessingButton.GetComponentInChildren<TextMeshProUGUI>();
             // Need to do this here instead of in the prefab since the value depends on the user's settings
