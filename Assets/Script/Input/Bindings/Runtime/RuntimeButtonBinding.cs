@@ -149,48 +149,31 @@ namespace YARG.Input.Bindings
     {
         public event GameInputProcessed Pressed;
 
-        private bool _firedDuringBaseUpdate;
+        // Time of the last Pressed event, so presses from any binding are debounced against each other
+        private double _lastPressTime = double.MinValue;
 
         public RuntimeImpulseBinding(InputDevice controller, ReusableButtonBinding reusableBinding)
             : base(controller, reusableBinding) { }
 
-        public override void UpdateForFrame(double updateTime)
-        {
-            _firedDuringBaseUpdate = false;
-            base.UpdateForFrame(updateTime);
-            _firedDuringBaseUpdate = false;
-        }
-
         protected override void OnStateChanged(RuntimeSingleButtonBinding singleBinding, double time)
         {
-            bool canFireBeforeBase = _debounceTimer.HasElapsed(time);
-            _firedDuringBaseUpdate = false;
+            bool wasPressed = State;
 
+            // May fire presses for other bindings whose own debounce just resolved
             base.OnStateChanged(singleBinding, time);
 
-            bool firedDuringBase = _firedDuringBaseUpdate;
-            _firedDuringBaseUpdate = false;
-
-            if (firedDuringBase || !singleBinding.JustPressed)
+            if (!singleBinding.JustPressed)
             {
                 return;
             }
 
-            bool startedByThisTransition = canFireBeforeBase && State;
-            bool canFire = _debounceTimer.HasElapsed(time) || startedByThisTransition;
-            if (!canFire)
+            // The base class arms the collective timer when this press turns the binding on,
+            // so that timer can't hold back the press that started it
+            bool startedPress = !wasPressed && State;
+            bool collectiveWindowElapsed = startedPress || _debounceTimer.HasElapsed(time);
+            if (collectiveWindowElapsed && HasPressWindowElapsed(time))
             {
-                return;
-            }
-
-            FirePressedEvent(singleBinding, time);
-            if (!_debounceTimer.IsRunning)
-            {
-                _debounceTimer.Start(time);
-            }
-            else if (!startedByThisTransition)
-            {
-                _debounceTimer.Restart(time);
+                FirePress(singleBinding, time);
             }
         }
 
@@ -203,20 +186,22 @@ namespace YARG.Input.Bindings
                 return;
             }
 
-            if (_firedDuringBaseUpdate || !_debounceTimer.HasElapsed(time))
+            if (_debounceTimer.HasElapsed(time) && HasPressWindowElapsed(time))
             {
-                return;
+                FirePress(singleBinding, time);
             }
+        }
 
+        private bool HasPressWindowElapsed(double time)
+        {
+            double thresholdSeconds = Math.Max(0, DebounceThreshold) / 1000.0;
+            return time >= _lastPressTime + thresholdSeconds;
+        }
+
+        private void FirePress(RuntimeSingleButtonBinding singleBinding, double time)
+        {
+            _lastPressTime = time;
             FirePressedEvent(singleBinding, time);
-            _firedDuringBaseUpdate = true;
-
-            // If State is already true, base OnStateChanged/UpdateDebounce won't transition State
-            // and arm the timer, so restart the collective window here.
-            if (State)
-            {
-                _debounceTimer.Restart(time);
-            }
         }
 
         protected override void FireStateInputEvent(double time, bool state)
