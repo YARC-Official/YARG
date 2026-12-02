@@ -8,13 +8,13 @@ namespace YARG.Menu
     {
         public enum ColoredPillPreset
         {
-            Default,
-            CasualEngine,
-            PrecisionEngine,
-            CustomEngine,
-            EasierModifier,
-            HarderModifier,
-            NeutralModifier
+            White,
+            Purple,
+            Yellow,
+            SoftRed,
+            Green,
+            HarshRed,
+            Gray
         }
 
         [SerializeField]

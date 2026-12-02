@@ -131,14 +131,14 @@ namespace YARG.Menu.ScoreScreen
             {
                 var text = Localize.Key("Menu.ScoreScreen.BandScoreNotSaved");
                 _scoreStatusPill.SetValues(text,
-                    ColoredPillElement.ColoredPillPreset.HarderModifier);
+                    ColoredPillElement.ColoredPillPreset.HarshRed);
                 _scoreStatusPill.gameObject.SetActive(true);
             }
             else if (isReplay && GlobalVariables.State.ScoreScreenStats is {ReplayWasConsistent: false})
             {
                 var text = Localize.Key("Menu.ScoreScreen.InconsistentReplay");
                 _scoreStatusPill.SetValues(text,
-                    ColoredPillElement.ColoredPillPreset.HarderModifier);
+                    ColoredPillElement.ColoredPillPreset.HarshRed);
                 _scoreStatusPill.gameObject.SetActive(true);
             }
             else

@@ -159,11 +159,11 @@ namespace YARG.Player
             SurrenderClaimedDevices(deviceInfo);
 
             var player = new YargPlayer(profile, deviceInfo);
+            player.RefreshPresets();
             player.EnableInputs();
             _players.Add(player);
             _playersByProfile.Add(profile, player);
             ActiveProfilesChanged();
-            player.RefreshPresets();
             profile.ClaimProfile();
             PlayerAdded?.Invoke(player);
             return player;

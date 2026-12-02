@@ -317,7 +317,7 @@ namespace YARG.Menu.ProfileList
                 if (family == LayoutHelper.LayoutStringToControllerFamily(controller.layout))
                 {
                     _availableDummyControllers.Add(controller);
-                    _dummyControllerDropdown.options.Add(new(controller.displayName));
+                    _dummyControllerDropdown.options.Add(new(DeviceIdentity.GetName(controller)));
                 }
             }
 
@@ -352,7 +352,7 @@ namespace YARG.Menu.ProfileList
             else
             {
                 // Set the name. Make sure to record the name change in the scores.
-                BindingSet.Name = _nameInput.text;
+                BindingSet.Name = ReusableBindingSet.SanitizeName(_nameInput.text);
 
                 // Update the UI
                 _name.text = BindingSet.Name;

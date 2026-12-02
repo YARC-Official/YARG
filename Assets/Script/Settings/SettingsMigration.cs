@@ -10,6 +10,10 @@ namespace YARG.Settings
 
         private const string SETTINGS_SCHEMA_VERSION_PROPERTY = "SettingsSchemaVersion";
         private const string LEGACY_CROWD_FX_SETTING = "UseCrowdFx";
+        private const string LEGACY_AUTOMATIC_PLAYBACK_BUFFER_SETTING = "AutomaticPlaybackBuffer";
+
+        private const string PLAYBACK_BUFFER_LENGTH_SETTING =
+            nameof(SettingsManager.SettingContainer.PlaybackBufferLength);
 
         private const string CROWD_CHEERING_SETTING = nameof(SettingsManager.SettingContainer.UseCrowdCheering);
         private const string CROWD_IDLE_SETTING = nameof(SettingsManager.SettingContainer.UseCrowdIdle);
@@ -60,6 +64,7 @@ namespace YARG.Settings
 
             SetCurrentSchemaVersion(settings);
             MigrateLegacyEffectsMode(settings);
+            MigrateLegacyAutomaticPlaybackBuffer(settings);
             return settings;
         }
 
@@ -157,6 +162,24 @@ namespace YARG.Settings
             }
 
             settings[EFFECTS_MODE_SETTING] = (int) EffectsMode.Performance;
+        }
+
+        // The automatic buffer only ever grew, so a buffer it managed may be far larger than needed.
+        // Drop it so the default applies; a buffer the player set by hand is kept.
+        private static void MigrateLegacyAutomaticPlaybackBuffer(JObject settings)
+        {
+            if (!settings.TryGetValue(LEGACY_AUTOMATIC_PLAYBACK_BUFFER_SETTING, out var token))
+            {
+                return;
+            }
+
+            settings.Remove(LEGACY_AUTOMATIC_PLAYBACK_BUFFER_SETTING);
+
+            bool wasAutomatic = token.Type == JTokenType.Boolean && (bool) token;
+            if (wasAutomatic)
+            {
+                settings.Remove(PLAYBACK_BUFFER_LENGTH_SETTING);
+            }
         }
 
         private static bool TryGetInteger(JToken token, out long value)

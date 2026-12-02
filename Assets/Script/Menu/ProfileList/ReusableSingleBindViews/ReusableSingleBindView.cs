@@ -112,6 +112,12 @@ namespace YARG.Menu.ProfileList
         {
             _centerPane.DummyControllerChanged -= OnDummyControllerChanged;
             BindGroup.Unlocked -= OnUnlocked;
+
+            if (_dummyInputControl is not null)
+            {
+                OnDummyInputControlChanged(_dummyInputControl, null);
+                _dummyInputControl = null;
+            }
         }
 
         protected virtual void PopulateControlDropdown()
@@ -233,7 +239,17 @@ namespace YARG.Menu.ProfileList
 
         private void UpdateDummyInputControl()
         {
+            var previous = _dummyInputControl;
             _dummyInputControl = SingleBinding?.FindControl(_centerPane.DummyController);
+
+            if (_dummyInputControl != previous)
+            {
+                OnDummyInputControlChanged(previous, _dummyInputControl);
+            }
+        }
+
+        protected virtual void OnDummyInputControlChanged(InputControl previous, InputControl current)
+        {
         }
 
         protected class DropdownControl
