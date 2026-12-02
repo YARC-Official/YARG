@@ -37,6 +37,7 @@ Custom audio effects attached directly to BASS channels:
 - **Gain & Pan (`yarg_gain_dsp`)**: Atomic, lock-free volume, stereo panning, and channel muting without locks or allocations.
 - **Freeverb (`yarg_freeverb_dsp`)**: Schroeder-Moorer model reverb with sample-rate-scaled comb/all-pass delay lines.
 - **Dattorro Plate Reverb (`yarg_dattorro_reverb_dsp`)**: High-quality figure-eight tank plate reverb with input diffusers, high-frequency damping, pre-delay, and decay controls.
+- **Whammy Pitch Shift (`yarg_pitch_shift_dsp`)**: Time-domain pitch shifter for guitar, bass and rhythm stems. A read tap moves at the pitch ratio and crossfades to a correlation-matched position when it drifts too far. It has a fixed latency (about 35 ms) so stems stay aligned, and at rest it is a plain delay that costs almost nothing.
 - **Noise Gate (`yarg_noise_gate_dsp`)**: Linked multi-channel envelope follower that silences microphone background noise when the player is not singing.
 - **Sine Synth (`yarg_sine_synth_dsp`)**: Real-time vocal guide pitch generator that renders scheduled pitch segments synchronized with the song, featuring smooth fades and speaker-pair output routing.
 
@@ -53,7 +54,7 @@ Native/YargAudio/
 ├── include/
 │   └── yarg_audio.h      # Public C ABI interface shared with C#
 ├── src/
-│   ├── dsp/              # DSP effects (Gain, Freeverb, Dattorro, Noise Gate, Sine Synth)
+│   ├── dsp/              # DSP effects (Gain, Freeverb, Dattorro, Pitch Shift, Noise Gate, Sine Synth)
 │   ├── one_shot/         # Scheduled sample player & metronome
 │   ├── stretch/          # Time-stretch and transient detection engine
 │   ├── ReadAheadStream.* # Song pre-buffering and ring buffer management
@@ -68,9 +69,9 @@ Native/YargAudio/
 
 ### 1. Unity Editor (Current Platform Only)
 You do not need to manually recompile C++ code during normal development:
-- **Automatic Build on Play**: Whenever you press **Play** (or build the game), Unity checks if any C++ files have changed since the last build. If changes are found, Unity synchronously compiles the library and updates the plugin file. Rebuilding during Play leaves the loaded version unchanged. Exit Play and enter it again to use the rebuilt plugin; restarting the editor is not required.
+- **Automatic Build on Play**: Enable **YARG > Audio > Auto Rebuild Native Audio** when working on native audio code. It is disabled by default and stored as a local Editor preference. When enabled, Unity checks whether the native source files are newer than the plugin when you press **Play** or build the game. If they are, Unity compiles the library and updates the plugin file. This check uses file timestamps, so it does not always detect whether the source and plugin match. Rebuilding during Play leaves the loaded version unchanged. Exit Play and enter it again to use the rebuilt plugin; restarting the editor is not required.
 - **Shows Up in Git**: The newly built binary (`.dll`, `.so`, or `.dylib`) is copied directly into `Assets/Plugins/YargAudio/`, so it will appear as a modified file in Git.
-- **Safe Fallback**: If compilation fails, Unity logs a warning in the Console and continues using the last working version so your play testing is not interrupted.
+- **Fallback**: If an automatic rebuild fails and a plugin exists, Unity logs a warning in the Console and continues using that plugin. Recent native changes may be missing, including in game builds. The full error is saved in `Library/YargAudioBuild.log`. If a rebuild fails and no plugin exists, Play and game builds are stopped.
 - **Manual Menu Trigger**: You can force a rebuild at any time by choosing **YARG > Audio > Rebuild Native Audio (This Platform)** from the top menu bar.
 
 Native function bindings stay with one library version for the entire managed domain. Rebuilding does not replace functions used by existing native objects. Initial loading is serialized, including retries after a missing library. Ordinary playback calls use their cached delegates without taking the load lock. If a rebuilt plugin is pending when Play ends, the editor requests a script reload. If domain reload is disabled and an update is still pending when Play starts, it reloads scripts before automatically continuing into Play. Before a domain reload, the audio cleanup handler closes active audio and frees BASS; old shadow libraries remain mapped for callbacks and finalizers.

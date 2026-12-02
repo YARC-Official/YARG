@@ -25,6 +25,7 @@ using YARG.Menu.Persistent;
 using YARG.Menu.ScoreScreen;
 using YARG.Playback;
 using YARG.Player;
+using YARG.Playlists;
 using YARG.Replays;
 using YARG.Scores;
 using YARG.Settings;
@@ -67,6 +68,8 @@ namespace YARG.Gameplay
 
         [SerializeField]
         private UnisonDisplay _unisonDisplay;
+
+        public UnisonDisplay UnisonDisplay => _unisonDisplay;
 
         [SerializeField]
         private BREBox _breBox;
@@ -198,8 +201,7 @@ namespace YARG.Gameplay
         private bool   _autoCalibrateVideoOnPause;
         private double _preFadeOutVolume = DEFAULT_VOLUME;
 
-        public bool PlayingAShow => GlobalVariables.State.PlayingAShow;
-        public int  ShowIndex = 0;
+        public bool PlayingAShow => Setlist.IsPlaying;
 
         private BandComboType _bandComboType;
 
@@ -293,18 +295,20 @@ namespace YARG.Gameplay
 
         private void Update()
         {
-
-
-            // Pause/unpause
-            if (Keyboard.current.escapeKey.wasPressedThisFrame)
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
             {
-                TogglePause();
-            }
+                // Pause/unpause
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    TogglePause();
+                }
 
-            // Toggle debug text
-            if (Keyboard.current.ctrlKey.isPressed && Keyboard.current.tabKey.wasPressedThisFrame)
-            {
-                ToggleDebugEnabled();
+                // Toggle debug text
+                if (keyboard.ctrlKey.isPressed && keyboard.tabKey.wasPressedThisFrame)
+                {
+                    ToggleDebugEnabled();
+                }
             }
 
             // Skip the rest if paused
@@ -445,7 +449,7 @@ namespace YARG.Gameplay
                 {
                     _pauseMenu.PushMenu(PauseMenuManager.Menu.PracticePause);
                 }
-                else if (GlobalVariables.State.PlayingAShow)
+                else if (PlayingAShow)
                 {
                     _pauseMenu.PushMenu(PauseMenuManager.Menu.SetlistPause);
                 }
@@ -717,7 +721,7 @@ namespace YARG.Gameplay
 
             // Get all of the individual player score entries
             var playerEntries = new List<PlayerScoreRecord>();
-            var starScoreCutoffsList = new List<int[]>();
+            var realPlayerEngineContainers = new List<EngineManager.EngineContainer>();
             foreach (var player in ActivePlayers)
             {
                 var profile = player.Player.Profile;
@@ -748,7 +752,7 @@ namespace YARG.Gameplay
                     Percent = player.BaseStats.Percent
                 });
 
-                starScoreCutoffsList.Add(player.BaseEngine.StarScoreThresholds);
+                realPlayerEngineContainers.Add(player.EngineContainer);
             }
 
             var validScoreCount = ActivePlayers.Count(player => ScoreContainer.IsSoloScoreValid(SongSpeed, player.Player));
@@ -773,7 +777,7 @@ namespace YARG.Gameplay
                 {
                     humanBandScore += result.ResultStats.TotalScore + result.ResultStats.BandBonusScore;
                 }
-                var humanStarScoreCutoffs = EngineManager.GetStarScoreCutoffs(starScoreCutoffsList);
+                var humanStarScoreCutoffs = EngineManager.GetStarScoreCutoffs(realPlayerEngineContainers);
                 // Determine where in the cutoffs humanBandScore is
                 // Iterating backwards is slightly faster assuming people are good at the game
                 for (int i = humanStarScoreCutoffs.Length - 1; i >= 0; i--)
@@ -1143,7 +1147,7 @@ namespace YARG.Gameplay
 
         public void DifficultyChanged(BasePlayer player)
         {
-            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.BaseEngine.StarScoreThresholds));
+            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.EngineContainer));
             EngineManager.ResetStars();
             if (_unisonDisplay.enabled)
             {

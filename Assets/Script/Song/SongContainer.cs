@@ -66,7 +66,8 @@ namespace YARG.Song
         Vocals,
         Harmony,
         Band,
-        FreeHarmony
+        FreeHarmony,
+        SixLaneKeys // this sucks, but to preserve saved filters it needs to go at the end
     }
 
     public readonly struct SongCategory
@@ -201,8 +202,8 @@ namespace YARG.Song
                 await UniTask.NextFrame();
             }
 
-            PlaylistContainer.ReplaceUpdatedSongHashes(
-                FindUpdatedSongHashes(previousSongCache, refreshedSongCache));
+            var updatedSongHashes = FindUpdatedSongHashes(previousSongCache, refreshedSongCache);
+            PlaylistContainer.ReplaceUpdatedSongHashes(updatedSongHashes);
             _songCache = refreshedSongCache;
 
             if (SettingsManager.Settings.Genrelizer.Value is GenrelizerMode.Genrelize && !GlobalVariables.OfflineMode)
@@ -219,6 +220,8 @@ namespace YARG.Song
             }
             SongSorting.SortEntries(_songCache, _sortedSongs);
             FillContainers();
+            // After FillContainers, so Setlist.Changed subscribers resolve songs against the new library
+            Setlist.ReplaceUpdatedSongHashes(updatedSongHashes);
             stopwatch.Stop();
 
             YargLogger.LogFormatInfo("Scan time: {0}s", stopwatch.Elapsed.TotalSeconds);
@@ -325,6 +328,7 @@ namespace YARG.Song
                     SortAttribute.SixFretBass    => _sortInstruments[Instrument.SixFretBass],
                     SortAttribute.SixFretRhythm  => _sortInstruments[Instrument.SixFretRhythm],
                     SortAttribute.SixFretCoop    => _sortInstruments[Instrument.SixFretCoopGuitar],
+                    SortAttribute.SixLaneKeys    => _sortInstruments[Instrument.SixLaneKeys],
                     SortAttribute.FourLaneDrums  => _sortInstruments[Instrument.FourLaneDrums],
                     SortAttribute.ProDrums       => _sortInstruments[Instrument.ProDrums],
                     SortAttribute.FiveLaneDrums  => _sortInstruments[Instrument.FiveLaneDrums],
@@ -753,6 +757,7 @@ namespace YARG.Song
                 : GetSortIntensityComparer(instrument);
             string[] bucketKeys =
             {
+                Localize.Key("Menu.MusicLibrary.Sort.Percentage.FullCombo"),
                 Localize.Key("Menu.MusicLibrary.Sort.Percentage.100"),
                 Localize.Key("Menu.MusicLibrary.Sort.Percentage.90"),
                 Localize.Key("Menu.MusicLibrary.Sort.Percentage.80"),
@@ -806,15 +811,15 @@ namespace YARG.Song
                 }
 
                 float percent = record.GetPercent() * 100f;
-                int bucketIndex = percent switch
+                int bucketIndex = record.IsFc ? 0 : percent switch
                 {
-                    >= 100f => 0,
-                    >= 90f  => 1,
-                    >= 80f  => 2,
-                    >= 70f  => 3,
-                    >= 60f  => 4,
-                    >= 50f  => 5,
-                    _       => 6,
+                    >= 100f => 1,
+                    >= 90f  => 2,
+                    >= 80f  => 3,
+                    >= 70f  => 4,
+                    >= 60f  => 5,
+                    >= 50f  => 6,
+                    _       => 7,
                 };
                 percentageRecords[song] = record;
                 buckets[bucketIndex].Add(song);

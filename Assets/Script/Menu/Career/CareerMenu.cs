@@ -79,7 +79,10 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            if (_progressDirty)
+            // If everyone sat out, there's no save to load, so keep showing the current progress
+            // and reload it once someone is playing again.
+            bool shouldReloadProgress = _progressDirty && HasActivePlayers();
+            if (shouldReloadProgress)
             {
                 _progressDirty = false;
 
@@ -193,6 +196,14 @@ namespace YARG.Menu.Career
 
         public void Initialize(CareerPreset career, CareerEvaluation evaluation)
         {
+            if (_career is null || _career.Id != career.Id)
+            {
+                // Row order is per-career (it depends on which tiers are unlocked), so the previous
+                // career's index would select an unrelated song. The remembered position only needs to
+                // survive within one career, to return to the song that was just played.
+                _lastSelectedIndex = 0;
+            }
+
             _career = career;
             _sessionCareer = career;
             ApplyProgress(evaluation);
@@ -205,6 +216,11 @@ namespace YARG.Menu.Career
             RequestViewListUpdate();
             StartBackgroundLoad(career);
             CheckUnlocks();
+        }
+
+        private static bool HasActivePlayers()
+        {
+            return PlayerContainer.Players.Any(player => !player.SittingOut && !player.Profile.IsBot);
         }
 
         public static CareerEvaluation LoadProgress(CareerPreset career)
@@ -272,6 +288,7 @@ namespace YARG.Menu.Career
             ScoreContainer.Careers?.SoftDeleteSave(_careerSaveId);
 
             ApplyProgress(Evaluate(_career, 0));
+            _lastSelectedIndex = 0;
             SelectedIndex = 0;
             RequestViewListUpdate();
 

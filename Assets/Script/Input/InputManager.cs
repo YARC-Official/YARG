@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Cysharp.Text;
 using UnityEngine;
@@ -66,6 +66,8 @@ namespace YARG.Input
         private static bool _focusChanged;
         private static HashSet<InputDevice> _backgroundDisabledDevices = new();
 
+        public static bool SuppressDeviceToasts { get; set; } = false;
+
         public static void Initialize()
         {
             InputSystem.pollingFrequency = SettingsManager.Settings.InputPollingFrequency.Value;
@@ -122,7 +124,7 @@ namespace YARG.Input
         {
             player.MenuInput += OnMenuInput;
 
-            foreach (var device in player.Bindings.InputDevices)
+            foreach (var device in player.DeviceInfo.Controllers)
             {
                 if (!_registeredDevices.Add(device))
                 {
@@ -135,7 +137,7 @@ namespace YARG.Input
         {
             player.MenuInput -= OnMenuInput;
 
-            foreach (var device in player.Bindings.InputDevices)
+            foreach (var device in player.DeviceInfo.Controllers)
             {
                 if (!_registeredDevices.Remove(device))
                 {
@@ -187,7 +189,7 @@ namespace YARG.Input
             {
                 while (players.MoveNext())
                 {
-                    players.Current.Bindings.UpdateBindingsForFrame(InputUpdateTime);
+                    players.Current.DeviceInfo.UpdateBindingsForFrame(InputUpdateTime);
                 }
             }
 
@@ -309,6 +311,11 @@ namespace YARG.Input
 
         private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
+            if (SuppressDeviceToasts)
+            {
+                return;
+            }
+
             switch (change)
             {
                 case InputDeviceChange.Added:
@@ -321,7 +328,7 @@ namespace YARG.Input
                     // Don't toast if the device disabled itself
                     if (device.enabled)
                     {
-                        ToastManager.ToastMessage($"Device added: {device.displayName}");
+                        ToastManager.ToastMessage($"Device added: {DeviceIdentity.GetName(device)}");
                         DeviceAdded?.Invoke(device);
                     }
                     else
@@ -339,7 +346,7 @@ namespace YARG.Input
                     // Don't toast for disabled devices
                     if (!_disabledDevices.Remove(device))
                     {
-                        ToastManager.ToastMessage($"Device removed: {device.displayName}");
+                        ToastManager.ToastMessage($"Device removed: {DeviceIdentity.GetName(device)}");
                         DeviceRemoved?.Invoke(device);
                     }
 
@@ -364,7 +371,7 @@ namespace YARG.Input
                     if (_disabledDevices.Remove(device))
                     {
                         // Toast as a newly-added device, for simplicity to the user
-                        ToastManager.ToastMessage($"Device added: {device.displayName}");
+                        ToastManager.ToastMessage($"Device added: {DeviceIdentity.GetName(device)}");
                         DeviceAdded?.Invoke(device);
                     }
 
@@ -391,7 +398,7 @@ namespace YARG.Input
                     if (!_disabledDevices.Contains(device) && _seenDevices.Contains(device))
                     {
                         // Toast as a removed device, for simplicity to the user
-                        ToastManager.ToastMessage($"Device removed: {device.displayName}");
+                        ToastManager.ToastMessage($"Device removed: {DeviceIdentity.GetName(device)}");
                         DeviceRemoved?.Invoke(device);
                     }
 

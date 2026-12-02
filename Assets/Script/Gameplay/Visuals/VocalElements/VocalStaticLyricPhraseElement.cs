@@ -24,7 +24,9 @@ namespace YARG.Gameplay.Visuals
                 bool allowHiding, float width)
             {
                 Phrase = phrase;
-                Duration = phrase.TimeLength;
+                Duration = phrase.Lyrics.Count > 0
+                    ? Math.Max(0, phrase.Lyrics[^1].TimeEnd - phrase.Lyrics[0].Time)
+                    : 0;
                 Syllables = BuildSyllables(phrase, scoringPhrases, allowHiding);
                 FutureText = BuildFutureText(Syllables);
                 Width = width;
@@ -52,7 +54,7 @@ namespace YARG.Gameplay.Visuals
 
         private Utf16ValueStringBuilder _builder;
 
-        public override double ElementTime => _preparedPhrase.Phrase.Time;
+        public override double ElementTime => _preparedPhrase.Phrase.Lyrics[0].Time;
 
         [SerializeField]
         private TextMeshPro _phraseText;
