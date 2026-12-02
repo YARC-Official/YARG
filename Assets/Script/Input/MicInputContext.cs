@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using YARG.Core.Audio;
 using YARG.Core.Input;
@@ -28,6 +29,10 @@ namespace YARG.Input
             if (separateMicrophones)
             {
                 int count = sessionSlots?.Count ?? devices.Count;
+                if (count > VocalsEngineParameters.MAX_PARTY_MIC_COUNT)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(sessionSlots), "Too many microphone slots.");
+                }
                 _slotIdentities = new SerializedMic[count];
                 for (int i = 0; i < count; i++)
                 {
@@ -103,7 +108,7 @@ namespace YARG.Input
         }
 
         /// <summary>
-        /// Converts microphone frames to engine inputs, retaining session slots in Party Vocals.
+        /// Converts microphone frames to engine inputs, retaining slots in independent microphone sessions.
         /// </summary>
         public IEnumerable<GameInput> GetInputsFromMic()
         {

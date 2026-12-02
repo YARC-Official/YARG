@@ -358,7 +358,10 @@
             "WarningMissingBoundMicrophones": "{0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup.",
             "ChartFallback": "(fallback)",
             "ChartFollowing": "(following {0})",
-            "PartyMicLimit": "Party Vocals supports up to seven microphones per profile.",
+            "PartyMicLimit": "Vocals supports up to seven microphones per profile.",
+            "ChartHarmonies": "Harmonies",
+            "ChartSolo": "Solo",
+            "ChartUnavailable": "Selected vocal chart unavailable",
             "Instrument": "Instrument",
             "Difficulty": "Difficulty",
             "Harmony": "Harmony",
@@ -408,6 +411,7 @@
                 "18-5": "Nightly b3957-b4132",
                 "19-6": "Nightly b4135-Current",
                 "20-7": "Development (Party Vocals)",
+                "21-8": "Development (Vocals)",
                 "Unknown": "Unknown version"
             },
             "Time": {

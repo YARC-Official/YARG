@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SQLite;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Core.Song;
@@ -232,6 +233,17 @@ namespace YARG.Scores
 
         #region Query helper methods
 
+        // Keep the SQL category identical to PlayerScoreRecord.GetEffectiveVocalChartSelection.
+        private static string GetVocalSelectionSql(string table) => $@"CASE
+            WHEN {table}.Instrument <> {(int) Instrument.PartyVocals} THEN NULL
+            WHEN {table}.VocalChartSelection IS NULL THEN CASE {table}.VocalChartSource
+                WHEN {(int) Instrument.Vocals} THEN {(int) VocalChartSelection.Solo}
+                WHEN {(int) Instrument.Harmony} THEN {(int) VocalChartSelection.Harmonies}
+            END
+            WHEN {table}.VocalChartSelection BETWEEN {(int) VocalChartSelection.Harmonies} AND {(int) VocalChartSelection.Harm3}
+                THEN {table}.VocalChartSelection
+            END";
+
         private static string BuildInstrumentInClause(IReadOnlyList<Instrument> instruments)
         {
             if (instruments == null || instruments.Count == 0)
@@ -388,10 +400,14 @@ namespace YARG.Scores
                 : "ps.Score DESC";
             string difficultyFilter = currentDifficultyOnly ? " AND ps.Difficulty = ?" : "";
 
+            bool needsVocalCategory = instrument == Instrument.PartyVocals;
+            string selectionKey = needsVocalCategory ? GetVocalSelectionSql("ps") : "NULL";
+            string selectionFilter = needsVocalCategory ? $" AND ({selectionKey}) IS NOT NULL" : string.Empty;
+
             string query = $@"WITH RankedScores AS (
                     SELECT ps.*,
                         ROW_NUMBER() OVER (
-                            PARTITION BY gr.SongChecksum, ps.VocalChartSource
+                            PARTITION BY gr.SongChecksum, {selectionKey}
                             ORDER BY {orderBy}
                         ) AS ScoreRank
                     FROM CurrentLibrarySongHashes library
@@ -401,7 +417,7 @@ namespace YARG.Scores
                         ON ps.GameRecordId = gr.Id
                     WHERE ps.PlayerId = ?
                         AND ps.Instrument = ?{difficultyFilter}
-                        AND ps.IsReplay = 0
+                        AND ps.IsReplay = 0{selectionFilter}
                 )
                 SELECT * FROM RankedScores WHERE ScoreRank = 1";
 
@@ -434,10 +450,14 @@ namespace YARG.Scores
                 : "ps.Percent DESC, ps.Score DESC, ps.IsFc DESC";
             string difficultyFilter = currentDifficultyOnly ? " AND ps.Difficulty = ?" : "";
 
+            bool needsVocalCategory = instrument == Instrument.PartyVocals;
+            string selectionKey = needsVocalCategory ? GetVocalSelectionSql("ps") : "NULL";
+            string selectionFilter = needsVocalCategory ? $" AND ({selectionKey}) IS NOT NULL" : string.Empty;
+
             string query = $@"WITH RankedScores AS (
                     SELECT ps.*,
                         ROW_NUMBER() OVER (
-                            PARTITION BY gr.SongChecksum, ps.VocalChartSource
+                            PARTITION BY gr.SongChecksum, {selectionKey}
                             ORDER BY {orderBy}
                         ) AS ScoreRank
                     FROM CurrentLibrarySongHashes library
@@ -447,7 +467,7 @@ namespace YARG.Scores
                         ON ps.GameRecordId = gr.Id
                     WHERE ps.PlayerId = ?
                         AND ps.Instrument = ?{difficultyFilter}
-                        AND ps.IsReplay = 0
+                        AND ps.IsReplay = 0{selectionFilter}
                 )
                 SELECT * FROM RankedScores WHERE ScoreRank = 1";
 
@@ -473,10 +493,24 @@ namespace YARG.Scores
             bool currentDifficultyOnly,
             Difficulty currentDifficulty,
             Instrument? vocalChartSource = null
+        ) => QueryPlayerSongHighScoreForSelection(songChecksum, playerId, instrument, highestDifficultyOnly,
+            currentDifficultyOnly, currentDifficulty, PlayerScoreRecord.SelectionForSource(vocalChartSource));
+
+        public PlayerScoreRecord QueryPlayerSongHighScoreForSelection(
+            HashWrapper songChecksum,
+            Guid playerId,
+            Instrument instrument,
+            bool highestDifficultyOnly,
+            bool currentDifficultyOnly,
+            Difficulty currentDifficulty,
+            VocalChartSelection? selection
         )
         {
+            if (instrument == Instrument.PartyVocals && !selection.HasValue)
+                return null;
+
             string query =
-                @"SELECT * FROM PlayerScores
+                @"SELECT PlayerScores.* FROM PlayerScores
                 INNER JOIN GameRecords
                     ON PlayerScores.GameRecordId = GameRecords.Id
                 WHERE GameRecords.SongChecksum = ?
@@ -487,8 +521,8 @@ namespace YARG.Scores
             var args = new List<object> { songChecksum.HashBytes, playerId, (int) instrument };
             if (instrument == Instrument.PartyVocals)
             {
-                query += " AND PlayerScores.VocalChartSource IS ?";
-                args.Add(vocalChartSource.HasValue ? (object) (int) vocalChartSource.Value : null);
+                query += $" AND ({GetVocalSelectionSql("PlayerScores")}) = ?";
+                args.Add((int) selection.Value);
             }
 
             if (currentDifficultyOnly)
@@ -519,10 +553,24 @@ namespace YARG.Scores
             bool currentDifficultyOnly,
             Difficulty currentDifficulty,
             Instrument? vocalChartSource = null
+        ) => QueryPlayerSongHighestPercentageForSelection(songChecksum, playerId, instrument, highestDifficultyOnly,
+            currentDifficultyOnly, currentDifficulty, PlayerScoreRecord.SelectionForSource(vocalChartSource));
+
+        public PlayerScoreRecord QueryPlayerSongHighestPercentageForSelection(
+            HashWrapper songChecksum,
+            Guid playerId,
+            Instrument instrument,
+            bool highestDifficultyOnly,
+            bool currentDifficultyOnly,
+            Difficulty currentDifficulty,
+            VocalChartSelection? selection
         )
         {
+            if (instrument == Instrument.PartyVocals && !selection.HasValue)
+                return null;
+
             string query =
-                @"SELECT * FROM PlayerScores
+                @"SELECT PlayerScores.* FROM PlayerScores
                 INNER JOIN GameRecords
                     ON PlayerScores.GameRecordId = GameRecords.Id
                 WHERE GameRecords.SongChecksum = ?
@@ -533,8 +581,8 @@ namespace YARG.Scores
             var args = new List<object> { songChecksum.HashBytes, playerId, (int) instrument };
             if (instrument == Instrument.PartyVocals)
             {
-                query += " AND PlayerScores.VocalChartSource IS ?";
-                args.Add(vocalChartSource.HasValue ? (object) (int) vocalChartSource.Value : null);
+                query += $" AND ({GetVocalSelectionSql("PlayerScores")}) = ?";
+                args.Add((int) selection.Value);
             }
 
             if (currentDifficultyOnly)
@@ -573,6 +621,20 @@ namespace YARG.Scores
 
         public List<PlayCountRecord> QueryPlayerMostPlayedSongs(YargProfile profile, SortOrdering ordering)
         {
+            if (profile.CurrentInstrument == Instrument.PartyVocals)
+            {
+                string selectionKey = GetVocalSelectionSql("ps");
+                return Query<PlayCountRecord>(
+                    $@"SELECT gr.SongChecksum, COUNT(gr.Id) AS Count, ({selectionKey}) AS VocalChartSelection
+                    FROM PlayerScores ps
+                    INNER JOIN GameRecords gr ON ps.GameRecordId = gr.Id
+                    WHERE ps.PlayerId = ? AND ps.Instrument = ? AND ps.IsReplay = 0
+                        AND ({selectionKey}) IS NOT NULL
+                    GROUP BY gr.SongChecksum, {selectionKey}
+                    ORDER BY Count {ordering.ToQueryString()}",
+                    profile.Id, (int) Instrument.PartyVocals);
+            }
+
             var query =
                 @"SELECT GameRecords.SongChecksum, COUNT(GameRecords.Id) AS Count from GameRecords, PlayerScores
                 WHERE PlayerScores.GameRecordId = GameRecords.Id
@@ -648,10 +710,14 @@ namespace YARG.Scores
                 _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null)
             };
 
+            bool needsVocalCategory = profile.CurrentInstrument == Instrument.PartyVocals;
+            string selectionKey = needsVocalCategory ? GetVocalSelectionSql("ps") : "NULL";
+            string selectionFilter = needsVocalCategory ? $" AND ({selectionKey}) IS NOT NULL" : string.Empty;
+
             string query = $@"WITH RankedScores AS (
                     SELECT ps.*, gr.SongChecksum,
                         ROW_NUMBER() OVER (
-                            PARTITION BY gr.SongChecksum, ps.VocalChartSource
+                            PARTITION BY gr.SongChecksum, {selectionKey}
                             ORDER BY {orderBy}
                         ) AS ScoreRank
                     FROM CurrentLibrarySongHashes library
@@ -661,7 +727,7 @@ namespace YARG.Scores
                         ON ps.GameRecordId = gr.Id
                     WHERE ps.PlayerId = ?
                         AND ps.Instrument = ?{difficultyFilter}
-                        AND ps.IsReplay = 0
+                        AND ps.IsReplay = 0{selectionFilter}
                 )
                 SELECT * FROM RankedScores WHERE ScoreRank = 1";
 
@@ -710,10 +776,14 @@ namespace YARG.Scores
                 _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null)
             };
 
+            bool needsVocalCategory = instruments.Contains(Instrument.PartyVocals);
+            string selectionKey = needsVocalCategory ? GetVocalSelectionSql("ps") : "NULL";
+            string selectionFilter = needsVocalCategory ? $" AND (ps.Instrument <> {(int) Instrument.PartyVocals} OR ({selectionKey}) IS NOT NULL)" : string.Empty;
+
             string query = $@"WITH RankedScores AS (
                     SELECT ps.*, gr.SongChecksum,
                         ROW_NUMBER() OVER (
-                            PARTITION BY gr.SongChecksum, ps.VocalChartSource
+                            PARTITION BY gr.SongChecksum, {selectionKey}
                             ORDER BY {orderBy}
                         ) AS ScoreRank
                     FROM CurrentLibrarySongHashes library
@@ -723,7 +793,7 @@ namespace YARG.Scores
                         ON ps.GameRecordId = gr.Id
                     WHERE ps.PlayerId = ?
                         AND ps.Instrument {inClause}{difficultyFilter}
-                        AND ps.IsReplay = 0
+                        AND ps.IsReplay = 0{selectionFilter}
                 )
                 SELECT * FROM RankedScores WHERE ScoreRank = 1";
 

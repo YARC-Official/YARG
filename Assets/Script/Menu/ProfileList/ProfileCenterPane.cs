@@ -31,7 +31,6 @@ namespace YARG.Menu.ProfileList
             GameMode.FourLaneDrums,
             GameMode.FiveLaneDrums,
             GameMode.Vocals,
-            GameMode.PartyVocals,
             GameMode.ProKeys
         };
 
@@ -501,13 +500,18 @@ namespace YARG.Menu.ProfileList
 
         public void ChangeGameMode()
         {
-            Profile.GameMode = _gameModesByIndex[_gameModeDropdown.value];
+            var selectedMode = _gameModesByIndex[_gameModeDropdown.value];
+            if (selectedMode == GameMode.Vocals)
+            {
+                VocalProfileMigration.SelectVocals(Profile);
+            }
+            else
+            {
+                Profile.GameMode = selectedMode;
+                Profile.CurrentInstrument = selectedMode.PossibleInstruments()[0];
+            }
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
             player.DeviceInfo.RefreshGameMode();
-
-            // Set the player's instrument to the foremost of their new game mode's possible instruments. This prevents scenarios like
-            // a brand new Keys profile defaulting to 5L Lead Guitar instead of Pro Keys
-            Profile.CurrentInstrument = Profile.GameMode.PossibleInstruments()[0];
 
             _profileView.UpdateDisplay(Profile);
             FiltersMenu.ResetIntensityFiltersForProfile(Profile);

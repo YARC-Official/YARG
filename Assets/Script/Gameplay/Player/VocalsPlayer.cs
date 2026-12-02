@@ -55,15 +55,24 @@ namespace YARG.Gameplay.Player
         private Instrument _chartSource;
         private int _micCount = 1;
         private List<SerializedMic> _microphoneSlots;
-        private bool IsPartySession => Player.Profile.GameMode == GameMode.PartyVocals;
-
-        public static Instrument ResolveChartSource(YargPlayer player, SongChart chart)
+        public static int GetLiveMicrophoneCount(YargPlayer player, SongChart chart, VocalChartSelection selection)
         {
-            if (player.Profile.GameMode != GameMode.PartyVocals)
-                return player.Profile.CurrentInstrument;
-            return player.IsReplay
-                ? ((VocalsEngineParameters) player.EngineParameterOverride).PartyVocalsChartSource
-                : PartyVocalsChartSelection.Resolve(chart, PlayerContainer.GetPartyVocalsChartPreference());
+            if (!player.Profile.IsBot)
+            {
+                return System.Math.Max(1, player.DeviceInfo.Microphones.Count + player.DeviceInfo.UnresolvedMicrophones.Count);
+            }
+
+            int slots = 1;
+            var parts = chart.GetVocalsTrack(selection.ToSourceInstrument()).Parts;
+            for (int part = 0; part < parts.Count; part++)
+            {
+                // Retain the original target ordinals for the bot slots.
+                if (parts[part].NotePhrases.Count > 0)
+                {
+                    slots = part + 1;
+                }
+            }
+            return slots;
         }
 
         public override bool ShouldUpdateInputsOnResume => false;
@@ -74,7 +83,6 @@ namespace YARG.Gameplay.Player
         };
 
         private InstrumentDifficulty<VocalNote> NoteTrack { get; set; }
-        private InstrumentDifficulty<VocalNote> OriginalNoteTrack { get; set; }
 
         private MicInputContext _inputContext;
 
@@ -85,6 +93,7 @@ namespace YARG.Gameplay.Player
         private bool      _hotStartChecked;
         private bool      _newHighScoreShown;
         private Color _partColor;
+        private Color[] _harmonyColors;
 
         private VocalsPlayerHUD _hud;
         private VocalPercussionTrack _percussionTrack;
@@ -101,7 +110,7 @@ namespace YARG.Gameplay.Player
         private SongChart _chart;
 
         public void Initialize(int index, int vocalIndex, YargPlayer player, SongChart chart,
-            VocalsPlayerHUD hud, VocalPercussionTrack percussionTrack, int? lastHighScore, float trackSpeed, Instrument chartSource)
+            VocalsPlayerHUD hud, VocalPercussionTrack percussionTrack, int? lastHighScore, float trackSpeed)
         {
             if (IsInitialized)
             {
@@ -110,80 +119,34 @@ namespace YARG.Gameplay.Player
 
             base.Initialize(index, player, chart, lastHighScore);
 
-            bool isHarmony = player.Profile.CurrentInstrument is Instrument.Harmony or Instrument.PartyVocals;
-            int partIndex = player.Profile.HarmonyIndex;
-            _partColor = player.ColorProfile.Vocals
-                .GetPartColor(partIndex, isHarmony)
-                .ToUnityColor();
-            GameManager.VocalTrack.AssignPartColor(player);
-
-            // Save the chart
+            var session = player.VocalSession;
             _chart = chart;
+            _chartSource = session.SourceInstrument;
+            _micCount = session.MicCount;
+            bool isHarmony = _chartSource == Instrument.Harmony;
+            int partIndex = session.EffectiveSelection.GetHarmonyPartIndex() ?? 0;
+            _partColor = player.ColorProfile.Vocals.GetPartColor(partIndex, isHarmony).ToUnityColor();
+            var sharedTrack = GameManager.VocalTrack;
+            sharedTrack.AssignPartColor(player);
+            if (isHarmony)
+            {
+                _harmonyColors = sharedTrack.Colors;
+                if (sharedTrack.SourceInstrument != _chartSource)
+                {
+                    _harmonyColors = new Color[sharedTrack.Colors.Length];
+                    for (int part = 0; part < _harmonyColors.Length; part++)
+                        _harmonyColors[part] = player.ColorProfile.Vocals.GetPartColor(part, true).ToUnityColor();
+                }
+            }
 
-            _chartSource = chartSource;
-            var multiTrack = chart.GetVocalsTrack(_chartSource);
-            if (IsPartySession && !player.IsReplay)
+            if (!player.IsReplay && !player.Profile.IsBot)
+            {
                 _microphoneSlots = player.DeviceInfo.Microphones.Select(mic => mic.Serialize())
                     .Concat(player.DeviceInfo.UnresolvedMicrophones).ToList();
-            _micCount = IsPartySession
-                ? (player.IsReplay ? ((VocalsEngineParameters) player.EngineParameterOverride).PartyVocalsMicCount
-                    : Mathf.Max(1, _microphoneSlots.Count))
-                : 1;
-            if (IsPartySession && !player.IsReplay && player.Profile.IsBot)
-            {
-                _micCount = 1;
-                for (int part = 0; part < multiTrack.Parts.Count; part++)
-                {
-                    // Preserve part ordinals for bot preferences, ignoring trailing empty slots.
-                    if (multiTrack.Parts[part].NotePhrases.Count > 0)
-                        _micCount = part + 1;
-                }
             }
-            if (_micCount > VocalsEngineParameters.MAX_PARTY_MIC_COUNT)
-                throw new System.InvalidOperationException("Too many microphones for a Party Vocals session.");
             var needleIndex = (vocalIndex % NEEDLES_COUNT) + 1;
             InitializeNeedles(needleIndex, trackSpeed);
-
-            if (Player.Profile.CurrentInstrument == Instrument.PartyVocals)
-            {
-                // Free Harmonies: clone and modify ALL parts so that vocal modifiers
-                // (UnpitchedOnly, NoVocalPercussion) apply to every HARM line the
-                // coordinator matches against, not just the primary chart.
-                _allVocalParts = new List<VocalsPart>();
-                foreach (var part in multiTrack.Parts)
-                {
-                    var cloned = part.Clone();
-                    player.Profile.ApplyVocalModifiers(cloned);
-                    _allVocalParts.Add(cloned);
-                }
-                // Pristine full-song snapshot (taken post-modifier so practice
-                // sections never re-apply them). Practice filtering is destructive,
-                // so each SetPracticeSection must clone from this, not from the
-                // possibly-already-filtered _allVocalParts. The extra copy also
-                // keeps the engine's mutable notes distinct from the snapshot.
-                _originalAllVocalParts = _allVocalParts.Select(part => part.Clone()).ToList();
-            }
-            else
-            {
-                _allVocalParts = multiTrack.Parts;
-            }
-
             _handlesCountdown = vocalIndex == 0;
-
-            VocalsPart track;
-            if (Player.Profile.CurrentInstrument == Instrument.PartyVocals)
-            {
-                // Already cloned and modified above; use HARM1 as the primary chart.
-                track = _allVocalParts[0];
-            }
-            else
-            {
-                track = multiTrack.Parts[Player.Profile.HarmonyIndex];
-                player.Profile.ApplyVocalModifiers(track);
-            }
-
-            OriginalNoteTrack = track.CloneAsInstrumentDifficulty();
-            NoteTrack = OriginalNoteTrack;
 
             _phraseIndex = -1;
             _previousStarPowerPercent = 0.0;
@@ -193,12 +156,13 @@ namespace YARG.Gameplay.Player
             hud.Initialize(player.EnginePreset);
             _hud = hud;
 
-            percussionTrack.Initialize(NoteTrack.Notes);
             _percussionTrack = percussionTrack;
+            Engine = CreateEngine();
+            percussionTrack.Initialize(NoteTrack.Notes);
             RebuildPercussionNoteLookup();
 
             bool[] connectedSlots = null;
-            if (IsPartySession && !player.IsReplay && !player.Profile.IsBot && _microphoneSlots.Count > 0)
+            if (_microphoneSlots?.Count > 0)
             {
                 connectedSlots = new bool[_micCount];
                 // Session slots contain connected bindings first, then unresolved bindings.
@@ -211,19 +175,17 @@ namespace YARG.Gameplay.Player
             // Create and start an input context for the mics
             if (!Player.IsReplay && (player.DeviceInfo.Microphones.Count > 0 || _microphoneSlots?.Count > 0))
             {
-                _inputContext = new MicInputContext(player.DeviceInfo.Microphones, GameManager, IsPartySession, _microphoneSlots);
+                _inputContext = new MicInputContext(player.DeviceInfo.Microphones, GameManager, true, _microphoneSlots);
                 _inputContext.Start();
             }
 
-            Engine = CreateEngine();
-            if (Engine is PartyVocalsCoordinatorEngine coordinator &&
-                (!IsPartySession || _chartSource == Instrument.Harmony))
+            if (_chartSource == Instrument.Harmony && Engine is PartyVocalsCoordinatorEngine coordinator)
             {
                 // Capture full-song membership once. Practice engines have filtered parts.
                 var availableParts = new bool[coordinator.PartCount];
                 for (int part = 0; part < availableParts.Length; part++)
                     availableParts[part] = coordinator.PartHasContent(part);
-                _hud.InitializeHarmonyMeters(availableParts, GameManager.VocalTrack.Colors);
+                _hud.InitializeHarmonyMeters(availableParts, _harmonyColors);
             }
 
             if (GameManager.IsPractice)
@@ -260,44 +222,26 @@ namespace YARG.Gameplay.Player
         {
             DetachPartyPhraseHandler();
             DetachNeedleSources();
-            if (!Player.IsReplay)
-            {
-                var singToActivateStarPower = SettingsManager.Settings.VoiceActivatedVocalStarPower.Value;
+            var session = Player.VocalSession;
+            var parameters = Player.IsReplay
+                ? (VocalsEngineParameters) Player.EngineParameterOverride
+                : Player.EnginePreset.Vocals.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds,
+                    Player.Profile.CurrentDifficulty, MicDevice.UPDATES_PER_SECOND,
+                    SettingsManager.Settings.VoiceActivatedVocalStarPower.Value,
+                    partyVocalsMicCount: session.MicCount, partyVocalsChartSource: session.SourceInstrument);
 
-                // Create the engine params from the engine preset
-                EngineParams = Player.EnginePreset.Vocals.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds,
-                    Player.Profile.CurrentDifficulty, MicDevice.UPDATES_PER_SECOND, singToActivateStarPower,
-                    partyVocalsMicCount: _micCount,
-                    partyVocalsChartSource: IsPartySession ? _chartSource : Instrument.Harmony);
-            }
-            else
-            {
-                // Otherwise, get from the replay
-                EngineParams = (VocalsEngineParameters) Player.EngineParameterOverride;
-            }
-
-            // The hit window can just be taken from the params
+            var construction = _allVocalParts == null
+                ? VocalEngineFactory.Create(_chart, Player.Profile, session, parameters, VocalEngineConsumer.Gameplay)
+                : VocalEngineFactory.CreateFromParts(SyncTrack, Player.Profile, session, parameters,
+                    _allVocalParts, VocalEngineConsumer.Gameplay);
+            var engine = construction.Engine;
+            NoteTrack = construction.PrimaryTrack;
+            _allVocalParts = construction.Parts.ToList();
+            _originalAllVocalParts ??= _allVocalParts.Select(part => part.Clone()).ToList();
+            EngineParams = (VocalsEngineParameters) engine.BaseParameters;
             HitWindow = EngineParams.HitWindow;
-
-            // Construct the appropriate engine based on the instrument.
-            // PartyVocals uses the coordinator (multi-part matching across all HARM parts);
-            // everything else uses the standard solo/harmony engine.
-            VocalsEngine engine;
-            var registeredTrack = NoteTrack;
-            if (Player.Profile.CurrentInstrument == Instrument.PartyVocals)
-            {
-                var mergedNoteTrack = PartyVocalsCoordinatorEngine.BuildMergedTrack(_allVocalParts, NoteTrack);
-                engine = new PartyVocalsCoordinatorEngine(
-                    mergedNoteTrack, _allVocalParts, SyncTrack, EngineParams,
-                    Player.Profile.IsBot, micCount: _micCount);
-                if (IsPartySession) registeredTrack = mergedNoteTrack;
-            }
-            else
-            {
-                engine = new YargVocalsEngine(NoteTrack, SyncTrack, EngineParams, Player.Profile.IsBot);
-            }
-
-            EngineContainer = GameManager.EngineManager.Register(engine, registeredTrack, Player.Profile.HarmonyIndex, _chart, Player.RockMeterPreset);
+            EngineContainer = GameManager.EngineManager.Register(engine, construction.RegistrationTrack,
+                construction.RegistrationIndex, _chart, Player.RockMeterPreset);
 
             if (engine is PartyVocalsCoordinatorEngine coordinator)
                 coordinator.OnPartyVocalsPhrase += OnPartyVocalsPhrase;
@@ -377,7 +321,10 @@ namespace YARG.Gameplay.Player
                 }
                 else
                 {
-                    engine.BuildCountdownsFromAllParts(_allVocalParts);
+                    var countdownParts = session.ScoreInstrument == Instrument.Harmony
+                        ? GameManager.VocalTrack.OriginalVocalsTrack.Parts
+                        : _allVocalParts;
+                    engine.BuildCountdownsFromAllParts(countdownParts);
                 }
 
                 engine.OnCountdownChange += (countdownLength, endTime) =>
@@ -472,9 +419,8 @@ namespace YARG.Gameplay.Player
 
         private Color GetNeedleColor(int harmonyIndex)
         {
-            var colors = GameManager.VocalTrack.Colors;
-            return Player.Profile.CurrentInstrument == Instrument.PartyVocals
-                ? colors[Mathf.Clamp(harmonyIndex, 0, colors.Length - 1)]
+            return _harmonyColors != null && Engine is PartyVocalsCoordinatorEngine
+                ? _harmonyColors[Mathf.Clamp(harmonyIndex, 0, _harmonyColors.Length - 1)]
                 : _partColor;
         }
 
@@ -508,7 +454,7 @@ namespace YARG.Gameplay.Player
                 ? engineStats.ScoreMultiplier / 2
                 : engineStats.ScoreMultiplier;
 
-            if (Engine is PartyVocalsCoordinatorEngine coordinator)
+            if (_chartSource == Instrument.Harmony && Engine is PartyVocalsCoordinatorEngine coordinator)
             {
                 double beatPhase = GameManager.BeatEventHandler.Visual.StrongBeat.CurrentPercentage;
                 for (int part = 0; part < coordinator.PartCount; part++)
@@ -517,7 +463,7 @@ namespace YARG.Gameplay.Player
                         coordinator.PartInCurrentPhrase(part), coordinator.PartInNextPhrase(part),
                         coordinator.CurrentPhraseProgress, coordinator.CanonicalMeters[part],
                         coordinator.AwesomeThreshold, beatPhase);
-                    _hud.UpdateHarmonyMeter(part, state, GameManager.VocalTrack.Colors[part]);
+                    _hud.UpdateHarmonyMeter(part, state, _harmonyColors[part]);
                 }
             }
 
@@ -734,25 +680,19 @@ namespace YARG.Gameplay.Player
 
         public override void SetPracticeSection(uint start, uint end)
         {
-            var practiceNotes = OriginalNoteTrack.Notes.Where(n => IsVocalPhraseInPracticeRange(n, start, end)).ToList();
-
-            NoteTrack = new InstrumentDifficulty<VocalNote>(
-                OriginalNoteTrack.Instrument,
-                OriginalNoteTrack.Difficulty,
-                practiceNotes,
-                OriginalNoteTrack.Phrases,
-                OriginalNoteTrack.TextEvents);
-
-            if (Player.Profile.CurrentInstrument == Instrument.PartyVocals)
+            _allVocalParts = _originalAllVocalParts.Select(part =>
             {
-                _allVocalParts = _originalAllVocalParts.Select(part =>
+                var sectionPart = part.Clone();
+                sectionPart.NotePhrases.RemoveAll(phrase =>
                 {
-                    var sectionPart = part.Clone();
-                    sectionPart.NotePhrases.RemoveAll(phrase =>
-                        !IsVocalPhraseInPracticeRange(phrase.PhraseParentNote, start, end));
-                    return sectionPart;
-                }).ToList();
-            }
+                    var note = phrase.PhraseParentNote;
+                    bool startsInSection = note.Tick >= start && note.Tick < end;
+                    bool notesFitInSection = note.ChildNotes.Count > 0 &&
+                        note.ChildNotes.All(child => child.Tick >= start && child.TotalTickEnd <= end);
+                    return !startsInSection && !notesFitInSection;
+                });
+                return sectionPart;
+            }).ToList();
 
             _phraseIndex = -1;
 
@@ -779,17 +719,6 @@ namespace YARG.Gameplay.Player
             }
         }
 
-        private static bool IsVocalPhraseInPracticeRange(VocalNote note, uint start, uint end)
-        {
-            if (note.Tick >= start && note.Tick < end)
-            {
-                return true;
-            }
-
-            return note.ChildNotes.Count > 0 &&
-                note.ChildNotes.All(child => child.Tick >= start && child.TotalTickEnd <= end);
-        }
-
         public override void SetStemMuteState(bool muted)
         {
             // Vocals has no stem muting
@@ -808,7 +737,9 @@ namespace YARG.Gameplay.Player
 
         public override (ReplayFrame Frame, ReplayStats Stats) ConstructReplayData()
         {
-            var frame = new ReplayFrame(Player.Profile, EngineParams, Engine.EngineStats, ReplayInputs.ToArray());
+            var profile = Player.IsReplay ? Player.RecordedFrame.Profile : Player.Profile;
+            var frame = VocalReplayFrameWriter.Create(profile, EngineParams, Engine.EngineStats, ReplayInputs.ToArray(),
+                Player.VocalSession);
             return (frame, Engine.EngineStats.ConstructReplayStats(Player.Profile.Name, Player.IsReplay));
         }
     }

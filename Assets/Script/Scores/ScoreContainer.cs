@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Core.Song;
@@ -35,8 +36,8 @@ namespace YARG.Scores
 
         private static ScoreDatabase _db;
 
-        private static readonly Dictionary<(HashWrapper Song, Instrument? Source), PlayerScoreRecord> PlayerHighScores = new();
-        private static readonly Dictionary<(HashWrapper Song, Instrument? Source), PlayerScoreRecord> PlayerHighPercentages = new();
+        private static readonly Dictionary<(HashWrapper Song, VocalChartSelection? Selection), PlayerScoreRecord> PlayerHighScores = new();
+        private static readonly Dictionary<(HashWrapper Song, VocalChartSelection? Selection), PlayerScoreRecord> PlayerHighPercentages = new();
         private static readonly Dictionary<HashWrapper, GameRecord> BandHighScores = new();
 
         private static Guid       _currentPlayerId;
@@ -261,10 +262,11 @@ namespace YARG.Scores
 
         private static void UpdatePlayerHighScores(HashWrapper songChecksum, PlayerScoreRecord newScore)
         {
-            var bestScore = _db.QueryPlayerSongHighScore(
-                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly, CurrentDifficultyOnly, newScore.Difficulty, newScore.VocalChartSource);
-            var bestPercent = _db.QueryPlayerSongHighestPercentage(
-                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly, CurrentDifficultyOnly, newScore.Difficulty, newScore.VocalChartSource);
+            var selection = newScore.GetEffectiveVocalChartSelection();
+            var bestScore = _db.QueryPlayerSongHighScoreForSelection(
+                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly, CurrentDifficultyOnly, newScore.Difficulty, selection);
+            var bestPercent = _db.QueryPlayerSongHighestPercentageForSelection(
+                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly, CurrentDifficultyOnly, newScore.Difficulty, selection);
 
             if (_scoresWereFetched &&
                 _currentPlayerId == newScore.PlayerId &&
@@ -367,15 +369,24 @@ namespace YARG.Scores
         /// (such as when displaying high scores on the Music Library). Set this to false when fetching multiple high scores for different players in a row.</param>
         /// <returns>The highest score for the provided song, player and instrument, or null if no high score exists.</returns>
         public static PlayerScoreRecord GetHighScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true, Instrument? vocalChartSource = null)
+            => GetHighScoreForSelection(songChecksum, playerId, instrument,
+                ResolveScoreSelection(songChecksum, playerId, instrument, vocalChartSource), allowCacheUpdate);
+
+        public static PlayerScoreRecord GetHighScoreForSelection(HashWrapper songChecksum, Guid playerId,
+            Instrument instrument, VocalChartSelection? selection, bool allowCacheUpdate = true)
         {
-            vocalChartSource = ResolveScoreSource(songChecksum, playerId, instrument, vocalChartSource);
             if (allowCacheUpdate)
                 FetchHighScores(playerId, new[] { instrument });
 
-            if (_currentPlayerId == playerId && _currentInstrumentSetKey == BuildInstrumentSetKey(instrument))
-                return PlayerHighScores.GetValueOrDefault((songChecksum, vocalChartSource));
+            if (instrument == Instrument.PartyVocals && !selection.HasValue)
+                return null;
+            if (instrument != Instrument.PartyVocals)
+                selection = null;
 
-            return GetHighScoreFromDatabase(songChecksum, playerId, instrument, vocalChartSource);
+            if (_scoresWereFetched && _currentPlayerId == playerId && _currentInstrumentSetKey == BuildInstrumentSetKey(instrument))
+                return PlayerHighScores.GetValueOrDefault((songChecksum, selection));
+
+            return GetHighScoreFromDatabase(songChecksum, playerId, instrument, selection);
         }
 
         public static GameRecord GetBandHighScore(HashWrapper songChecksum)
@@ -388,6 +399,14 @@ namespace YARG.Scores
             return UseHighestScore
                 ? GetHighScore(songChecksum, playerId, instrument, allowCacheUpdate, vocalChartSource)
                 : GetBestPercentageScore(songChecksum, playerId, instrument, allowCacheUpdate, vocalChartSource);
+        }
+
+        public static PlayerScoreRecord GetPreferredHighScoreForSelection(HashWrapper songChecksum, Guid playerId,
+            Instrument instrument, VocalChartSelection? selection, bool allowCacheUpdate = true)
+        {
+            return UseHighestScore
+                ? GetHighScoreForSelection(songChecksum, playerId, instrument, selection, allowCacheUpdate)
+                : GetBestPercentageScoreForSelection(songChecksum, playerId, instrument, selection, allowCacheUpdate);
         }
 
         public static bool UseBandHighScoresForCurrentPlayers
@@ -416,13 +435,14 @@ namespace YARG.Scores
                     songChecksum, player.Profile.Id, player.Profile.CurrentInstrument);
         }
 
-        private static PlayerScoreRecord GetHighScoreFromDatabase(HashWrapper songChecksum, Guid playerId, Instrument instrument, Instrument? vocalChartSource)
+        private static PlayerScoreRecord GetHighScoreFromDatabase(HashWrapper songChecksum, Guid playerId,
+            Instrument instrument, VocalChartSelection? selection)
         {
             try
             {
-                return _db.QueryPlayerSongHighScore(
+                return _db.QueryPlayerSongHighScoreForSelection(
                     songChecksum, playerId, instrument, HighestDifficultyOnly, CurrentDifficultyOnly,
-                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, vocalChartSource);
+                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, selection);
             }
             catch (Exception e)
             {
@@ -443,24 +463,34 @@ namespace YARG.Scores
         /// (such as when displaying high scores on the Music Library). Set this to false when fetching multiple high scores for different players in a row.</param>
         /// <returns>The highest score percentage for the provided song, player and instrument, or null if no high score exists.</returns>
         public static PlayerScoreRecord GetBestPercentageScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true, Instrument? vocalChartSource = null)
+            => GetBestPercentageScoreForSelection(songChecksum, playerId, instrument,
+                ResolveScoreSelection(songChecksum, playerId, instrument, vocalChartSource), allowCacheUpdate);
+
+        public static PlayerScoreRecord GetBestPercentageScoreForSelection(HashWrapper songChecksum, Guid playerId,
+            Instrument instrument, VocalChartSelection? selection, bool allowCacheUpdate = true)
         {
-            vocalChartSource = ResolveScoreSource(songChecksum, playerId, instrument, vocalChartSource);
             if (allowCacheUpdate)
                 FetchHighScores(playerId, new[] { instrument });
 
-            if (_currentPlayerId == playerId && _currentInstrumentSetKey == BuildInstrumentSetKey(instrument))
-                return PlayerHighPercentages.GetValueOrDefault((songChecksum, vocalChartSource));
+            if (instrument == Instrument.PartyVocals && !selection.HasValue)
+                return null;
+            if (instrument != Instrument.PartyVocals)
+                selection = null;
 
-            return GetHighestPercentageFromDatabase(songChecksum, playerId, instrument, vocalChartSource);
+            if (_scoresWereFetched && _currentPlayerId == playerId && _currentInstrumentSetKey == BuildInstrumentSetKey(instrument))
+                return PlayerHighPercentages.GetValueOrDefault((songChecksum, selection));
+
+            return GetHighestPercentageFromDatabase(songChecksum, playerId, instrument, selection);
         }
 
-        private static PlayerScoreRecord GetHighestPercentageFromDatabase(HashWrapper songChecksum, Guid playerId, Instrument instrument, Instrument? vocalChartSource)
+        private static PlayerScoreRecord GetHighestPercentageFromDatabase(HashWrapper songChecksum, Guid playerId,
+            Instrument instrument, VocalChartSelection? selection)
         {
             try
             {
-                return _db.QueryPlayerSongHighestPercentage(
+                return _db.QueryPlayerSongHighestPercentageForSelection(
                     songChecksum, playerId, instrument, HighestDifficultyOnly, CurrentDifficultyOnly,
-                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, vocalChartSource);
+                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, selection);
             }
             catch (Exception e)
             {
@@ -544,19 +574,19 @@ namespace YARG.Scores
 
         private static void UpdateBestScoreCache(HashWrapper songChecksum, PlayerScoreRecord candidate)
         {
-            if (!PlayerHighScores.TryGetValue((songChecksum, candidate.VocalChartSource), out var current) ||
-                IsBetterScore(candidate, current))
+            var key = (songChecksum, candidate.GetEffectiveVocalChartSelection());
+            if (!PlayerHighScores.TryGetValue(key, out var current) || IsBetterScore(candidate, current))
             {
-                PlayerHighScores[(songChecksum, candidate.VocalChartSource)] = candidate;
+                PlayerHighScores[key] = candidate;
             }
         }
 
         private static void UpdateBestPercentCache(HashWrapper songChecksum, PlayerScoreRecord candidate)
         {
-            if (!PlayerHighPercentages.TryGetValue((songChecksum, candidate.VocalChartSource), out var current) ||
-                IsBetterPercentage(candidate, current))
+            var key = (songChecksum, candidate.GetEffectiveVocalChartSelection());
+            if (!PlayerHighPercentages.TryGetValue(key, out var current) || IsBetterPercentage(candidate, current))
             {
-                PlayerHighPercentages[(songChecksum, candidate.VocalChartSource)] = candidate;
+                PlayerHighPercentages[key] = candidate;
             }
         }
 
@@ -590,21 +620,28 @@ namespace YARG.Scores
             return candidate.IsFc && !current.IsFc;
         }
 
-        private static Instrument? ResolveScoreSource(HashWrapper song, Guid playerId, Instrument instrument,
+        internal static VocalChartSelection GetRequestedVocalChartSelection()
+            => PlayerContainer.GetPartyVocalsChartPreference() == PartyVocalsChartPreference.Solo
+                ? VocalChartSelection.Solo : VocalChartSelection.Harmonies;
+
+        private static VocalChartSelection? ResolveScoreSelection(HashWrapper song, Guid playerId, Instrument instrument,
             Instrument? recordedSource)
         {
-            if (instrument != Instrument.PartyVocals) return null;
-            if (recordedSource.HasValue) return recordedSource;
-            var profile = PlayerContainer.GetProfileById(playerId);
-            if (profile == null || !SongContainer.SongsByHash.TryGetValue(song, out var entries)) return null;
-            var entry = entries.FirstOrDefault();
-            if (entry == null) return null;
-            var preference = profile.GameMode == GameMode.PartyVocals
-                ? PlayerContainer.GetPartyVocalsChartPreference() : PartyVocalsChartPreference.Harmony;
-            var preferred = preference == PartyVocalsChartPreference.Solo ? Instrument.Vocals : Instrument.Harmony;
-            var fallback = preferred == Instrument.Vocals ? Instrument.Harmony : Instrument.Vocals;
-            if (entry.HasInstrument(preferred)) return preferred;
-            return entry.HasInstrument(fallback) ? fallback : null;
+            if (instrument != Instrument.PartyVocals)
+                return null;
+            if (recordedSource.HasValue)
+                return PlayerScoreRecord.SelectionForSource(recordedSource);
+            if (PlayerContainer.GetProfileById(playerId) == null)
+                return null;
+
+            return ResolveAvailableVocalSelection(song, GetRequestedVocalChartSelection());
+        }
+
+        private static VocalChartSelection? ResolveAvailableVocalSelection(HashWrapper song, VocalChartSelection requested)
+        {
+            return SongContainer.SongsByHash.TryGetValue(song, out var entries) &&
+                entries.FirstOrDefault() is { } entry &&
+                VocalChartSelector.TryResolve(entry, requested, out var selected) ? selected : null;
         }
 
         private static string BuildInstrumentSetKey(IReadOnlyList<Instrument> instruments)
@@ -709,6 +746,8 @@ namespace YARG.Scores
                 var songPlays = new Dictionary<SongEntry, int>();
 
                 var mostPlayed = _db.QueryPlayerMostPlayedSongs(profile, ordering);
+                bool isCooperativeVocal = profile.CurrentInstrument == Instrument.PartyVocals;
+                var vocalPreference = GetRequestedVocalChartSelection();
                 foreach (var record in mostPlayed)
                 {
                     var hash = HashWrapper.Create(record.SongChecksum);
@@ -717,6 +756,11 @@ namespace YARG.Scores
                         var plays = record.Count;
                         foreach (var song in list)
                         {
+                            if (isCooperativeVocal &&
+                                (!VocalChartSelector.TryResolve(song, vocalPreference, out var selected) ||
+                                 record.VocalChartSelection != selected))
+                                continue;
+
                             songPlays[song] = plays;
                         }
                     }
@@ -744,12 +788,13 @@ namespace YARG.Scores
                         profile, SettingsManager.Settings.HighScoreHistory.Value, SongContainer.SongsByHash.Keys,
                         SongContainer.LibraryRevision);
                 Dictionary<HashWrapper, StarAmount> result = new Dictionary<HashWrapper, StarAmount>();
+                var vocalPreference = GetRequestedVocalChartSelection();
 
                 foreach (PlayerScoreWithChecksum record in records)
                 {
                     HashWrapper hash = HashWrapper.Create(record.SongChecksum);
                     if (profile.CurrentInstrument == Instrument.PartyVocals &&
-                        record.VocalChartSource != ResolveScoreSource(hash, profile.Id, profile.CurrentInstrument, null))
+                        record.GetEffectiveVocalChartSelection() != ResolveAvailableVocalSelection(hash, vocalPreference))
                         continue;
                     result[hash] = record.Stars;
                 }

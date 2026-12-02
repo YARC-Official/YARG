@@ -90,6 +90,7 @@ namespace YARG.Gameplay
 
         public bool IsSongStarted { get; private set; } = false;
 
+        private bool _censorshipEnabled;
         private SongRunner _songRunner;
         private float _appliedSongSpeed = float.NaN;
 
@@ -685,7 +686,7 @@ namespace YARG.Gameplay
             {
                 PlayerScores = _players.Select(player => new PlayerScoreCard
                 {
-                    IsHighScore = player.IsActive && player.Score > player.LastHighScore,
+                    IsHighScore = !player.Player.IsReplay && player.IsActive && player.Score > player.LastHighScore,
                     Player = player.Player,
                     Stats = player.BaseStats,
                     IsReplay = player.Player.IsReplay
@@ -733,14 +734,15 @@ namespace YARG.Gameplay
                     continue;
                 }
 
+                var vocalSession = player.Player.VocalSession;
+                var scoreInstrument = vocalSession?.ScoreInstrument ?? profile.CurrentInstrument;
                 playerEntries.Add(new PlayerScoreRecord
                 {
-                    PlayerId = profile.Id,
+                    PlayerId = player.Player.IsReplay ? Guid.Empty : profile.Id,
 
-                    Instrument = profile.CurrentInstrument,
-                    VocalChartSource = profile.GameMode == GameMode.PartyVocals &&
-                        player.BaseEngine.BaseParameters is YARG.Core.Engine.Vocals.VocalsEngineParameters vocalParameters
-                        ? vocalParameters.PartyVocalsChartSource : null,
+                    Instrument = scoreInstrument,
+                    VocalChartSource = scoreInstrument == Instrument.PartyVocals ? vocalSession?.SourceInstrument : null,
+                    VocalChartSelection = scoreInstrument == Instrument.PartyVocals ? vocalSession?.EffectiveSelection : null,
                     Difficulty = profile.CurrentDifficulty,
 
                     EnginePresetId = profile.EnginePreset,
@@ -759,7 +761,7 @@ namespace YARG.Gameplay
                 realPlayerEngineContainers.Add(player.EngineContainer);
             }
 
-            var validScoreCount = ActivePlayers.Count(player => ScoreContainer.IsSoloScoreValid(SongSpeed, player.Player));
+            var validScoreCount = playerEntries.Count(entry => !entry.IsReplay);
             if (validScoreCount == 0)
             {
                 return;
@@ -917,7 +919,7 @@ namespace YARG.Gameplay
             var stars = StarAmountHelper.GetStarsFromInt(Mathf.FloorToInt(bandStars));
             ReplayData = new ReplayData(colorProfiles, cameraPresets, rockMeterPresets, noFail, frames.ToArray(), _frameTimes.ToArray());
 
-            (bool success, var replayInfo) = ReplayIO.TrySerialize(directory, Song, SongSpeed, length, bandScore, stars, PauseInfo.ToArray(), SettingsManager.Settings.CensorMatureContent.Value, replayStats.ToArray(), ReplayData);
+            (bool success, var replayInfo) = ReplayIO.TrySerialize(directory, Song, SongSpeed, length, bandScore, stars, PauseInfo.ToArray(), _censorshipEnabled, replayStats.ToArray(), ReplayData);
             if (!success)
             {
                 return null;

@@ -13,24 +13,26 @@ namespace YARG.Audio.BASS
     public sealed class BassMicDevice : MicDevice
     {
         private readonly IBassMicSource  _source;
+        private readonly int             _deviceId;
         private          BassMicAnalyzer _analyzer;
         private readonly object          _lifecycleLock = new();
         private          bool                 _disposed;
         private          bool                 _analyzerAvailable;
 
-        internal BassMicDevice(IBassMicSource source) : base(source.DisplayName)
+        internal BassMicDevice(IBassMicSource source, int deviceId) : base(source.DisplayName)
         {
             _source = source;
+            _deviceId = deviceId;
             _analyzer = CreateAnalyzer();
             _analyzerAvailable = true;
             _source.InputChanged += RecreateAnalyzer;
         }
 
-        internal static BassMicDevice? Create(IBassMicSource source)
+        internal static BassMicDevice? Create(IBassMicSource source, int deviceId)
         {
             try
             {
-                return new BassMicDevice(source);
+                return new BassMicDevice(source, deviceId);
             }
             catch (Exception exception)
             {
@@ -115,6 +117,9 @@ namespace YARG.Audio.BASS
         public override void SetReverbLevel(float wet) => _source.SetReverbLevel(wet);
 
         public override MicId Id => new(_source.BaseName, _source.Channel);
+
+        public override bool MatchesInputDevice(InputDeviceInfo input) =>
+            _deviceId == input.DeviceId && base.MatchesInputDevice(input);
 
         public override SerializedMic Serialize() => new(Id);
 

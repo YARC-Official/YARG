@@ -358,45 +358,47 @@ namespace YARG.Menu.ProfileList
 
             bool selectedMicrophone = false;
 
-            bool TryAddMicrophone(InputDeviceInfo device)
+            bool TryAssignMicrophone(InputDeviceInfo device, bool matchSavedBinding)
             {
-                if (player.Profile.GameMode == GameMode.PartyVocals &&
+                var claimant = PlayerContainer.GetMicrophoneUser(device, matchSavedBinding, out var claimedMic);
+                if (claimant == player)
+                {
+                    return false;
+                }
+
+                if (PlayerDeviceInfo.UsesIndependentMicrophones(player.Profile) &&
                     player.DeviceInfo.Microphones.Count + player.DeviceInfo.UnresolvedMicrophones.Count >= VocalsEngineParameters.MAX_PARTY_MIC_COUNT &&
                     !player.DeviceInfo.UnresolvedMicrophones.Any(mic => mic.BaseName == device.Name && mic.Channel == device.Channel))
                 {
-                    DialogManager.Instance.ClearDialog();
-                    DialogManager.Instance.ShowMessage(GameMode.PartyVocals.ToLocalizedName(),
+                    DialogManager.Instance.ShowMessage(GameMode.Vocals.ToLocalizedName(),
                         Localize.Key("Menu.DifficultySelect.PartyMicLimit"));
                     return false;
                 }
+                if (claimedMic != null)
+                {
+                    return claimant.DeviceInfo.TransferMicrophoneTo(claimedMic, player.DeviceInfo);
+                }
+
                 var created = GlobalAudioHandler.CreateInputDevice(device);
                 if (created is null)
                 {
                     YargLogger.LogFormatWarning("Failed to initialize microphone `{0}`.", device.DisplayName);
-                    DialogManager.Instance.ClearDialog();
                     DialogManager.Instance.ShowMessage("Microphone Error",
                         $"Failed to initialize microphone:\n\n{device.DisplayName}\n\nPlease try again or choose a different microphone.");
                     return false;
                 }
 
+                if (claimant != null)
+                {
+                    var savedBinding = claimant.DeviceInfo.UnresolvedMicrophones.First(saved => saved.Id == device.Id);
+                    claimant.DeviceInfo.RemoveMicrophone(savedBinding);
+                }
                 player.DeviceInfo.AddMicrophone(created);
                 return true;
             }
 
-            PopulateMicsAsync(dialog, player, mic =>
-            {
-                var claimant = player.Profile.GameMode == GameMode.PartyVocals
-                    ? null : PlayerContainer.GetMicrophoneUser(mic.Id);
-                if (claimant is not null && claimant != player)
-                {
-                    claimant.DeviceInfo.RemoveMicrophone(mic.Id);
-                }
-
-                if (TryAddMicrophone(mic))
-                {
-                    selectedMicrophone = true;
-                }
-            }).Forget();
+            PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
+                selectedMicrophone = TryAssignMicrophone(mic, matchSavedBinding)).Forget();
 
             await dialog.WaitUntilClosed();
 
@@ -408,7 +410,7 @@ namespace YARG.Menu.ProfileList
         private static async UniTask PopulateMicsAsync(
             ListDialog dialog,
             YargPlayer player,
-            Action<InputDeviceInfo> onMicSelected)
+            Action<InputDeviceInfo, bool> onMicSelected)
         {
             var placeholderButton = dialog.AddListButton("Scanning microphones...", () => { }, closeOnClick: false);
             placeholderButton.DisableButton();
@@ -437,11 +439,12 @@ namespace YARG.Menu.ProfileList
                 return;
             }
 
+            var inputsBySavedId = mics.ToLookup(mic => mic.Id);
             int addedCount = 0;
             foreach (var mic in mics)
             {
-                var existingUser = player.Profile.GameMode == GameMode.PartyVocals
-                    ? null : PlayerContainer.GetMicrophoneUser(mic.Id);
+                bool matchSavedBinding = inputsBySavedId[mic.Id].Count() == 1;
+                var existingUser = PlayerContainer.GetMicrophoneUser(mic, matchSavedBinding, out _);
                 if (existingUser == player)
                 {
                     continue;
@@ -451,8 +454,11 @@ namespace YARG.Menu.ProfileList
                     ? mic.DisplayName
                     : Localize.KeyFormat("Menu.ProfileList.StealDevice", mic.DisplayName, existingUser.Profile.Name);
 
-                var localMic = mic;
-                dialog.AddListButton(text, () => onMicSelected(localMic));
+                dialog.AddListButton(text, () =>
+                {
+                    DialogManager.Instance.ClearDialog();
+                    onMicSelected(mic, matchSavedBinding);
+                }, closeOnClick: false);
                 addedCount++;
             }
 
