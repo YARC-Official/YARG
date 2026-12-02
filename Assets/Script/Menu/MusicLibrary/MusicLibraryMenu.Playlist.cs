@@ -15,7 +15,7 @@ namespace YARG.Menu.MusicLibrary
 {
     public partial class MusicLibraryMenu
     {
-        public Playlist       ShowPlaylist   { get; set; }         = new(true);
+        public Playlist       ShowPlaylist => Setlist.Playlist;
         private Playlist      _lastPlaylistSelectPlaylist;
 
         private List<ViewType> CreatePlaylistSelectViewList()
@@ -100,6 +100,7 @@ namespace YARG.Menu.MusicLibrary
             SetNavigationScheme(true);
             var list = new List<ViewType>{};
             _allVisibleSongsGold = false;
+            _allVisibleSongsFullComboScoreInfo = null;
 
             if (SelectedPlaylist.Ephemeral)
             {
@@ -128,6 +129,7 @@ namespace YARG.Menu.MusicLibrary
             _totalSongCount = 0;
             _totalStarCount = 0;
             bool hasNonGoldSong = false;
+            bool hasNonFullComboSong = false;
 
             // Add songs in the playlist
             foreach (var section in _sortedSongs)
@@ -143,11 +145,18 @@ namespace YARG.Menu.MusicLibrary
                         var starAmount = songView.GetStarAmount();
                         _totalStarCount += starAmount is null ? 0 : StarAmountHelper.GetStarCount(starAmount.Value);
                         hasNonGoldSong |= starAmount != StarAmount.StarGold;
+                        var scoreInfo = songView.GetScoreInfo();
+                        hasNonFullComboSong |= scoreInfo is not { IsFc: true };
+                        _allVisibleSongsFullComboScoreInfo ??= scoreInfo;
                     }
                 }
             }
 
             _allVisibleSongsGold = _totalSongCount > 0 && !hasNonGoldSong;
+            if (_totalSongCount == 0 || hasNonFullComboSong)
+            {
+                _allVisibleSongsFullComboScoreInfo = null;
+            }
             AddPlaylistManagementButtons(list);
             return list;
         }
@@ -282,7 +291,9 @@ namespace YARG.Menu.MusicLibrary
             _totalSongCount = 0;
             _totalStarCount = 0;
             _allVisibleSongsGold = false;
+            _allVisibleSongsFullComboScoreInfo = null;
             bool hasNonGoldSong = false;
+            bool hasNonFullComboSong = false;
 
             var list = new List<ViewType>
             {
@@ -300,9 +311,16 @@ namespace YARG.Menu.MusicLibrary
                 var starAmount = songView.GetStarAmount();
                 _totalStarCount += starAmount is null ? 0 : StarAmountHelper.GetStarCount(starAmount.Value);
                 hasNonGoldSong |= starAmount != StarAmount.StarGold;
+                var scoreInfo = songView.GetScoreInfo();
+                hasNonFullComboSong |= scoreInfo is not { IsFc: true };
+                _allVisibleSongsFullComboScoreInfo ??= scoreInfo;
             }
 
             _allVisibleSongsGold = _totalSongCount > 0 && !hasNonGoldSong;
+            if (_totalSongCount == 0 || hasNonFullComboSong)
+            {
+                _allVisibleSongsFullComboScoreInfo = null;
+            }
             AddSetlistManagementButtons(list, DeleteShowSetlist);
 
             return list;
@@ -437,7 +455,8 @@ namespace YARG.Menu.MusicLibrary
 
         private void StartSetlist()
         {
-            if (ShowPlaylist.Count > 0 && PlayerContainer.Players.Count > 0)
+            // TODO: Tell the player when none of the setlist's songs are playable, instead of doing nothing
+            if (PlayerContainer.Players.Count > 0 && Setlist.TryStart(out var firstSong))
             {
                 // If we are in the main library, save the current index
                 if (MenuState == MenuState.Library)
@@ -445,10 +464,7 @@ namespace YARG.Menu.MusicLibrary
                     _mainLibraryIndex = SelectedIndex;
                 }
 
-                GlobalVariables.State.PlayingAShow = true;
-                GlobalVariables.State.ShowSongs = ShowPlaylist.ToList();
-                GlobalVariables.State.CurrentSong = GlobalVariables.State.ShowSongs.First();
-                GlobalVariables.State.ShowIndex = 0;
+                GlobalVariables.State.SetPlaybackSong(firstSong);
                 MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
             }
         }
@@ -464,12 +480,6 @@ namespace YARG.Menu.MusicLibrary
             if (CurrentSelection is SongViewType selection)
             {
                 ShowPlaylist.AddSong(selection.SongEntry);
-                if (ShowPlaylist.Count == 1)
-                {
-                    // We need to rebuild the navigation scheme after adding the first song
-                    SetNavigationScheme(true);
-                }
-
                 ToastManager.ToastSuccess(Localize.Key("Menu.MusicLibrary.AddedToSet"));
             }
         }
@@ -504,12 +514,6 @@ namespace YARG.Menu.MusicLibrary
             else
             {
                 ToastManager.ToastWarning(Localize.Key("Menu.MusicLibrary.NoSongsInPlaylist"));
-            }
-
-            if (count > 0 && ShowPlaylist.Count == count)
-            {
-                // We need to rebuild the navigation scheme the first time we add song(s)
-                SetNavigationScheme(true);
             }
 
             RefreshAndReselect();
