@@ -218,6 +218,7 @@ namespace YARG.Player
 
         private static void SurrenderClaimedDevices(PlayerDeviceInfo deviceInfo, YargPlayer excludePlayer = null)
         {
+            List<InputDeviceInfo> inputs = null;
             foreach (var player in _players)
             {
                 if (player == excludePlayer)
@@ -232,10 +233,14 @@ namespace YARG.Player
 
                 foreach (var claimedMic in player.DeviceInfo.Microphones)
                 {
-                    // Party slots can share a name/channel across distinct physical microphones.
-                    if (PlayerDeviceInfo.UsesIndependentMicrophones(deviceInfo.Profile) ||
-                        PlayerDeviceInfo.UsesIndependentMicrophones(player.Profile)) continue;
-                    deviceInfo.RemoveMicrophone(claimedMic.Id);
+                    var id = claimedMic.Id;
+                    if (!deviceInfo.UnresolvedMicrophones.Any(saved => saved.Id == id)) continue;
+                    if (id.EndpointId == null)
+                    {
+                        inputs ??= GlobalAudioHandler.GetAllInputDevices();
+                        if (inputs.Count(input => input.Id == id) != 1) continue;
+                    }
+                    deviceInfo.RemoveMicrophone(id);
                 }
             }
         }
@@ -336,7 +341,7 @@ namespace YARG.Player
                 }
             }
 
-            // Saved bindings only identify a name and channel. Use them when that identifies a single input.
+            // Without an endpoint ID, a saved name and channel can refer to several inputs.
             microphone = null;
             return matchSavedBinding ? _players.Find(player => !player.IsReplay &&
                 player.DeviceInfo.UnresolvedMicrophones.Any(saved => saved.Id == input.Id)) : null;

@@ -50,6 +50,7 @@ namespace YARG.Editor
                 CheckMigration(gamepad, checkpoint);
                 CheckMicrophoneOwners();
                 CheckMicrophoneSlots();
+                CheckEndpointSlots();
             }
             finally
             {
@@ -336,6 +337,56 @@ namespace YARG.Editor
             }
         }
 
+        private static void CheckEndpointSlots()
+        {
+            using var first = new TestMic("Identical", 2, "port-A");
+            using var second = new TestMic("Identical", 1, "port-B");
+            using var unrelated = new TestMic("Identical", 3, "port-C");
+            var saved = new[] { new SerializedMic("Identical", 0), second.Serialize() };
+            var devices = new List<MicDevice> { second, first };
+            var context = new MicInputContext(devices, null, true, saved);
+            context.Start();
+            try
+            {
+                second.Frames.Enqueue(new MicOutputFrame(1, true, 0, 0));
+                Check(context.GetInputsFromMic().Single().Action == PartyVocalsInput.Pack(1, VocalsAction.Hit),
+                    "A legacy slot took the endpoint reserved for the second singer.");
+                devices.Remove(first);
+                devices.Add(unrelated);
+                context.GetInputsFromMic().ToArray();
+                unrelated.Frames.Enqueue(new MicOutputFrame(2, true, 0, 0));
+                Check(!context.GetInputsFromMic().Any(), "A different same-name endpoint took over a singer's slot.");
+            }
+            finally
+            {
+                context.Stop();
+            }
+
+            var profile = new YargProfile();
+            var savedDevices = new SerializedPlayerDeviceInfo();
+            savedDevices.Microphones.Add(second.Serialize());
+            using var stale = new PlayerDeviceInfo(profile, savedDevices);
+            using var active = new PlayerDeviceInfo(new YargProfile());
+            var player = new YargPlayer(profile, stale);
+            var players = (List<YargPlayer>) typeof(PlayerContainer)
+                .GetField("_players", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            players.Add(player);
+            try
+            {
+                active.AddMicrophone(first);
+                Check(stale.UnresolvedMicrophones.Count == 1, "Another endpoint erased a saved assignment.");
+                active.AddMicrophone(second);
+                Check(stale.UnresolvedMicrophones.Count == 0, "A competing profile kept a stale endpoint claim.");
+                var wire = new SerializedMicV3(active.Serialize().Microphones[1]);
+                var restored = JsonConvert.DeserializeObject<SerializedMicV3>(JsonConvert.SerializeObject(wire));
+                Check(restored.Deserialize().Id == second.Id, "The profile binding lost its endpoint on disk.");
+            }
+            finally
+            {
+                players.Remove(player);
+            }
+        }
+
         private static void CheckMicrophoneSlots()
         {
             var profile = new YargProfile { GameMode = GameMode.PartyVocals };
@@ -452,9 +503,10 @@ namespace YARG.Editor
             public readonly Queue<MicOutputFrame> Frames = new();
             private readonly int? _deviceId;
 
-            public TestMic(string name, int? deviceId = null) : base(name)
+            public TestMic(string name, int? deviceId = null, string endpointId = null) : base(name)
             {
                 _deviceId = deviceId;
+                Id = new MicId(name, 0, endpointId);
             }
 
             public override bool MatchesInputDevice(InputDeviceInfo input) =>
@@ -466,8 +518,8 @@ namespace YARG.Editor
             public override void SetMonitoringLevel(float volume) { }
             public override void SetReverbLevel(float wet) { }
             public override MicBufferInfo? GetBufferInfo() => null;
-            public override MicId Id => new(DisplayName, 0);
-            public override SerializedMic Serialize() => new(DisplayName, 0);
+            public override MicId Id { get; }
+            public override SerializedMic Serialize() => new(Id);
         }
     }
 }

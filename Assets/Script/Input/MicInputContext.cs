@@ -91,13 +91,16 @@ namespace YARG.Input
             foreach (var candidate in _connectedDevices)
             {
                 if (_devices.Contains(candidate)) continue;
-                var candidateIdentity = candidate.Serialize();
-                if (candidateIdentity.BaseName != identity.BaseName || candidateIdentity.Channel != identity.Channel)
+                if (!identity.Id.MatchesInput(candidate.Id)) continue;
+                // Old name-only bindings may share a name with an explicitly reserved singer.
+                if (identity.EndpointId == null && candidate.Id.EndpointId != null &&
+                    Array.Exists(_slotIdentities, saved => saved.Id == candidate.Id))
                     continue;
 
                 // Reacquire only this song's existing slot, including after audio settings
                 // recreate devices. New bindings cannot add singers partway through a replay.
                 _devices[slot] = candidate;
+                _slotIdentities[slot] = candidate.Serialize();
                 if (_recording)
                 {
                     StartRecording(candidate);

@@ -368,7 +368,7 @@ namespace YARG.Menu.ProfileList
 
                 if (PlayerDeviceInfo.UsesIndependentMicrophones(player.Profile) &&
                     player.DeviceInfo.Microphones.Count + player.DeviceInfo.UnresolvedMicrophones.Count >= VocalsEngineParameters.MAX_PARTY_MIC_COUNT &&
-                    !player.DeviceInfo.UnresolvedMicrophones.Any(mic => mic.BaseName == device.Name && mic.Channel == device.Channel))
+                    !player.DeviceInfo.HasSavedMicrophone(device.Id))
                 {
                     DialogManager.Instance.ShowMessage(GameMode.Vocals.ToLocalizedName(),
                         Localize.Key("Menu.DifficultySelect.PartyMicLimit"));
@@ -376,7 +376,7 @@ namespace YARG.Menu.ProfileList
                 }
                 if (claimedMic != null)
                 {
-                    return claimant.DeviceInfo.TransferMicrophoneTo(claimedMic, player.DeviceInfo);
+                    return claimant.DeviceInfo.TransferMicrophoneTo(claimedMic, player.DeviceInfo, matchSavedBinding);
                 }
 
                 var created = GlobalAudioHandler.CreateInputDevice(device);
@@ -393,7 +393,7 @@ namespace YARG.Menu.ProfileList
                     var savedBinding = claimant.DeviceInfo.UnresolvedMicrophones.First(saved => saved.Id == device.Id);
                     claimant.DeviceInfo.RemoveMicrophone(savedBinding);
                 }
-                player.DeviceInfo.AddMicrophone(created);
+                player.DeviceInfo.AddMicrophone(created, matchSavedBinding);
                 return true;
             }
 
@@ -440,6 +440,7 @@ namespace YARG.Menu.ProfileList
             }
 
             var inputsBySavedId = mics.ToLookup(mic => mic.Id);
+            var connectedIds = mics.Select(m => m.Id).ToArray();
             int addedCount = 0;
             foreach (var mic in mics)
             {
@@ -450,9 +451,10 @@ namespace YARG.Menu.ProfileList
                     continue;
                 }
 
+                string name = MicrophoneWatcher.GetDisplayName(mic.DisplayName, mic.Id, connectedIds);
                 var text = (existingUser is null)
-                    ? mic.DisplayName
-                    : Localize.KeyFormat("Menu.ProfileList.StealDevice", mic.DisplayName, existingUser.Profile.Name);
+                    ? name
+                    : Localize.KeyFormat("Menu.ProfileList.StealDevice", name, existingUser.Profile.Name);
 
                 dialog.AddListButton(text, () =>
                 {

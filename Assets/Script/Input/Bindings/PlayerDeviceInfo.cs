@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Switch;
 using UnityEngine.InputSystem.Utilities;
+using YARG.Audio.BASS.Wasapi;
 using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Game;
@@ -227,42 +228,54 @@ namespace YARG.Input
 
         public bool ResolveMicrophones()
         {
-            if (UsesIndependentMicrophones(Profile))
-            {
-                bool changed = MicrophoneConnectionRecovery.Resolve(_microphones, _unresolvedMics,
-                    GlobalAudioHandler.GetInputDevice);
-                if (changed) GetPaneForThisProfile()?.RefreshMicrophones();
-                return changed;
-            }
-
             bool resolvedAny = false;
-
-            for (int i = _unresolvedMics.Count - 1; i >= 0; i--)
+            List<InputDeviceInfo> available = null;
+            for (int i = 0; i < _unresolvedMics.Count;)
             {
-                var mic = _unresolvedMics[i];
-                if (IsClaimedByAnotherPlayer(mic.Id))
+                var binding = _unresolvedMics[i].Id;
+                MicDevice device = null;
+                bool unique = binding.EndpointId != null;
+                if (unique)
                 {
-                    _unresolvedMics.RemoveAt(i);
+                    var input = new InputDeviceInfo(-1, binding.BaseName, binding.Channel,
+                        binding.Channel + 1, binding.EndpointId);
+                    var owner = PlayerContainer.GetMicrophoneUser(input, true, out var live);
+                    if (live == null && (owner == null || owner.DeviceInfo == this))
+                    {
+                        device = GlobalAudioHandler.GetInputDevice(binding);
+                    }
+                }
+                else
+                {
+                    // Adopt one free input per old name/channel binding. Leave explicitly bound endpoints reserved.
+                    available ??= GlobalAudioHandler.GetAllInputDevices();
+                    foreach (var input in available)
+                    {
+                        if (!MatchesMicrophoneBinding(binding, input.Id) ||
+                            _microphones.Any(mic => mic.MatchesInputDevice(input)) ||
+                            (input.Id.EndpointId != null && _unresolvedMics.Any(saved => saved.Id == input.Id)))
+                            continue;
+
+                        unique = input.Id.EndpointId != null || available.Count(other => other.Id == input.Id) == 1;
+                        var owner = PlayerContainer.GetMicrophoneUser(input, unique, out var live);
+                        if (live != null || (owner != null && owner.DeviceInfo != this)) continue;
+                        device = GlobalAudioHandler.CreateInputDevice(input);
+                        if (device != null) break;
+                    }
+                }
+
+                if (device == null)
+                {
+                    i++;
                     continue;
                 }
-
-                var device = GlobalAudioHandler.GetInputDevice(mic.Id);
-                if (device != null)
-                {
-                    _unresolvedMics.RemoveAt(i);
-                    _microphones.Add(device);
-                    resolvedAny = true;
-                }
+                _unresolvedMics.RemoveAt(i);
+                ClaimMicrophone(device, unique);
+                resolvedAny = true;
             }
 
             if (resolvedAny) GetPaneForThisProfile()?.RefreshMicrophones();
             return resolvedAny;
-        }
-
-        private bool IsClaimedByAnotherPlayer(MicId id)
-        {
-            return PlayerContainer.Players.Any(p => !p.IsReplay && !UsesIndependentMicrophones(p.Profile) &&
-                p.DeviceInfo != this && p.DeviceInfo.ContainsMicrophone(id));
         }
 
         public bool DisconnectUnavailableMicrophones()
@@ -270,6 +283,16 @@ namespace YARG.Input
             bool changed = MicrophoneConnectionRecovery.DisconnectUnavailable(_microphones, _unresolvedMics);
             if (changed) GetPaneForThisProfile()?.RefreshMicrophones();
             return changed;
+        }
+
+        public bool HasSavedMicrophone(MicId input) =>
+            _unresolvedMics.Any(saved => MatchesMicrophoneBinding(saved.Id, input));
+
+        private static bool MatchesMicrophoneBinding(MicId binding, MicId input)
+        {
+            var comparison = BassWasapiOutput.IsWasapiDevice(input.BaseName)
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return binding.MatchesInput(input, comparison);
         }
 
         public void ReleaseMicrophones()
@@ -822,35 +845,43 @@ namespace YARG.Input
             _menuInputAggregator.UpdateForFrame(updateTime);
         }
 
-        public void AddMicrophone(MicDevice microphone)
+        public void AddMicrophone(MicDevice microphone, bool unique = false)
         {
-            if (_microphones.Contains(microphone))
-            {
-                return;
-            }
+            if (_microphones.Contains(microphone)) return;
 
-            _microphones.Add(microphone);
-
-            // Identical devices share a saved name/channel; resolving one consumes one slot.
-            int unresolvedIndex = _unresolvedMics.FindIndex(m => m.Id == microphone.Id);
-            if (unresolvedIndex >= 0) _unresolvedMics.RemoveAt(unresolvedIndex);
+            var id = microphone.Id;
+            int saved = _unresolvedMics.FindIndex(m => m.Id == id);
+            if (saved < 0) saved = _unresolvedMics.FindIndex(m => MatchesMicrophoneBinding(m.Id, id));
+            if (saved >= 0) _unresolvedMics.RemoveAt(saved);
+            ClaimMicrophone(microphone, unique);
         }
 
-        public bool TransferMicrophoneTo(MicDevice microphone, PlayerDeviceInfo recipient)
+        private void ClaimMicrophone(MicDevice microphone, bool unique)
         {
-            if (!_microphones.Remove(microphone))
+            _microphones.Add(microphone);
+            // Without a persistent ID, another copy of the same saved binding can be a different mic.
+            if (!unique && microphone.Id.EndpointId == null) return;
+            if (microphone.Id.EndpointId != null)
+                _unresolvedMics.RemoveAll(m => m.Id == microphone.Id);
+            foreach (var player in PlayerContainer.Players)
             {
-                return false;
+                if (!player.IsReplay && player.DeviceInfo != this)
+                    player.DeviceInfo._unresolvedMics.RemoveAll(m => m.Id == microphone.Id);
             }
+        }
 
-            recipient.AddMicrophone(microphone);
+        public bool TransferMicrophoneTo(MicDevice microphone, PlayerDeviceInfo recipient, bool unique = false)
+        {
+            if (!_microphones.Remove(microphone)) return false;
+
+            recipient.AddMicrophone(microphone, unique);
             GetPaneForThisProfile()?.RefreshMicrophones();
             return true;
         }
 
         public void OnMicrophoneAdded(MicId id)
         {
-            if (!_unresolvedMics.Any(m => m.Id == id))
+            if (!_unresolvedMics.Any(m => MatchesMicrophoneBinding(m.Id, id)))
             {
                 return;
             }
