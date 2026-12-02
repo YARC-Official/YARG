@@ -83,7 +83,8 @@ namespace YARG.Menu.ScoreScreen
 
         private bool _analyzingReplay;
         private bool _restartingSong;
-        private bool _showAdvancedStats;
+        private ScoreCardStatsView _statsView = ScoreCardStatsView.Basic;
+        private bool _leaderboardAvailable;
         private bool _offsetModified;
         private int _humanPlayerCount;
         private string _songHashKey;
@@ -200,6 +201,19 @@ namespace YARG.Menu.ScoreScreen
             int fcCount = 0;
             int highScoreCount = 0;
 
+            // Replays aren't recorded to the score database, so there's nothing to show a leaderboard for
+            _leaderboardAvailable = !GlobalVariables.State.IsReplay;
+            var songHash = GlobalVariables.State.CurrentSong.Hash;
+
+            Dictionary<Instrument, HashSet<Guid>> highlightedPlayersByInstrument = null;
+            if (_leaderboardAvailable)
+            {
+                highlightedPlayersByInstrument = scoreScreenStats.PlayerScores
+                    .Where(score => !score.Player.Profile.IsBot)
+                    .GroupBy(score => score.Player.Profile.CurrentInstrument)
+                    .ToDictionary(group => group.Key, group => group.Select(score => score.Player.Profile.Id).ToHashSet());
+            }
+
             foreach (var score in scoreScreenStats.PlayerScores)
             {
                 // Bots don't get vox
@@ -251,6 +265,14 @@ namespace YARG.Menu.ScoreScreen
 
                 Debug.Assert(card != null, $"ScoreCard not initialized for GameMode: {score.Player.Profile.GameMode}");
                 card.SetCardContents();
+
+                if (_leaderboardAvailable)
+                {
+                    var highlightedPlayerIds = highlightedPlayersByInstrument.TryGetValue(
+                        score.Player.Profile.CurrentInstrument, out var ids) ? ids : new HashSet<Guid>();
+                    card.SetLeaderboardData(songHash, highlightedPlayerIds);
+                }
+
                 _scoreCards.Add(card);
             }
 
@@ -578,23 +600,52 @@ namespace YARG.Menu.ScoreScreen
             card?.ScrollStats(delta);
         }
 
-        private void ToggleAdvancedStats()
+        private void CycleStatsView()
         {
-            _showAdvancedStats = !_showAdvancedStats;
+            _statsView = GetNextStatsView(_statsView);
             UpdateShowAdvancedButton();
 
             foreach (var scoreCard in _scoreCards)
             {
-                scoreCard.SetAdvancedStatsShown(_showAdvancedStats);
+                scoreCard.SetStatsView(_statsView);
             }
 
             UpdateNavigationScheme(true);
         }
 
+        private ScoreCardStatsView GetNextStatsView(ScoreCardStatsView current)
+        {
+            bool hasAdvancedStats = HasAdvancedStatsCard();
+
+            if (current == ScoreCardStatsView.Basic && _leaderboardAvailable)
+            {
+                return ScoreCardStatsView.Leaderboard;
+            }
+
+            if (current != ScoreCardStatsView.Advanced && hasAdvancedStats)
+            {
+                return ScoreCardStatsView.Advanced;
+            }
+
+            return ScoreCardStatsView.Basic;
+        }
+
+        private bool HasAdvancedStatsCard()
+        {
+            return _scoreCards.Any(card => card is not ScoreCard<VocalsStats>);
+        }
+
         private void UpdateShowAdvancedButton()
         {
-            var key = _showAdvancedStats ? "Menu.ScoreScreen.HideAdvanced" : "Menu.ScoreScreen.ShowAdvanced";
-            _showAdvancedButtonEntry = new NavigationScheme.Entry(MenuAction.Orange, key, ToggleAdvancedStats);
+            // Always label the button after the tab it's about to switch to, so the
+            // Basic -> Leaderboard -> Advanced -> Basic cycle reads consistently.
+            var key = GetNextStatsView(_statsView) switch
+            {
+                ScoreCardStatsView.Basic       => "Menu.ScoreScreen.ShowBasic",
+                ScoreCardStatsView.Leaderboard => "Menu.ScoreScreen.ShowLeaderboard",
+                _                               => "Menu.ScoreScreen.ShowAdvanced",
+            };
+            _showAdvancedButtonEntry = new NavigationScheme.Entry(MenuAction.Orange, key, CycleStatsView);
         }
 
         private void ToggleOffsetToJson()
@@ -681,7 +732,7 @@ namespace YARG.Menu.ScoreScreen
                 buttons.Add(_addFavoriteButtonEntry);
             }
 
-            if (_scoreCards.Any(card => card is not ScoreCard<VocalsStats>))
+            if (_leaderboardAvailable || HasAdvancedStatsCard())
             {
                 buttons.Add(_showAdvancedButtonEntry);
             }
@@ -699,7 +750,7 @@ namespace YARG.Menu.ScoreScreen
                 _                                                => false,
             };
 
-            if (showMeanOffset && _showAdvancedStats)
+            if (showMeanOffset && _statsView == ScoreCardStatsView.Advanced)
             {
                 buttons.Add(_toggleOffsetEntry);
             }

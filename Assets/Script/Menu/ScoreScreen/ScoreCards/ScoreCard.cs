@@ -1,21 +1,32 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.UI;
 using YARG.Helpers.Extensions;
+using YARG.Core;
 using YARG.Core.Engine;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
+using YARG.Core.Song;
 using YARG.Gameplay.HUD;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
+using YARG.Scores;
 using YARG.Settings;
 
 namespace YARG.Menu.ScoreScreen
 {
+    public enum ScoreCardStatsView
+    {
+        Basic,
+        Leaderboard,
+        Advanced
+    }
+
     public abstract class ScoreCard<T> : MonoBehaviour, IScoreCard<T> where T : BaseStats
     {
         private const int OFFSET_HISTOGRAM_BIN_COUNT = 35;
@@ -25,6 +36,32 @@ namespace YARG.Menu.ScoreScreen
         private const float OFFSET_HISTOGRAM_AXIS_LABEL_HEIGHT = 22f;
         private const float OFFSET_HISTOGRAM_AXIS_FONT_SIZE = 20f;
         private const float OFFSET_HISTOGRAM_HORIZONTAL_MARGIN = 54f;
+
+        private const float LEADERBOARD_ROW_HEIGHT = 32f;
+        private const float LEADERBOARD_ROW_SPACING = 12f;
+        private const float LEADERBOARD_ROW_INNER_SPACING = 8f;
+        private const float LEADERBOARD_ICON_SIZE = 28f;
+        private const float LEADERBOARD_PERCENT_WIDTH = 64f;
+        private const float LEADERBOARD_SCORE_WIDTH = 96f;
+        private const float LEADERBOARD_SECTION_PADDING_HORIZONTAL = 24f;
+        private const float LEADERBOARD_SECTION_PADDING_TOP = 12f;
+
+        // Matches the style of the other section headers on the card (e.g. "PERFORMANCE",
+        // "NOTE OFFSETS"), which are plain uppercase labels rather than a shared component.
+        private const float SECTION_HEADER_FONT_SIZE = 20f;
+        private const float SECTION_HEADER_HEIGHT = 50f;
+        private static readonly Color SECTION_HEADER_COLOR = new Color(0.8509804f, 0.8509804f, 1f, 1f);
+
+        // Matches NavigationTextColorizer's selected-item color, used elsewhere in the
+        // main menu (e.g. the Quickplay button) to indicate focus/selection.
+        private static readonly Color LEADERBOARD_HIGHLIGHT_COLOR = new Color32(0xFF, 0xD4, 0x3A, 0xFF);
+
+        // Used for another player's just-played entry showing up on this card's leaderboard
+        // (e.g. they played the same instrument this session). Matches the "done" accent color
+        // from DifficultySelectMenu, kept distinct from the yellow "this is you" highlight.
+        private static readonly Color LEADERBOARD_SESSION_HIGHLIGHT_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
+
+        private static readonly Dictionary<Difficulty, Sprite> _leaderboardDifficultyIcons = new();
 
         [SerializeField]
         private ModifierIcon _modifierIconPrefab;
@@ -114,6 +151,12 @@ namespace YARG.Menu.ScoreScreen
         private TextMeshProUGUI _offsetHistogramRightAxisLabel;
         private readonly List<RectTransform> _offsetHistogramBarPool = new();
 
+        private GameObject _leaderboardSectionObject;
+        private RectTransform _leaderboardSectionRect;
+        private TextMeshProUGUI _leaderboardTitleLabel;
+        private TextMeshProUGUI _leaderboardEmptyLabel;
+        private readonly List<LeaderboardRowHandles> _leaderboardRowPool = new();
+
         protected bool  IsHighScore;
         protected T     Stats;
         protected bool  IsReplay;
@@ -148,15 +191,7 @@ namespace YARG.Menu.ScoreScreen
             }
 
             // Set percent
-            if (SettingsManager.Settings.ShowPercentDecimals.Value)
-            {
-                var percent = Mathf.Floor(Stats.Percent * 1000f) / 10f;
-                _accuracyPercent.text = $"{percent:0.0}%";
-            }
-            else
-            {
-                _accuracyPercent.text = $"{Mathf.FloorToInt(Stats.Percent * 100f)}%";
-            }
+            _accuracyPercent.text = FormatPercent(Stats.Percent);
 
             // Set background and foreground colors
             if (Player.Profile.IsBot)
@@ -277,6 +312,283 @@ namespace YARG.Menu.ScoreScreen
             _modifiersUsedTag.gameObject.SetActive(nonEngineModifiersUsed);
             _modifiersUsedContainer.gameObject.SetActive(anyModifiersUsed);
             _modifiersUsedSeparator.gameObject.SetActive(anyModifiersUsed);
+        }
+
+        /// <summary>
+        /// Populates this card's embedded Leaderboard tab with every local score saved
+        /// for this card's song/instrument. Not called for replays, since those aren't saved to the database.
+        /// </summary>
+        public void SetLeaderboardData(HashWrapper songChecksum, IReadOnlyCollection<Guid> highlightedPlayerIds)
+        {
+            var entries = ScoreContainer.GetSongLeaderboard(songChecksum, Player.Profile.CurrentInstrument);
+            BuildLeaderboard(entries, highlightedPlayerIds);
+        }
+
+        private void BuildLeaderboard(IReadOnlyList<LeaderboardEntryRecord> entries,
+            IReadOnlyCollection<Guid> highlightedPlayerIds)
+        {
+            if (!TryGetLeaderboardSection(out var sectionContainer, out int insertIndex))
+            {
+                return;
+            }
+
+            EnsureLeaderboardLayout(sectionContainer, insertIndex);
+
+            // A player can appear multiple times in the leaderboard (one row per past play), so
+            // highlighting every row that matches a highlighted player's ID would mark all of
+            // their history, not just the entry from this session. Only highlight each player's
+            // most recently recorded entry (highest auto-increment ID = newest row).
+            var latestEntryIdByPlayer = new Dictionary<Guid, int>();
+            foreach (var entry in entries)
+            {
+                if (!highlightedPlayerIds.Contains(entry.PlayerId))
+                {
+                    continue;
+                }
+
+                if (!latestEntryIdByPlayer.TryGetValue(entry.PlayerId, out int latestId) || entry.Id > latestId)
+                {
+                    latestEntryIdByPlayer[entry.PlayerId] = entry.Id;
+                }
+            }
+
+            // Collapse full play history down to one row per player (their best score), except for
+            // whoever just played this round: they also keep their previous personal best alongside
+            // their just-played entry, so the comparison is visible whether or not they beat it.
+            var idsToShowByPlayer = new Dictionary<Guid, HashSet<int>>();
+            foreach (var group in entries.GroupBy(e => e.PlayerId))
+            {
+                var idsToShow = new HashSet<int>();
+
+                if (highlightedPlayerIds.Contains(group.Key) &&
+                    latestEntryIdByPlayer.TryGetValue(group.Key, out int latestId))
+                {
+                    idsToShow.Add(latestId);
+
+                    // Entries are ordered best-first, so the first entry in the group that isn't
+                    // the just-played one is this player's previous best.
+                    var previousBest = group.FirstOrDefault(e => e.Id != latestId);
+                    if (previousBest != null)
+                    {
+                        idsToShow.Add(previousBest.Id);
+                    }
+                }
+                else
+                {
+                    idsToShow.Add(group.First().Id);
+                }
+
+                idsToShowByPlayer[group.Key] = idsToShow;
+            }
+
+            var displayedEntries = entries.Where(e => idsToShowByPlayer[e.PlayerId].Contains(e.Id)).ToList();
+
+            for (int i = 0; i < displayedEntries.Count; i++)
+            {
+                var entry = displayedEntries[i];
+                bool isLatestEntry = latestEntryIdByPlayer.TryGetValue(entry.PlayerId, out int latestEntryId) &&
+                    entry.Id == latestEntryId;
+                // Distinguish "this is you" (yellow) from "someone else who also just played
+                // this instrument this session" (blue), so your own entry stands out clearly
+                // even when other players' just-played entries show up on your leaderboard too.
+                bool isOwnHighlight = isLatestEntry && entry.PlayerId == Player.Profile.Id;
+                bool isOtherSessionHighlight = isLatestEntry && !isOwnHighlight;
+                var row = GetOrCreateLeaderboardRow(i);
+
+                row.Label.text = isOwnHighlight
+                    ? $"{ColorizeHighlight($"{i + 1}.")} {ColorizeHighlight(entry.PlayerName)}"
+                    : isOtherSessionHighlight
+                        ? $"{ColorizeSessionHighlight($"{i + 1}.")} {ColorizeSessionHighlight(entry.PlayerName)}"
+                        : $"{ColorizeSecondary($"{i + 1}.")} {ColorizeSecondary(entry.PlayerName)}";
+                row.Score.text = isOwnHighlight
+                    ? ColorizeHighlight(entry.Score.ToString("N0"))
+                    : isOtherSessionHighlight
+                        ? ColorizeSessionHighlight(entry.Score.ToString("N0"))
+                        : ColorizeSecondary(entry.Score.ToString("N0"));
+                // Percent keeps its original two-tier coloring (FC gold takes priority, otherwise
+                // primary/secondary) regardless of the session highlight, since it's also used to
+                // call out full combos and shouldn't be overridden by the "also played now" accent.
+                row.Percent.text = entry.IsFc
+                    ? $"<color=#{ColorUtility.ToHtmlStringRGB(InstrumentDifficultyView.FcGold)}>{FormatPercent(entry.GetPercent())}</color>"
+                    : isOwnHighlight
+                        ? ColorizePrimary(FormatPercent(entry.GetPercent()))
+                        : ColorizeSecondary(FormatPercent(entry.GetPercent()));
+                row.DifficultyIcon.sprite = GetLeaderboardDifficultyIcon(entry.Difficulty);
+                row.Root.gameObject.SetActive(true);
+            }
+
+            for (int i = displayedEntries.Count; i < _leaderboardRowPool.Count; i++)
+            {
+                _leaderboardRowPool[i].Root.gameObject.SetActive(false);
+            }
+
+            _leaderboardEmptyLabel.gameObject.SetActive(displayedEntries.Count == 0);
+        }
+
+        private bool TryGetLeaderboardSection(out Transform sectionContainer, out int insertIndex)
+        {
+            sectionContainer = null;
+            insertIndex = 0;
+
+            if (_statsRect == null || _statsRect.content == null || _basicStatsRect == null)
+            {
+                return false;
+            }
+
+            sectionContainer = _basicStatsRect.parent == null ? _statsRect.content : _basicStatsRect.parent;
+            insertIndex = _basicStatsRect.GetSiblingIndex() + 1;
+            return true;
+        }
+
+        private void EnsureLeaderboardLayout(Transform sectionContainer, int insertIndex)
+        {
+            if (_leaderboardSectionObject == null)
+            {
+                CreateLeaderboardLayout();
+            }
+
+            _leaderboardSectionRect.SetParent(sectionContainer, false);
+            _leaderboardSectionRect.SetSiblingIndex(insertIndex);
+        }
+
+        private void CreateLeaderboardLayout()
+        {
+            _leaderboardSectionObject = new GameObject("Leaderboard", typeof(RectTransform),
+                typeof(VerticalLayoutGroup), typeof(LayoutElement), typeof(ContentSizeFitter));
+            _leaderboardSectionRect = (RectTransform) _leaderboardSectionObject.transform;
+
+            // Explicitly stretch to the parent's full width and pin to the top, mirroring the
+            // Basic/Advanced sections. The section list above this one doesn't reliably control
+            // the size/position of a sibling inserted here at runtime, so this can't be left to
+            // whatever default RectTransform a freshly created GameObject happens to get.
+            _leaderboardSectionRect.anchorMin = new Vector2(0f, 1f);
+            _leaderboardSectionRect.anchorMax = new Vector2(1f, 1f);
+            _leaderboardSectionRect.pivot = new Vector2(0.5f, 1f);
+            _leaderboardSectionRect.anchoredPosition = Vector2.zero;
+            _leaderboardSectionRect.sizeDelta = new Vector2(0f, _leaderboardSectionRect.sizeDelta.y);
+
+            var sizeFitter = _leaderboardSectionObject.GetComponent<ContentSizeFitter>();
+            sizeFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            sizeFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var layoutGroup = _leaderboardSectionObject.GetComponent<VerticalLayoutGroup>();
+            layoutGroup.childAlignment = TextAnchor.UpperLeft;
+            layoutGroup.spacing = LEADERBOARD_ROW_SPACING;
+            layoutGroup.padding = new RectOffset((int) LEADERBOARD_SECTION_PADDING_HORIZONTAL,
+                (int) LEADERBOARD_SECTION_PADDING_HORIZONTAL, (int) LEADERBOARD_SECTION_PADDING_TOP, 0);
+            layoutGroup.childControlWidth = true;
+            layoutGroup.childControlHeight = true;
+            layoutGroup.childForceExpandWidth = true;
+            layoutGroup.childForceExpandHeight = false;
+
+            _leaderboardTitleLabel = CreateSectionHeaderLabel(_leaderboardSectionRect, "Header");
+            _leaderboardTitleLabel.text = Localize.Key("Menu.ScoreScreen.Leaderboard");
+
+            _leaderboardEmptyLabel = CreateHistogramLabel(_leaderboardSectionRect, "Empty State",
+                TextAlignmentOptions.Left);
+            _leaderboardEmptyLabel.text = Localize.Key("Menu.ScoreScreen.NoLeaderboardScores");
+            _leaderboardEmptyLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = LEADERBOARD_ROW_HEIGHT;
+
+            var emptyLabelRect = (RectTransform) _leaderboardEmptyLabel.transform;
+            emptyLabelRect.anchorMin = new Vector2(0f, 1f);
+            emptyLabelRect.anchorMax = new Vector2(1f, 1f);
+            emptyLabelRect.pivot = new Vector2(0.5f, 1f);
+
+            _leaderboardSectionObject.SetActive(false);
+        }
+
+        private LeaderboardRowHandles GetOrCreateLeaderboardRow(int index)
+        {
+            while (_leaderboardRowPool.Count <= index)
+            {
+                var rowObject = new GameObject($"Row {_leaderboardRowPool.Count}", typeof(RectTransform),
+                    typeof(LayoutElement), typeof(HorizontalLayoutGroup));
+                var rowRect = (RectTransform) rowObject.transform;
+                rowRect.SetParent(_leaderboardSectionRect, false);
+
+                // Same explicit top-stretch fallback as the section root itself, so the row
+                // has a sane full-width starting point even before the parent layout group
+                // (re)positions it.
+                rowRect.anchorMin = new Vector2(0f, 1f);
+                rowRect.anchorMax = new Vector2(1f, 1f);
+                rowRect.pivot = new Vector2(0.5f, 1f);
+
+                var rowLayoutElement = rowObject.GetComponent<LayoutElement>();
+                rowLayoutElement.preferredHeight = LEADERBOARD_ROW_HEIGHT;
+                rowLayoutElement.minHeight = LEADERBOARD_ROW_HEIGHT;
+
+                var rowLayoutGroup = rowObject.GetComponent<HorizontalLayoutGroup>();
+                rowLayoutGroup.childAlignment = TextAnchor.MiddleLeft;
+                rowLayoutGroup.spacing = LEADERBOARD_ROW_INNER_SPACING;
+                rowLayoutGroup.childControlWidth = true;
+                rowLayoutGroup.childControlHeight = true;
+                rowLayoutGroup.childForceExpandWidth = false;
+                rowLayoutGroup.childForceExpandHeight = true;
+
+                // Rank + player name, on the left. Flexible width fills whatever space the
+                // fixed-width icon, percent, and score columns don't use. Long names are
+                // truncated with an ellipsis instead of overflowing into the other columns.
+                var label = CreateHistogramLabel(rowRect, "Label", TextAlignmentOptions.Left);
+                label.overflowMode = TextOverflowModes.Ellipsis;
+                var labelLayoutElement = label.gameObject.AddComponent<LayoutElement>();
+                labelLayoutElement.flexibleWidth = 1f;
+
+                // Difficulty badge, between the name and the percent/score.
+                var iconObject = new GameObject("DifficultyIcon", typeof(RectTransform), typeof(Image),
+                    typeof(LayoutElement));
+                iconObject.transform.SetParent(rowRect, false);
+                var icon = iconObject.GetComponent<Image>();
+                icon.preserveAspect = true;
+                icon.raycastTarget = false;
+                var iconLayoutElement = iconObject.GetComponent<LayoutElement>();
+                iconLayoutElement.preferredWidth = LEADERBOARD_ICON_SIZE;
+                iconLayoutElement.flexibleWidth = 0f;
+
+                // Percent and score, inline after the icon on the right.
+                var percent = CreateHistogramLabel(rowRect, "Percent", TextAlignmentOptions.Right);
+                var percentLayoutElement = percent.gameObject.AddComponent<LayoutElement>();
+                percentLayoutElement.preferredWidth = LEADERBOARD_PERCENT_WIDTH;
+                percentLayoutElement.flexibleWidth = 0f;
+
+                var score = CreateHistogramLabel(rowRect, "Score", TextAlignmentOptions.Right);
+                var scoreLayoutElement = score.gameObject.AddComponent<LayoutElement>();
+                scoreLayoutElement.preferredWidth = LEADERBOARD_SCORE_WIDTH;
+                scoreLayoutElement.flexibleWidth = 0f;
+
+                _leaderboardRowPool.Add(new LeaderboardRowHandles(rowRect, label, icon, percent, score));
+            }
+
+            return _leaderboardRowPool[index];
+        }
+
+        private static Sprite GetLeaderboardDifficultyIcon(Difficulty difficulty)
+        {
+            if (!_leaderboardDifficultyIcons.TryGetValue(difficulty, out var sprite))
+            {
+                _leaderboardDifficultyIcons[difficulty] = sprite =
+                    Addressables.LoadAssetAsync<Sprite>($"DifficultyIcons[{difficulty}]").WaitForCompletion();
+            }
+
+            return sprite;
+        }
+
+        private readonly struct LeaderboardRowHandles
+        {
+            public readonly RectTransform   Root;
+            public readonly TextMeshProUGUI Label;
+            public readonly Image           DifficultyIcon;
+            public readonly TextMeshProUGUI Percent;
+            public readonly TextMeshProUGUI Score;
+
+            public LeaderboardRowHandles(RectTransform root, TextMeshProUGUI label, Image difficultyIcon,
+                TextMeshProUGUI percent, TextMeshProUGUI score)
+            {
+                Root = root;
+                Label = label;
+                DifficultyIcon = difficultyIcon;
+                Percent = percent;
+                Score = score;
+            }
         }
 
         private void BuildOffsetHistogram()
@@ -541,6 +853,41 @@ namespace YARG.Menu.ScoreScreen
             return bins;
         }
 
+        // Matches the look of the card's other static section headers ("PERFORMANCE",
+        // "NOTE OFFSETS"), which use the player name's font asset at a larger, uppercase, centered style.
+        private TextMeshProUGUI CreateSectionHeaderLabel(Transform parent, string name)
+        {
+            var labelObject = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI),
+                typeof(LayoutElement));
+            labelObject.transform.SetParent(parent, false);
+
+            var labelRect = (RectTransform) labelObject.transform;
+            labelRect.anchorMin = new Vector2(0f, 1f);
+            labelRect.anchorMax = new Vector2(1f, 1f);
+            labelRect.pivot = new Vector2(0.5f, 1f);
+
+            var label = labelObject.GetComponent<TextMeshProUGUI>();
+            label.font = _playerName.font;
+            label.fontSharedMaterial = _playerName.fontSharedMaterial;
+            label.fontSize = SECTION_HEADER_FONT_SIZE;
+            label.fontStyle = FontStyles.UpperCase;
+            label.color = SECTION_HEADER_COLOR;
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.richText = true;
+            label.raycastTarget = false;
+
+            // Both min and preferred height must be set (matching the real "PERFORMANCE"/
+            // "NOTE OFFSETS" headers elsewhere on the card); otherwise the layout group falls
+            // back to the TMP label's own auto-computed preferred height, which is shorter
+            // than the other section headers and throws off the title's vertical spacing.
+            var headerLayoutElement = labelObject.GetComponent<LayoutElement>();
+            headerLayoutElement.minHeight = SECTION_HEADER_HEIGHT;
+            headerLayoutElement.preferredHeight = SECTION_HEADER_HEIGHT;
+
+            return label;
+        }
+
         private TextMeshProUGUI CreateHistogramLabel(Transform parent, string name, TextAlignmentOptions alignment)
         {
             var labelObject = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -549,6 +896,7 @@ namespace YARG.Menu.ScoreScreen
             var label = labelObject.GetComponent<TextMeshProUGUI>();
             label.font = _averageOffset.font;
             label.fontSharedMaterial = _averageOffset.fontSharedMaterial;
+            label.fontSize = _averageOffset.fontSize;
             label.color = _averageOffset.color;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.richText = true;
@@ -616,6 +964,31 @@ namespace YARG.Menu.ScoreScreen
             return $"<font-weight=500><color=#7D7DA3>{s}</color></font-weight>";
         }
 
+        private static string ColorizeHighlight(object s)
+        {
+            return $"<font-weight=600><color=#{ColorUtility.ToHtmlStringRGB(LEADERBOARD_HIGHLIGHT_COLOR)}>{s}</color></font-weight>";
+        }
+
+        private static string ColorizeSessionHighlight(object s)
+        {
+            return $"<font-weight=600><color=#{ColorUtility.ToHtmlStringRGB(LEADERBOARD_SESSION_HIGHLIGHT_COLOR)}>{s}</color></font-weight>";
+        }
+
+        /// <summary>
+        /// Formats a 0-1 accuracy value the same way everywhere it's shown, honoring the
+        /// "show percent decimals" setting.
+        /// </summary>
+        private static string FormatPercent(float percent)
+        {
+            if (SettingsManager.Settings.ShowPercentDecimals.Value)
+            {
+                var rounded = Mathf.Floor(percent * 1000f) / 10f;
+                return $"{rounded:0.0}%";
+            }
+
+            return $"{Mathf.FloorToInt(percent * 100f)}%";
+        }
+
         public void ScrollStats(float delta)
         {
             _statsRect.MoveVerticalInUnits(delta);
@@ -626,10 +999,16 @@ namespace YARG.Menu.ScoreScreen
             _statsRect.verticalNormalizedPosition = 1f;
         }
 
-        public virtual void SetAdvancedStatsShown(bool showAdvanced)
+        public virtual void SetStatsView(ScoreCardStatsView view)
         {
-            _advancedStatsRect.gameObject.SetActive(showAdvanced);
-            _basicStatsRect.gameObject.SetActive(!showAdvanced);
+            _basicStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Basic);
+            _advancedStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Advanced);
+
+            if (_leaderboardSectionObject != null)
+            {
+                _leaderboardSectionObject.SetActive(view == ScoreCardStatsView.Leaderboard);
+            }
+
             ScrollStatsToTop();
         }
 
@@ -641,7 +1020,8 @@ namespace YARG.Menu.ScoreScreen
         YargPlayer Player { get; }
         void ScrollStats(float delta);
         void SetCardContents();
-        void SetAdvancedStatsShown(bool showAdvanced);
+        void SetStatsView(ScoreCardStatsView view);
+        void SetLeaderboardData(HashWrapper songChecksum, IReadOnlyCollection<Guid> highlightedPlayerIds);
         Sprite GetInstrumentSprite();
     }
 }

@@ -58,6 +58,14 @@ namespace YARG.Scores
     }
 
     /// <summary>
+    /// Extended player score record that includes the joined player name, for use in leaderboards.
+    /// </summary>
+    public class LeaderboardEntryRecord : PlayerScoreRecord
+    {
+        public string PlayerName { get; set; }
+    }
+
+    /// <summary>
     /// The score database.
     /// </summary>
     /// <remarks>
@@ -559,6 +567,33 @@ namespace YARG.Scores
                     songChecksum.HashBytes,
                     playerId,
                     (int) instrument);
+        }
+
+        /// <summary>
+        /// Get every saved score for a specific song and instrument, joined with the player's name,
+        /// for use in a local leaderboard. Ordered highest first.
+        /// </summary>
+        public List<LeaderboardEntryRecord> QuerySongLeaderboard(
+            HashWrapper songChecksum,
+            Instrument instrument
+        )
+        {
+            string query =
+                @"SELECT ps.*, p.Name AS PlayerName
+                FROM PlayerScores ps
+                INNER JOIN GameRecords gr
+                    ON ps.GameRecordId = gr.Id
+                INNER JOIN Players p
+                    ON p.Id = ps.PlayerId
+                WHERE gr.SongChecksum = ?
+                    AND ps.Instrument = ?
+                    AND ps.IsReplay = 0
+                ORDER BY ps.Score DESC";
+
+            return Query<LeaderboardEntryRecord>(
+                query,
+                songChecksum.HashBytes,
+                (int) instrument);
         }
 
         public List<SongRecord> QueryMostPlayedSongs(int maxCount)

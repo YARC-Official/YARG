@@ -12,8 +12,14 @@ namespace YARG.Menu.ScoreScreen
                 .WaitForCompletion();
 
         // Vocals has no advanced stats
-        public override void SetAdvancedStatsShown(bool showAdvanced)
+        public override void SetStatsView(ScoreCardStatsView view)
         {
+            if (view == ScoreCardStatsView.Advanced)
+            {
+                return;
+            }
+
+            base.SetStatsView(view);
         }
     }
 }
