@@ -492,6 +492,7 @@ namespace YARG.Menu.DifficultySelect
                 CreateItem(label, selected, () =>
                 {
                     PickInstrument(CurrentPlayer.Profile, instrument, _possibleInstruments, _maxHarmonyIndex);
+                    FiltersMenu.ResetIntensityFiltersForProfile(CurrentPlayer.Profile);
                     UpdatePossibleDifficulties();
                     UpdatePossibleModifiers();
 

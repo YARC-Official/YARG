@@ -18,7 +18,7 @@ namespace YARG.Menu.Overshell
         OpenLane,
         SittingOut,
         Position,
-        /// <summary>Lists the player's settings categories/entries.</summary>
+        /// <summary>Lists the player's overshell settings.</summary>
         Settings,
         /// <summary>Generic picker submenu showing selectable values for a single chosen setting.</summary>
         SettingOptions,

@@ -46,6 +46,7 @@ namespace YARG.Player
 
         public static event OnPlayerAdded PlayerAdded;
         public static event OnPlayerRemoved PlayerRemoved;
+        public static event Action<YargProfile> ProfileChanged;
 
         /// <summary>
         /// A list of all of the profiles (taken or not).
@@ -274,6 +275,8 @@ namespace YARG.Player
         {
             if (IsProfileTaken(profile))
                 ActiveProfilesChanged();
+
+            ProfileChanged?.Invoke(profile);
         }
 
         public static YargPlayer GetPlayerFromProfile(YargProfile profile)

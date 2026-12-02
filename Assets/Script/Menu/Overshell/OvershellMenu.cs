@@ -11,7 +11,6 @@ using YARG.Core.Song;
 using YARG.Input;
 using YARG.Input.Bindings;
 using YARG.Localization;
-using YARG.Menu.Filters;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -234,6 +233,7 @@ namespace YARG.Menu.Overshell
                 Destroy(_profilesInUseCard.View.gameObject);
             }
 
+            _session.ClosePendingProfilePicker();
             _profilesInUseCard = null;
             _profilesInUseSlot = null;
 
@@ -259,8 +259,6 @@ namespace YARG.Menu.Overshell
 
             _session.Open(songs, currentSong, isCareer, isEverywhere, canEngage,
                 isDialogShowing: () => DialogManager.Instance.IsDialogShowing,
-                isProfilePickerOpen: () => _profilesInUseCard != null,
-                onGameModeChanged: FiltersMenu.ResetIntensityFiltersForProfile,
                 onSaveRequested: SaveProfiles);
         }
 
@@ -594,6 +592,13 @@ namespace YARG.Menu.Overshell
 
             if (!card.IsExpanded)
             {
+                bool openWithGreen = !context.Player.Profile.CanControlMenus && context.Action == MenuAction.Green;
+                if (openWithGreen)
+                {
+                    card.Expand();
+                    return true;
+                }
+
                 return IsMenuExitAction(context.Action) && _session.AnyEverywhereColumnOpen();
             }
 
@@ -734,7 +739,6 @@ namespace YARG.Menu.Overshell
             }
 
             var card = FinishJoin(model, replacedSlotIndex);
-            SaveProfiles(saveBindings: true);
             RefreshProfilePickers(card);
         }
 
@@ -807,6 +811,7 @@ namespace YARG.Menu.Overshell
                 _profilesInUseCard.View.DismissAndDestroy();
             }
 
+            _session.ClosePendingProfilePicker();
             _profilesInUseCard = null;
             _profilesInUseSlot = null;
         }

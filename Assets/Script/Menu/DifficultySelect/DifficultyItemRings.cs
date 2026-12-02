@@ -31,16 +31,20 @@ namespace YARG.Menu.DifficultySelect
         private const float ICON_DIM_UNFOCUSED = 0.3f;
 
         private const float RING_ROW_PADDING = 8f;
+        private const float ROW_VERTICAL_SPACING = 6f;
+        private const int MAX_RINGS_PER_ROW = 6;
         private const float RING_NATIVE_SIZE = 65f;
         private const float SELECTION_RIM_SIZE = 8f;
 
         /// <summary>
-        /// Clones the given ring into a centered horizontal group on a new
-        /// layout row below the text, and returns the created rings.
+        /// Clones the given ring into a centered horizontal group (wrapping into balanced rows when needed)
+        /// below the text, and returns the created rings.
         /// </summary>
         public DifficultyRing[] AttachRingRow(DifficultyRing template, int count,
             float size = 56f, float spacing = 10f)
         {
+            float rowHeight = RingRowHeight(size, count);
+
             // A direct child of the item root joins the VerticalLayoutGroup as
             // a real row; the LayoutElement height makes the item grow to fit.
             var row = new GameObject("RingRow", typeof(RectTransform), typeof(LayoutElement));
@@ -49,10 +53,13 @@ namespace YARG.Menu.DifficultySelect
             var rowRect = (RectTransform) row.transform;
             rowRect.SetParent(transform, false);
             rowRect.sizeDelta = new Vector2(
-                ((RectTransform) transform).sizeDelta.x, RingRowHeight(size));
+                ((RectTransform) transform).sizeDelta.x, rowHeight);
 
             var layout = row.GetComponent<LayoutElement>();
-            layout.minHeight = layout.preferredHeight = RingRowHeight(size);
+            layout.minHeight = layout.preferredHeight = rowHeight;
+
+            int rows = RowCount(count);
+            int perRow = (count + rows - 1) / rows;
 
             var rings = new DifficultyRing[count];
             for (int i = 0; i < count; i++)
@@ -60,13 +67,20 @@ namespace YARG.Menu.DifficultySelect
                 var ring = Instantiate(template, rowRect);
                 var rt = (RectTransform) ring.transform;
 
+                int rowIndex = i / perRow;
+                int colIndex = i % perRow;
+                int colsInThisRow = rowIndex == rows - 1 ? count - rowIndex * perRow : perRow;
+
+                float x = (colIndex - (colsInThisRow - 1) * 0.5f) * (size + spacing);
+                float y = ((rows - 1) * 0.5f - rowIndex) * (size + ROW_VERTICAL_SPACING);
+
                 // Normalize to the ring prefab's native 65x65 rect and scale
                 // uniformly, centered in the row.
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(65f, 65f);
                 rt.localScale = Vector3.one * (size / 65f);
-                rt.anchoredPosition = new Vector2((i - (count - 1) * 0.5f) * (size + spacing), 0f);
+                rt.anchoredPosition = new Vector2(x, y);
 
                 ring.gameObject.SetActive(true);
                 rings[i] = ring;
@@ -76,9 +90,26 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Height of the ring row added by <see cref="AttachRingRow"/> for rings of the given size.
+        /// Number of visual rows used to display <paramref name="count"/> rings.
         /// </summary>
-        public static float RingRowHeight(float size) => size + RING_ROW_PADDING;
+        public static int RowCount(int count)
+        {
+            if (count <= MAX_RINGS_PER_ROW)
+            {
+                return 1;
+            }
+
+            return (count + MAX_RINGS_PER_ROW - 1) / MAX_RINGS_PER_ROW;
+        }
+
+        /// <summary>
+        /// Height of the ring row added by <see cref="AttachRingRow"/> for <paramref name="count"/> rings of the given size.
+        /// </summary>
+        public static float RingRowHeight(float size, int count = 1)
+        {
+            int rows = RowCount(count);
+            return rows * size + (rows - 1) * ROW_VERTICAL_SPACING + RING_ROW_PADDING;
+        }
 
         /// <summary>
         /// Adds a ring per instrument showing its charted tier, marks the current instrument, and dims the other

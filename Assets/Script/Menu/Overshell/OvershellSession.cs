@@ -39,7 +39,7 @@ namespace YARG.Menu.Overshell
         public List<Difficulty> Difficulties { get; } = new();
 
         public ColumnState State => ViewStack.State;
-        public bool IsJoining => State == ColumnState.ProfilePicker;
+        public bool IsJoining => State == ColumnState.ProfilePicker && ViewStack.Depth == 0;
         public bool IsCollapsed => State == ColumnState.Main && (IsReady || IsManuallyCollapsed);
         public bool IsExpanded => !IsCollapsed;
         public bool IsAtTopLevel => ViewStack.IsAtTopLevel(IsReady);
@@ -81,11 +81,10 @@ namespace YARG.Menu.Overshell
 
         private Func<bool> _canEngage;
         private Func<bool> _isDialogShowing;
-        private Func<bool> _isProfilePickerOpen;
-        private Action<YargProfile> _onGameModeChanged;
         private Action<bool> _onSaveRequested;
         private IReadOnlyList<SongEntry> _songs;
         private bool _isCareer;
+        private int _pendingProfilePickerSlot = -1;
 
         public IReadOnlyList<OvershellColumnModel> Slots => _seating.Slots;
         public IReadOnlyList<Instrument> Instruments => _instruments;
@@ -123,7 +122,7 @@ namespace YARG.Menu.Overshell
 
         private bool IsJoinBlocked => !CanClickCards || IsFull || IsProfilePickerOpen;
         private bool IsDialogShowing => _isDialogShowing != null && _isDialogShowing();
-        private bool IsProfilePickerOpen => _isProfilePickerOpen != null && _isProfilePickerOpen();
+        private bool IsProfilePickerOpen => _pendingProfilePickerSlot >= 0;
 
         /// <summary>
         /// Raised after the seated columns, focus, or band status change.
@@ -134,8 +133,7 @@ namespace YARG.Menu.Overshell
         /// Starts a session for the given songs, or for the everywhere overshell when <paramref name="isEverywhere"/> is set, and seats every connected player.
         /// </summary>
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, bool isEverywhere,
-            Func<bool> canEngage, Func<bool> isDialogShowing = null, Func<bool> isProfilePickerOpen = null,
-            Action<YargProfile> onGameModeChanged = null, Action<bool> onSaveRequested = null)
+            Func<bool> canEngage, Func<bool> isDialogShowing = null, Action<bool> onSaveRequested = null)
         {
             _songs = songs;
             CurrentSong = currentSong;
@@ -143,13 +141,12 @@ namespace YARG.Menu.Overshell
             IsEverywhere = isEverywhere;
             _canEngage = canEngage;
             _isDialogShowing = isDialogShowing;
-            _isProfilePickerOpen = isProfilePickerOpen;
-            _onGameModeChanged = onGameModeChanged;
             _onSaveRequested = onSaveRequested;
             IsHidden = false;
             IsOpen = true;
             IsStartPending = false;
             IsStartingSong = false;
+            _pendingProfilePickerSlot = -1;
             _pendingJoins.Clear();
 
             if (!isEverywhere)
@@ -184,6 +181,7 @@ namespace YARG.Menu.Overshell
 
             IsOpen = false;
             IsStartPending = false;
+            _pendingProfilePickerSlot = -1;
             _pendingJoins.Clear();
             var cancelledPlayers = _joiner.SnapshotJoiningPlayers();
             foreach (var player in cancelledPlayers)
@@ -212,6 +210,7 @@ namespace YARG.Menu.Overshell
                 return true;
             }
 
+            _pendingProfilePickerSlot = -1;
             _pendingJoins.Clear();
             CancelOrCollapseExpandedColumns(cancelledJoins);
             return true;
@@ -234,6 +233,27 @@ namespace YARG.Menu.Overshell
 
             return PlayerSelectionRules.GetInstrumentBlocker(CurrentSong, column.Player,
                 instrument, _otherInstrumentBuffer, out mode, _modeBuffer);
+        }
+
+        /// <summary>
+        /// Fills <paramref name="destination"/> with every playable (instrument, mode) option for
+        /// <paramref name="column"/> on the current song.
+        /// </summary>
+        public void CollectPlayableInstrumentOptions(OvershellColumnModel column,
+            List<PlayableInstrumentOption> destination)
+        {
+            _otherInstrumentBuffer.Clear();
+            foreach (var otherColumn in _seating.Slots)
+            {
+                bool isOtherColumn = otherColumn != null && otherColumn != column;
+                if (isOtherColumn && otherColumn.HasChosenInstrument)
+                {
+                    _otherInstrumentBuffer.Add(otherColumn.Player.Profile.CurrentInstrument);
+                }
+            }
+
+            PlayerSelectionRules.CollectPlayableInstrumentOptions(CurrentSong, column.Player,
+                _instruments, _otherInstrumentBuffer, destination, _modeBuffer);
         }
 
         /// <summary>
@@ -310,6 +330,20 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
+        /// Marks the column as sitting out for the current song without disconnecting the player.
+        /// </summary>
+        public void SitOut(OvershellColumnModel column)
+        {
+            if (IsEverywhere || column.IsLocked)
+            {
+                return;
+            }
+
+            column.IsReady = false;
+            SetRootState(column, ColumnState.SittingOut);
+        }
+
+        /// <summary>
         /// Unreadies the column and shows its instrument picker, as a submenu when <paramref name="canCancel"/> is set.
         /// </summary>
         public void OpenInstrumentPicker(OvershellColumnModel column, bool canCancel)
@@ -341,13 +375,51 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
+            ApplyPickedInstrument(column, instrument, mode);
+            return true;
+        }
+
+        /// <summary>
+        /// Switches the column to <paramref name="instrument"/> in <paramref name="mode"/> and returns to its main
+        /// screen. Returns false if the choice is blocked.
+        /// </summary>
+        public bool PickInstrument(OvershellColumnModel column, Instrument instrument, GameMode mode)
+        {
+            if (PlayerSelectionRules.IsVocalsInstrument(instrument))
+            {
+                return PickInstrument(column, instrument);
+            }
+
+            if (!column.Player.Profile.IsBot && !PlayerSelectionRules.IsModePlayable(column.Player, mode))
+            {
+                column.RequestRebuild();
+                return false;
+            }
+
+            ApplyPickedInstrument(column, instrument, mode);
+            return true;
+        }
+
+        private void ApplyPickedInstrument(OvershellColumnModel column, Instrument instrument, GameMode mode)
+        {
+            var profile = column.Player.Profile;
+            bool sameMode = profile.GameMode == mode;
             SetGameMode(column.Player, mode);
-            PlayerSelectionRules.PickInstrument(column.Player.Profile, instrument, _instruments, MaxHarmonyPartCount);
+            if (!ProfileSettingsCatalog.IsEngineAllowed(mode, profile.EnginePreset))
+            {
+                profile.EnginePreset = EnginePreset.Default.Id;
+            }
+
+            PlayerSelectionRules.PickInstrument(profile, instrument, _instruments, MaxHarmonyPartCount);
+            if (sameMode)
+            {
+                PlayerContainer.NotifyProfileChanged(profile);
+            }
+
             CollectOptions(column);
             column.IsReady = false;
             column.MissingDevice = MissingDevice.None;
             SetRootState(column, ColumnState.Main);
-            return true;
         }
 
         /// <summary>
@@ -382,9 +454,13 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
             SetGameMode(column.Player, mode);
-            _onGameModeChanged?.Invoke(profile);
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
+            if (!IsEverywhere)
+            {
+                TryAutoSelectInstrument(column);
+                CollectOptions(column);
+            }
         }
 
         /// <summary>
@@ -523,6 +599,7 @@ namespace YARG.Menu.Overshell
             var profile = PlayerJoiner.FindAvailableProfile();
             if (profile == null)
             {
+                _pendingProfilePickerSlot = slotIndex;
                 needsProfilePicker = true;
                 return false;
             }
@@ -537,6 +614,14 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
+        /// Clears the pending in-use profile picker state when its view is dismissed.
+        /// </summary>
+        public void ClosePendingProfilePicker()
+        {
+            _pendingProfilePickerSlot = -1;
+        }
+
+        /// <summary>
         /// Seats a player with the profile chosen from the in-use picker in an empty slot. Like the other joins,
         /// the caller creates the card and then calls <see cref="SyncColumnsAndSlots"/>.
         /// </summary>
@@ -545,6 +630,7 @@ namespace YARG.Menu.Overshell
         {
             column = null;
             replacedSlotIndex = -1;
+            _pendingProfilePickerSlot = -1;
 
             if (IsJoinBlocked || !_seating.IsEmptySlot(slotIndex))
             {
@@ -558,32 +644,109 @@ namespace YARG.Menu.Overshell
 
             column = CreateColumn(player);
             replacedSlotIndex = _seating.Insert(column, slotIndex);
+            _onSaveRequested?.Invoke(true);
             return true;
         }
 
         /// <summary>
-        /// Finishes a join with the chosen profile. Returns false, removing the column, if the profile could not be attached.
+        /// True when <paramref name="profile"/> is a temporary profile created for an unfinished join.
+        /// </summary>
+        public bool IsTemporaryProfile(YargProfile profile)
+        {
+            return _joiner.IsTemporaryProfile(profile);
+        }
+
+        /// <summary>
+        /// Finishes a join or switches an active column to <paramref name="profile"/>, vacating any other column
+        /// currently using that profile so its controller stays in place to pick another profile or drop out.
         /// </summary>
         public bool ChooseJoinProfile(OvershellColumnModel column, YargProfile profile)
         {
-            if (profile != column.Player.Profile)
+            bool wasJoining = column.IsJoining;
+            if (profile == column.Player.Profile)
             {
+                if (!wasJoining)
+                {
+                    return PopView(column);
+                }
+
+                _joiner.CompleteJoin(column.Player);
+            }
+            else
+            {
+                var displacedColumn = FindColumnByProfile(profile);
+                if (displacedColumn != null)
+                {
+                    VacateColumn(displacedColumn);
+                }
+
                 var oldPlayer = column.Player;
-                if (!_joiner.TryReattachProfile(oldPlayer, profile, out var newPlayer))
+                bool attached = wasJoining
+                    ? _joiner.TryReattachProfile(oldPlayer, profile, out var newPlayer)
+                    : _joiner.TrySwapProfile(oldPlayer, profile, out newPlayer);
+                if (!attached)
                 {
                     RemoveColumn(column);
                     return false;
                 }
 
                 column.Player = newPlayer;
+                if (wasJoining)
+                {
+                    _joiner.CompleteJoin(column.Player);
+                }
             }
 
-            _joiner.CompleteJoin(column.Player);
+            SyncGameModeToController(column.Player);
+
             InitializeColumnForMode(column);
 
             SyncColumnsAndSlots();
             _onSaveRequested?.Invoke(true);
             return true;
+        }
+
+        private OvershellColumnModel FindColumnByProfile(YargProfile profile)
+        {
+            foreach (var slot in _seating.Slots)
+            {
+                if (slot != null && slot.Player != null && slot.Player.Profile == profile)
+                {
+                    return slot;
+                }
+            }
+
+            return null;
+        }
+
+        private void VacateColumn(OvershellColumnModel column)
+        {
+            bool isBot = column.Player.Profile.IsBot;
+            var device = PlayerJoiner.GetPrimaryController(column.Player);
+            if (column.IsJoining)
+            {
+                _joiner.ReleaseJoin(column.Player);
+            }
+            else
+            {
+                _joiner.DisposePlayer(column.Player);
+            }
+
+            if (!isBot && _joiner.TryAttachTemporary(device, out var tempPlayer, out var join))
+            {
+                column.Player = tempPlayer;
+                column.IsReady = false;
+                column.MissingDevice = MissingDevice.None;
+                column.IsLocked = false;
+                column.IsManuallyCollapsed = false;
+                column.ViewStack.SetRoot(ColumnState.ProfilePicker);
+                _joiner.TrackJoin(tempPlayer, join);
+                column.RequestRebuild();
+                return;
+            }
+
+            _seating.Remove(column);
+            _joiner.UntrackJoin(column.Player);
         }
 
         /// <summary>
@@ -997,6 +1160,32 @@ namespace YARG.Menu.Overshell
                 profile.CurrentInstrument = candidate;
                 profile.ResolveHarmonyIndex(MaxHarmonyPartCount);
                 return true;
+            }
+
+            return false;
+        }
+
+        private static bool SyncGameModeToController(YargPlayer player)
+        {
+            var profile = player.Profile;
+            if (profile.IsBot || !player.DeviceInfo.HasControllerAssigned)
+            {
+                return false;
+            }
+
+            if (player.DeviceInfo.HasGameplayBindingsForMode(profile.GameMode))
+            {
+                return false;
+            }
+
+            foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
+            {
+                if (mode != GameMode.Vocals && player.DeviceInfo.HasGameplayBindingsForMode(mode))
+                {
+                    SetGameMode(player, mode);
+                    ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
+                    return true;
+                }
             }
 
             return false;

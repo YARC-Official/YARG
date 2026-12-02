@@ -87,6 +87,25 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
+        /// Creates a temporary player for a vacated slot, holding <paramref name="device"/> (if any) without claiming
+        /// a real profile.
+        /// </summary>
+        public bool TryAttachTemporary(InputDevice device, out YargPlayer player, out PendingJoin join)
+        {
+            var created = device != null ? CreateProfileFor(device) : CreateBlankTemporaryProfile();
+            player = AttachPlayer(created, device, out _);
+            if (player == null)
+            {
+                PlayerContainer.RemoveProfile(created);
+                join = default;
+                return false;
+            }
+
+            join = new PendingJoin(device, isDeviceOwned: device == null, created);
+            return true;
+        }
+
+        /// <summary>
         /// Creates a player for <paramref name="profile"/> using the devices already bound to it.
         /// </summary>
         public bool TryAttachWithoutDevice(YargProfile profile, out YargPlayer player, out PendingJoin join)
@@ -103,12 +122,49 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
+        /// Returns the primary input device currently assigned to <paramref name="player"/>, or null.
+        /// </summary>
+        public static InputDevice GetPrimaryController(YargPlayer player)
+        {
+            var controllers = player?.DeviceInfo?.Controllers;
+            return controllers != null && controllers.Count > 0 ? controllers[0] : null;
+        }
+
+        /// <summary>
+        /// True when <paramref name="profile"/> is a temporary profile created for an unfinished join.
+        /// </summary>
+        public bool IsTemporaryProfile(YargProfile profile)
+        {
+            foreach (var join in _joins.Values)
+            {
+                if (join.CreatedProfile == profile)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Swaps a joining player to another profile, keeping the device that started the join.
         /// </summary>
         public bool TryReattachProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
         {
             var device = _joins[currentPlayer].Device;
             ReleaseJoin(currentPlayer);
+
+            player = AttachPlayer(profile, device, out _);
+            return player != null;
+        }
+
+        /// <summary>
+        /// Replaces an already-joined player with <paramref name="profile"/>, keeping their primary controller.
+        /// </summary>
+        public bool TrySwapProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
+        {
+            var device = GetPrimaryController(currentPlayer);
+            DisposePlayer(currentPlayer);
 
             player = AttachPlayer(profile, device, out _);
             return player != null;
@@ -213,10 +269,14 @@ namespace YARG.Menu.Overshell
                 return null;
             }
 
-            player.DisableInputs();
-            player.DeviceInfo.AddController(device);
-            player.DeviceInfo.ResolveMicrophones();
-            player.EnableInputs();
+            if (!PlayerContainer.IsControllerTaken(device))
+            {
+                player.DisableInputs();
+                player.DeviceInfo.AddController(device);
+                player.DeviceInfo.ResolveMicrophones();
+                player.EnableInputs();
+            }
+
             return player;
         }
 
@@ -256,6 +316,22 @@ namespace YARG.Menu.Overshell
                 GameMode = mode,
                 CurrentInstrument = instrument,
                 PreferredInstrument = instrument,
+            };
+
+            PlayerContainer.AddProfile(profile);
+            return profile;
+        }
+
+        private static YargProfile CreateBlankTemporaryProfile()
+        {
+            var profile = new YargProfile
+            {
+                Name = PlayerContainer.GetUniqueProfileName(NEW_PROFILE_NAME),
+                NoteSpeed = NEW_PROFILE_NOTE_SPEED,
+                HighwayLength = NEW_PROFILE_HIGHWAY_LENGTH,
+                GameMode = GameMode.FiveFretGuitar,
+                CurrentInstrument = Instrument.FiveFretGuitar,
+                PreferredInstrument = Instrument.FiveFretGuitar,
             };
 
             PlayerContainer.AddProfile(profile);
