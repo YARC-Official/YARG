@@ -220,27 +220,27 @@ namespace YARG.Menu.ScoreScreen
             if (enginePresetId == EnginePreset.Default.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.DefaultEngine"),
-                    ColoredPillElement.ColoredPillPreset.Default);
+                    ColoredPillElement.ColoredPillPreset.White);
             }
             else if (enginePresetId == EnginePreset.Casual.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.CasualEngine"),
-                    ColoredPillElement.ColoredPillPreset.CasualEngine);
+                    ColoredPillElement.ColoredPillPreset.Purple);
             }
             else if (enginePresetId == EnginePreset.Precision.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.PrecisionEngine"),
-                    ColoredPillElement.ColoredPillPreset.PrecisionEngine);
+                    ColoredPillElement.ColoredPillPreset.Yellow);
             }
             else if (enginePresetId == EnginePreset.SoloTaps.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.SoloTapsEngine"),
-                    ColoredPillElement.ColoredPillPreset.Default);
+                    ColoredPillElement.ColoredPillPreset.White);
             }
             else
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.CustomEnginePreset"),
-                    ColoredPillElement.ColoredPillPreset.CustomEngine);
+                    ColoredPillElement.ColoredPillPreset.SoftRed);
             }
 
             // Set engine preset icons
