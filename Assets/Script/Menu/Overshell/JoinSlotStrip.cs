@@ -45,17 +45,12 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Returns the cached card inside a tracked join slot.
+        /// Returns the card inside a join slot.
         /// </summary>
         public RectTransform CardOf(LayoutElement slot)
         {
             int entryIndex = IndexOf(slot);
-            if (entryIndex >= 0)
-            {
-                return _entries[entryIndex].Card;
-            }
-
-            return (RectTransform) slot.transform.GetChild(0);
+            return _entries[entryIndex].Card;
         }
 
         /// <summary>
@@ -79,17 +74,9 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void Destroy(LayoutElement slot)
         {
-            if (slot == null)
-            {
-                return;
-            }
-
-            var card = CardOf(slot);
             int entryIndex = IndexOf(slot);
-            if (entryIndex >= 0)
-            {
-                _entries.RemoveAt(entryIndex);
-            }
+            var card = _entries[entryIndex].Card;
+            _entries.RemoveAt(entryIndex);
 
             _animator.Kill(card);
             slot.gameObject.SetActive(false);

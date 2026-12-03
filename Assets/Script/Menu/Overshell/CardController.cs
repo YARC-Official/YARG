@@ -35,7 +35,6 @@ namespace YARG.Menu.Overshell
         private readonly DifficultyRing _ringTemplate;
         private readonly CardContent _content = new();
         private readonly SettingsRows _settingsRows;
-        private readonly List<GameMode> _activeModesBuffer = new();
         private readonly List<YargProfile> _peopleBuffer = new();
         private readonly List<YargProfile> _botBuffer = new();
         private readonly Action<YargProfile> _chooseProfile;
@@ -817,8 +816,7 @@ namespace YARG.Menu.Overshell
                 PlayerSelectionRules.BuildModifierSummary(profile, Model.Modifiers, Model.ExcusableModifiers),
                 ColumnState.Modifiers);
 
-            CollectActiveSettingsModes(_activeModesBuffer);
-            if (PlayerSelectionRules.HasAccessibilityOptions(_activeModesBuffer, Model.Modifiers))
+            if (PlayerSelectionRules.HasAccessibilityOptions(profile, Model.Modifiers))
             {
                 AddStateRow(Localize.Key("Menu.DifficultySelect.Accessibility"),
                     PlayerSelectionRules.BuildAccessibilitySummary(profile, Model.Modifiers),
@@ -842,8 +840,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            CollectActiveSettingsModes(_activeModesBuffer);
-            if (_activeModesBuffer.Contains(GameMode.ProKeys))
+            if (profile.GameMode == GameMode.ProKeys)
             {
                 AddStateRow(Localize.Key("Menu.DifficultySelect.DedicatedOpenLane"),
                     profile.OpenLaneDisplayType.ToLocalizedName(), ColumnState.OpenLane);
@@ -857,15 +854,14 @@ namespace YARG.Menu.Overshell
             var profile = Player.Profile;
 
             SetPlayerHeading();
-            CollectActiveSettingsModes(_activeModesBuffer);
 
-            if (_activeModesBuffer.Any(PlayerSelectionRules.SupportsLeftyFlip))
+            if (PlayerSelectionRules.SupportsLeftyFlip(profile.GameMode))
             {
                 _content.Add(CardMenuItem.Toggle(Localize.Key("Menu.DifficultySelect.LeftyFlip"),
                     () => profile.LeftyFlip, on => profile.LeftyFlip = on));
             }
 
-            if (_activeModesBuffer.Any(PlayerSelectionRules.SupportsRangeShifts))
+            if (PlayerSelectionRules.SupportsRangeShifts(profile.GameMode))
             {
                 _content.Add(CardMenuItem.Toggle(Localize.Key("Menu.DifficultySelect.NoRangeShifts"),
                     () => PlayerSelectionRules.HasNoRangeShifts(profile, Model.Modifiers),
@@ -930,18 +926,10 @@ namespace YARG.Menu.Overshell
                 OpenInstrumentPicker, !Model.IsLocked));
         }
 
-        private void CollectActiveSettingsModes(List<GameMode> destination)
-        {
-            destination.Clear();
-            destination.Add(Player.Profile.GameMode);
-        }
-
         private void BuildSettings()
         {
             SetPlayerHeading();
-            CollectActiveSettingsModes(_activeModesBuffer);
-            _settingsRows.AddInputModeRow(Player, _restoreFocusKey);
-            _settingsRows.AddAll(Player, _activeModesBuffer, _restoreFocusKey);
+            _settingsRows.AddAll(Player, _restoreFocusKey);
 
             _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
         }

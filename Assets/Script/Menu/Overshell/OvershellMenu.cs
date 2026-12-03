@@ -9,9 +9,7 @@ using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Input;
-using YARG.Input.Bindings;
 using YARG.Localization;
-using YARG.Menu.Filters;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -70,9 +68,6 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session = new();
         private readonly Dictionary<OvershellColumnModel, CardController> _cardsByModel = new();
         private readonly StripAnimator _animator = new();
-        private readonly List<int> _emptySeatBuffer = new();
-        private readonly List<CardController> _unseatedCardBuffer = new();
-        private readonly List<CardController> _arrivedCardBuffer = new();
         private readonly List<OvershellColumn> _dismissingViews = new();
 
         private JoinSlotStrip _joinSlots;
@@ -254,19 +249,7 @@ namespace YARG.Menu.Overshell
             _footer.gameObject.SetActive(!isEverywhere);
             ShowFooterBackground(!isEverywhere);
 
-            _session.Open(songs, currentSong, isCareer, isEverywhere, canEngage,
-                isDialogShowing: () => DialogManager.Instance.IsDialogShowing,
-                onSaveRequested: SaveProfiles,
-                onInstrumentChanged: FiltersMenu.ResetIntensityFiltersForProfile);
-        }
-
-        private static void SaveProfiles(bool saveBindings)
-        {
-            PlayerContainer.SaveProfiles();
-            if (saveBindings)
-            {
-                BindingsContainer.SaveBindings();
-            }
+            _session.Open(songs, currentSong, isCareer, isEverywhere, canEngage);
         }
 
         /// <summary>
@@ -340,7 +323,9 @@ namespace YARG.Menu.Overshell
                 CaptureCardPositions();
             }
 
-            SyncCardsWithSession();
+            var arrivedCards = CreateCardsForNewColumns();
+            SyncJoinSlotsToSeats();
+            OrderStripToSeats();
             ApplyColumnWidths();
             UpdateStatus();
             bool removedAnyCard = RemoveUnseatedCards();
@@ -351,7 +336,7 @@ namespace YARG.Menu.Overshell
                 RefreshProfilePickers();
             }
 
-            RaiseArrivedCards(change);
+            RaiseArrivedCards(arrivedCards, change);
             if (_session.IsEveryoneReady)
             {
                 StartSong();
@@ -378,11 +363,11 @@ namespace YARG.Menu.Overshell
         /// Slides the cards created by this sync up into place: joins rise out of their join slot, and players
         /// seated from outside (or on opening the difficulty select band) rise from below the screen.
         /// </summary>
-        private void RaiseArrivedCards(ColumnsChange change)
+        private void RaiseArrivedCards(List<CardController> arrivedCards, ColumnsChange change)
         {
             bool isJoin = change == ColumnsChange.Joined;
             bool risesFromBelow = change == ColumnsChange.Added || !_session.IsEverywhere;
-            foreach (var card in _arrivedCardBuffer)
+            foreach (var card in arrivedCards)
             {
                 if (isJoin)
                 {
@@ -394,8 +379,6 @@ namespace YARG.Menu.Overshell
                     card.View.RiseFrom(-StripAnimator.SLIDE_DISTANCE);
                 }
             }
-
-            _arrivedCardBuffer.Clear();
         }
 
         /// <summary>
@@ -404,21 +387,21 @@ namespace YARG.Menu.Overshell
         /// </summary>
         private bool RemoveUnseatedCards()
         {
-            _unseatedCardBuffer.Clear();
+            var unseatedCards = new List<CardController>();
             foreach (var card in _cardsByModel.Values)
             {
                 if (!IsSeated(card.Model))
                 {
-                    _unseatedCardBuffer.Add(card);
+                    unseatedCards.Add(card);
                 }
             }
 
-            foreach (var card in _unseatedCardBuffer)
+            foreach (var card in unseatedCards)
             {
                 RemoveCard(card);
             }
 
-            return _unseatedCardBuffer.Count > 0;
+            return unseatedCards.Count > 0;
         }
 
         private bool IsSeated(OvershellColumnModel model)
@@ -461,33 +444,18 @@ namespace YARG.Menu.Overshell
             ApplyColumnWidths();
         }
 
-        private void SyncCardsWithSession()
-        {
-            CreateCardsForNewColumns();
-
-            _joinSlots.SetCount(_emptySeatBuffer.Count);
-            _joinSlots.MatchToSeats(_emptySeatBuffer);
-            OrderStripToSeats();
-        }
-
         /// <summary>
-        /// Creates and seats a card for every column that has none yet, and records which seats are empty.
+        /// Creates and seats a card for every column that has none yet, and returns the new cards.
         /// </summary>
-        private void CreateCardsForNewColumns()
+        private List<CardController> CreateCardsForNewColumns()
         {
-            _emptySeatBuffer.Clear();
+            var arrivedCards = new List<CardController>();
             var slots = _session.Slots;
             for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
             {
                 var model = slots[slotIndex];
-                if (model == null)
-                {
-                    _emptySeatBuffer.Add(slotIndex);
-                    continue;
-                }
-
-                bool hasCard = _cardsByModel.ContainsKey(model);
-                if (hasCard)
+                bool needsCard = model != null && !_cardsByModel.ContainsKey(model);
+                if (!needsCard)
                 {
                     continue;
                 }
@@ -495,8 +463,26 @@ namespace YARG.Menu.Overshell
                 var card = CreateCard(model);
                 TakeJoinSlotPlace(card, slotIndex);
                 card.Rebuild();
-                _arrivedCardBuffer.Add(card);
+                arrivedCards.Add(card);
             }
+
+            return arrivedCards;
+        }
+
+        private void SyncJoinSlotsToSeats()
+        {
+            var emptySeats = new List<int>();
+            var slots = _session.Slots;
+            for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
+            {
+                if (slots[slotIndex] == null)
+                {
+                    emptySeats.Add(slotIndex);
+                }
+            }
+
+            _joinSlots.SetCount(emptySeats.Count);
+            _joinSlots.MatchToSeats(emptySeats);
         }
 
         /// <summary>
@@ -850,12 +836,6 @@ namespace YARG.Menu.Overshell
 
         private void OnPlayerAdded(YargPlayer player)
         {
-            bool isAlreadySeated = _session.FindColumn(player) != null;
-            if (_session.IsSuppressingPlayerEvents || isAlreadySeated)
-            {
-                return;
-            }
-
             _session.AddExternalPlayer(player);
         }
 

@@ -189,17 +189,9 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Keeps the joined player and forgets its pending join.
+        /// Forgets a pending join without undoing it, such as when the join completed or its column was removed.
         /// </summary>
-        public void CompleteJoin(YargPlayer player)
-        {
-            _joins.Remove(player);
-        }
-
-        /// <summary>
-        /// Forgets a pending join without undoing it, such as when its column was removed.
-        /// </summary>
-        public void UntrackJoin(YargPlayer player)
+        public void ForgetJoin(YargPlayer player)
         {
             _joins.Remove(player);
         }

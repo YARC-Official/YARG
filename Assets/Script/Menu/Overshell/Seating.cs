@@ -202,13 +202,8 @@ namespace YARG.Menu.Overshell
         /// <summary>
         /// Swaps the column with the slot next to it, keeping focus on the same column.
         /// </summary>
-        public bool Move(OvershellColumnModel column, int direction)
+        public void Move(OvershellColumnModel column, int direction)
         {
-            if (!CanMove(column, direction))
-            {
-                return false;
-            }
-
             int currentSlotIndex = _slots.IndexOf(column);
             int targetSlotIndex = currentSlotIndex + direction;
 
@@ -216,35 +211,31 @@ namespace YARG.Menu.Overshell
             (_slots[currentSlotIndex], _slots[targetSlotIndex]) =
                 (_slots[targetSlotIndex], _slots[currentSlotIndex]);
             FocusedColumnIndex = focusedColumn != null ? Math.Max(0, IndexOfOccupiedColumn(focusedColumn)) : 0;
-            return true;
         }
 
         /// <summary>
         /// Seats a new column in the target slot if it is empty, otherwise the first empty slot, otherwise at the
-        /// end. Returns the replaced join slot index, or -1 if the column was added at the end.
+        /// end.
         /// </summary>
-        public int Insert(OvershellColumnModel model, int targetSlotIndex)
+        public void Insert(OvershellColumnModel model, int targetSlotIndex)
         {
-            int replacedSlotIndex = PlaceColumnInSlot(model, targetSlotIndex);
+            PlaceColumnInSlot(model, targetSlotIndex);
             int columnIndex = IndexOfOccupiedColumn(model);
             if (OccupiedCount > 1 && columnIndex <= FocusedColumnIndex)
             {
                 FocusedColumnIndex++;
             }
-
-            return replacedSlotIndex;
         }
 
         /// <summary>
         /// Removes a column, leaving an empty join slot behind while the band has fewer than the minimum slots.
-        /// Returns the slot index it was in, or -1.
         /// </summary>
-        public int Remove(OvershellColumnModel column)
+        public void Remove(OvershellColumnModel column)
         {
             int slotIndex = _slots.IndexOf(column);
             if (slotIndex < 0)
             {
-                return slotIndex;
+                return;
             }
 
             int columnIndex = IndexOfOccupiedColumn(column);
@@ -262,8 +253,6 @@ namespace YARG.Menu.Overshell
             {
                 _slots.RemoveAt(slotIndex);
             }
-
-            return slotIndex;
         }
 
         private OvershellColumnModel GetOccupiedColumn(int targetColumnIndex)
@@ -308,25 +297,22 @@ namespace YARG.Menu.Overshell
             return -1;
         }
 
-        private int PlaceColumnInSlot(OvershellColumnModel model, int targetSlotIndex)
+        private void PlaceColumnInSlot(OvershellColumnModel model, int targetSlotIndex)
         {
             if (IsEmptySlot(targetSlotIndex))
             {
                 _slots[targetSlotIndex] = model;
-                return targetSlotIndex;
+                return;
             }
 
-            for (int slotIndex = 0; slotIndex < _slots.Count; slotIndex++)
+            int firstEmptySlotIndex = _slots.IndexOf(null);
+            if (firstEmptySlotIndex >= 0)
             {
-                if (_slots[slotIndex] == null)
-                {
-                    _slots[slotIndex] = model;
-                    return slotIndex;
-                }
+                _slots[firstEmptySlotIndex] = model;
+                return;
             }
 
             _slots.Add(model);
-            return -1;
         }
 
         private void SaveSeats()

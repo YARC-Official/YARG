@@ -56,31 +56,18 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Returns true if any mode in <paramref name="modes"/> uses a note highway.
-        /// </summary>
-        public static bool HasHighwayMode(IReadOnlyList<GameMode> modes)
-        {
-            foreach (var mode in modes)
-            {
-                if (mode != GameMode.Vocals)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// Adds all editable overshell settings for <paramref name="player"/> and <paramref name="activeModes"/>
+        /// Adds the input mode row and every editable overshell setting for <paramref name="player"/>'s game mode
         /// onto a single flat settings screen. The row whose key matches <paramref name="restoreFocusKey"/> becomes
         /// the default selection.
         /// </summary>
-        public void AddAll(YargPlayer player, IReadOnlyList<GameMode> activeModes, string restoreFocusKey)
+        public void AddAll(YargPlayer player, string restoreFocusKey)
         {
             var profile = player.Profile;
+            var mode = profile.GameMode;
             _restoreFocusKey = restoreFocusKey;
-            if (HasHighwayMode(activeModes))
+
+            AddInputModeRow(player);
+            if (mode != GameMode.Vocals)
             {
                 AddNoteSpeedAndHighwayLengthRows(profile);
             }
@@ -88,16 +75,13 @@ namespace YARG.Menu.Overshell
             var settings = new HashSet<string>();
             var orderedSettings = new List<string>();
             CollectSettingsForMode(GameMode.Vocals, settings, orderedSettings);
-            foreach (var mode in activeModes)
-            {
-                CollectSettingsForMode(mode, settings, orderedSettings);
-            }
+            CollectSettingsForMode(mode, settings, orderedSettings);
 
             foreach (var setting in orderedSettings)
             {
                 if (setting != ProfileSettingStrings.NOTE_SPEED_AND_HIGHWAY_LENGTH && IsEditableOnCard(profile, setting))
                 {
-                    AddSetting(profile, setting, activeModes);
+                    AddSetting(profile, setting);
                 }
             }
         }
@@ -113,24 +97,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static bool IsEngineAllowedForModes(IReadOnlyList<GameMode> activeModes, Guid enginePresetId)
-        {
-            if (activeModes.Count == 0)
-            {
-                return true;
-            }
-
-            foreach (var mode in activeModes)
-            {
-                if (ProfileSettingsCatalog.IsEngineAllowed(mode, enginePresetId))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private static bool IsEditableOnCard(YargProfile profile, string setting)
         {
             if (SETTINGS_OUTSIDE_CARD.Contains(setting))
@@ -142,13 +108,8 @@ namespace YARG.Menu.Overshell
             return !profile.IsBot || !isIrrelevantForBot;
         }
 
-        /// <summary>
-        /// Adds the Input Mode selector row for <paramref name="player"/>, restoring focus when
-        /// <paramref name="restoreFocusKey"/> matches.
-        /// </summary>
-        public void AddInputModeRow(YargPlayer player, string restoreFocusKey = null, bool enabled = true)
+        private void AddInputModeRow(YargPlayer player)
         {
-            _restoreFocusKey = restoreFocusKey;
             var profile = player.Profile;
             string current = profile.GameMode.ToLocalizedName();
             var options = ProfileSettingsCatalog.GAME_MODES
@@ -157,17 +118,17 @@ namespace YARG.Menu.Overshell
                     mode.ToLocalizedName(),
                     mode == profile.GameMode,
                     () => _changeInputMode(mode)));
-            AddChoiceRow(INPUT_MODE_KEY, current, options, enabled);
+            AddChoiceRow(INPUT_MODE_KEY, current, options);
         }
 
-        private void AddSetting(YargProfile profile, string setting, IReadOnlyList<GameMode> activeModes)
+        private void AddSetting(YargProfile profile, string setting)
         {
             switch (setting)
             {
                 case ProfileSettingStrings.ENGINE_PRESET:
                     AddPresetRow("EnginePreset", CustomContentManager.EnginePresets, profile.EnginePreset,
                         id => profile.EnginePreset = id,
-                        id => IsEngineAllowedForModes(activeModes, id));
+                        id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id));
                     break;
                 case ProfileSettingStrings.THEME_SELECT:
                     AddPresetRow("NoteTheme", CustomContentManager.ThemePresets, profile.ThemePreset,
@@ -234,19 +195,15 @@ namespace YARG.Menu.Overshell
             AddChoiceRow(key, currentName, options);
         }
 
-        private void AddChoiceRow(string key, string value, IEnumerable<SettingOption> options, bool enabled = true)
+        private void AddChoiceRow(string key, string value, IEnumerable<SettingOption> options)
         {
             string title = GetSettingLabel(key);
             var choices = options.ToList();
-            var row = _content.Add(CardMenuItem.Button(title, value,
-                () => _openOptions(key, title, choices), enabled));
+            var row = _content.Add(CardMenuItem.Button(title, value, () => _openOptions(key, title, choices)));
             row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
             row.AllowTinyText = true;
             row.WrapIfLong = true;
-            if (enabled)
-            {
-                MarkDefault(key, row);
-            }
+            MarkDefault(key, row);
         }
 
         private void AddNumberRow(string key, Func<string> format, Action<int> step)
