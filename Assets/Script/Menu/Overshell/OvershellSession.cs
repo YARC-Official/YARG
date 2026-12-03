@@ -89,6 +89,7 @@ namespace YARG.Menu.Overshell
         private readonly List<Instrument> _instruments = new();
         private readonly List<GameMode> _modeBuffer = new();
         private readonly List<Instrument> _otherInstrumentBuffer = new();
+        private readonly List<OvershellColumnModel> _cancelledJoinBuffer = new();
 
         private Func<bool> _canEngage;
         private Func<bool> _isDialogShowing;
@@ -218,9 +219,10 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Hides or shows the everywhere overshell. Hiding cancels joins in progress, adding them to <paramref name="cancelledJoins"/>, and collapses open columns. Returns false if nothing changed.
+        /// Hides or shows the everywhere overshell. Hiding cancels joins in progress, closes the profile picker, and
+        /// collapses open columns. Returns false if nothing changed.
         /// </summary>
-        public bool SetHidden(bool hidden, List<OvershellColumnModel> cancelledJoins)
+        public bool SetHidden(bool hidden)
         {
             bool shouldUpdateVisibility = IsOpen && IsEverywhere && hidden != IsHidden;
             if (!shouldUpdateVisibility)
@@ -236,7 +238,9 @@ namespace YARG.Menu.Overshell
 
             ProfilePickerColumn = null;
             _pendingJoins.Clear();
-            CancelOrCollapseExpandedColumns(cancelledJoins);
+            bool cancelledAnyJoin = CancelOrCollapseExpandedColumns();
+            var change = cancelledAnyJoin ? ColumnsChange.Left : ColumnsChange.None;
+            SyncColumnsAndSlots(change);
             return true;
         }
 
@@ -639,23 +643,26 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void CloseProfilePicker()
         {
+            if (!IsProfilePickerOpen)
+            {
+                return;
+            }
+
             ProfilePickerColumn = null;
+            SyncColumnsAndSlots();
         }
 
         /// <summary>
-        /// Seats a player with the profile chosen from the in-use picker in an empty slot.
+        /// Closes the in-use profile picker and seats a player with the chosen profile in an empty slot.
         /// </summary>
         public bool TryJoinWithChosenProfile(int slotIndex, YargProfile profile)
         {
             ProfilePickerColumn = null;
 
-            if (IsJoinBlocked || !_seating.IsEmptySlot(slotIndex))
+            bool canJoin = !IsJoinBlocked && _seating.IsEmptySlot(slotIndex);
+            if (!canJoin || !_joiner.TryAttachWithoutDevice(profile, out var player, out _))
             {
-                return false;
-            }
-
-            if (!_joiner.TryAttachWithoutDevice(profile, out var player, out _))
-            {
+                SyncColumnsAndSlots();
                 return false;
             }
 
@@ -782,14 +789,6 @@ namespace YARG.Menu.Overshell
 
             _seating.Remove(column);
             _joiner.UntrackJoin(column.Player);
-        }
-
-        /// <summary>
-        /// Undoes a join in progress and removes its column.
-        /// </summary>
-        public void CancelJoin(OvershellColumnModel column)
-        {
-            ReleaseJoinAndRemove(column);
         }
 
         /// <summary>
@@ -939,12 +938,14 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void CancelOrCollapseExpandedColumns(List<OvershellColumnModel> cancelledJoins)
+        /// <summary>
+        /// Cancels every join in progress and collapses every open column. Returns true if any join was cancelled.
+        /// </summary>
+        private bool CancelOrCollapseExpandedColumns()
         {
-            var slots = _seating.Slots;
-            for (int slotIndex = slots.Count - 1; slotIndex >= 0; slotIndex--)
+            _cancelledJoinBuffer.Clear();
+            foreach (var column in _seating.Slots)
             {
-                var column = slots[slotIndex];
                 if (column == null)
                 {
                     continue;
@@ -952,7 +953,7 @@ namespace YARG.Menu.Overshell
 
                 if (column.IsJoining)
                 {
-                    cancelledJoins.Add(column);
+                    _cancelledJoinBuffer.Add(column);
                 }
                 else if (column.IsExpanded)
                 {
@@ -960,6 +961,15 @@ namespace YARG.Menu.Overshell
                     column.RequestRebuild();
                 }
             }
+
+            foreach (var column in _cancelledJoinBuffer)
+            {
+                _joiner.ReleaseJoin(column.Player);
+                _seating.Remove(column);
+                _joiner.UntrackJoin(column.Player);
+            }
+
+            return _cancelledJoinBuffer.Count > 0;
         }
 
         private bool IsSittingOut(OvershellColumnModel column)

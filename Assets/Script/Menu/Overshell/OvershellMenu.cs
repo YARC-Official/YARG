@@ -70,7 +70,6 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session = new();
         private readonly Dictionary<OvershellColumnModel, CardController> _cardsByModel = new();
         private readonly StripAnimator _animator = new();
-        private readonly List<OvershellColumnModel> _cancelJoinBuffer = new();
         private readonly List<int> _emptySeatBuffer = new();
         private readonly List<CardController> _unseatedCardBuffer = new();
         private readonly List<CardController> _arrivedCardBuffer = new();
@@ -194,20 +193,9 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void SetHidden(bool hidden)
         {
-            _cancelJoinBuffer.Clear();
-            if (!_session.SetHidden(hidden, _cancelJoinBuffer))
+            if (!_session.SetHidden(hidden))
             {
                 return;
-            }
-
-            foreach (var model in _cancelJoinBuffer)
-            {
-                _session.CancelJoin(model);
-            }
-
-            if (hidden)
-            {
-                CloseProfilesInUse();
             }
 
             _overshellStrip.gameObject.SetActive(!hidden);
@@ -333,8 +321,9 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// The one place the strip follows the session: records where cards are, seats cards for new columns,
-        /// removes cards for columns that left, then slides everything to the new layout.
+        /// The one place the strip follows the session: dismisses a profile picker the session closed, records
+        /// where cards are, seats cards for new columns, removes cards for columns that left, then slides everything
+        /// to the new layout.
         /// </summary>
         private void OnSessionColumnsChanged(ColumnsChange change)
         {
@@ -342,6 +331,8 @@ namespace YARG.Menu.Overshell
             {
                 return;
             }
+
+            DismissClosedProfilePicker();
 
             bool isLayoutChange = change != ColumnsChange.None;
             if (isLayoutChange)
@@ -759,14 +750,13 @@ namespace YARG.Menu.Overshell
 
         private void ChooseProfileForPendingSlot(YargProfile profile)
         {
-            var slot = _profilesInUseSlot;
-            CloseProfilesInUse();
-            if (!_joinSlots.Contains(slot))
+            if (!_joinSlots.Contains(_profilesInUseSlot))
             {
+                _session.CloseProfilePicker();
                 return;
             }
 
-            int slotIndex = slot.transform.GetSiblingIndex();
+            int slotIndex = _profilesInUseSlot.transform.GetSiblingIndex();
             _session.TryJoinWithChosenProfile(slotIndex, profile);
         }
 
@@ -797,7 +787,7 @@ namespace YARG.Menu.Overshell
             rect.offsetMax = Vector2.zero;
 
             var card = new CardController(_session, _session.ProfilePickerColumn, view, () => MaxCardHeight,
-                chooseProfile: ChooseProfileForPendingSlot, leave: CloseProfilesInUse);
+                chooseProfile: ChooseProfileForPendingSlot, leave: _session.CloseProfilePicker);
             view.SetWidth(slot.preferredWidth);
             card.Rebuild();
 
@@ -808,14 +798,19 @@ namespace YARG.Menu.Overshell
             view.RiseFrom(_joinCard.rect.height - view.Card.rect.height);
         }
 
-        private void CloseProfilesInUse()
+        /// <summary>
+        /// Slides away the in-use profile picker card once the session has closed its picker. Runs before join
+        /// slots are destroyed, since the card sits inside one.
+        /// </summary>
+        private void DismissClosedProfilePicker()
         {
-            if (_profilesInUseCard != null)
+            bool isPickerClosed = _profilesInUseCard != null && _session.ProfilePickerColumn == null;
+            if (!isPickerClosed)
             {
-                _profilesInUseCard.View.DismissAndDestroy();
+                return;
             }
 
-            _session.CloseProfilePicker();
+            _profilesInUseCard.View.DismissAndDestroy();
             _profilesInUseCard = null;
             _profilesInUseSlot = null;
         }
