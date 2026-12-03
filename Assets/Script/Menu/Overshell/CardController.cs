@@ -24,38 +24,44 @@ namespace YARG.Menu.Overshell
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private const string SETTING_LABEL_PREFIX = "Menu.ProfileList.Tooltip.Profiles.Settings";
-        private const string INPUT_MODE_KEY = "InputMode";
+        private const string READY_KEY = "Ready";
+        private const string MOVE_LEFT_KEY = "MoveLeft";
+        private const string MOVE_RIGHT_KEY = "MoveRight";
         private const int STEP_PRECISION_DIGITS = 3;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
+
+        private readonly struct SettingOption
+        {
+            public readonly string Label;
+            public readonly bool IsCurrent;
+            public readonly Action Pick;
+
+            public SettingOption(string label, bool isCurrent, Action pick)
+            {
+                Label = label;
+                IsCurrent = isCurrent;
+                Pick = pick;
+            }
+        }
 
         private readonly OvershellSession _session;
         private readonly Func<float> _getMaxCardHeight;
         private readonly DifficultyRing _ringTemplate;
         private readonly List<YargProfile> _peopleBuffer = new();
         private readonly List<YargProfile> _botBuffer = new();
-        private readonly Action<YargProfile> _chooseProfile;
-        private readonly Action _leave;
 
         private CardScreen _builtScreen;
         private CardRow _editingItem;
-        private CardRow _readyItem;
-        private CardRow _moveLeftItem;
-        private CardRow _moveRightItem;
-        private CardRow _focusItem;
-        private CardRow _defaultItem;
 
         public CardModel Model { get; }
         public CardView View { get; }
 
         public CardController(OvershellSession session, CardModel model, CardView view,
-            Func<float> getMaxCardHeight, DifficultyRing ringTemplate = null,
-            Action<YargProfile> chooseProfile = null, Action leave = null)
+            Func<float> getMaxCardHeight, DifficultyRing ringTemplate)
         {
             _session = session;
             _getMaxCardHeight = getMaxCardHeight;
             _ringTemplate = ringTemplate;
-            _chooseProfile = chooseProfile ?? ChooseProfile;
-            _leave = leave ?? (() => _session.Disconnect(Model));
             Model = model;
             View = view;
 
@@ -71,11 +77,6 @@ namespace YARG.Menu.Overshell
             int? selectedIndex = View.SelectedIndex;
 
             _editingItem = null;
-            _readyItem = null;
-            _moveLeftItem = null;
-            _moveRightItem = null;
-            _focusItem = null;
-            _defaultItem = null;
 
             bool isChoosingProfile = screen is CardScreen.ProfilePicker or CardScreen.BotPicker;
             string headerText = screen switch
@@ -89,8 +90,10 @@ namespace YARG.Menu.Overshell
             BuildScreen(screen);
             _builtScreen = screen;
 
-            View.EndContent(!isSameScreen, isSameScreen ? selectedIndex : null,
-                isSameScreen ? null : Model.RestoreFocusKey, _focusItem, _defaultItem);
+            View.EndContent(
+                resetScroll: !isSameScreen,
+                restoreIndex: isSameScreen ? selectedIndex : null,
+                restoreFocusKey: isSameScreen ? null : Model.RestoreFocusKey);
             FitRows();
         }
 
@@ -110,6 +113,11 @@ namespace YARG.Menu.Overshell
 
         public void Confirm()
         {
+            if (Expand())
+            {
+                return;
+            }
+
             var selected = View.SelectedRow;
             if (selected == null || !selected.IsStepper)
             {
@@ -169,7 +177,7 @@ namespace YARG.Menu.Overshell
             {
                 case CardScreen.ProfilePicker:
                 case CardScreen.Instrument when Model.Depth == 0:
-                    _leave();
+                    _session.Disconnect(Model);
                     break;
                 case CardScreen.Main:
                     if (Model.IsReady)
@@ -222,10 +230,7 @@ namespace YARG.Menu.Overshell
             }
 
             RebuildFromCurrentTop();
-            if (_readyItem != null)
-            {
-                View.Select(_readyItem);
-            }
+            View.TrySelect(View.FindRow(READY_KEY));
         }
 
         private void RebuildFromCurrentTop()
@@ -265,7 +270,7 @@ namespace YARG.Menu.Overshell
                 {
                     if (Model.IsJoining)
                     {
-                        _leave();
+                        _session.Disconnect(Model);
                     }
                     else
                     {
@@ -357,30 +362,21 @@ namespace YARG.Menu.Overshell
                         () => _session.OpenInstrumentPicker(Model), !_session.IsLocked(Model));
                     break;
                 case CardScreen.Position:
-                    _moveLeftItem = View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
-                        () => MoveCard(-1), _session.CanMoveCard(Model, -1));
-                    _moveRightItem = View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
-                        () => MoveCard(1), _session.CanMoveCard(Model, 1));
+                    View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
+                        () => MoveCard(-1), _session.CanMoveCard(Model, -1), focusKey: MOVE_LEFT_KEY);
+                    View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
+                        () => MoveCard(1), _session.CanMoveCard(Model, 1), focusKey: MOVE_RIGHT_KEY);
                     AddDoneRow();
                     break;
                 case CardScreen.Settings:
                     BuildSettings();
                     AddDoneRow();
                     break;
-                case CardScreen.SettingOptions:
-                    View.AddLabel(Model.SettingTitle, wrapText: true);
-                    foreach (var option in Model.SettingOptions)
-                    {
-                        var row = View.AddButton(option.Label, () =>
-                        {
-                            option.Pick();
-                            _session.PopScreen(Model);
-                        }, wrapIfLong: true);
-                        if (option.IsCurrent)
-                        {
-                            MarkCurrent(row);
-                        }
-                    }
+                case CardScreen.InputMode:
+                case CardScreen.EnginePreset:
+                case CardScreen.NoteTheme:
+                case CardScreen.HighwayPreset:
+                    BuildSettingOptions(screen);
                     break;
             }
         }
@@ -398,9 +394,9 @@ namespace YARG.Menu.Overshell
                 string key = nameof(CardScreen.BotPicker);
                 var botsRow = View.AddButton(Localize.Key("Menu.ProfileList.Bots"),
                     () => _session.PushScreen(Model, CardScreen.BotPicker, key), focusKey: key);
-                if (Model.Player?.Profile.IsBot == true)
+                if (Model.Player.Profile.IsBot)
                 {
-                    _defaultItem = botsRow;
+                    View.MarkDefault(botsRow);
                 }
             }
 
@@ -409,7 +405,7 @@ namespace YARG.Menu.Overshell
             {
                 if (Model.IsJoining)
                 {
-                    _leave();
+                    _session.Disconnect(Model);
                 }
                 else
                 {
@@ -420,8 +416,8 @@ namespace YARG.Menu.Overshell
 
         private void AddProfileRow(YargProfile profile)
         {
-            var row = View.AddProfileButton(profile, () => _chooseProfile(profile));
-            if (profile == Model.Player?.Profile)
+            var row = View.AddProfileButton(profile, () => ChooseProfile(profile));
+            if (profile == Model.Player.Profile)
             {
                 MarkCurrent(row);
             }
@@ -437,11 +433,11 @@ namespace YARG.Menu.Overshell
             }
 
             string readyKey = Model.IsReady ? "Unready" : "Ready";
-            _readyItem = View.AddButton(Localize.Key("Menu.DifficultySelect.Band", readyKey), ToggleReady,
-                style: CardRowStyle.Ready);
+            var readyRow = View.AddButton(Localize.Key("Menu.DifficultySelect.Band", readyKey), ToggleReady,
+                style: CardRowStyle.Ready, focusKey: READY_KEY);
             if (Model.IsReady)
             {
-                _defaultItem = _readyItem;
+                View.MarkDefault(readyRow);
             }
 
             AddInstrumentRow(profile);
@@ -451,7 +447,7 @@ namespace YARG.Menu.Overshell
                 profile.CurrentDifficulty.ToLocalizedName(), CardScreen.Difficulty, canPickDifficulty);
             if (canPickDifficulty)
             {
-                _defaultItem = diffRow;
+                View.MarkDefault(diffRow);
             }
 
             if (profile.CurrentInstrument == Instrument.Harmony && _session.MaxHarmonyPartCount > 1)
@@ -477,7 +473,8 @@ namespace YARG.Menu.Overshell
             View.AddButton(Localize.Key("Menu.DifficultySelect.Band.Position"),
                 () => _session.PushScreen(Model, CardScreen.Position, posKey), focusKey: posKey);
 
-            View.AddButton(Localize.Key("Menu.DifficultySelect.Band.DropOut"), _leave, style: CardRowStyle.Small);
+            View.AddButton(Localize.Key("Menu.DifficultySelect.Band.DropOut"), () => _session.Disconnect(Model),
+                style: CardRowStyle.Small);
         }
 
         private void AddInstrumentRow(YargProfile profile)
@@ -540,9 +537,9 @@ namespace YARG.Menu.Overshell
 
             Rebuild();
             bool movedLeft = direction < 0;
-            var sameWay = movedLeft ? _moveLeftItem : _moveRightItem;
-            var otherWay = movedLeft ? _moveRightItem : _moveLeftItem;
-            View.TrySelect(_session.CanMoveCard(Model, direction) ? sameWay : otherWay);
+            string sameWay = movedLeft ? MOVE_LEFT_KEY : MOVE_RIGHT_KEY;
+            string otherWay = movedLeft ? MOVE_RIGHT_KEY : MOVE_LEFT_KEY;
+            View.TrySelect(View.FindRow(_session.CanMoveCard(Model, direction) ? sameWay : otherWay));
         }
 
         private void BuildDifficultyPicker()
@@ -558,7 +555,7 @@ namespace YARG.Menu.Overshell
                 var row = View.AddButton(difficulty.ToLocalizedName(), () =>
                 {
                     _session.ConfirmDifficulty(Model, difficulty);
-                    View.Select(_readyItem);
+                    View.Select(View.FindRow(READY_KEY));
                 });
 
                 if (difficulty == current)
@@ -587,7 +584,7 @@ namespace YARG.Menu.Overshell
                     height: CardView.TWO_LINE_ROW_HEIGHT);
                 if (instrument == profile.CurrentInstrument && !isFirstScreen)
                 {
-                    _focusItem = row;
+                    View.MarkDefault(row);
                 }
             }
 
@@ -703,21 +700,8 @@ namespace YARG.Menu.Overshell
 
         private void BuildSettings()
         {
-            var player = Model.Player;
-            var profile = player.Profile;
-
-            var modeOptions = new List<SettingOption>();
-            foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
-            {
-                bool isCurrent = mode == profile.GameMode;
-                if (profile.IsBot || isCurrent || PlayerSelectionRules.IsModePlayable(player, mode))
-                {
-                    modeOptions.Add(new SettingOption(mode.ToLocalizedName(), isCurrent,
-                        () => _session.ChangeInputMode(Model, mode)));
-                }
-            }
-
-            AddChoiceRow(INPUT_MODE_KEY, profile.GameMode.ToLocalizedName(), modeOptions);
+            var profile = Model.Player.Profile;
+            AddSettingRow(CardScreen.InputMode);
 
             if (profile.GameMode != GameMode.Vocals)
             {
@@ -744,17 +728,13 @@ namespace YARG.Menu.Overshell
                     switch (setting)
                     {
                         case ProfileSettingStrings.ENGINE_PRESET:
-                            AddPresetRow("EnginePreset", CustomContentManager.EnginePresets, profile.EnginePreset,
-                                id => profile.EnginePreset = id,
-                                id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id));
+                            AddSettingRow(CardScreen.EnginePreset);
                             break;
                         case ProfileSettingStrings.THEME_SELECT:
-                            AddPresetRow("NoteTheme", CustomContentManager.ThemePresets, profile.ThemePreset,
-                                id => profile.ThemePreset = id, _ => true);
+                            AddSettingRow(CardScreen.NoteTheme);
                             break;
                         case ProfileSettingStrings.HIGHWAY_PRESET:
-                            AddPresetRow("HighwayPreset", CustomContentManager.HighwayPresets, profile.HighwayPreset,
-                                id => profile.HighwayPreset = id, _ => true);
+                            AddSettingRow(CardScreen.HighwayPreset);
                             break;
                         case ProfileSettingStrings.MENU_CONTROL:
                             View.AddToggle(GetSettingLabel("MenuControl"), () => profile.CanControlMenus,
@@ -765,34 +745,83 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void AddPresetRow(string key, CustomContent container, Guid current, Action<Guid> pick,
-            Func<Guid, bool> isAllowed)
+        private void AddSettingRow(CardScreen setting)
         {
-            var presets = container.DefaultBasePresets
-                .Concat(container.CustomBasePresets)
-                .Where(preset => isAllowed(preset.Id))
-                .ToList();
-
-            string currentName = presets.FirstOrDefault(preset => preset.Id == current)?.Name ?? string.Empty;
-            var options = presets
-                .Select(preset => new SettingOption(preset.Name, preset.Id == current, () => pick(preset.Id)))
-                .ToList();
-            AddChoiceRow(key, currentName, options);
-        }
-
-        private void AddChoiceRow(string key, string value, List<SettingOption> options)
-        {
+            string key = setting.ToString();
             string title = GetSettingLabel(key);
-            var row = View.AddButton(value,
-                () => _session.PushScreen(Model, CardScreen.SettingOptions, key, title, options),
+            string value = GetSettingOptions(setting).Find(option => option.IsCurrent).Label ?? string.Empty;
+            var row = View.AddButton(value, () => _session.PushScreen(Model, setting, key),
                 height: CardView.TWO_LINE_ROW_HEIGHT, wrapIfLong: true, focusKey: key, header: title);
             row.Item.AllowTinyText();
+        }
+
+        private void BuildSettingOptions(CardScreen setting)
+        {
+            View.AddLabel(GetSettingLabel(setting.ToString()), wrapText: true);
+            foreach (var option in GetSettingOptions(setting))
+            {
+                var row = View.AddButton(option.Label, () =>
+                {
+                    option.Pick();
+                    _session.PopScreen(Model);
+                }, wrapIfLong: true);
+                if (option.IsCurrent)
+                {
+                    MarkCurrent(row);
+                }
+            }
+        }
+
+        private List<SettingOption> GetSettingOptions(CardScreen setting)
+        {
+            var profile = Model.Player.Profile;
+            return setting switch
+            {
+                CardScreen.InputMode => GetInputModeOptions(),
+                CardScreen.EnginePreset => GetPresetOptions(CustomContentManager.EnginePresets, profile.EnginePreset,
+                    id => profile.EnginePreset = id,
+                    id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id)),
+                CardScreen.NoteTheme => GetPresetOptions(CustomContentManager.ThemePresets, profile.ThemePreset,
+                    id => profile.ThemePreset = id,
+                    _ => true),
+                CardScreen.HighwayPreset => GetPresetOptions(CustomContentManager.HighwayPresets, profile.HighwayPreset,
+                    id => profile.HighwayPreset = id,
+                    _ => true),
+                _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, null),
+            };
+        }
+
+        private List<SettingOption> GetInputModeOptions()
+        {
+            var player = Model.Player;
+            var options = new List<SettingOption>();
+            foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
+            {
+                bool isCurrent = mode == player.Profile.GameMode;
+                if (player.Profile.IsBot || isCurrent || PlayerSelectionRules.IsModePlayable(player, mode))
+                {
+                    options.Add(new SettingOption(mode.ToLocalizedName(), isCurrent,
+                        () => _session.ChangeInputMode(Model, mode)));
+                }
+            }
+
+            return options;
+        }
+
+        private static List<SettingOption> GetPresetOptions(CustomContent container, Guid current, Action<Guid> pick,
+            Func<Guid, bool> isAllowed)
+        {
+            return container.DefaultBasePresets
+                .Concat(container.CustomBasePresets)
+                .Where(preset => isAllowed(preset.Id))
+                .Select(preset => new SettingOption(preset.Name, preset.Id == current, () => pick(preset.Id)))
+                .ToList();
         }
 
         private void MarkCurrent(CardRow row)
         {
             row.Item.SetTextColor(CardView.READY_COLOR);
-            _defaultItem = row;
+            View.MarkDefault(row);
         }
 
         private void AddDoneRow()

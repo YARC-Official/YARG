@@ -127,6 +127,7 @@ namespace YARG.Menu.Overshell
         private readonly List<CardRow> _rows = new();
         private readonly List<Texture2D> _avatarTextures = new();
 
+        private CardRow _defaultRow;
         private PlayerCardHeader _playerHeader;
         private LayoutElement _iconLayout;
         private HorizontalLayoutGroup _headerContent;
@@ -191,6 +192,7 @@ namespace YARG.Menu.Overshell
             _nav.ClearNavigatables();
             DestroyAvatarTextures();
             _rows.Clear();
+            _defaultRow = null;
             foreach (Transform child in Rows)
             {
                 child.gameObject.SetActive(false);
@@ -299,36 +301,22 @@ namespace YARG.Menu.Overshell
             };
         }
 
-        public void EndContent(bool resetScroll, int? restoreIndex, string restoreFocusKey,
-            CardRow focusItem, CardRow defaultItem)
+        public void MarkDefault(CardRow row) => _defaultRow = row;
+
+        public void EndContent(bool resetScroll, int? restoreIndex, string restoreFocusKey)
         {
             AttachDividers();
 
-            if (restoreFocusKey != null)
+            var defaultRow = FindRow(restoreFocusKey) ?? _defaultRow;
+            if (_nav.Count > 0)
             {
-                foreach (var row in _rows)
+                if (restoreIndex.HasValue)
                 {
-                    if (row.FocusKey == restoreFocusKey)
-                    {
-                        defaultItem = row;
-                    }
+                    _nav.SelectAt(Mathf.Clamp(restoreIndex.Value, 0, _nav.Count - 1));
                 }
-            }
-
-            if (focusItem != null)
-            {
-                TrySelect(focusItem);
-            }
-
-            if (_nav.Count > 0 && _nav.SelectedIndex is null)
-            {
-                if (restoreIndex is { } index)
+                else if (defaultRow != null)
                 {
-                    _nav.SelectAt(Mathf.Clamp(index, 0, _nav.Count - 1));
-                }
-                else if (defaultItem != null)
-                {
-                    Select(defaultItem);
+                    Select(defaultRow);
                 }
                 else
                 {
@@ -370,6 +358,11 @@ namespace YARG.Menu.Overshell
             return false;
         }
 
+        public CardRow FindRow(string focusKey)
+        {
+            return focusKey == null ? null : _rows.Find(row => row.FocusKey == focusKey);
+        }
+
         public void SelectPrevious(bool isRepeat) => _nav.SelectPrevious(isRepeat);
         public void SelectNext(bool isRepeat) => _nav.SelectNext(isRepeat);
         public void ConfirmSelection() => _nav.ConfirmSelection();
@@ -405,7 +398,6 @@ namespace YARG.Menu.Overshell
 
             bool scrollable = contentHeight > maxHeight;
             var scrollbar = (RectTransform) _scroll.verticalScrollbar.transform;
-            scrollbar.gameObject.SetActive(scrollable);
             float scrollbarWidth = Mathf.Min(SCROLLBAR_WIDTH, _width * SCROLLBAR_WIDTH_SHARE);
             scrollbar.sizeDelta = new Vector2(scrollbarWidth, scrollbar.sizeDelta.y);
             scrollbar.anchoredPosition = new Vector2(-scrollbarWidth / 2f, scrollbar.anchoredPosition.y);

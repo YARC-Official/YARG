@@ -40,18 +40,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private sealed class ProfilePicker
-        {
-            public readonly CardController Card;
-            public readonly JoinSlot Slot;
-
-            public ProfilePicker(CardController card, JoinSlot slot)
-            {
-                Card = card;
-                Slot = slot;
-            }
-        }
-
         private readonly OvershellSession _session;
         private readonly RectTransform _strip;
         private readonly CardView _cardPrefab;
@@ -63,7 +51,6 @@ namespace YARG.Menu.Overshell
         private readonly List<CardView> _dismissingViews = new();
         private readonly Dictionary<RectTransform, Sequence> _shifts = new();
 
-        private ProfilePicker _picker;
         private DifficultyRing _ringTemplate;
         private float _fittedStripHeight;
         private float _fittedStripWidth;
@@ -121,12 +108,6 @@ namespace YARG.Menu.Overshell
             }
 
             _cardsByModel.Clear();
-            if (_picker != null)
-            {
-                UnityEngine.Object.Destroy(_picker.Card.View.gameObject);
-                _picker = null;
-            }
-
             _strip.gameObject.SetActive(false);
         }
 
@@ -137,12 +118,6 @@ namespace YARG.Menu.Overshell
 
         public void Sync(SeatingChange change)
         {
-            if (_picker != null && _session.ProfilePickerCard == null)
-            {
-                _picker.Card.View.DismissAndDestroy();
-                _picker = null;
-            }
-
             var arrivedCards = CreateMissingCards();
             var newSlots = AssignJoinSlots();
             FitCardsToStrip();
@@ -174,8 +149,6 @@ namespace YARG.Menu.Overshell
                 {
                     card.FitRows();
                 }
-
-                _picker?.Card.FitRows();
             }
 
             UpdateSortingOrder();
@@ -272,7 +245,6 @@ namespace YARG.Menu.Overshell
         {
             _fittedStripWidth = _strip.rect.width;
             float width = CardWidth;
-            _picker?.Card.View.SetWidth(width);
             foreach (var card in _cardsByModel.Values)
             {
                 card.View.SetWidth(width);
@@ -418,7 +390,6 @@ namespace YARG.Menu.Overshell
 
         private void RefreshProfilePickers()
         {
-            _picker?.Card.Rebuild();
             foreach (var card in _cardsByModel.Values)
             {
                 if (card.Model.Screen is CardScreen.ProfilePicker or CardScreen.BotPicker)
@@ -462,7 +433,7 @@ namespace YARG.Menu.Overshell
             var root = UnityEngine.Object.Instantiate(JoinSlotTemplate, _strip);
             var card = (RectTransform) root.GetChild(0);
             var slot = new JoinSlot(root, card, root.GetComponentInChildren<TextMeshProUGUI>(true), seat);
-            card.GetComponent<Button>().onClick.AddListener(() => OnJoinSlotClicked(slot));
+            card.GetComponent<Button>().onClick.AddListener(() => _session.TryJoinWithoutDevice(slot.Seat));
             root.gameObject.SetActive(true);
             _joinSlots.Add(slot);
             return slot;
@@ -475,42 +446,6 @@ namespace YARG.Menu.Overshell
             UnityEngine.Object.Destroy(slot.Root.gameObject);
         }
 
-        private void OnJoinSlotClicked(JoinSlot slot)
-        {
-            if (!_joinSlots.Contains(slot))
-            {
-                return;
-            }
-
-            if (!_session.TryStartJoinWithoutDevice(slot.Seat, out bool needsProfilePicker) && needsProfilePicker)
-            {
-                var view = UnityEngine.Object.Instantiate(_cardPrefab, slot.Root);
-                var rect = (RectTransform) view.transform;
-                rect.anchorMin = Vector2.zero;
-                rect.anchorMax = Vector2.one;
-                rect.offsetMin = Vector2.zero;
-                rect.offsetMax = Vector2.zero;
-
-                var card = new CardController(_session, _session.ProfilePickerCard, view, () => MaxCardHeight,
-                    chooseProfile: ChooseProfileForPickerSlot, leave: _session.CloseProfilePicker);
-                view.SetWidth(CardWidth);
-                card.Rebuild();
-                _picker = new ProfilePicker(card, slot);
-                RiseFromJoinCard(view);
-            }
-        }
-
-        private void ChooseProfileForPickerSlot(YargProfile profile)
-        {
-            if (_picker == null || !_joinSlots.Contains(_picker.Slot))
-            {
-                _session.CloseProfilePicker();
-                return;
-            }
-
-            _session.TryJoinWithChosenProfile(_picker.Slot.Seat, profile);
-        }
-
         private void UpdateSortingOrder()
         {
             if (_canvas == null)
@@ -519,7 +454,7 @@ namespace YARG.Menu.Overshell
             }
 
             _dismissingViews.RemoveAll(view => view == null);
-            bool anyCardOpen = _picker != null || _dismissingViews.Count > 0;
+            bool anyCardOpen = _dismissingViews.Count > 0;
             if (!anyCardOpen)
             {
                 foreach (var card in _cardsByModel.Values)

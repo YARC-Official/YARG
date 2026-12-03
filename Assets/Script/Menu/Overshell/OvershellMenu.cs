@@ -257,24 +257,9 @@ namespace YARG.Menu.Overshell
             }
 
             var card = _strip.CardOf(_session.CardFor(context.Player));
-            if (context.Action == MenuAction.Green)
+            bool exitsMenu = context.Action == MenuAction.Red && (card == null || card.Model.IsAtTopLevel);
+            if (exitsMenu)
             {
-                if (card != null && !card.Expand())
-                {
-                    card.Confirm();
-                }
-
-                return;
-            }
-
-            if (context.Action == MenuAction.Red)
-            {
-                if (card != null && !card.Model.IsAtTopLevel)
-                {
-                    card.Back();
-                    return;
-                }
-
                 if (context.Player == null || context.Player.Profile.CanControlMenus)
                 {
                     _exitMenu?.Invoke();

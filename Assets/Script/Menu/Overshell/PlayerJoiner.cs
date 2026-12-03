@@ -76,12 +76,6 @@ namespace YARG.Menu.Overshell
             return TryStartJoin(profile, new PendingJoin(null, false, null), out player);
         }
 
-        public bool TryAttachWithoutDevice(YargProfile profile, out YargPlayer player)
-        {
-            player = AttachPlayer(profile, null);
-            return player != null;
-        }
-
         public static InputDevice GetPrimaryController(YargPlayer player)
         {
             var controllers = player.DeviceInfo?.Controllers;

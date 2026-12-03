@@ -29,7 +29,10 @@ namespace YARG.Menu.Overshell
         SittingOut,
         Position,
         Settings,
-        SettingOptions,
+        InputMode,
+        EnginePreset,
+        NoteTheme,
+        HighwayPreset,
     }
 
     internal enum MissingDevice
@@ -54,23 +57,6 @@ namespace YARG.Menu.Overshell
         Left,
         Moved,
         ProfileChanged,
-    }
-
-    /// <summary>
-    /// A selectable choice in a band card's generic setting-options submenu.
-    /// </summary>
-    internal readonly struct SettingOption
-    {
-        public readonly string Label;
-        public readonly bool IsCurrent;
-        public readonly Action Pick;
-
-        public SettingOption(string label, bool isCurrent, Action pick)
-        {
-            Label = label;
-            IsCurrent = isCurrent;
-            Pick = pick;
-        }
     }
 
     /// <summary>
@@ -99,16 +85,11 @@ namespace YARG.Menu.Overshell
         {
             public readonly CardScreen Screen;
             public readonly string FocusKey;
-            public readonly string SettingTitle;
-            public readonly List<SettingOption> SettingOptions;
 
-            public ScreenEntry(CardScreen screen, string focusKey, string settingTitle,
-                List<SettingOption> settingOptions)
+            public ScreenEntry(CardScreen screen, string focusKey)
             {
                 Screen = screen;
                 FocusKey = focusKey;
-                SettingTitle = settingTitle;
-                SettingOptions = settingOptions;
             }
         }
 
@@ -124,8 +105,6 @@ namespace YARG.Menu.Overshell
 
         public CardScreen Screen => _current.Screen;
         public int Depth => _history.Count;
-        public string SettingTitle => _current.SettingTitle;
-        public List<SettingOption> SettingOptions => _current.SettingOptions;
         public string RestoreFocusKey => _current.FocusKey;
 
         public bool IsJoining => Screen == CardScreen.ProfilePicker && Depth == 0;
@@ -170,14 +149,13 @@ namespace YARG.Menu.Overshell
         public void SetRoot(CardScreen screen)
         {
             _history.Clear();
-            _current = new ScreenEntry(screen, null, null, null);
+            _current = new ScreenEntry(screen, focusKey: null);
         }
 
-        public void Push(CardScreen screen, string focusKey, string settingTitle,
-            List<SettingOption> settingOptions)
+        public void Push(CardScreen screen, string focusKey)
         {
-            _history.Push(new ScreenEntry(_current.Screen, focusKey, _current.SettingTitle, _current.SettingOptions));
-            _current = new ScreenEntry(screen, null, settingTitle, settingOptions);
+            _history.Push(new ScreenEntry(_current.Screen, focusKey));
+            _current = new ScreenEntry(screen, focusKey: null);
         }
 
         public bool Pop()
@@ -223,7 +201,6 @@ namespace YARG.Menu.Overshell
         public IReadOnlyList<CardModel> Seats => _seats;
         public IReadOnlyList<Instrument> Instruments => _instruments;
         public SongEntry CurrentSong { get; private set; }
-        public CardModel ProfilePickerCard { get; private set; }
         public CardModel FocusedCard { get; private set; }
         public int MaxHarmonyPartCount { get; private set; }
         public bool IsStartingSong { get; private set; }
@@ -237,7 +214,7 @@ namespace YARG.Menu.Overshell
         public bool CanClickCards => !IsStartingSong && !DialogManager.Instance.IsDialogShowing &&
             (!IsEverywhere || (!IsHidden && CanEngage));
 
-        private bool IsJoinBlocked => !CanClickCards || IsFull || ProfilePickerCard != null;
+        private bool IsJoinBlocked => !CanClickCards || IsFull;
 
         private int OccupiedCount
         {
@@ -286,7 +263,6 @@ namespace YARG.Menu.Overshell
             }
 
             _mode = SessionMode.Closed;
-            ProfilePickerCard = null;
             _pendingJoins.Clear();
             _joiner.CancelAll();
             _seats.Clear();
@@ -306,7 +282,6 @@ namespace YARG.Menu.Overshell
                 return true;
             }
 
-            ProfilePickerCard = null;
             _pendingJoins.Clear();
             var cancelled = new List<CardModel>();
             foreach (var card in _seats)
@@ -363,10 +338,9 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public void PushScreen(CardModel card, CardScreen screen, string focusKey = null,
-            string settingTitle = null, List<SettingOption> settingOptions = null)
+        public void PushScreen(CardModel card, CardScreen screen, string focusKey)
         {
-            card.Push(screen, focusKey, settingTitle, settingOptions);
+            card.Push(screen, focusKey);
             ShowChangedScreen(card);
         }
 
@@ -565,64 +539,29 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public bool TryStartJoinWithoutDevice(int seatIndex, out bool needsProfilePicker)
+        public void TryJoinWithoutDevice(int seatIndex)
         {
-            needsProfilePicker = false;
             if (IsJoinBlocked || !IsEmptySeat(seatIndex))
             {
-                return false;
+                return;
             }
 
-            var profile = PlayerContainer.Profiles
+            var freeProfile = PlayerContainer.Profiles
                 .Where(p => !PlayerContainer.IsProfileTaken(p))
                 .OrderBy(p => p.IsBot)
                 .ThenByDescending(p => p.LastUsed)
                 .FirstOrDefault();
 
-            if (profile == null)
-            {
-                ProfilePickerCard = new CardModel(null, CardScreen.ProfilePicker);
-                needsProfilePicker = true;
-                return false;
-            }
-
-            if (!_joiner.TryJoinWithoutDevice(profile, out var player))
-            {
-                return false;
-            }
-
-            InsertCard(new CardModel(player, CardScreen.ProfilePicker), seatIndex);
-            SyncSeating(SeatingChange.Joined);
-            return true;
-        }
-
-        public void CloseProfilePicker()
-        {
-            if (ProfilePickerCard == null)
+            bool joined = freeProfile == null
+                ? _joiner.TryJoinTemporary(device: null, out var player)
+                : _joiner.TryJoinWithoutDevice(freeProfile, out player);
+            if (!joined)
             {
                 return;
             }
 
-            ProfilePickerCard = null;
-            SyncSeating();
-        }
-
-        public bool TryJoinWithChosenProfile(int seatIndex, YargProfile profile)
-        {
-            ProfilePickerCard = null;
-            if (IsJoinBlocked || !IsEmptySeat(seatIndex) || !_joiner.TryAttachWithoutDevice(profile, out var player))
-            {
-                SyncSeating();
-                return false;
-            }
-
-            var card = new CardModel(player, CardScreen.Main);
-            InitializeCardForMode(card);
-            InsertCard(card, seatIndex);
+            InsertCard(new CardModel(player, CardScreen.ProfilePicker), seatIndex);
             SyncSeating(SeatingChange.Joined);
-            PlayerContainer.SaveProfiles();
-            BindingsContainer.SaveBindings();
-            return true;
         }
 
         public void CollectChoosableProfiles(List<YargProfile> people, List<YargProfile> bots)
@@ -667,15 +606,7 @@ namespace YARG.Menu.Overshell
 
         public void Disconnect(CardModel card)
         {
-            if (card.IsJoining)
-            {
-                _joiner.CancelJoin(card.Player);
-            }
-            else
-            {
-                _joiner.DisposePlayer(card.Player);
-            }
-
+            ReleasePlayer(card);
             Unseat(card);
             SyncSeating(SeatingChange.Left);
         }
@@ -813,7 +744,6 @@ namespace YARG.Menu.Overshell
             _mode = mode;
             IsHidden = false;
             IsStartingSong = false;
-            ProfilePickerCard = null;
             _pendingJoins.Clear();
 
             var cards = new List<CardModel>(PlayerContainer.Players.Count);
@@ -885,14 +815,7 @@ namespace YARG.Menu.Overshell
         {
             bool isBot = card.Player.Profile.IsBot;
             var device = PlayerJoiner.GetPrimaryController(card.Player);
-            if (card.IsJoining)
-            {
-                _joiner.CancelJoin(card.Player);
-            }
-            else
-            {
-                _joiner.DisposePlayer(card.Player);
-            }
+            ReleasePlayer(card);
 
             if (!isBot && _joiner.TryJoinTemporary(device, out var tempPlayer))
             {
@@ -903,6 +826,18 @@ namespace YARG.Menu.Overshell
             }
 
             Unseat(card);
+        }
+
+        private void ReleasePlayer(CardModel card)
+        {
+            if (card.IsJoining)
+            {
+                _joiner.CancelJoin(card.Player);
+            }
+            else
+            {
+                _joiner.DisposePlayer(card.Player);
+            }
         }
 
         private void SyncSeating(SeatingChange change = SeatingChange.None)
