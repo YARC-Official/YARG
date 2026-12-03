@@ -463,6 +463,18 @@ namespace YARG.Menu.Overshell
 
         private void SyncCardsWithSession()
         {
+            CreateCardsForNewColumns();
+
+            _joinSlots.SetCount(_emptySeatBuffer.Count);
+            _joinSlots.MatchToSeats(_emptySeatBuffer);
+            OrderStripToSeats();
+        }
+
+        /// <summary>
+        /// Creates and seats a card for every column that has none yet, and records which seats are empty.
+        /// </summary>
+        private void CreateCardsForNewColumns()
+        {
             _emptySeatBuffer.Clear();
             var slots = _session.Slots;
             for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
@@ -485,12 +497,15 @@ namespace YARG.Menu.Overshell
                 card.Rebuild();
                 _arrivedCardBuffer.Add(card);
             }
+        }
 
-            _joinSlots.SetCount(_emptySeatBuffer.Count);
-            _joinSlots.MatchToSeats(_emptySeatBuffer);
-
+        /// <summary>
+        /// Puts the cards and join slots in the strip in seat order.
+        /// </summary>
+        private void OrderStripToSeats()
+        {
             int joinSlotIndex = 0;
-            foreach (var model in slots)
+            foreach (var model in _session.Slots)
             {
                 if (model == null)
                 {
