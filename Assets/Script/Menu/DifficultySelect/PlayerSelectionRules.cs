@@ -235,34 +235,15 @@ namespace YARG.Menu.DifficultySelect
         public static string BuildAdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
             Modifier excusableModifiers, out int optionCount)
         {
-            string none = Modifier.None.ToLocalizedName();
-            string text = "";
-
-            string modifierSummary = BuildModifierSummary(profile, possibleModifiers, excusableModifiers);
-            if (modifierSummary != none)
-            {
-                text += modifierSummary + "\n";
-            }
-
+            var lines = new List<string>();
+            AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
             if (HasAccessibilityOptions(profile, possibleModifiers))
             {
-                string accessibilitySummary = BuildAccessibilitySummary(profile, possibleModifiers);
-                if (accessibilitySummary != none)
-                {
-                    text += accessibilitySummary + "\n";
-                }
+                AddAccessibilityLines(profile, possibleModifiers, lines);
             }
 
-            text = text.Trim();
-
-            if (text.Length == 0)
-            {
-                optionCount = 0;
-                return none;
-            }
-
-            optionCount = text.Count(c => c == '\n') + 1;
-            return text;
+            optionCount = lines.Count;
+            return JoinOrNone(lines);
         }
 
         /// <summary>
@@ -274,44 +255,9 @@ namespace YARG.Menu.DifficultySelect
         public static string BuildModifierSummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
             Modifier excusableModifiers)
         {
-            string text = "";
-
-            var listedModifiers = profile.CurrentModifiers & ~excusableModifiers & ~ACCESSIBILITY_MODIFIERS;
-            if (listedModifiers != Modifier.None)
-            {
-                foreach (var modifier in possibleModifiers)
-                {
-                    if (IsAccessibilityModifier(modifier))
-                    {
-                        continue;
-                    }
-
-                    if (!profile.IsModifierActive(modifier))
-                    {
-                        continue;
-                    }
-
-                    text += modifier.ToLocalizedName() + "\n";
-                }
-            }
-
-            // The bare display-type names wouldn't be meaningful in a summary;
-            // Never counts as "off" and isn't listed.
-            if (profile.GameMode == GameMode.ProKeys)
-            {
-                switch (profile.OpenLaneDisplayType)
-                {
-                    case OpenLaneDisplayType.Always:
-                        text += LocalizeHeader("OpenLaneAlways") + "\n";
-                        break;
-                    case OpenLaneDisplayType.IfChartContainsOpens:
-                        text += LocalizeHeader("OpenLaneWhenCharted") + "\n";
-                        break;
-                }
-            }
-
-            text = text.Trim();
-            return text.Length == 0 ? Modifier.None.ToLocalizedName() : text;
+            var lines = new List<string>();
+            AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
+            return JoinOrNone(lines);
         }
 
         /// <summary>
@@ -319,41 +265,71 @@ namespace YARG.Menu.DifficultySelect
         /// </summary>
         public static string BuildAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
         {
-            string text = "";
+            var lines = new List<string>();
+            AddAccessibilityLines(profile, possibleModifiers, lines);
+            return JoinOrNone(lines);
+        }
 
+        private static void AddModifierLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
+            Modifier excusableModifiers, List<string> lines)
+        {
+            var listedModifiers = profile.CurrentModifiers & ~excusableModifiers & ~ACCESSIBILITY_MODIFIERS;
+            if (listedModifiers != Modifier.None)
+            {
+                foreach (var modifier in possibleModifiers)
+                {
+                    if (!IsAccessibilityModifier(modifier) && profile.IsModifierActive(modifier))
+                    {
+                        lines.Add(modifier.ToLocalizedName());
+                    }
+                }
+            }
+
+            // The bare display-type names wouldn't be meaningful in a summary;
+            // Never counts as "off" and isn't listed.
+            if (profile.GameMode != GameMode.ProKeys)
+            {
+                return;
+            }
+
+            switch (profile.OpenLaneDisplayType)
+            {
+                case OpenLaneDisplayType.Always:
+                    lines.Add(LocalizeHeader("OpenLaneAlways"));
+                    break;
+                case OpenLaneDisplayType.IfChartContainsOpens:
+                    lines.Add(LocalizeHeader("OpenLaneWhenCharted"));
+                    break;
+            }
+        }
+
+        private static void AddAccessibilityLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
+            List<string> lines)
+        {
             if (SupportsLeftyFlip(profile.GameMode) && profile.LeftyFlip)
             {
-                text += LocalizeHeader("LeftyFlip") + "\n";
+                lines.Add(LocalizeHeader("LeftyFlip"));
             }
 
             bool areRangeShiftsOff = !profile.RangeEnabled || profile.IsModifierActive(Modifier.RangeCompress);
             if (SupportsRangeShifts(profile.GameMode) && areRangeShiftsOff)
             {
-                text += LocalizeHeader("NoRangeShifts") + "\n";
+                lines.Add(LocalizeHeader("NoRangeShifts"));
             }
 
             foreach (var modifier in possibleModifiers)
             {
-                if (!IsAccessibilityModifier(modifier))
+                bool isListed = IsAccessibilityModifier(modifier) && modifier != Modifier.RangeCompress;
+                if (isListed && profile.IsModifierActive(modifier))
                 {
-                    continue;
+                    lines.Add(modifier.ToLocalizedName());
                 }
-
-                if (modifier == Modifier.RangeCompress)
-                {
-                    continue;
-                }
-
-                if (!profile.IsModifierActive(modifier))
-                {
-                    continue;
-                }
-
-                text += modifier.ToLocalizedName() + "\n";
             }
+        }
 
-            text = text.Trim();
-            return text.Length == 0 ? Modifier.None.ToLocalizedName() : text;
+        private static string JoinOrNone(List<string> lines)
+        {
+            return lines.Count == 0 ? Modifier.None.ToLocalizedName() : string.Join("\n", lines);
         }
 
         /// <summary>

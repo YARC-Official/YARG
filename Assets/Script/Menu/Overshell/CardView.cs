@@ -40,7 +40,6 @@ namespace YARG.Menu.Overshell
         public string FocusKey;
         public bool WrapIfLong;
         public float BaseHeight;
-        public bool HasAvatar;
         public VerticalLayoutGroup AvatarLayout;
 
         public bool IsStepper => Stepped != null;
@@ -274,7 +273,6 @@ namespace YARG.Menu.Overshell
                 row.Item.SetAvatar(profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
             }
 
-            row.HasAvatar = true;
             row.AvatarLayout = row.Item.GetComponent<VerticalLayoutGroup>();
             FitAvatar(row);
             return row;
@@ -425,7 +423,7 @@ namespace YARG.Menu.Overshell
             _width = width;
             foreach (var row in _rows)
             {
-                if (row.HasAvatar)
+                if (row.AvatarLayout != null)
                 {
                     FitAvatar(row);
                 }
@@ -662,11 +660,7 @@ namespace YARG.Menu.Overshell
             float edge = AVATAR_EDGE * 2f * scale;
             float gap = AVATAR_MARGIN * scale;
             row.Item.FitAvatar(row.BaseHeight, size, edge);
-
-            if (row.AvatarLayout != null)
-            {
-                row.AvatarLayout.padding = new RectOffset(Mathf.CeilToInt(edge + size + gap), Mathf.CeilToInt(edge), 0, 0);
-            }
+            row.AvatarLayout.padding = new RectOffset(Mathf.CeilToInt(edge + size + gap), Mathf.CeilToInt(edge), 0, 0);
         }
 
         private void AttachDividers()
