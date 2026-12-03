@@ -1,18 +1,16 @@
-﻿using System.Linq;
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
-using UnityEngine.UI;
 using YARG.Core;
 using YARG.Core.Extensions;
-using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
+using YARG.Menu.Common;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
@@ -22,7 +20,7 @@ using YARG.Song;
 
 namespace YARG.Menu.MusicLibrary
 {
-    public class PopupMenu : MonoBehaviour
+    public class MusicLibraryPopupMenu : PopupMenu
     {
         // Keep this synchronized with Menu.MusicLibrary.Popup.Item in en-US.json.
         private static readonly string[] POPUP_ITEM_ORDER =
@@ -43,27 +41,16 @@ namespace YARG.Menu.MusicLibrary
         }
 
         [SerializeField]
-        private PopupMenuItem _menuItemPrefab;
-
-        [Space]
-        [SerializeField]
-        private GameObject _header;
-        [SerializeField]
-        private TextMeshProUGUI _headerText;
-        [SerializeField]
         private MusicLibraryMenu _musicLibrary;
-        [SerializeField]
-        private Transform _container;
-        [SerializeField]
-        private NavigationGroup _navGroup;
-
-        private ScrollRect _scrollRect;
 
         private State _menuState;
         private Playlist _playlistToAdd;
         private bool _openedDirectly;
         private int _preferredSelectionIndex;
         private List<(string Key, string Body, UnityAction Action)> _pendingMainMenuItems;
+
+        protected override string ItemKeyRoot => "Menu.MusicLibrary.Popup.Item";
+        protected override string HeaderKeyRoot => "Menu.MusicLibrary.Popup.Header";
 
         public void OpenAddToPlaylist(Playlist playlist)
         {
@@ -92,49 +79,36 @@ namespace YARG.Menu.MusicLibrary
             UpdateForState();
         }
 
-        private void Awake()
+        protected override void OnOpened()
         {
-            _scrollRect = _navGroup.GetComponent<ScrollRect>();
-        }
-
-        private void OnEnable()
-        {
-            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
-            {
-                NavigationScheme.Entry.NavigateUp,
-                NavigationScheme.Entry.NavigateDown,
-                NavigationScheme.Entry.NavigateSelect,
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", () =>
-                {
-                    if (_menuState == State.Main || _openedDirectly)
-                    {
-                        gameObject.SetActive(false);
-                    }
-                    else
-                    {
-                        _menuState = State.Main;
-                        UpdateForState();
-                    }
-                })
-            }, false));
-
             _menuState = State.Main;
             UpdateForState();
         }
 
-        private void OnDisable()
+        protected override void OnClosed()
         {
-            Navigator.Instance.PopScheme();
             _musicLibrary.RefreshNavigationSchemeAfterPopup();
             _playlistToAdd = null;
             _openedDirectly = false;
         }
 
+        protected override void Back()
+        {
+            if (_menuState == State.Main || _openedDirectly)
+            {
+                Close();
+            }
+            else
+            {
+                _menuState = State.Main;
+                UpdateForState();
+            }
+        }
+
         private void UpdateForState()
         {
             // Reset content
-            _navGroup.ClearNavigatables();
-            ClearItems();
+            BeforeItems();
             _preferredSelectionIndex = -1;
 
             // Create the menu
@@ -157,69 +131,17 @@ namespace YARG.Menu.MusicLibrary
             ResetScroll();
             if (_menuState == State.GoToSection)
             {
-                _navGroup.SelectAt(_musicLibrary.CurrentShortcutIndex, SelectionOrigin.Navigation);
+                NavGroup.SelectAt(_musicLibrary.CurrentShortcutIndex, SelectionOrigin.Navigation);
                 CenterSelectedItem();
             }
             else if (_menuState == State.SortSelect && _preferredSelectionIndex >= 0)
             {
-                _navGroup.SelectAt(_preferredSelectionIndex, SelectionOrigin.Navigation);
+                NavGroup.SelectAt(_preferredSelectionIndex, SelectionOrigin.Navigation);
                 CenterSelectedItem();
             }
             else
             {
-                _navGroup.SelectFirst();
-            }
-        }
-
-        private void CenterSelectedItem()
-        {
-            if (_scrollRect == null ||
-                _navGroup.SelectedBehaviour?.transform is not RectTransform selectedTransform ||
-                _container is not RectTransform containerTransform)
-            {
-                return;
-            }
-
-            Canvas.ForceUpdateCanvases();
-
-            var viewportTransform = _scrollRect.viewport != null
-                ? _scrollRect.viewport
-                : _scrollRect.transform as RectTransform;
-            if (viewportTransform == null) return;
-
-            var viewportBounds = new Bounds(viewportTransform.rect.center, viewportTransform.rect.size);
-            var selectedBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(
-                viewportTransform, selectedTransform);
-
-            float centeredPosition = containerTransform.anchoredPosition.y +
-                viewportBounds.center.y - selectedBounds.center.y;
-            float scrollableHeight = _scrollRect.ScrollableHeight();
-            containerTransform.anchoredPosition = containerTransform.anchoredPosition.WithY(
-                Mathf.Clamp(centeredPosition, 0f, scrollableHeight));
-        }
-
-        private void ResetScroll()
-        {
-            if (_scrollRect == null) return;
-
-            Canvas.ForceUpdateCanvases();
-
-            if (_container is RectTransform containerTransform)
-            {
-                LayoutRebuilder.ForceRebuildLayoutImmediate(containerTransform);
-                containerTransform.anchoredPosition = containerTransform.anchoredPosition.WithY(0f);
-            }
-
-            _scrollRect.verticalNormalizedPosition = 1f;
-        }
-
-        private void ClearItems()
-        {
-            for (int i = _container.childCount - 1; i >= 0; i--)
-            {
-                var child = _container.GetChild(i);
-                child.SetParent(null, false);
-                Destroy(child.gameObject);
+                NavGroup.SelectFirst();
             }
         }
 
@@ -233,20 +155,20 @@ namespace YARG.Menu.MusicLibrary
                 CreateItem("RandomSong", () =>
                 {
                     _musicLibrary.SelectRandomSong();
-                    gameObject.SetActive(false);
+                    Close();
                 });
             }
 
             CreateItem("BackToTop", () =>
             {
                 _musicLibrary.SelectedIndex = 0;
-                gameObject.SetActive(false);
+                Close();
             });
 
             CreateItem("ScanSongs", () =>
             {
                 _musicLibrary.RefreshSongs();
-                gameObject.SetActive(false);
+                Close();
             });
 
             if (_musicLibrary.MenuState != MenuState.Playlist &&
@@ -276,7 +198,7 @@ namespace YARG.Menu.MusicLibrary
                     CreateItem("ExpandAll", () =>
                     {
                         _musicLibrary.ExpandAll();
-                        gameObject.SetActive(false);
+                        Close();
                     });
                 }
 
@@ -285,7 +207,7 @@ namespace YARG.Menu.MusicLibrary
                     CreateItem("CollapseAll", () =>
                     {
                         _musicLibrary.CollapseAll();
-                        gameObject.SetActive(false);
+                        Close();
                     });
                 }
             }
@@ -304,7 +226,7 @@ namespace YARG.Menu.MusicLibrary
                         viewType.FavoriteClick();
                         _musicLibrary.RefreshViewsObjects();
 
-                        gameObject.SetActive(false);
+                        Close();
                     });
                 }
                 else
@@ -314,7 +236,7 @@ namespace YARG.Menu.MusicLibrary
                         viewType.FavoriteClick();
                         _musicLibrary.RefreshViewsObjects();
 
-                        gameObject.SetActive(false);
+                        Close();
                     });
                 }
 
@@ -323,7 +245,7 @@ namespace YARG.Menu.MusicLibrary
                     void ExecuteGreenHoldAction()
                     {
                         _musicLibrary.ExecuteGreenHoldAction();
-                        gameObject.SetActive(false);
+                        Close();
                     }
 
                     if (_musicLibrary.ShowPlaylist.Count == 0)
@@ -350,7 +272,7 @@ namespace YARG.Menu.MusicLibrary
                             var songView = viewType as SongViewType;
                             removalPlaylist.RemoveSong(songView.SongEntry);
                             _musicLibrary.RefreshAndReselect();
-                            gameObject.SetActive(false);
+                            Close();
                             ToastManager.ToastSuccess("Removed from playlist");
                         });
                     }
@@ -377,7 +299,7 @@ namespace YARG.Menu.MusicLibrary
                 CreateItem("AddPlaylistToSetlist", () =>
                 {
                     _musicLibrary.AddPlaylistToSetlist(addablePlaylistView.Playlist);
-                    gameObject.SetActive(false);
+                    Close();
                 });
 
                 if (_musicLibrary.MenuState == MenuState.PlaylistSelect)
@@ -419,11 +341,11 @@ namespace YARG.Menu.MusicLibrary
                     {
                         PlaylistContainer.DeletePlaylist(playlistView.Playlist);
                     }
-                    
+
                     ToastManager.ToastSuccess($"Deleted '{playlistView.Playlist.Name}'");
 
                     _musicLibrary.RefreshAndReselect();
-                    gameObject.SetActive(false);
+                    Close();
                 });
             }
 
@@ -452,14 +374,14 @@ namespace YARG.Menu.MusicLibrary
                             FileExplorerHelper.OpenToFile(song.ActualLocation);
                             break;
                     }
-                    gameObject.SetActive(false);
+                    Close();
                 });
 
                 CreateItem("CopySongChecksum", () =>
                 {
                     GUIUtility.systemCopyBuffer = song.Hash.ToString();
 
-                    gameObject.SetActive(false);
+                    Close();
                 });
             }
 
@@ -470,7 +392,7 @@ namespace YARG.Menu.MusicLibrary
         {
             CreateItem("Filters", () =>
             {
-                gameObject.SetActive(false);
+                Close();
                 _musicLibrary.OpenFilters();
             });
 
@@ -478,7 +400,7 @@ namespace YARG.Menu.MusicLibrary
             {
                 CreateItem("PlayShow", () =>
                 {
-                    gameObject.SetActive(false);
+                    Close();
                     if (_musicLibrary.MenuState == MenuState.Show)
                         _musicLibrary.OpenShowPicker();
                     else
@@ -497,25 +419,25 @@ namespace YARG.Menu.MusicLibrary
                 CreateItemUnlocalized($"{SortAttribute.Name.ToLocalizedName()} (A-Z)", () =>
                 {
                     _musicLibrary.ApplySortFromPopup(SortAttribute.Name, ascending: true);
-                    gameObject.SetActive(false);
+                    Close();
                 });
 
                 CreateItemUnlocalized($"{SortAttribute.Name.ToLocalizedName()} (Z-A)", () =>
                 {
                     _musicLibrary.ApplySortFromPopup(SortAttribute.Name, ascending: false);
-                    gameObject.SetActive(false);
+                    Close();
                 });
 
                 CreateItemUnlocalized($"{SortAttribute.Artist.ToLocalizedName()} (A-Z)", () =>
                 {
                     _musicLibrary.ApplySortFromPopup(SortAttribute.Artist, ascending: true);
-                    gameObject.SetActive(false);
+                    Close();
                 });
 
                 CreateItemUnlocalized($"{SortAttribute.Artist.ToLocalizedName()} (Z-A)", () =>
                 {
                     _musicLibrary.ApplySortFromPopup(SortAttribute.Artist, ascending: false);
-                    gameObject.SetActive(false);
+                    Close();
                 });
 
                 return;
@@ -541,7 +463,7 @@ namespace YARG.Menu.MusicLibrary
                 CreateItemUnlocalized(sort.ToLocalizedName(), () =>
                 {
                     _musicLibrary.ApplySortFromPopup(sort);
-                    gameObject.SetActive(false);
+                    Close();
                 });
             }
 
@@ -554,7 +476,7 @@ namespace YARG.Menu.MusicLibrary
                     CreateItemUnlocalized(attribute.ToLocalizedName(), () =>
                     {
                         _musicLibrary.ChangeSort(attribute);
-                        gameObject.SetActive(false);
+                        Close();
                     });
                 }
 
@@ -564,7 +486,7 @@ namespace YARG.Menu.MusicLibrary
                     CreateItemUnlocalized(SortAttribute.AggregateDrums.ToLocalizedName(), () =>
                     {
                         _musicLibrary.ChangeSort(SortAttribute.AggregateDrums);
-                        gameObject.SetActive(false);
+                        Close();
                     });
                 }
             }
@@ -573,7 +495,7 @@ namespace YARG.Menu.MusicLibrary
         private void RecordCurrentSortIndex(SortAttribute sort)
         {
             if (sort == SettingsManager.Settings.LibrarySort)
-                _preferredSelectionIndex = _navGroup.Count;
+                _preferredSelectionIndex = NavGroup.Count;
         }
 
         private void CreateGoToSection()
@@ -585,7 +507,7 @@ namespace YARG.Menu.MusicLibrary
                 CreateItemUnlocalized(name, () =>
                 {
                     _musicLibrary.SelectedIndex = index;
-                    gameObject.SetActive(false);
+                    Close();
                 });
             }
         }
@@ -613,7 +535,7 @@ namespace YARG.Menu.MusicLibrary
                         var title = song.Name;
                         // Add the song to the playlist
                         _musicLibrary.CurrentSelection.AddToPlaylist(playlist);
-                        gameObject.SetActive(false);
+                        Close();
                         ToastManager.ToastSuccess($"Added {artist} - {title} to {playlist.Name}");
                     }
                     else if (sourcePlaylist != null)
@@ -624,7 +546,7 @@ namespace YARG.Menu.MusicLibrary
                             playlist.AddSong(song);
                         }
 
-                        gameObject.SetActive(false);
+                        Close();
                         ToastManager.ToastSuccess($"Added {songs.Count} songs to {playlist.Name}");
                         _musicLibrary.RefreshAndReselect();
                     }
@@ -634,7 +556,6 @@ namespace YARG.Menu.MusicLibrary
             // Add option to create new playlist
             CreateItem("CreateNewPlaylist", () =>
             {
-
                 // TODO: Localize all these strings
 
                 // Show text entry dialog
@@ -695,50 +616,15 @@ namespace YARG.Menu.MusicLibrary
             });
         }
 
-        private void SetLocalizedHeader(string localizeKey)
-        {
-            SetHeader(Localize.Key("Menu.MusicLibrary.Popup.Header", localizeKey));
-        }
-
-        private void SetHeader(string text)
-        {
-            if (string.IsNullOrEmpty(text))
-            {
-                _header.SetActive(false);
-            }
-            else
-            {
-                _header.SetActive(true);
-                _headerText.text = text;
-            }
-        }
-
-        private void CreateItem(string localizeKey, UnityAction a)
-        {
-            var localized = Localize.Key("Menu.MusicLibrary.Popup.Item", localizeKey);
-            QueueOrCreateItem(localizeKey, localized, a);
-        }
-
-        private void CreateItem(string localizeKey, string formatArg, UnityAction a)
-        {
-            var localized = Localize.KeyFormat(("Menu.MusicLibrary.Popup.Item", localizeKey), formatArg);
-            QueueOrCreateItem(localizeKey, localized, a);
-        }
-
         private async UniTaskVoid CloseAfterDialog()
         {
             await DialogManager.Instance.WaitUntilCurrentClosed();
             if (this == null) return;
-            gameObject.SetActive(false);
+            Close();
             _musicLibrary.SetNavigationScheme(true);
         }
 
-        private void CreateItemUnlocalized(string body, UnityAction a)
-        {
-            QueueOrCreateItem(null, body, a);
-        }
-
-        private void QueueOrCreateItem(string key, string body, UnityAction action)
+        protected override void AddItem(string key, string body, UnityAction action, bool inUse = false)
         {
             if (_pendingMainMenuItems != null)
             {
@@ -746,7 +632,7 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            InstantiateItem(body, action);
+            InstantiateItem(body, action, inUse);
         }
 
         private void FlushMainMenuItems()
@@ -762,13 +648,6 @@ namespace YARG.Menu.MusicLibrary
         {
             int index = Array.IndexOf(POPUP_ITEM_ORDER, key);
             return index >= 0 ? index : int.MaxValue;
-        }
-
-        private void InstantiateItem(string body, UnityAction a)
-        {
-            var btn = Instantiate(_menuItemPrefab, _container);
-            btn.Initialize(body, a);
-            _navGroup.AddNavigatable(btn.Button);
         }
     }
 }

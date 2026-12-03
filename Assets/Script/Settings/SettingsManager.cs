@@ -299,6 +299,7 @@ namespace YARG.Settings
                 nameof(Settings.StreakCounter),
                 nameof(Settings.Judgement),
                 nameof(Settings.SaveScoresWithBots),
+                nameof(Settings.ShowOvershell),
                 new HeaderMetadata("Accessibility"),
                 nameof(Settings.FontScaling),
                 new HeaderMetadata("OutputConfiguration"),

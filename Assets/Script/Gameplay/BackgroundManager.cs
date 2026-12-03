@@ -22,6 +22,7 @@ using YARG.Venue;
 using YARG.Venue.Characters;
 using YARG.Core.Logging;
 using YARG.Helpers;
+using YARG.Player;
 using YARG.Song;
 using Random = UnityEngine.Random;
 
@@ -539,10 +540,10 @@ namespace YARG.Gameplay
                 return false;
             }
 
-            var bundle = AssetBundle.LoadFromStream(result.Stream);
-            if (bundle == null)
+            if (!ContentPackageReader.TryOpenBundleFromStream(result.Stream, out var bundle, out var section,
+                    out string error))
             {
-                YargLogger.LogWarning("Failed to load venue bundle");
+                YargLogger.LogFormatWarning("Failed to load venue bundle: {0}", error);
                 return false;
             }
 
@@ -567,6 +568,7 @@ namespace YARG.Gameplay
                     }
 
                     bundle.Unload(true);
+                    section?.Dispose();
                     return false;
                 }
 
@@ -582,6 +584,7 @@ namespace YARG.Gameplay
                     bundleTransferred = true;
                     manager.Bundle = bundle;
                     manager.ShaderBundles.Add(shaderBundle);
+                    manager.BundleSection = section;
                 });
             }
             catch (Exception ex)
@@ -597,6 +600,7 @@ namespace YARG.Gameplay
                     }
 
                     bundle.Unload(true);
+                    section?.Dispose();
                 }
 
                 return false;
@@ -1119,56 +1123,50 @@ namespace YARG.Gameplay
             return filteredLocations;
         }
 
-        private GameObject GetCustomCharacterFromBundle(string characterPath)
+        private GameObject GetCustomCharacterFromBundle(string characterPath,
+            Dictionary<string, GameObject> bundlePrefabCache)
         {
-            // string characterPath = SettingsManager.Settings.CustomVocalsCharacter.Value;
+            var result = CharacterPrefabLoader.Load(characterPath,
+                _bundleBackgroundManager.CharacterBundles, bundlePrefabCache);
 
-            if (string.IsNullOrEmpty(characterPath))
+            // An empty path means "this slot has no custom character", which is not a failure worth reporting
+            if (result.Error != null && !string.IsNullOrEmpty(characterPath))
             {
-                return null;
+                YargLogger.LogWarning(result.Error);
             }
 
-            var bundle = AssetBundle.LoadFromFile(characterPath);
-
-            if (bundle == null)
-            {
-                return null;
-            }
-
-            _bundleBackgroundManager.CharacterBundles.Add(bundle);
-
-            var character = bundle.LoadAsset<GameObject>(BackgroundHelper.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-
-            // Load Metal shaders
-            var shaderBundle = BackgroundHelper.LoadMetalShaders(bundle, character, BackgroundHelper.ExportType.Character);
-            if (shaderBundle != null)
-            {
-                _bundleBackgroundManager.ShaderBundles.Add(shaderBundle);
-            }
-
-            return character;
+            return result.Prefab;
         }
 
-        // gender is a fallback in case the user's specified character fails to load
-        private async UniTask<GameObject> GetCustomVocalsCharacter()
+        private CustomCharacterInfo? GetReplayCharacter(VenueCharacter.CharacterType slotType)
         {
-            if (SettingsManager.Settings.CustomCharacters.TryGetValue(VenueCharacter.CharacterType.Vocals,
-                out var characterInfo))
+            var player = ProfileCustomization.GetPlayerForSlot(GameManager.YargPlayers, slotType);
+
+            // A replay pins the character that was actually used when it was recorded
+            return player is { IsReplay: true }
+                ? ProfileCustomization.GetUsedCharacter(player.Profile)
+                : null;
+        }
+
+        private static CustomCharacterInfo? GetGlobalCharacter(VenueCharacter.CharacterType slotType)
+        {
+            return SettingsManager.Settings.CustomCharacters.TryGetValue(slotType, out var info) &&
+                info.Source != CustomCharacterSource.None
+                    ? info
+                    : null;
+        }
+
+        private async UniTask<GameObject> GetCharacterPrefab(CustomCharacterInfo characterInfo,
+            Dictionary<string, GameObject> bundlePrefabCache)
+        {
+            if (characterInfo.Source == CustomCharacterSource.File)
             {
-                if (characterInfo.Source == CustomCharacterSource.None)
-                {
-                    return null;
-                }
+                return GetCustomCharacterFromBundle(characterInfo.Identifier, bundlePrefabCache);
+            }
 
-                if (characterInfo.Source == CustomCharacterSource.File)
-                {
-                    return GetCustomCharacterFromBundle(characterInfo.Identifier);
-                }
-
-                if (characterInfo.Source == CustomCharacterSource.Addressable)
-                {
-                    return await GetAddressableCharacter(characterInfo.Identifier);
-                }
+            if (characterInfo.Source == CustomCharacterSource.Addressable)
+            {
+                return await GetAddressableCharacter(characterInfo.Identifier);
             }
 
             return null;
@@ -1181,12 +1179,58 @@ namespace YARG.Gameplay
                 return false;
             }
 
-            var character = await GetAddressableCharacter(hint);
+            // Don't let a previous song's character leak into this song's replay
+            ResetUsedCharacters();
 
-            // Hint failed, try user's custom character
+            var slotType = VenueCharacter.CharacterType.Vocals;
+
+            // One song only ever needs a handful of characters, and a repeated path must not load twice in a frame
+            var bundlePrefabCache = new Dictionary<string, GameObject>();
+
+            CustomCharacterInfo? characterInfo = null;
+            GameObject character = null;
+
+            if (GetReplayCharacter(slotType) is { } replayInfo)
+            {
+                character = await GetCharacterPrefab(replayInfo, bundlePrefabCache);
+                if (character != null)
+                {
+                    characterInfo = replayInfo;
+                }
+                else
+                {
+                    YargLogger.LogFormatWarning("Replay character {0} is unavailable; falling back",
+                        replayInfo.Identifier);
+                }
+            }
+
             if (character == null)
             {
-                character = await GetCustomVocalsCharacter();
+                character = await GetAddressableCharacter(hint);
+                if (character != null)
+                {
+                    characterInfo = new CustomCharacterInfo
+                    {
+                        Source = CustomCharacterSource.Addressable,
+                        Identifier = hint,
+                    };
+                }
+            }
+
+            // Hint failed, try the player's own choice, then the global band slot
+            if (character == null)
+            {
+                var custom = ProfileCustomization.GetCharacterForSlot(GameManager.YargPlayers, slotType)
+                    ?? GetGlobalCharacter(slotType);
+
+                if (custom is { } customInfo)
+                {
+                    character = await GetCharacterPrefab(customInfo, bundlePrefabCache);
+                    if (character != null)
+                    {
+                        characterInfo = customInfo;
+                    }
+                }
             }
 
             // Couldn't get a custom character, try gender
@@ -1196,7 +1240,43 @@ namespace YARG.Gameplay
             }
 
             var usingCustomChar = LoadCharacter(venueRoot, character);
+
+            if (usingCustomChar && characterInfo != null)
+            {
+                RecordUsedCharacter(slotType, characterInfo);
+            }
+
             return usingCustomChar;
+        }
+
+        private void ResetUsedCharacters()
+        {
+            foreach (var player in GameManager.YargPlayers)
+            {
+                if (player.IsReplay)
+                {
+                    continue;
+                }
+
+                ProfileCustomization.SetUsedCharacter(player.Profile, null);
+            }
+        }
+
+        private void RecordUsedCharacter(VenueCharacter.CharacterType slotType,
+            CustomCharacterInfo? characterInfo)
+        {
+            foreach (var player in ProfileCustomization.GetAssignablePlayers(GameManager.YargPlayers))
+            {
+                if (player.IsReplay)
+                {
+                    continue;
+                }
+
+                if (ProfileCustomization.GetSlotForInstrument(player.Profile.CurrentInstrument) == slotType)
+                {
+                    ProfileCustomization.SetUsedCharacter(player.Profile, characterInfo);
+                }
+            }
         }
 
         private static bool HasCharacter(GameObject venueRoot, VenueCharacter.CharacterType type)
