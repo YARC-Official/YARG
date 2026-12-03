@@ -37,12 +37,12 @@ namespace YARG.Menu.Overshell
         private readonly Action _leave;
 
         private CardScreen _builtScreen;
-        private CardRowHandle _editingItem;
-        private CardRowHandle _readyItem;
-        private CardRowHandle _moveLeftItem;
-        private CardRowHandle _moveRightItem;
-        private CardRowHandle _focusItem;
-        private CardRowHandle _defaultItem;
+        private CardRow _editingItem;
+        private CardRow _readyItem;
+        private CardRow _moveLeftItem;
+        private CardRow _moveRightItem;
+        private CardRow _focusItem;
+        private CardRow _defaultItem;
 
         public CardModel Model { get; }
         public CardView View { get; }
@@ -293,7 +293,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void OnSelectionChanged(CardRowHandle selected, bool fromMouse)
+        private void OnSelectionChanged(CardRow selected, bool fromMouse)
         {
             if (selected != _editingItem)
             {
@@ -354,7 +354,7 @@ namespace YARG.Menu.Overshell
                     break;
                 case CardScreen.SittingOut:
                     View.AddButton(Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
-                        () => _session.OpenInstrumentPicker(Model), !Model.IsLocked);
+                        () => _session.OpenInstrumentPicker(Model), !_session.IsLocked(Model));
                     break;
                 case CardScreen.Position:
                     _moveLeftItem = View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
@@ -375,10 +375,10 @@ namespace YARG.Menu.Overshell
                         {
                             option.Pick();
                             _session.PopScreen(Model);
-                        }, wrapIfLong: true, textColor: option.IsCurrent ? CardView.READY_COLOR : null);
+                        }, wrapIfLong: true);
                         if (option.IsCurrent)
                         {
-                            _defaultItem = row;
+                            MarkCurrent(row);
                         }
                     }
                     break;
@@ -420,15 +420,10 @@ namespace YARG.Menu.Overshell
 
         private void AddProfileRow(YargProfile profile)
         {
-            bool isCurrent = profile == Model.Player?.Profile;
-            var row = View.AddButton(profile.Name, () => _chooseProfile(profile),
-                style: CardRowStyle.Profile,
-                height: CardView.PROFILE_ROW_HEIGHT,
-                textColor: isCurrent ? CardView.READY_COLOR : null,
-                avatar: profile);
-            if (isCurrent)
+            var row = View.AddProfileButton(profile, () => _chooseProfile(profile));
+            if (profile == Model.Player?.Profile)
             {
-                _defaultItem = row;
+                MarkCurrent(row);
             }
         }
 
@@ -515,13 +510,13 @@ namespace YARG.Menu.Overshell
             }
 
             string displayName = PlayerSelectionRules.GetInstrumentDisplayName(profile.CurrentInstrument, profile.GameMode);
-            View.AddButton(displayName, () => _session.OpenInstrumentPicker(Model), !Model.IsReady,
-                height: height,
-                header: Localize.Key("Menu.DifficultySelect.Instrument"),
-                ringTemplate: showRings ? _ringTemplate : null,
-                ringInstruments: showRings ? instruments : null,
-                ringCurrent: profile.CurrentInstrument,
-                ringSong: _session.CurrentSong);
+            var row = View.AddButton(displayName, () => _session.OpenInstrumentPicker(Model), !Model.IsReady,
+                height: height, header: Localize.Key("Menu.DifficultySelect.Instrument"));
+            if (showRings)
+            {
+                row.Item.gameObject.AddComponent<DifficultyItemRings>()
+                    .ShowInstrumentTiers(_ringTemplate, instruments, profile.CurrentInstrument, _session.CurrentSong);
+            }
         }
 
         private static Instrument GetRingGroup(Instrument instrument)
@@ -560,16 +555,15 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool isCurrent = difficulty == current;
                 var row = View.AddButton(difficulty.ToLocalizedName(), () =>
                 {
                     _session.ConfirmDifficulty(Model, difficulty);
                     View.Select(_readyItem);
-                }, textColor: isCurrent ? CardView.READY_COLOR : null);
+                });
 
-                if (isCurrent)
+                if (difficulty == current)
                 {
-                    _defaultItem = row;
+                    MarkCurrent(row);
                 }
             }
         }
@@ -632,7 +626,7 @@ namespace YARG.Menu.Overshell
             var profile = Model.Player.Profile;
             foreach (var modifier in Model.Modifiers)
             {
-                if (!IsAccessibility(modifier))
+                if (!PlayerSelectionRules.IsAccessibilityModifier(modifier))
                 {
                     AddModifierToggle(profile, modifier);
                 }
@@ -665,18 +659,13 @@ namespace YARG.Menu.Overshell
 
             foreach (var modifier in Model.Modifiers)
             {
-                if (IsAccessibility(modifier) && modifier != Modifier.RangeCompress)
+                if (PlayerSelectionRules.IsAccessibilityModifier(modifier) && modifier != Modifier.RangeCompress)
                 {
                     AddModifierToggle(profile, modifier);
                 }
             }
 
             AddDoneRow();
-        }
-
-        private static bool IsAccessibility(Modifier modifier)
-        {
-            return (modifier & PlayerSelectionRules.ACCESSIBILITY_MODIFIERS) != 0;
         }
 
         private void AddModifierToggle(YargProfile profile, Modifier modifier)
@@ -699,16 +688,15 @@ namespace YARG.Menu.Overshell
             var profile = Model.Player.Profile;
             foreach (var displayType in ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES)
             {
-                bool isCurrent = displayType == profile.OpenLaneDisplayType;
                 var row = View.AddButton(displayType.ToLocalizedName(), () =>
                 {
                     profile.OpenLaneDisplayType = displayType;
                     _session.PopScreen(Model);
-                }, wrapIfLong: true, textColor: isCurrent ? CardView.READY_COLOR : null);
+                }, wrapIfLong: true);
 
-                if (isCurrent)
+                if (displayType == profile.OpenLaneDisplayType)
                 {
-                    _defaultItem = row;
+                    MarkCurrent(row);
                 }
             }
         }
@@ -736,13 +724,11 @@ namespace YARG.Menu.Overshell
                 View.AddStepper(GetSettingLabel("NoteSpeed"),
                     () => profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture),
                     d => profile.NoteSpeed = Step(profile.NoteSpeed, d, ProfileSettingsCatalog.NOTE_SPEED_STEP,
-                        ProfileSettingsCatalog.NOTE_SPEED_MIN, ProfileSettingsCatalog.NOTE_SPEED_MAX),
-                    "NoteSpeed");
+                        ProfileSettingsCatalog.NOTE_SPEED_MIN, ProfileSettingsCatalog.NOTE_SPEED_MAX));
                 View.AddStepper(GetSettingLabel("HighwayLength"),
                     () => profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture),
                     d => profile.HighwayLength = Step(profile.HighwayLength, d, ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
-                        ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN, ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX),
-                    "HighwayLength");
+                        ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN, ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
             }
 
             var seen = new HashSet<string>();
@@ -797,9 +783,16 @@ namespace YARG.Menu.Overshell
         private void AddChoiceRow(string key, string value, List<SettingOption> options)
         {
             string title = GetSettingLabel(key);
-            View.AddButton(value, () => _session.PushScreen(Model, CardScreen.SettingOptions, key, title, options),
-                height: CardView.TWO_LINE_ROW_HEIGHT, allowTinyText: true, wrapIfLong: true,
-                focusKey: key, header: title);
+            var row = View.AddButton(value,
+                () => _session.PushScreen(Model, CardScreen.SettingOptions, key, title, options),
+                height: CardView.TWO_LINE_ROW_HEIGHT, wrapIfLong: true, focusKey: key, header: title);
+            row.Item.AllowTinyText();
+        }
+
+        private void MarkCurrent(CardRow row)
+        {
+            row.Item.SetTextColor(CardView.READY_COLOR);
+            _defaultItem = row;
         }
 
         private void AddDoneRow()
@@ -807,7 +800,7 @@ namespace YARG.Menu.Overshell
             View.AddButton(Localize.Key("Menu.DifficultySelect.Done"), () => _session.PopScreen(Model));
         }
 
-        private CardRowHandle AddScreenRow(string header, string body, CardScreen screen, bool enabled = true,
+        private CardRow AddScreenRow(string header, string body, CardScreen screen, bool enabled = true,
             float height = CardView.TWO_LINE_ROW_HEIGHT)
         {
             string key = screen.ToString();

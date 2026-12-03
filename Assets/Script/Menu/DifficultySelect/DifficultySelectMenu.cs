@@ -573,7 +573,7 @@ namespace YARG.Menu.DifficultySelect
             foreach (var modifier in _possibleModifiers)
             {
                 // Accessibility-relocated modifiers live in the Accessibility menu
-                if ((modifier & ACCESSIBILITY_MODIFIERS) != 0) continue;
+                if (IsAccessibilityModifier(modifier)) continue;
 
                 AddModifierToggle(profile, modifier);
             }
@@ -647,7 +647,7 @@ namespace YARG.Menu.DifficultySelect
 
             foreach (var modifier in _possibleModifiers)
             {
-                if ((modifier & ACCESSIBILITY_MODIFIERS) == 0) continue;
+                if (!IsAccessibilityModifier(modifier)) continue;
                 if (modifier == Modifier.RangeCompress) continue; // folded in above
 
                 AddModifierToggle(profile, modifier);

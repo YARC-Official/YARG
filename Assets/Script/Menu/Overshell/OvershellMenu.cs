@@ -182,10 +182,10 @@ namespace YARG.Menu.Overshell
             }
 
             InputManager.AddUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
-            PlayerContainer.PlayerAdded -= OnPlayerAdded;
-            PlayerContainer.PlayerAdded += OnPlayerAdded;
-            PlayerContainer.PlayerRemoved -= OnPlayerRemoved;
-            PlayerContainer.PlayerRemoved += OnPlayerRemoved;
+            PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
+            PlayerContainer.PlayerAdded += _session.AddExternalPlayer;
+            PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
+            PlayerContainer.PlayerRemoved += _session.RemoveExternalPlayer;
 
             var navigator = Navigator.Instance;
             if (navigator == null)
@@ -207,8 +207,8 @@ namespace YARG.Menu.Overshell
         private void Unsubscribe()
         {
             InputManager.RemoveUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
-            PlayerContainer.PlayerAdded -= OnPlayerAdded;
-            PlayerContainer.PlayerRemoved -= OnPlayerRemoved;
+            PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
+            PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
 
             var navigator = Navigator.Instance;
             if (navigator == null)
@@ -404,9 +404,6 @@ namespace YARG.Menu.Overshell
             _session.QueuePendingJoin(device);
             return false;
         }
-
-        private void OnPlayerAdded(YargPlayer player) => _session.AddExternalPlayer(player);
-        private void OnPlayerRemoved(YargPlayer player) => _session.RemoveExternalPlayer(player);
 
         private void StartSong()
         {

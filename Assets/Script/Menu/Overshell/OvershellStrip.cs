@@ -24,12 +24,6 @@ namespace YARG.Menu.Overshell
         private const int OPEN_CARD_SORTING_ORDER = 107;
         private const float SETTLE_TOLERANCE = 0.5f;
 
-        private sealed class JoinSlotClickRelay : MonoBehaviour, IPointerClickHandler
-        {
-            public event Action<PointerEventData> Clicked;
-            public void OnPointerClick(PointerEventData eventData) => Clicked?.Invoke(eventData);
-        }
-
         private sealed class JoinSlot
         {
             public readonly LayoutElement Layout;
@@ -82,8 +76,7 @@ namespace YARG.Menu.Overshell
         private readonly List<JoinSlot> _joinSlots = new();
         private readonly List<CardView> _dismissingViews = new();
         private readonly Dictionary<RectTransform, CardSnapshot> _snapshots = new();
-        private readonly Dictionary<RectTransform, Tween> _shifts = new();
-        private readonly Dictionary<RectTransform, Tween> _resizes = new();
+        private readonly Dictionary<RectTransform, Sequence> _shifts = new();
 
         private ProfilePicker _picker;
         private DifficultyRing _ringTemplate;
@@ -118,7 +111,7 @@ namespace YARG.Menu.Overshell
 
         public void Clear()
         {
-            KillAllAnimations();
+            CompleteShifts();
             ResizeJoinSlots(0);
 
             foreach (var card in _cardsByModel.Values)
@@ -185,7 +178,7 @@ namespace YARG.Menu.Overshell
         {
             if (!Mathf.Approximately(_strip.rect.width, _fittedStripWidth))
             {
-                CompleteAllAnimations();
+                CompleteShifts();
                 FitWidthsToStrip();
             }
 
@@ -405,56 +398,55 @@ namespace YARG.Menu.Overshell
 
         private void ShiftCard(RectTransform card, float delaySeconds)
         {
-            if (_shifts.Remove(card, out var running))
-            {
-                running.Kill();
-            }
+            StopShift(card);
 
             float offset = 0f;
+            Tween resize = null;
             if (_snapshots.TryGetValue(card, out var snapshot))
             {
-                ResizeCard(card, snapshot.Width, delaySeconds);
+                resize = ResizeFrom(card, snapshot.Width);
                 offset = snapshot.Position - card.parent.localPosition.x;
             }
 
-            float y = card.anchoredPosition.y;
-            if (Mathf.Abs(offset) < SETTLE_TOLERANCE)
+            bool isSettled = Mathf.Abs(offset) < SETTLE_TOLERANCE;
+            card.anchoredPosition = new Vector2(isSettled ? 0f : offset, card.anchoredPosition.y);
+            if (isSettled && resize == null)
             {
-                card.anchoredPosition = new Vector2(0f, y);
                 return;
             }
 
-            card.anchoredPosition = new Vector2(offset, y);
-            _shifts[card] = card.DOAnchorPosX(0f, SLIDE_SECONDS)
+            var shift = DOTween.Sequence()
                 .SetDelay(delaySeconds)
-                .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
-        }
-
-        private void ResizeCard(RectTransform card, float fromWidth, float delaySeconds)
-        {
-            if (_resizes.Remove(card, out var running))
+            if (resize != null)
             {
-                running.Kill();
+                shift.Join(resize);
             }
 
+            if (!isSettled)
+            {
+                shift.Join(card.DOAnchorPosX(0f, SLIDE_SECONDS).SetEase(Ease.OutCubic));
+            }
+
+            _shifts[card] = shift;
+        }
+
+        private static Tween ResizeFrom(RectTransform card, float fromWidth)
+        {
             float toWidth = card.sizeDelta.x;
             if (Mathf.Abs(toWidth - fromWidth) < SETTLE_TOLERANCE)
             {
-                return;
+                return null;
             }
 
             card.sizeDelta = new Vector2(fromWidth, card.sizeDelta.y);
-            _resizes[card] = DOTween.To(
+            return DOTween.To(
                     () => card.sizeDelta.x,
                     width => card.sizeDelta = new Vector2(width, card.sizeDelta.y),
                     toWidth,
                     SLIDE_SECONDS)
-                .SetDelay(delaySeconds)
-                .SetEase(Ease.OutCubic)
-                .SetUpdate(true)
-                .SetLink(card.gameObject);
+                .SetEase(Ease.OutCubic);
         }
 
         private void RefreshProfilePickers()
@@ -519,7 +511,7 @@ namespace YARG.Menu.Overshell
 
                 var label = layout.GetComponentInChildren<TextMeshProUGUI>(true);
                 var slot = new JoinSlot(layout, card, label);
-                var relay = card.gameObject.AddComponent<JoinSlotClickRelay>();
+                var relay = card.gameObject.AddComponent<PointerClickRelay>();
                 relay.Clicked += eventData => OnJoinSlotClicked(slot, eventData);
                 layout.gameObject.SetActive(true);
                 _joinSlots.Add(slot);
@@ -597,34 +589,21 @@ namespace YARG.Menu.Overshell
             _canvas.sortingOrder = _session.IsEverywhere && anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
         }
 
+        private void StopShift(RectTransform card)
+        {
+            if (_shifts.Remove(card, out var running))
+            {
+                running.Kill();
+            }
+        }
+
         private void KillCardAnimations(RectTransform card)
         {
-            _shifts.Remove(card);
-            if (_resizes.Remove(card, out var resize))
-            {
-                resize.Kill();
-            }
-
+            StopShift(card);
             card.DOKill();
         }
 
-        private void KillAllAnimations()
-        {
-            foreach (var shift in _shifts.Values)
-            {
-                shift.Kill();
-            }
-
-            foreach (var resize in _resizes.Values)
-            {
-                resize.Kill();
-            }
-
-            _shifts.Clear();
-            _resizes.Clear();
-        }
-
-        private void CompleteAllAnimations()
+        private void CompleteShifts()
         {
             foreach (var shift in _shifts.Values)
             {
@@ -634,16 +613,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            foreach (var resize in _resizes.Values)
-            {
-                if (resize.IsActive())
-                {
-                    resize.Complete();
-                }
-            }
-
             _shifts.Clear();
-            _resizes.Clear();
         }
     }
 }

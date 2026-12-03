@@ -117,7 +117,6 @@ namespace YARG.Menu.Overshell
 
         public YargPlayer Player { get; set; }
         public CardReadiness Readiness { get; set; }
-        public bool IsLocked { get; set; }
         public MissingDevice MissingDevice { get; set; }
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
@@ -153,13 +152,19 @@ namespace YARG.Menu.Overshell
 
         public event Action RebuildRequested;
 
+        public CardModel(YargPlayer player, CardScreen root)
+        {
+            Player = player;
+            SetRoot(root);
+        }
+
         public void RequestRebuild() => RebuildRequested?.Invoke();
 
-        public void ResetReadiness(CardReadiness readiness)
+        public void Reset(CardReadiness readiness, CardScreen root)
         {
             Readiness = readiness;
             MissingDevice = MissingDevice.None;
-            IsLocked = false;
+            SetRoot(root);
         }
 
         public void SetRoot(CardScreen screen)
@@ -208,7 +213,6 @@ namespace YARG.Menu.Overshell
         private readonly List<CardModel> _seats = new();
         private readonly List<InputDevice> _pendingJoins = new();
         private readonly List<Instrument> _instruments = new();
-        private readonly List<GameMode> _modeBuffer = new();
         private readonly List<Instrument> _otherInstrumentBuffer = new();
 
         private SessionMode _mode;
@@ -318,8 +322,7 @@ namespace YARG.Menu.Overshell
                 }
                 else if (card.IsExpanded)
                 {
-                    card.ResetReadiness(CardReadiness.Collapsed);
-                    card.SetRoot(CardScreen.Main);
+                    card.Reset(CardReadiness.Collapsed, CardScreen.Main);
                     card.RequestRebuild();
                 }
             }
@@ -346,7 +349,7 @@ namespace YARG.Menu.Overshell
             }
 
             return PlayerSelectionRules.GetInstrumentBlocker(CurrentSong, card.Player,
-                instrument, _otherInstrumentBuffer, out mode, _modeBuffer);
+                instrument, _otherInstrumentBuffer, out mode);
         }
 
         public bool CloseToCollapsed(CardModel card)
@@ -356,8 +359,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            card.ResetReadiness(CardReadiness.Collapsed);
-            card.SetRoot(CardScreen.Main);
+            card.Reset(CardReadiness.Collapsed, CardScreen.Main);
             return true;
         }
 
@@ -381,7 +383,7 @@ namespace YARG.Menu.Overshell
 
         public void OpenInstrumentPicker(CardModel card)
         {
-            if (card.IsLocked)
+            if (IsLocked(card))
             {
                 return;
             }
@@ -418,9 +420,7 @@ namespace YARG.Menu.Overshell
             }
 
             CollectOptions(card);
-            card.Readiness = CardReadiness.Open;
-            card.MissingDevice = MissingDevice.None;
-            card.SetRoot(CardScreen.Main);
+            card.Reset(CardReadiness.Open, CardScreen.Main);
             ShowChangedScreen(card);
             return true;
         }
@@ -498,9 +498,7 @@ namespace YARG.Menu.Overshell
 
                 if (!PlayerContainer.IsControllerTaken(device) && _joiner.TryJoinWithDevice(device, out var player))
                 {
-                    var card = new CardModel { Player = player };
-                    card.SetRoot(CardScreen.ProfilePicker);
-                    AddSeat(card);
+                    AddSeat(new CardModel(player, CardScreen.ProfilePicker));
                     anyJoined = true;
                 }
             }
@@ -583,8 +581,7 @@ namespace YARG.Menu.Overshell
 
             if (profile == null)
             {
-                ProfilePickerCard = new CardModel();
-                ProfilePickerCard.SetRoot(CardScreen.ProfilePicker);
+                ProfilePickerCard = new CardModel(null, CardScreen.ProfilePicker);
                 needsProfilePicker = true;
                 return false;
             }
@@ -594,9 +591,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var card = new CardModel { Player = player };
-            card.SetRoot(CardScreen.ProfilePicker);
-            InsertCard(card, seatIndex);
+            InsertCard(new CardModel(player, CardScreen.ProfilePicker), seatIndex);
             SyncSeating(SeatingChange.Joined);
             return true;
         }
@@ -621,7 +616,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var card = new CardModel { Player = player };
+            var card = new CardModel(player, CardScreen.Main);
             InitializeCardForMode(card);
             InsertCard(card, seatIndex);
             SyncSeating(SeatingChange.Joined);
@@ -692,7 +687,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = new CardModel { Player = player };
+            var card = new CardModel(player, CardScreen.Main);
             InitializeCardForMode(card);
             AddSeat(card);
             SyncSeating(SeatingChange.Added);
@@ -713,6 +708,8 @@ namespace YARG.Menu.Overshell
                 SyncSeating(SeatingChange.Left);
             }
         }
+
+        public bool IsLocked(CardModel card) => _isCareer && card.Player.Profile.IsBot;
 
         public bool AnyEverywhereCardOpen()
         {
@@ -787,19 +784,24 @@ namespace YARG.Menu.Overshell
                 }
 
                 bool stuckOnNoInstruments = card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card) && card.Depth > 0;
-                bool lockedSittingOut = card.Screen == CardScreen.SittingOut && card.IsLocked;
+                bool lockedSittingOut = card.Screen == CardScreen.SittingOut && IsLocked(card);
                 if (!stuckOnNoInstruments && !lockedSittingOut)
                 {
                     anyConfirmable = true;
                 }
 
-                if (!IsSittingOut(card) && !(card.Screen == CardScreen.Main && card.IsReady))
+                if (IsSittingOut(card))
                 {
-                    allDecided = false;
+                    continue;
                 }
-                else if (!IsSittingOut(card))
+
+                if (card.Screen == CardScreen.Main && card.IsReady)
                 {
                     readyCount++;
+                }
+                else
+                {
+                    allDecided = false;
                 }
             }
 
@@ -817,7 +819,7 @@ namespace YARG.Menu.Overshell
             var cards = new List<CardModel>(PlayerContainer.Players.Count);
             foreach (var player in PlayerContainer.Players)
             {
-                cards.Add(new CardModel { Player = player });
+                cards.Add(new CardModel(player, CardScreen.ProfilePicker));
             }
 
             _seats.Clear();
@@ -895,8 +897,7 @@ namespace YARG.Menu.Overshell
             if (!isBot && _joiner.TryJoinTemporary(device, out var tempPlayer))
             {
                 card.Player = tempPlayer;
-                card.ResetReadiness(CardReadiness.Open);
-                card.SetRoot(CardScreen.ProfilePicker);
+                card.Reset(CardReadiness.Open, CardScreen.ProfilePicker);
                 card.RequestRebuild();
                 return;
             }
@@ -1025,30 +1026,25 @@ namespace YARG.Menu.Overshell
         {
             if (IsEverywhere)
             {
-                card.ResetReadiness(CardReadiness.Collapsed);
-                card.SetRoot(CardScreen.Main);
+                card.Reset(CardReadiness.Collapsed, CardScreen.Main);
                 return;
             }
 
-            var profile = card.Player.Profile;
-            profile.RestoreSavedModifiers();
-            card.ResetReadiness(CardReadiness.Open);
-
-            if (_isCareer && profile.IsBot)
+            card.Player.Profile.RestoreSavedModifiers();
+            if (IsLocked(card))
             {
-                card.IsLocked = true;
-                card.SetRoot(CardScreen.SittingOut);
+                card.Reset(CardReadiness.Open, CardScreen.SittingOut);
                 return;
             }
 
             if (TryAutoSelectInstrument(card))
             {
                 CollectOptions(card);
-                card.SetRoot(CardScreen.Main);
+                card.Reset(CardReadiness.Open, CardScreen.Main);
                 return;
             }
 
-            card.SetRoot(CardScreen.Instrument);
+            card.Reset(CardReadiness.Open, CardScreen.Instrument);
         }
 
         private void ShowChangedScreen(CardModel card)

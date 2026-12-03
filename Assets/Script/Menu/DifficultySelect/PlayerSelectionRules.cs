@@ -12,21 +12,6 @@ using YARG.Player;
 namespace YARG.Menu.DifficultySelect
 {
     /// <summary>
-    /// Represents a playable song instrument paired with the game mode used to play it.
-    /// </summary>
-    public readonly struct PlayableInstrumentOption
-    {
-        public readonly Instrument Instrument;
-        public readonly GameMode Mode;
-
-        public PlayableInstrumentOption(Instrument instrument, GameMode mode)
-        {
-            Instrument = instrument;
-            Mode = mode;
-        }
-    }
-
-    /// <summary>
     /// Song-aware rules for what a player can pick: playable instruments and difficulties, modifiers, and the
     /// summary text shown for each choice. Shared by the difficulty select menu and the overshell.
     /// </summary>
@@ -162,6 +147,8 @@ namespace YARG.Menu.DifficultySelect
             return excusable;
         }
 
+        public static bool IsAccessibilityModifier(Modifier modifier) => (modifier & ACCESSIBILITY_MODIFIERS) != 0;
+
         /// <summary>
         /// Returns true if the game mode offers the lefty flip toggle.
         /// </summary>
@@ -181,25 +168,7 @@ namespace YARG.Menu.DifficultySelect
         public static bool HasAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
             => SupportsLeftyFlip(profile.GameMode)
                 || SupportsRangeShifts(profile.GameMode)
-                || possibleModifiers.Any(m => (m & ACCESSIBILITY_MODIFIERS) != 0);
-
-        /// <summary>
-        /// Returns true if any of <paramref name="activeModes"/> or <paramref name="possibleModifiers"/>
-        /// provides an option in the Accessibility menu.
-        /// </summary>
-        public static bool HasAccessibilityOptions(IReadOnlyList<GameMode> activeModes,
-            IReadOnlyList<Modifier> possibleModifiers)
-        {
-            foreach (var mode in activeModes)
-            {
-                if (SupportsLeftyFlip(mode) || SupportsRangeShifts(mode))
-                {
-                    return true;
-                }
-            }
-
-            return possibleModifiers.Any(m => (m & ACCESSIBILITY_MODIFIERS) != 0);
-        }
+                || possibleModifiers.Any(IsAccessibilityModifier);
 
         /// <summary>
         /// Returns the instrument's localized name, appending a mode tag when <paramref name="showModeTag"/> is true
@@ -327,7 +296,7 @@ namespace YARG.Menu.DifficultySelect
             {
                 foreach (var modifier in possibleModifiers)
                 {
-                    if ((modifier & ACCESSIBILITY_MODIFIERS) != 0)
+                    if (IsAccessibilityModifier(modifier))
                     {
                         continue;
                     }
@@ -380,7 +349,7 @@ namespace YARG.Menu.DifficultySelect
 
             foreach (var modifier in possibleModifiers)
             {
-                if ((modifier & ACCESSIBILITY_MODIFIERS) == 0)
+                if (!IsAccessibilityModifier(modifier))
                 {
                     continue;
                 }
@@ -520,7 +489,7 @@ namespace YARG.Menu.DifficultySelect
         /// game mode the player would use for it.
         /// </summary>
         public static string GetInstrumentBlocker(SongEntry song, YargPlayer player, Instrument instrument,
-            IEnumerable<Instrument> otherChosenInstruments, out GameMode mode, List<GameMode> modeBuffer = null)
+            IEnumerable<Instrument> otherChosenInstruments, out GameMode mode)
         {
             var profile = player.Profile;
             mode = profile.GameMode;
@@ -581,69 +550,6 @@ namespace YARG.Menu.DifficultySelect
             }
 
             return player.DeviceInfo.HasControllerAssigned && player.DeviceInfo.HasGameplayBindingsForMode(mode);
-        }
-
-        /// <summary>
-        /// Fills <paramref name="destination"/> with every <see cref="GameMode"/> that <paramref name="player"/> can
-        /// currently play.
-        /// </summary>
-        public static void CollectPlayableModes(YargPlayer player, List<GameMode> destination)
-        {
-            destination.Clear();
-            foreach (var mode in EnumExtensions<GameMode>.Values)
-            {
-                if (IsModePlayable(player, mode))
-                {
-                    destination.Add(mode);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Fills <paramref name="destination"/> with every playable (instrument, game mode) combination for
-        /// <paramref name="player"/> on <paramref name="song"/>.
-        /// </summary>
-        public static void CollectPlayableInstrumentOptions(SongEntry song, YargPlayer player,
-            IReadOnlyList<Instrument> songInstruments, IEnumerable<Instrument> otherChosenInstruments,
-            List<PlayableInstrumentOption> destination, List<GameMode> modeBuffer = null)
-        {
-            destination.Clear();
-            modeBuffer ??= new List<GameMode>();
-
-            foreach (var instrument in songInstruments)
-            {
-                if (IsVocalsInstrument(instrument))
-                {
-                    if (GetVocalsBlocker(player, instrument, otherChosenInstruments) == null)
-                    {
-                        destination.Add(new PlayableInstrumentOption(instrument, GameMode.Vocals));
-                    }
-
-                    continue;
-                }
-
-                bool isBot = player.Profile.IsBot;
-                bool hasNoController = !isBot && !player.DeviceInfo.HasControllerAssigned;
-                if (hasNoController)
-                {
-                    continue;
-                }
-
-                GetCandidateModes(song, player.Profile, instrument, modeBuffer);
-                if (isBot)
-                {
-                    destination.Add(new PlayableInstrumentOption(instrument, modeBuffer[0]));
-                    continue;
-                }
-
-                foreach (var candidateMode in modeBuffer)
-                {
-                    if (player.DeviceInfo.HasGameplayBindingsForMode(candidateMode))
-                    {
-                        destination.Add(new PlayableInstrumentOption(instrument, candidateMode));
-                    }
-                }
-            }
         }
 
         private static Difficulty FindFallbackDifficulty(Difficulty fallback, List<Difficulty> possibleDifficulties)
@@ -720,36 +626,6 @@ namespace YARG.Menu.DifficultySelect
                 HIGH_TIER_INTENSITY   => $"<color={HIGH_TIER_COLOR}>{text}</color>",
                 _                     => text,
             };
-        }
-
-        private static void GetCandidateModes(SongEntry song, YargProfile profile, Instrument instrument,
-            List<GameMode> destination)
-        {
-            destination.Clear();
-
-            void TryAdd(GameMode mode)
-            {
-                bool isAlreadyAdded = destination.Contains(mode);
-                if (!isAlreadyAdded && mode.PossibleInstrumentsForSong(song).Contains(instrument))
-                {
-                    destination.Add(mode);
-                }
-            }
-
-            TryAdd(profile.GameMode);
-            TryAdd(instrument.ToNativeGameMode());
-            foreach (var mode in EnumExtensions<GameMode>.Values)
-            {
-                if (mode is not (GameMode.Menu or GameMode.ProGuitar))
-                {
-                    TryAdd(mode);
-                }
-            }
-
-            if (destination.Count == 0)
-            {
-                destination.Add(instrument.ToNativeGameMode());
-            }
         }
 
         private static string GetVocalsBlocker(YargPlayer player, Instrument instrument,
