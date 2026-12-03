@@ -203,7 +203,6 @@ namespace YARG.Menu.Filters
         protected override void SingletonAwake()
         {
             LoadRememberedFilters();
-            PlayerContainer.ProfileChanged += ResetIntensityFiltersForProfile;
 
             // Consume pointer events in empty areas of this overlay so they cannot
             // reach Music Library controls (notably the search field) behind it.
@@ -219,11 +218,6 @@ namespace YARG.Menu.Filters
             // Match SettingsMenu behavior: initialized at startup, then hidden.
             gameObject.SetActive(false);
             _ready = true;
-        }
-
-        private void OnDestroy()
-        {
-            PlayerContainer.ProfileChanged -= ResetIntensityFiltersForProfile;
         }
 
         private static string SerializeFilterKey(FilterKey key)

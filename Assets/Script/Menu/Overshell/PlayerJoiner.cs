@@ -101,7 +101,8 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            join = new PendingJoin(device, isDeviceOwned: device == null, created);
+            bool isDeviceOwned = device == null;
+            join = new PendingJoin(device, isDeviceOwned, created);
             return true;
         }
 
@@ -160,14 +161,23 @@ namespace YARG.Menu.Overshell
 
         /// <summary>
         /// Replaces an already-joined player with <paramref name="profile"/>, keeping their primary controller.
+        /// If that fails, the player is recreated with their previous profile and returned in
+        /// <paramref name="player"/> (null if that also fails).
         /// </summary>
         public bool TrySwapProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
         {
             var device = GetPrimaryController(currentPlayer);
+            var previousProfile = currentPlayer.Profile;
             DisposePlayer(currentPlayer);
 
             player = AttachPlayer(profile, device, out _);
-            return player != null;
+            if (player != null)
+            {
+                return true;
+            }
+
+            player = AttachPlayer(previousProfile, device, out _);
+            return false;
         }
 
         /// <summary>

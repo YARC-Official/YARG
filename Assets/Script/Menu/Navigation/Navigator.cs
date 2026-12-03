@@ -68,11 +68,13 @@ namespace YARG.Menu.Navigation
         private class RepeatContext
         {
             public readonly NavigationContext Context;
+            public readonly bool IsIntercepted;
             public double NextRepeatTime;
 
-            public RepeatContext(NavigationContext context)
+            public RepeatContext(NavigationContext context, bool isIntercepted = false)
             {
                 Context = context;
+                IsIntercepted = isIntercepted;
                 NextRepeatTime = Time.realtimeSinceStartupAsDouble + INPUT_REPEAT_COOLDOWN;
             }
         }
@@ -122,6 +124,7 @@ namespace YARG.Menu.Navigation
 
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
+        private readonly List<NavigationContext> _interceptedPresses = new();
         private readonly Stack<NavigationScheme> _schemeStack = new();
 
         private void SetDisableMenuInputs(bool value)
@@ -201,7 +204,15 @@ namespace YARG.Menu.Navigation
                 if (time >= repeat.NextRepeatTime)
                 {
                     repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
-                    InvokeNavigationEvent(repeat.Context.AsRepeat());
+                    var repeatContext = repeat.Context.AsRepeat();
+                    if (repeat.IsIntercepted)
+                    {
+                        InputInterceptor?.Invoke(repeatContext);
+                    }
+                    else
+                    {
+                        InvokeNavigationEvent(repeatContext);
+                    }
                 }
             }
         }
@@ -251,11 +262,20 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
+            // Skip if the press is already being handled by the interceptor
+            if (_interceptedPresses.Any(i => i.IsSameAs(context)))
+            {
+                return;
+            }
+
+            // The interceptor decides once per press, so the release and any repeats or hold clicks stay with
+            // whoever received the press, even if the interceptor's state changes while the button is held.
             if (InputInterceptor?.Invoke(context) == true)
             {
+                _interceptedPresses.Add(context);
                 if (RepeatActions.Contains(context.Action))
                 {
-                    _repeatInputs.Add(new RepeatContext(context));
+                    _repeatInputs.Add(new RepeatContext(context, isIntercepted: true));
                 }
 
                 return;
@@ -310,6 +330,13 @@ namespace YARG.Menu.Navigation
                 {
                     _repeatInputs.RemoveAt(i);
                 }
+            }
+
+            int removedCount = _interceptedPresses.RemoveAll(i => i.IsSameAs(context));
+            bool wasIntercepted = removedCount > 0;
+            if (wasIntercepted)
+            {
+                return;
             }
 
             InvokeHoldOffEvent(context);
@@ -370,7 +397,7 @@ namespace YARG.Menu.Navigation
 
         private void InvokeNavigationEvent(NavigationContext ctx)
         {
-            if (ShouldBlockInputs() || InputInterceptor?.Invoke(ctx) == true)
+            if (ShouldBlockInputs())
             {
                 return;
             }
@@ -407,7 +434,7 @@ namespace YARG.Menu.Navigation
 
         private void InvokeHoldEvent(NavigationContext ctx)
         {
-            if (ShouldBlockInputs() || InputInterceptor?.Invoke(ctx) == true)
+            if (ShouldBlockInputs())
             {
                 return;
             }

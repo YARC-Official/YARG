@@ -6,6 +6,7 @@ using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Gameplay.Visuals;
 using YARG.Menu.DifficultySelect;
+using YARG.Menu.Filters;
 using YARG.Menu.ProfileList;
 using YARG.Player;
 
@@ -397,6 +398,7 @@ namespace YARG.Menu.Overshell
             }
 
             PlayerSelectionRules.PickInstrument(profile, instrument, _instruments, MaxHarmonyPartCount);
+            FiltersMenu.ResetIntensityFiltersForProfile(profile);
             if (sameMode)
             {
                 PlayerContainer.NotifyProfileChanged(profile);
@@ -447,6 +449,8 @@ namespace YARG.Menu.Overshell
                 TryAutoSelectInstrument(column);
                 CollectOptions(column);
             }
+
+            FiltersMenu.ResetIntensityFiltersForProfile(profile);
         }
 
         /// <summary>
@@ -468,13 +472,14 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Queues a join for an unclaimed device. Returns true if the press should be swallowed because joining is blocked.
+        /// Queues a join for an unclaimed device. Presses while joining is blocked are ignored, not swallowed, so the
+        /// Input System still tracks the device's state. Always returns false.
         /// </summary>
         public bool QueuePendingJoin(InputDevice device)
         {
             if (IsJoinBlocked)
             {
-                return true;
+                return false;
             }
 
             if (!_pendingJoins.Contains(device))
@@ -672,7 +677,7 @@ namespace YARG.Menu.Overshell
                     : _joiner.TrySwapProfile(oldPlayer, profile, out newPlayer);
                 if (!attached)
                 {
-                    RemoveColumn(column);
+                    RestoreOrRemoveColumn(column, newPlayer);
                     return false;
                 }
 
@@ -690,6 +695,22 @@ namespace YARG.Menu.Overshell
             SyncColumnsAndSlots();
             _onSaveRequested?.Invoke(true);
             return true;
+        }
+
+        /// <summary>
+        /// Keeps the column with the player recreated after a failed profile swap, or removes it if there is none.
+        /// </summary>
+        private void RestoreOrRemoveColumn(OvershellColumnModel column, YargPlayer restoredPlayer)
+        {
+            if (restoredPlayer == null)
+            {
+                RemoveColumn(column);
+                return;
+            }
+
+            column.Player = restoredPlayer;
+            column.RequestRebuild();
+            SyncColumnsAndSlots();
         }
 
         private OvershellColumnModel FindColumnByProfile(YargProfile profile)
@@ -814,7 +835,8 @@ namespace YARG.Menu.Overshell
             }
 
             PlayerContainer.SetPlayerOrder(playerOrder);
-            _seating.Settle(keepEmptyJoinSlot: !anyJoining);
+            bool keepEmptyJoinSlot = !anyJoining;
+            _seating.Settle(keepEmptyJoinSlot);
             ComputeStatus();
             ColumnsChanged?.Invoke();
         }
@@ -1142,9 +1164,15 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
+                bool modeChanged = profile.GameMode != mode;
                 SetGameMode(column.Player, mode);
                 profile.CurrentInstrument = candidate;
                 profile.ResolveHarmonyIndex(MaxHarmonyPartCount);
+                if (modeChanged)
+                {
+                    FiltersMenu.ResetIntensityFiltersForProfile(profile);
+                }
+
                 return true;
             }
 
@@ -1170,6 +1198,7 @@ namespace YARG.Menu.Overshell
                 {
                     SetGameMode(player, mode);
                     ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
+                    FiltersMenu.ResetIntensityFiltersForProfile(profile);
                     return true;
                 }
             }

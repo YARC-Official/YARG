@@ -110,6 +110,7 @@ namespace YARG.Input.Bindings
 
         public void UpdateBindingsForFrame(double updateTime)
         {
+            // Index loop, because a binding's input can change this set mid-update and break a foreach enumerator.
             for (int i = 0; i < _bindings.Count; i++)
             {
                 _bindings[i].UpdateForFrame(updateTime);

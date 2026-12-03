@@ -33,10 +33,13 @@ namespace YARG.Menu.Overshell
             ProfileSettingStrings.CONFIGURE_FIVE_LANE_DRUMS_HIGHWAY,
             ProfileSettingStrings.COLOR_PROFILE_SELECT,
             ProfileSettingStrings.CAMERA_PRESET,
+            ProfileSettingStrings.ROCK_METER_PRESET,
             ProfileSettingStrings.INPUT_CALIBRATION,
             ProfileSettingStrings.LEFTY_FLIP,
             ProfileSettingStrings.RANGE_DISABLE,
             ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE,
+            ProfileSettingStrings.USE_CYMBAL_MODELS,
+            ProfileSettingStrings.DRUM_STAR_POWER_ACTIVATION_TYPE,
         };
 
         private readonly CardContent _content;
@@ -174,10 +177,6 @@ namespace YARG.Menu.Overshell
                     AddPresetRow("HighwayPreset", CustomContentManager.HighwayPresets, profile.HighwayPreset,
                         id => profile.HighwayPreset = id);
                     break;
-                case ProfileSettingStrings.ROCK_METER_PRESET:
-                    AddPresetRow("RockMeterPreset", CustomContentManager.RockMeterPresets, profile.RockMeterPreset,
-                        id => profile.RockMeterPreset = id);
-                    break;
                 case ProfileSettingStrings.NOTE_SPEED_AND_HIGHWAY_LENGTH:
                     AddNoteSpeedAndHighwayLengthRows(profile);
                     break;
@@ -193,15 +192,8 @@ namespace YARG.Menu.Overshell
                     _content.Add(CardMenuItem.Toggle(GetSettingLabel("RangeDisable"), () => profile.RangeEnabled,
                         on => profile.RangeEnabled = on));
                     break;
-                case ProfileSettingStrings.USE_CYMBAL_MODELS:
-                    _content.Add(CardMenuItem.Toggle(GetSettingLabel("UseCymbalModels"), () => profile.UseCymbalModels,
-                        on => profile.UseCymbalModels = on));
-                    break;
                 case ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE:
                     AddOpenLaneRow(profile);
-                    break;
-                case ProfileSettingStrings.DRUM_STAR_POWER_ACTIVATION_TYPE:
-                    AddStarPowerActivationRow(profile);
                     break;
             }
         }
@@ -226,16 +218,6 @@ namespace YARG.Menu.Overshell
                 type == profile.OpenLaneDisplayType,
                 () => profile.OpenLaneDisplayType = type));
             AddChoiceRow("DedicatedOpenNoteLane", current, options);
-        }
-
-        private void AddStarPowerActivationRow(YargProfile profile)
-        {
-            string current = profile.StarPowerActivationType.ToLocalizedName();
-            var options = ProfileSettingsCatalog.STAR_POWER_ACTIVATION_TYPES.Select(type => new SettingOption(
-                type.ToLocalizedName(),
-                type == profile.StarPowerActivationType,
-                () => profile.StarPowerActivationType = type));
-            AddChoiceRow("StarPowerActivationType", current, options);
         }
 
         private void AddPresetRow(string key, CustomContent container, Guid current, Action<Guid> pick,

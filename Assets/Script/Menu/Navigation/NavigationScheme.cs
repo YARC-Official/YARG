@@ -156,6 +156,7 @@ namespace YARG.Menu.Navigation
 
         public void InvokeFuncs(NavigationContext context)
         {
+            // Index loops, because handlers can call ReplaceEntry, which would invalidate a foreach enumerator.
             for (int i = 0; i < _entries.Count; i++)
             {
                 var entry = _entries[i];

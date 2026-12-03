@@ -191,6 +191,7 @@ namespace YARG.Menu.MusicLibrary
         protected      bool _needsNavigationSchemeRefresh = false;
         private        bool _setlistHadSongs;
         private NavigationScheme _navigationScheme;
+        private string _greenLabelKey;
 
         protected virtual bool SearchAllowed => true;
 
@@ -530,8 +531,10 @@ namespace YARG.Menu.MusicLibrary
 
         private NavigationScheme.Entry CreateGreenEntry()
         {
-            return new NavigationScheme.Entry(MenuAction.Green, GetGreenLabelKey(), OnGreenTap,
-                holdSeconds: GREEN_HOLD_SECONDS, onHoldHandler: OnGreenHold, hide: !MenuManager.IsOvershellEverywhere);
+            _greenLabelKey = GetGreenLabelKey();
+            bool hideHint = !MenuManager.IsOvershellEverywhere;
+            return new NavigationScheme.Entry(MenuAction.Green, _greenLabelKey, OnGreenTap,
+                holdSeconds: GREEN_HOLD_SECONDS, onHoldHandler: OnGreenHold, hide: hideHint);
         }
 
         private string GetGreenLabelKey()
@@ -561,6 +564,11 @@ namespace YARG.Menu.MusicLibrary
         {
             bool showsGreenHint = MenuManager.IsOvershellEverywhere && MenuState != MenuState.PlaylistSelect;
             if (!showsGreenHint || _navigationScheme is null || HelpBar.Instance == null)
+            {
+                return;
+            }
+
+            if (GetGreenLabelKey() == _greenLabelKey)
             {
                 return;
             }
@@ -1134,6 +1142,8 @@ namespace YARG.Menu.MusicLibrary
 
         private void OnOvershellSettingChanged(OvershellMode _)
         {
+            _noPlayerWarning.SetActive(MenuManager.NeedsPlayers);
+
             if (MenuManager.IsOvershellEverywhere == _isOvershellLayoutActive)
             {
                 return;

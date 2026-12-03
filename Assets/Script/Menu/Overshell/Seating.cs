@@ -241,8 +241,14 @@ namespace YARG.Menu.Overshell
                 return slotIndex;
             }
 
+            int columnIndex = IndexOfOccupiedColumn(column);
+            if (columnIndex < FocusedColumnIndex)
+            {
+                FocusedColumnIndex--;
+            }
+
             int remainingColumns = OccupiedCount - 1;
-            if (remainingColumns + 1 < MIN_SLOTS)
+            if (remainingColumns < MIN_SLOTS)
             {
                 _slots[slotIndex] = null;
             }
