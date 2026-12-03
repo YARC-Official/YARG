@@ -711,46 +711,53 @@ namespace YARG.Menu.Overshell
         public bool ChooseJoinProfile(OvershellColumnModel column, YargProfile profile)
         {
             bool wasJoining = column.IsJoining;
-            if (profile == column.Player.Profile)
+            bool isSameProfile = profile == column.Player.Profile;
+            if (isSameProfile && !wasJoining)
             {
-                if (!wasJoining)
-                {
-                    return PopView(column);
-                }
-
-                _joiner.CompleteJoin(column.Player);
+                return PopView(column);
             }
-            else
+
+            if (!isSameProfile && !TrySwitchProfile(column, profile, wasJoining))
             {
-                var displacedColumn = FindColumnByProfile(profile);
-                if (displacedColumn != null)
-                {
-                    VacateColumn(displacedColumn);
-                }
+                return false;
+            }
 
-                var oldPlayer = column.Player;
-                bool attached = wasJoining
-                    ? _joiner.TryReattachProfile(oldPlayer, profile, out var newPlayer)
-                    : _joiner.TrySwapProfile(oldPlayer, profile, out newPlayer);
-                if (!attached)
-                {
-                    RestoreOrRemoveColumn(column, newPlayer);
-                    return false;
-                }
-
-                column.Player = newPlayer;
-                if (wasJoining)
-                {
-                    _joiner.CompleteJoin(column.Player);
-                }
+            if (wasJoining)
+            {
+                _joiner.CompleteJoin(column.Player);
             }
 
             SyncGameModeToController(column.Player);
-
             InitializeColumnForMode(column);
 
             SyncColumnsAndSlots(ColumnsChange.ProfileChanged);
             _onSaveRequested?.Invoke(true);
+            return true;
+        }
+
+        /// <summary>
+        /// Gives the column a player for <paramref name="profile"/>, vacating any other column using it. On
+        /// failure the column keeps its restored player or is removed, and this returns false.
+        /// </summary>
+        private bool TrySwitchProfile(OvershellColumnModel column, YargProfile profile, bool wasJoining)
+        {
+            var displacedColumn = FindColumnByProfile(profile);
+            if (displacedColumn != null)
+            {
+                VacateColumn(displacedColumn);
+            }
+
+            var oldPlayer = column.Player;
+            bool attached = wasJoining
+                ? _joiner.TryReattachProfile(oldPlayer, profile, out var newPlayer)
+                : _joiner.TrySwapProfile(oldPlayer, profile, out newPlayer);
+            if (!attached)
+            {
+                RestoreOrRemoveColumn(column, newPlayer);
+                return false;
+            }
+
+            column.Player = newPlayer;
             return true;
         }
 
