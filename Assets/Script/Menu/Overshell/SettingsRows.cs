@@ -31,6 +31,8 @@ namespace YARG.Menu.Overshell
             ProfileSettingStrings.CONFIGURE_FOUR_LANE_DRUMS_HIGHWAY,
             ProfileSettingStrings.CONFIGURE_PRO_DRUMS_HIGHWAY,
             ProfileSettingStrings.CONFIGURE_FIVE_LANE_DRUMS_HIGHWAY,
+            ProfileSettingStrings.COLOR_PROFILE_SELECT,
+            ProfileSettingStrings.CAMERA_PRESET,
             ProfileSettingStrings.INPUT_CALIBRATION,
             ProfileSettingStrings.LEFTY_FLIP,
             ProfileSettingStrings.RANGE_DISABLE,
@@ -167,14 +169,6 @@ namespace YARG.Menu.Overshell
                 case ProfileSettingStrings.THEME_SELECT:
                     AddPresetRow("NoteTheme", CustomContentManager.ThemePresets, profile.ThemePreset,
                         id => profile.ThemePreset = id);
-                    break;
-                case ProfileSettingStrings.COLOR_PROFILE_SELECT:
-                    AddPresetRow("ColorProfile", CustomContentManager.ColorProfiles, profile.ColorProfile,
-                        id => profile.ColorProfile = id);
-                    break;
-                case ProfileSettingStrings.CAMERA_PRESET:
-                    AddPresetRow("CameraPreset", CustomContentManager.CameraSettings, profile.CameraPreset,
-                        id => profile.CameraPreset = id);
                     break;
                 case ProfileSettingStrings.HIGHWAY_PRESET:
                     AddPresetRow("HighwayPreset", CustomContentManager.HighwayPresets, profile.HighwayPreset,

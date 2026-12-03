@@ -21,7 +21,6 @@ namespace YARG.Menu.Overshell
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
-        private static readonly Color SIT_OUT_COLOR = new Color32(0xFF, 0x84, 0x00, 0xFF);
         private static readonly Color CAPTION_COLOR = new Color32(0xAA, 0xB8, 0xCC, 0xFF);
 
         private readonly OvershellSession _session;
@@ -373,6 +372,9 @@ namespace YARG.Menu.Overshell
                 case ColumnState.ProfilePicker:
                     BuildProfilePicker();
                     break;
+                case ColumnState.BotPicker:
+                    BuildBotPicker();
+                    break;
                 case ColumnState.Main:
                     BuildMain();
                     break;
@@ -436,16 +438,48 @@ namespace YARG.Menu.Overshell
         {
             _content.HeaderText = Localize.Key("Menu.DifficultySelect.Band.ChooseProfile");
 
+            bool hasBots = false;
             var profiles = PlayerContainer.Profiles;
             foreach (var profile in profiles)
             {
-                if (!profile.IsBot && !_session.IsTemporaryProfile(profile))
+                if (_session.IsTemporaryProfile(profile))
+                {
+                    continue;
+                }
+
+                if (profile.IsBot)
+                {
+                    hasBots = true;
+                }
+                else
                 {
                     AddProfileRow(profile);
                 }
             }
 
-            foreach (var profile in profiles)
+            if (hasBots)
+            {
+                string key = nameof(ColumnState.BotPicker);
+                var botsRow = _content.Add(CardMenuItem.Button(Localize.Key("Menu.ProfileList.Bots"),
+                    () => _session.PushView(Model, ColumnState.BotPicker, key)));
+
+                bool isCurrentBot = Player != null && Player.Profile.IsBot;
+                if (Model.ViewStack.RestoreFocusKey == key || (isCurrentBot && _content.DefaultItem == null))
+                {
+                    _content.DefaultItem = botsRow;
+                }
+            }
+
+            string cancelKey = Model.IsJoining ? "Menu.DifficultySelect.Band.DropOut" : "Menu.Common.Cancel";
+            var cancel = _content.Add(CardMenuItem.Button(Localize.Key(cancelKey), CancelProfilePicker));
+            cancel.Style = CardRowStyle.Small;
+        }
+
+        private void BuildBotPicker()
+        {
+            _content.HeaderText = Localize.Key("Menu.ProfileList.Bots");
+
+            foreach (var profile in PlayerContainer.Profiles)
             {
                 if (profile.IsBot && !_session.IsTemporaryProfile(profile))
                 {
@@ -453,8 +487,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            string cancelKey = Model.IsJoining ? "Menu.DifficultySelect.Band.DropOut" : "Menu.Common.Cancel";
-            var cancel = _content.Add(CardMenuItem.Button(Localize.Key(cancelKey), CancelProfilePicker));
+            var cancel = _content.Add(CardMenuItem.Button(Localize.Key("Menu.Common.Cancel"), PopView));
             cancel.Style = CardRowStyle.Small;
         }
 
@@ -500,7 +533,6 @@ namespace YARG.Menu.Overshell
             if (_session.IsEverywhere)
             {
                 AddSettingsEntryRow();
-                AddChangeProfileRow();
                 AddPositionRow();
                 AddDropOutRow();
                 return;
@@ -526,38 +558,8 @@ namespace YARG.Menu.Overshell
 
             AddAdjustmentsRow(profile);
             AddSettingsEntryRow();
-            AddChangeProfileRow();
             AddPositionRow();
-            AddSitOutRow();
             AddDropOutRow();
-        }
-
-        private void AddSitOutRow()
-        {
-            if (Model.IsReady)
-            {
-                return;
-            }
-
-            var sitOut = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.SitOut"),
-                () => _session.SitOut(Model)));
-            sitOut.TextColor = SIT_OUT_COLOR;
-        }
-
-        private void AddChangeProfileRow()
-        {
-            if (Model.IsReady)
-            {
-                return;
-            }
-
-            string key = nameof(ColumnState.ProfilePicker);
-            var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.ChangeProfile"),
-                () => _session.PushView(Model, ColumnState.ProfilePicker, key)));
-            if (Model.ViewStack.RestoreFocusKey == key)
-            {
-                _content.DefaultItem = row;
-            }
         }
 
         private void AddReadyRow()

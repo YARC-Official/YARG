@@ -9,6 +9,7 @@ namespace YARG.Menu.Overshell
     internal enum ColumnState
     {
         ProfilePicker,
+        BotPicker,
         Main,
         Difficulty,
         Instrument,
@@ -90,6 +91,7 @@ namespace YARG.Menu.Overshell
             return State switch
             {
                 ColumnState.ProfilePicker => false,
+                ColumnState.BotPicker     => false,
                 ColumnState.SittingOut    => false,
                 ColumnState.Instrument    => _history.Count > 0 && _history.Peek().State == ColumnState.Main,
                 _                         => true,

@@ -330,20 +330,6 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Marks the column as sitting out for the current song without disconnecting the player.
-        /// </summary>
-        public void SitOut(OvershellColumnModel column)
-        {
-            if (IsEverywhere || column.IsLocked)
-            {
-                return;
-            }
-
-            column.IsReady = false;
-            SetRootState(column, ColumnState.SittingOut);
-        }
-
-        /// <summary>
         /// Unreadies the column and shows its instrument picker, as a submenu when <paramref name="canCancel"/> is set.
         /// </summary>
         public void OpenInstrumentPicker(OvershellColumnModel column, bool canCancel)

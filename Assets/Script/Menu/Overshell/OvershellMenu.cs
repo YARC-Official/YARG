@@ -751,7 +751,8 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in _cardsByModel.Values)
             {
-                if (card != changed && card.State == ColumnState.ProfilePicker)
+                bool isProfilePicker = card.State == ColumnState.ProfilePicker || card.State == ColumnState.BotPicker;
+                if (card != changed && isProfilePicker)
                 {
                     card.Rebuild();
                 }
