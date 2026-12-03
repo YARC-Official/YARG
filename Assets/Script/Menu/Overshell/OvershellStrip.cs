@@ -55,22 +55,39 @@ namespace YARG.Menu.Overshell
             _baseSortingOrder = _canvas.sortingOrder;
         }
 
+        private void OnDestroy()
+        {
+            if (_session != null)
+            {
+                _session.CardChanged -= OnCardChanged;
+            }
+        }
+
         private void OnEnable() => _needsRefit = true;
 
         private void OnRectTransformDimensionsChange() => _needsRefit = true;
 
         private void Update()
         {
-            if (_needsRefit)
+            if (!_needsRefit)
             {
-                _needsRefit = false;
-                Refit();
+                return;
             }
 
-            UpdateSortingOrder();
+            _needsRefit = false;
+            Refit();
         }
 
-        public void Initialize(OvershellSession session) => _session = session;
+        public void Initialize(OvershellSession session)
+        {
+            if (_session != null)
+            {
+                _session.CardChanged -= OnCardChanged;
+            }
+
+            _session = session;
+            _session.CardChanged += OnCardChanged;
+        }
 
         public void Show(DifficultyRing ringTemplate)
         {
@@ -89,10 +106,13 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in _cardsByModel.Values)
             {
+                card.Rebuilt -= OnCardRebuilt;
                 Destroy(card.View.gameObject);
             }
 
             _cardsByModel.Clear();
+            _dismissingViews.Clear();
+            _canvas.sortingOrder = _baseSortingOrder;
             gameObject.SetActive(false);
         }
 
@@ -116,6 +136,7 @@ namespace YARG.Menu.Overshell
             }
 
             RaiseArrivedCards(arrivedCards, change);
+            UpdateSortingOrder();
         }
 
         public void SlideOut()
@@ -162,6 +183,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 var card = new CardController(_session, model, view, _ringTemplate);
+                card.Rebuilt += OnCardRebuilt;
                 _cardsByModel[model] = card;
                 card.Rebuild();
                 arrived.Add(card);
@@ -240,9 +262,15 @@ namespace YARG.Menu.Overshell
             foreach (var card in unseated)
             {
                 _cardsByModel.Remove(card.Model);
+                card.Rebuilt -= OnCardRebuilt;
                 card.View.transform.DOKill();
-                card.View.DismissAndDestroy();
-                _dismissingViews.Add(card.View);
+                var view = card.View;
+                _dismissingViews.Add(view);
+                view.DismissAndDestroy(() =>
+                {
+                    _dismissingViews.Remove(view);
+                    UpdateSortingOrder();
+                });
             }
 
             return unseated.Count > 0;
@@ -340,6 +368,16 @@ namespace YARG.Menu.Overshell
                 .SetLink(root.gameObject);
         }
 
+        private void OnCardChanged(CardModel model)
+        {
+            if (_cardsByModel.TryGetValue(model, out var card))
+            {
+                card.Rebuild();
+            }
+        }
+
+        private void OnCardRebuilt() => UpdateSortingOrder();
+
         private void RefreshProfilePickers()
         {
             foreach (var card in _cardsByModel.Values)
@@ -405,9 +443,14 @@ namespace YARG.Menu.Overshell
 
         private void UpdateSortingOrder()
         {
+            if (!_session.IsEverywhere)
+            {
+                return;
+            }
+
             _dismissingViews.RemoveAll(view => view == null);
             bool anyCardOpen = _dismissingViews.Count > 0 || IsAnyCardOpen();
-            _canvas.sortingOrder = _session.IsEverywhere && anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
+            _canvas.sortingOrder = anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
         }
 
         private bool IsAnyCardOpen()

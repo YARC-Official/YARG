@@ -94,16 +94,12 @@ namespace YARG.Menu.Overshell
             _                 => true,
         };
 
-        public event Action RebuildRequested;
-
         public CardModel(YargPlayer player, CardPhase phase)
         {
             Player = player;
             Phase = phase;
             ReturnHome();
         }
-
-        public void RequestRebuild() => RebuildRequested?.Invoke();
 
         public void Reset(CardReadiness readiness, CardPhase phase)
         {

@@ -424,11 +424,15 @@ namespace YARG.Menu.Overshell
             SlideOffScreen();
         }
 
-        public void DismissAndDestroy()
+        public void DismissAndDestroy(Action onComplete = null)
         {
             _nav.SelectionChanged -= OnNavSelectionChanged;
             Leave();
-            SlideOffScreen().OnComplete(() => Destroy(gameObject));
+            SlideOffScreen().OnComplete(() =>
+            {
+                Destroy(gameObject);
+                onComplete?.Invoke();
+            });
         }
 
         public void OnPointerClick(PointerEventData eventData)

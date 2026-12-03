@@ -101,6 +101,7 @@ namespace YARG.Menu.Overshell
         }
 
         public event Action<SeatingChange> SeatingChanged;
+        public event Action<CardModel> CardChanged;
 
         public void OpenForSong(List<SongEntry> songs, SongEntry currentSong, bool isCareer)
         {
@@ -149,6 +150,7 @@ namespace YARG.Menu.Overshell
 
             _pendingJoins.Clear();
             var cancelled = new List<CardModel>();
+            var collapsed = new List<CardModel>();
             foreach (var card in _seats)
             {
                 if (card == null)
@@ -160,9 +162,10 @@ namespace YARG.Menu.Overshell
                 {
                     cancelled.Add(card);
                 }
-                else if (TryCollapse(card))
+                else if (card.IsExpanded)
                 {
-                    card.RequestRebuild();
+                    card.Reset(CardReadiness.Collapsed, CardPhase.Playing);
+                    collapsed.Add(card);
                 }
             }
 
@@ -173,6 +176,10 @@ namespace YARG.Menu.Overshell
             }
 
             SyncSeating(cancelled.Count > 0 ? SeatingChange.Left : SeatingChange.None);
+            foreach (var card in collapsed)
+            {
+                CardChanged?.Invoke(card);
+            }
             return true;
         }
 
@@ -195,63 +202,13 @@ namespace YARG.Menu.Overshell
                 mode: out mode);
         }
 
-        public bool TryExpand(CardModel card)
-        {
-            if (card.Screen != CardScreen.Main || card.Readiness != CardReadiness.Collapsed)
-            {
-                return false;
-            }
+        public void NotifySeatingChanged() => SyncSeating();
 
-            card.Readiness = CardReadiness.Open;
-            return true;
-        }
-
-        public bool TryCollapse(CardModel card)
-        {
-            if (!IsEverywhere || !card.IsExpanded || card.IsJoining)
-            {
-                return false;
-            }
-
-            card.Reset(CardReadiness.Collapsed, CardPhase.Playing);
-            return true;
-        }
-
-        public void PushScreen(CardModel card, CardScreen screen, string focusKey)
-        {
-            card.Push(screen, focusKey);
-            ShowChangedScreen(card);
-        }
-
-        public void PopScreen(CardModel card)
-        {
-            if (card.Pop())
-            {
-                ShowChangedScreen(card);
-            }
-        }
-
-        public void OpenInstrumentPicker(CardModel card)
-        {
-            if (IsLocked(card))
-            {
-                return;
-            }
-
-            if (card.IsReady)
-            {
-                card.Readiness = CardReadiness.Open;
-            }
-
-            PushScreen(card, CardScreen.Instrument, nameof(CardScreen.Instrument));
-        }
-
-        public void PickInstrument(CardModel card, Instrument instrument)
+        public bool PickInstrument(CardModel card, Instrument instrument)
         {
             if (!CanPickInstrument(card, instrument, out var mode))
             {
-                card.RequestRebuild();
-                return;
+                return false;
             }
 
             var profile = card.Player.Profile;
@@ -271,23 +228,8 @@ namespace YARG.Menu.Overshell
 
             CollectOptions(card);
             card.Reset(CardReadiness.Open, CardPhase.Playing);
-            ShowChangedScreen(card);
-        }
-
-        public void ConfirmDifficulty(CardModel card, Difficulty difficulty)
-        {
-            var profile = card.Player.Profile;
-            profile.CurrentDifficulty = difficulty;
-            profile.DifficultyFallback = difficulty;
-            card.ReturnHome();
-            ShowChangedScreen(card);
-        }
-
-        public void CycleHarmonyPart(CardModel card)
-        {
-            var profile = card.Player.Profile;
-            profile.HarmonyIndex = (byte) ((profile.HarmonyIndex + 1) % MaxHarmonyPartCount);
-            card.RequestRebuild();
+            SyncSeating();
+            return true;
         }
 
         public void ChangeInputMode(CardModel card, GameMode mode)
@@ -314,7 +256,6 @@ namespace YARG.Menu.Overshell
             card.MissingDevice = card.IsReady ? MissingDevice.None : FindMissingDevice(card.Player);
             if (card.MissingDevice != MissingDevice.None)
             {
-                card.RequestRebuild();
                 return false;
             }
 
@@ -394,17 +335,17 @@ namespace YARG.Menu.Overshell
             int from = _seats.IndexOf(card);
             int to = from + direction;
             (_seats[from], _seats[to]) = (_seats[to], _seats[from]);
-            SyncSeating(SeatingChange.Moved);
-            PlayerContainer.SaveProfiles();
 
+            SyncSeating(SeatingChange.Moved);
             foreach (var seat in _seats)
             {
-                if (seat?.Screen == CardScreen.Position)
+                if (seat != null && seat != card && seat.Screen == CardScreen.Position)
                 {
-                    seat.RequestRebuild();
+                    CardChanged?.Invoke(seat);
                 }
             }
 
+            PlayerContainer.SaveProfiles();
             return true;
         }
 
@@ -600,7 +541,7 @@ namespace YARG.Menu.Overshell
             var cards = new List<CardModel>(PlayerContainer.Players.Count);
             foreach (var player in PlayerContainer.Players)
             {
-                cards.Add(new CardModel(player, CardPhase.Joining));
+                cards.Add(new CardModel(player, CardPhase.Playing));
             }
 
             _seats.Clear();
@@ -658,7 +599,7 @@ namespace YARG.Menu.Overshell
             {
                 card.Player = tempPlayer;
                 card.Reset(CardReadiness.Open, CardPhase.Joining);
-                card.RequestRebuild();
+                CardChanged?.Invoke(card);
                 return;
             }
 
@@ -805,17 +746,6 @@ namespace YARG.Menu.Overshell
             }
 
             card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
-        }
-
-        private void ShowChangedScreen(CardModel card)
-        {
-            if (card.Readiness == CardReadiness.Collapsed)
-            {
-                card.Readiness = CardReadiness.Open;
-            }
-
-            card.RequestRebuild();
-            SyncSeating();
         }
 
         private void Unseat(CardModel card)
