@@ -29,18 +29,6 @@ namespace YARG.Menu.DifficultySelect
         private const int TIER_LINE_FONT_SIZE = 18;
         private const string TIER_LINE_COLOR = "#FFFFFF80";
 
-        // Instruments that use the (X-Fret) suffix and not the (X-Lane) suffix when in 6-fret mode
-        private static readonly Instrument[] FRET_INSTRUMENTS = {
-            Instrument.FiveFretGuitar,
-            Instrument.FiveFretBass,
-            Instrument.FiveFretCoopGuitar,
-            Instrument.FiveFretRhythm,
-            Instrument.SixFretGuitar,
-            Instrument.SixFretBass,
-            Instrument.SixFretRhythm,
-            Instrument.SixFretCoopGuitar,
-        };
-
         /// <summary>
         /// Switches the profile to <paramref name="instrument"/>, updating the preferred instrument when the old
         /// preference was playable on this chart.
@@ -171,15 +159,13 @@ namespace YARG.Menu.DifficultySelect
                 || possibleModifiers.Any(IsAccessibilityModifier);
 
         /// <summary>
-        /// Returns the instrument's localized name, appending a mode tag when <paramref name="showModeTag"/> is true
-        /// or when <paramref name="gameMode"/> differs from the instrument's native mode.
+        /// Returns the instrument's localized name, appending a mode tag when <paramref name="gameMode"/> differs
+        /// from the instrument's native mode.
         /// </summary>
-        public static string GetInstrumentDisplayName(Instrument instrument, GameMode gameMode,
-            bool showModeTag = false)
+        public static string GetInstrumentDisplayName(Instrument instrument, GameMode gameMode)
         {
             var name = instrument.ToLocalizedName();
-            bool isNonNativeMode = gameMode != instrument.ToNativeGameMode();
-            if (showModeTag || isNonNativeMode)
+            if (gameMode != instrument.ToNativeGameMode())
             {
                 string modeTag = GetModeTag(gameMode);
                 return $"{name} ({modeTag})";
@@ -208,12 +194,11 @@ namespace YARG.Menu.DifficultySelect
         /// Instrument name with its charted tier on a smaller, dimmed
         /// second line (mirroring the header text style).
         /// </summary>
-        public static string GetInstrumentLabelWithTier(SongEntry song, Instrument instrument, GameMode gameMode,
-            bool showModeTag = false)
+        public static string GetInstrumentLabelWithTier(SongEntry song, Instrument instrument, GameMode gameMode)
         {
             var tierValues = GetTierValues(song, instrument);
             string tierLabel = GetTierLabel(tierValues);
-            string name = GetInstrumentDisplayName(instrument, gameMode, showModeTag);
+            string name = GetInstrumentDisplayName(instrument, gameMode);
             return name + $"\n<size={TIER_LINE_FONT_SIZE}><color={TIER_LINE_COLOR}>{tierLabel}</color></size>";
         }
 

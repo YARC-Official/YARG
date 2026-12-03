@@ -511,10 +511,10 @@ namespace YARG.Menu.Overshell
 
             string displayName = PlayerSelectionRules.GetInstrumentDisplayName(profile.CurrentInstrument, profile.GameMode);
             var row = View.AddButton(displayName, () => _session.OpenInstrumentPicker(Model), !Model.IsReady,
-                height: height, header: Localize.Key("Menu.DifficultySelect.Instrument"));
+                CardRowStyle.Instrument, height, header: Localize.Key("Menu.DifficultySelect.Instrument"));
             if (showRings)
             {
-                row.Item.gameObject.AddComponent<DifficultyItemRings>()
+                row.Item.GetComponent<DifficultyItemRings>()
                     .ShowInstrumentTiers(_ringTemplate, instruments, profile.CurrentInstrument, _session.CurrentSong);
             }
         }

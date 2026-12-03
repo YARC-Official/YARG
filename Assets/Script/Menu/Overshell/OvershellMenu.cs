@@ -4,7 +4,6 @@ using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Input;
@@ -28,8 +27,6 @@ namespace YARG.Menu.Overshell
         private RectTransform _overshellStrip;
         [SerializeField]
         private CardView _columnPrefab;
-        [SerializeField]
-        private LayoutElement _joinSlot;
         [SerializeField]
         private RectTransform _joinCard;
 
@@ -136,16 +133,13 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _joinSlot.gameObject.SetActive(false);
-            _joinSlot.transform.SetParent(transform, false);
-            _strip = new OvershellStrip(_session, _overshellStrip, _columnPrefab, _joinSlot, _joinCard);
+            _strip = new OvershellStrip(_session, _overshellStrip, _columnPrefab, _joinCard);
             _session.SeatingChanged += OnSeatingChanged;
         }
 
         private void ShowStrip(DifficultyRing ringTemplate)
         {
             EnsureInitialized();
-            _joinSlot.gameObject.SetActive(false);
             _strip.Show(ringTemplate);
         }
 
