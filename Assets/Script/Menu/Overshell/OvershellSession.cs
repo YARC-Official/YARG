@@ -46,6 +46,17 @@ namespace YARG.Menu.Overshell
         public bool HasChosenInstrument => ViewStack.HasChosenInstrument();
 
         /// <summary>
+        /// Unreadies and unlocks the column and clears its missing device warning.
+        /// </summary>
+        public void ResetReadiness(bool isManuallyCollapsed)
+        {
+            IsReady = false;
+            MissingDevice = MissingDevice.None;
+            IsLocked = false;
+            IsManuallyCollapsed = isManuallyCollapsed;
+        }
+
+        /// <summary>
         /// Raised when this column's screen needs to be built again.
         /// </summary>
         public event Action RebuildRequested;
@@ -777,10 +788,7 @@ namespace YARG.Menu.Overshell
             if (!isBot && _joiner.TryAttachTemporary(device, out var tempPlayer, out var join))
             {
                 column.Player = tempPlayer;
-                column.IsReady = false;
-                column.MissingDevice = MissingDevice.None;
-                column.IsLocked = false;
-                column.IsManuallyCollapsed = false;
+                column.ResetReadiness(isManuallyCollapsed: false);
                 column.ViewStack.SetRoot(ColumnState.ProfilePicker);
                 _joiner.TrackJoin(tempPlayer, join);
                 column.RequestRebuild();
@@ -999,20 +1007,14 @@ namespace YARG.Menu.Overshell
 
         private void ResetForEverywhere(OvershellColumnModel column)
         {
-            column.IsReady = false;
-            column.MissingDevice = MissingDevice.None;
-            column.IsLocked = false;
-            column.IsManuallyCollapsed = true;
+            column.ResetReadiness(isManuallyCollapsed: true);
             column.ViewStack.SetRoot(ColumnState.Main);
         }
 
         private void InitializeForSong(OvershellColumnModel column)
         {
             column.Player.Profile.RestoreSavedModifiers();
-            column.IsReady = false;
-            column.MissingDevice = MissingDevice.None;
-            column.IsLocked = false;
-            column.IsManuallyCollapsed = false;
+            column.ResetReadiness(isManuallyCollapsed: false);
 
             if (_isCareer && column.Player.Profile.IsBot)
             {
