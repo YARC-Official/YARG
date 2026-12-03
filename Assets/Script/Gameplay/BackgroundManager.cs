@@ -148,7 +148,7 @@ namespace YARG.Gameplay
 
                 // Song specific textures
                 var tm = GetComponent<TextureManager>();
-                var songBg = GameManager.Song.LoadBackground(true);
+                using var songBg = GameManager.Song.LoadBackground(true);
 
                 foreach (var renderer in editorRenderers)
                 {
@@ -204,13 +204,11 @@ namespace YARG.Gameplay
             }
 
             // 2. Per-song local background
-            using (var songBackground = VenueLoader.LoadPerSongBackground(GameManager.Song))
+            var songBackground = VenueLoader.LoadPerSongBackground(GameManager.Song);
+            if (songBackground != null && await TryLoadLocalBackgroundAsync(songBackground, VenueSource.Song))
             {
-                if (songBackground != null && await TryLoadLocalBackgroundAsync(songBackground, VenueSource.Song))
-                {
-                    _mostRecentGlobal = null;
-                    return;
-                }
+                _mostRecentGlobal = null;
+                return;
             }
 
             if (this == null)
@@ -255,13 +253,11 @@ namespace YARG.Gameplay
             }
 
             // 5. Default venue, which venue selection never touches
-            using (var defaultBackground = VenueLoader.LoadDefaultVenue())
+            var defaultBackground = VenueLoader.LoadDefaultVenue();
+            if (defaultBackground != null &&
+                await TryLoadLocalBackgroundAsync(defaultBackground, VenueSource.Default))
             {
-                if (defaultBackground != null &&
-                    await TryLoadLocalBackgroundAsync(defaultBackground, VenueSource.Default))
-                {
-                    _mostRecentGlobal = null;
-                }
+                _mostRecentGlobal = null;
             }
         }
 
@@ -308,7 +304,7 @@ namespace YARG.Gameplay
             }
 
             var candidate = new LocalGlobalVenueCandidate(filePath, BackgroundType.Yarground);
-            using var result = VenueLoader.OpenLocalCandidate(candidate);
+            var result = VenueLoader.OpenLocalCandidate(candidate);
             if (result == null || !await TryLoadLocalBackgroundAsync(result, VenueSource.Global))
             {
                 return false;
@@ -390,11 +386,26 @@ namespace YARG.Gameplay
                 return await LoadAddressableYarground(candidate.AddressableKey, vocalGender);
             }
 
-            using var result = VenueLoader.OpenLocalCandidate(candidate.Local);
+            var result = VenueLoader.OpenLocalCandidate(candidate.Local);
             return result != null && await TryLoadLocalBackgroundAsync(result, VenueSource.Global);
         }
 
+        // Takes ownership of result. A .yarground goes to LoadYarground, which keeps its stream open for the
+        // venue's lifetime; every other type is disposed here.
         private async UniTask<bool> TryLoadLocalBackgroundAsync(BackgroundResult result, VenueSource source)
+        {
+            if (result.Type == BackgroundType.Yarground)
+            {
+                return await LoadLocalBackgroundAsync(result, source);
+            }
+
+            using (result)
+            {
+                return await LoadLocalBackgroundAsync(result, source);
+            }
+        }
+
+        private async UniTask<bool> LoadLocalBackgroundAsync(BackgroundResult result, VenueSource source)
         {
             var previousSource = _source;
             var previousType = _type;
@@ -532,11 +543,14 @@ namespace YARG.Gameplay
             return true;
         }
 
+        // Takes ownership of result: its stream is handed to the venue's BundleBackgroundManager along with
+        // the bundle, or disposed on failure
         private async UniTask<bool> LoadYarground(BackgroundResult result)
         {
             if (result.Stream == null)
             {
                 YargLogger.LogWarning("Venue background is missing its bundle stream");
+                result.Dispose();
                 return false;
             }
 
@@ -544,6 +558,7 @@ namespace YARG.Gameplay
             if (bundle == null)
             {
                 YargLogger.LogWarning("Failed to load venue bundle");
+                result.Dispose();
                 return false;
             }
 
@@ -582,6 +597,7 @@ namespace YARG.Gameplay
                 {
                     bundleTransferred = true;
                     manager.Bundle = bundle;
+                    manager.BundleStream = result.Stream;
                     manager.ShaderBundles.Add(shaderBundle);
                 });
             }
@@ -602,6 +618,14 @@ namespace YARG.Gameplay
 
                 return false;
             }
+            finally
+            {
+                // After the bundle is unloaded, so it never reads from a closed stream
+                if (!bundleTransferred)
+                {
+                    result.Dispose();
+                }
+            }
 
             return true;
         }
@@ -614,7 +638,7 @@ namespace YARG.Gameplay
             var renderers = bg.GetComponentsInChildren<Renderer>(true);
 
             var textureManager = GetComponent<TextureManager>();
-            var songBackground = GameManager.Song.LoadBackground(SettingsManager.Settings.CensorMatureContent.Value);
+            using var songBackground = GameManager.Song.LoadBackground(SettingsManager.Settings.CensorMatureContent.Value);
 
             foreach (var renderer in renderers)
             {
