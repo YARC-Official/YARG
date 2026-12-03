@@ -11,6 +11,7 @@ using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Core.Utility;
 using YARG.Helpers.Extensions;
+using YARG.Helpers.UI;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Settings;
@@ -537,8 +538,13 @@ namespace YARG.Menu.MusicLibrary
 
         public void SetCompact(bool compact)
         {
-            _albumCover.transform.parent.GetComponent<LayoutElement>().preferredHeight =
+            var albumContainer = _albumCover.transform.parent;
+            albumContainer.GetComponent<LayoutElement>().preferredHeight =
                 compact ? COMPACT_ALBUM_COVER_HEIGHT : ALBUM_COVER_HEIGHT;
+            if (albumContainer.TryGetComponent<LayoutElementFitParent>(out var fitParent))
+            {
+                fitParent.AspectRatio = compact ? ALBUM_COVER_HEIGHT / COMPACT_ALBUM_COVER_HEIGHT : 1f;
+            }
 
             float rowHeight = compact ? COMPACT_SOURCE_ROW_HEIGHT : SOURCE_ROW_HEIGHT;
             foreach (var row in new[] { _sourceContainer, _charterContainer })
