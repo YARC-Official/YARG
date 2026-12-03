@@ -168,7 +168,7 @@ namespace YARG.Menu.Overshell
             _mode = SessionMode.Closed;
             ProfilePickerCard = null;
             _pendingJoins.Clear();
-            _joiner.ReleaseAll();
+            _joiner.CancelAll();
             _seating.Clear();
         }
 
@@ -659,8 +659,8 @@ namespace YARG.Menu.Overshell
 
             var oldPlayer = card.Player;
             bool attached = card.IsJoining
-                ? _joiner.TryReattachProfile(oldPlayer, profile, out var newPlayer)
-                : _joiner.TrySwapProfile(oldPlayer, profile, out newPlayer);
+                ? _joiner.TrySwapJoiningProfile(oldPlayer, profile, out var newPlayer)
+                : _joiner.TrySwapSeatedProfile(oldPlayer, profile, out newPlayer);
             if (attached)
             {
                 card.Player = newPlayer;
@@ -715,7 +715,7 @@ namespace YARG.Menu.Overshell
         {
             if (card.IsJoining)
             {
-                _joiner.ReleaseJoin(card.Player);
+                _joiner.CancelJoin(card.Player);
             }
             else
             {
@@ -767,7 +767,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in cancelledJoins)
             {
-                _joiner.ReleaseJoin(card.Player);
+                _joiner.CancelJoin(card.Player);
                 Unseat(card);
             }
 

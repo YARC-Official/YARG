@@ -20,13 +20,6 @@ namespace YARG.Menu.Overshell
     internal sealed class CardController
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
-
-        // Instruments that share one difficulty ring get the same negative key, so they never clash with the
-        // non-negative keys of instruments that keep their own ring.
-        private const int DRUMS_RING_GROUP = -1;
-        private const int VOCALS_RING_GROUP = -2;
-        private const int PRO_GUITAR_RING_GROUP = -3;
-        private const int PRO_BASS_RING_GROUP = -4;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
 
         private readonly OvershellSession _session;
@@ -116,10 +109,13 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (!StopEditing())
+            if (_editingItem != null)
             {
-                _editingItem = selected;
-                View.SetEditing(selected, true);
+                StopEditing();
+            }
+            else
+            {
+                StartEditing(selected);
             }
         }
 
@@ -250,6 +246,12 @@ namespace YARG.Menu.Overshell
             Rebuild();
             float riseStart = top - View.Card.rect.height;
             View.RiseFrom(riseStart);
+        }
+
+        private void StartEditing(CardMenuItem item)
+        {
+            _editingItem = item;
+            View.SetEditing(item, true);
         }
 
         private bool StopEditing()
@@ -421,8 +423,7 @@ namespace YARG.Menu.Overshell
                 botsRow.FocusKey = key;
 
                 bool isCurrentBot = Model.Player?.Profile.IsBot == true;
-                bool isPersonFocused = _content.DefaultItem != null;
-                if (isCurrentBot && !isPersonFocused)
+                if (isCurrentBot)
                 {
                     _content.DefaultItem = botsRow;
                 }
@@ -468,8 +469,7 @@ namespace YARG.Menu.Overshell
             bool isCurrent = profile == Model.Player?.Profile;
             if (isCurrent)
             {
-                row.TextColor = CardView.READY_COLOR;
-                _content.DefaultItem = row;
+                MarkCurrent(row);
             }
         }
 
@@ -564,7 +564,6 @@ namespace YARG.Menu.Overshell
         private List<Instrument> CollectRingInstruments(Instrument currentInstrument)
         {
             var ringInstruments = new List<Instrument>();
-            var ringIndexByGroup = new Dictionary<int, int>();
 
             foreach (var instrument in _session.Instruments)
             {
@@ -573,16 +572,14 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                int groupKey = GetRingGroupKey(instrument);
-                if (!ringIndexByGroup.TryGetValue(groupKey, out int ringIndex))
+                var ringGroup = GetRingGroup(instrument);
+                int ringIndex = ringInstruments.FindIndex(ring => GetRingGroup(ring) == ringGroup);
+                if (ringIndex < 0)
                 {
-                    ringIndexByGroup.Add(groupKey, ringInstruments.Count);
                     ringInstruments.Add(instrument);
-                    continue;
                 }
-
                 // The player's own instrument represents its group, replacing whichever member came first.
-                if (instrument == currentInstrument)
+                else if (instrument == currentInstrument)
                 {
                     ringInstruments[ringIndex] = instrument;
                 }
@@ -591,26 +588,22 @@ namespace YARG.Menu.Overshell
             return ringInstruments;
         }
 
-        private static int GetRingGroupKey(Instrument instrument)
+        private static Instrument GetRingGroup(Instrument instrument)
         {
             return instrument switch
             {
-                Instrument.FourLaneDrums or
                 Instrument.ProDrums or
                 Instrument.FiveLaneDrums or
-                Instrument.EliteDrums => DRUMS_RING_GROUP,
+                Instrument.EliteDrums => Instrument.FourLaneDrums,
 
-                Instrument.Vocals or
                 Instrument.Harmony or
-                Instrument.PartyVocals => VOCALS_RING_GROUP,
+                Instrument.PartyVocals => Instrument.Vocals,
 
-                Instrument.ProGuitar_17Fret or
-                Instrument.ProGuitar_22Fret => PRO_GUITAR_RING_GROUP,
+                Instrument.ProGuitar_22Fret => Instrument.ProGuitar_17Fret,
 
-                Instrument.ProBass_17Fret or
-                Instrument.ProBass_22Fret => PRO_BASS_RING_GROUP,
+                Instrument.ProBass_22Fret => Instrument.ProBass_17Fret,
 
-                _ => (int) instrument,
+                _ => instrument,
             };
         }
 
@@ -712,8 +705,7 @@ namespace YARG.Menu.Overshell
                     () => ConfirmDifficulty(difficulty)));
                 if (difficulty == current)
                 {
-                    row.TextColor = CardView.READY_COLOR;
-                    _content.DefaultItem = row;
+                    MarkCurrent(row);
                 }
             }
         }
@@ -791,8 +783,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var modifier in Model.Modifiers)
             {
-                bool isAccessibility = (modifier & PlayerSelectionRules.ACCESSIBILITY_MODIFIERS) != 0;
-                if (!isAccessibility)
+                if (!IsAccessibility(modifier))
                 {
                     AddModifierToggle(profile, modifier);
                 }
@@ -826,15 +817,19 @@ namespace YARG.Menu.Overshell
 
             foreach (var modifier in Model.Modifiers)
             {
-                bool isAccessibility = (modifier & PlayerSelectionRules.ACCESSIBILITY_MODIFIERS) != 0;
                 bool isRangeCompress = modifier == Modifier.RangeCompress;
-                if (isAccessibility && !isRangeCompress)
+                if (IsAccessibility(modifier) && !isRangeCompress)
                 {
                     AddModifierToggle(profile, modifier);
                 }
             }
 
             AddDoneRow();
+        }
+
+        private static bool IsAccessibility(Modifier modifier)
+        {
+            return (modifier & PlayerSelectionRules.ACCESSIBILITY_MODIFIERS) != 0;
         }
 
         private void AddModifierToggle(YargProfile profile, Modifier modifier)
@@ -868,8 +863,7 @@ namespace YARG.Menu.Overshell
 
                 if (displayType == profile.OpenLaneDisplayType)
                 {
-                    row.TextColor = CardView.READY_COLOR;
-                    _content.DefaultItem = row;
+                    MarkCurrent(row);
                 }
             }
         }
@@ -903,10 +897,15 @@ namespace YARG.Menu.Overshell
 
                 if (option.IsCurrent)
                 {
-                    row.TextColor = CardView.READY_COLOR;
-                    _content.DefaultItem = row;
+                    MarkCurrent(row);
                 }
             }
+        }
+
+        private void MarkCurrent(CardMenuItem row)
+        {
+            row.TextColor = CardView.READY_COLOR;
+            _content.DefaultItem = row;
         }
 
         private void AddDoneRow()

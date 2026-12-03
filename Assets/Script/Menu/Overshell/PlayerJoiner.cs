@@ -39,13 +39,13 @@ namespace YARG.Menu.Overshell
         private readonly struct PendingJoin
         {
             public readonly InputDevice Device;
-            public readonly bool IsDeviceOwned;
+            public readonly bool IsDeviceBorrowed;
             public readonly YargProfile CreatedProfile;
 
-            public PendingJoin(InputDevice device, bool isDeviceOwned, YargProfile createdProfile)
+            public PendingJoin(InputDevice device, bool isDeviceBorrowed, YargProfile createdProfile)
             {
                 Device = device;
-                IsDeviceOwned = isDeviceOwned;
+                IsDeviceBorrowed = isDeviceBorrowed;
                 CreatedProfile = createdProfile;
             }
         }
@@ -56,59 +56,30 @@ namespace YARG.Menu.Overshell
 
         public bool TryJoinWithDevice(InputDevice device, out YargPlayer player)
         {
-            var profile = FindProfileForDevice(device);
-            YargProfile created = null;
-            if (profile == null)
-            {
-                created = CreateProfileFor(device);
-                profile = created;
-            }
+            var existingProfile = FindProfileForDevice(device);
+            var createdProfile = existingProfile == null ? CreateProfileFor(device) : null;
+            var profile = existingProfile ?? createdProfile;
 
-            var deviceInfo = BindingsContainer.GetDeviceInfoForProfile(profile);
-            bool isDeviceOwned = deviceInfo.MatchesController(device) || deviceInfo.ContainsController(device);
-
-            player = AttachPlayer(profile, device);
-            if (player == null)
-            {
-                if (created != null)
-                {
-                    PlayerContainer.RemoveProfile(created);
-                }
-
-                return false;
-            }
-
-            _joins[player] = new PendingJoin(device, isDeviceOwned, created);
-            return true;
+            bool isDeviceBorrowed = !IsBoundToProfile(device, profile);
+            var join = new PendingJoin(device, isDeviceBorrowed, createdProfile);
+            return TryStartJoin(profile, join, out player);
         }
 
         public bool TryJoinTemporary(InputDevice device, out YargPlayer player)
         {
             bool hasDevice = device != null;
-            var created = hasDevice
+            var createdProfile = hasDevice
                 ? CreateProfileFor(device)
                 : CreateProfile(GameMode.FiveFretGuitar, Instrument.FiveFretGuitar);
-            player = AttachPlayer(created, device);
-            if (player == null)
-            {
-                PlayerContainer.RemoveProfile(created);
-                return false;
-            }
 
-            bool isDeviceOwned = !hasDevice;
-            _joins[player] = new PendingJoin(device, isDeviceOwned, created);
-            return true;
+            var join = new PendingJoin(device, isDeviceBorrowed: hasDevice, createdProfile);
+            return TryStartJoin(createdProfile, join, out player);
         }
 
         public bool TryJoinWithoutDevice(YargProfile profile, out YargPlayer player)
         {
-            if (!TryAttachWithoutDevice(profile, out player))
-            {
-                return false;
-            }
-
-            _joins[player] = new PendingJoin(device: null, isDeviceOwned: true, createdProfile: null);
-            return true;
+            var join = new PendingJoin(device: null, isDeviceBorrowed: false, createdProfile: null);
+            return TryStartJoin(profile, join, out player);
         }
 
         public bool TryAttachWithoutDevice(YargProfile profile, out YargPlayer player)
@@ -137,16 +108,16 @@ namespace YARG.Menu.Overshell
             return false;
         }
 
-        public bool TryReattachProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
+        public bool TrySwapJoiningProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
         {
             var device = _joins[currentPlayer].Device;
-            ReleaseJoin(currentPlayer);
+            CancelJoin(currentPlayer);
 
             player = AttachPlayer(profile, device);
             return player != null;
         }
 
-        public bool TrySwapProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
+        public bool TrySwapSeatedProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
         {
             var device = GetPrimaryController(currentPlayer);
             var previousProfile = currentPlayer.Profile;
@@ -167,12 +138,12 @@ namespace YARG.Menu.Overshell
             _joins.Remove(player);
         }
 
-        public void ReleaseJoin(YargPlayer player)
+        public void CancelJoin(YargPlayer player)
         {
             var join = _joins[player];
             _joins.Remove(player);
 
-            if (!join.IsDeviceOwned)
+            if (join.IsDeviceBorrowed)
             {
                 player.DisableInputs();
                 player.DeviceInfo.RemoveController(join.Device);
@@ -199,12 +170,12 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void ReleaseAll()
+        public void CancelAll()
         {
             var joiningPlayers = new List<YargPlayer>(_joins.Keys);
             foreach (var player in joiningPlayers)
             {
-                ReleaseJoin(player);
+                CancelJoin(player);
             }
         }
 
@@ -225,6 +196,29 @@ namespace YARG.Menu.Overshell
                 .FirstOrDefault();
         }
 
+        private static bool IsBoundToProfile(InputDevice device, YargProfile profile)
+        {
+            var deviceInfo = BindingsContainer.GetDeviceInfoForProfile(profile);
+            return deviceInfo.MatchesController(device) || deviceInfo.ContainsController(device);
+        }
+
+        private bool TryStartJoin(YargProfile profile, PendingJoin join, out YargPlayer player)
+        {
+            player = AttachPlayer(profile, join.Device);
+            if (player == null)
+            {
+                if (join.CreatedProfile != null)
+                {
+                    PlayerContainer.RemoveProfile(join.CreatedProfile);
+                }
+
+                return false;
+            }
+
+            _joins[player] = join;
+            return true;
+        }
+
         private YargPlayer AttachPlayer(YargProfile profile, InputDevice device)
         {
             if (device == null)
@@ -233,21 +227,21 @@ namespace YARG.Menu.Overshell
             }
 
             var player = CreatePlayer(profile, resolveDevices: false);
-            if (player == null)
+            bool canTakeDevice = player != null && !PlayerContainer.IsControllerTaken(device);
+            if (canTakeDevice)
             {
-                return null;
+                GiveController(player, device);
             }
 
-            if (PlayerContainer.IsControllerTaken(device))
-            {
-                return player;
-            }
+            return player;
+        }
 
+        private static void GiveController(YargPlayer player, InputDevice device)
+        {
             player.DisableInputs();
             player.DeviceInfo.AddController(device);
             player.DeviceInfo.ResolveMicrophones();
             player.EnableInputs();
-            return player;
         }
 
         private YargPlayer CreatePlayer(YargProfile profile, bool resolveDevices)

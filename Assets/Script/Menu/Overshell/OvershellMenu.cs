@@ -87,7 +87,7 @@ namespace YARG.Menu.Overshell
             }
 
             _session.StartPendingJoins();
-            _strip.Refit();
+            _strip.Tick();
         }
 
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,

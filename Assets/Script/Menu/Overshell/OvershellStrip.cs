@@ -165,10 +165,12 @@ namespace YARG.Menu.Overshell
             MatchJoinSlotsToEmptySeats();
             OrderStripToSeats();
             FitWidthsToStrip();
+            UpdateJoinSlotLabels();
+            UpdateCardFocus();
             bool removedAnyCard = RemoveUnseatedCards();
 
-            bool needsShift = isLayoutChange || removedAnyCard;
-            if (needsShift)
+            bool seatingChanged = isLayoutChange || removedAnyCard;
+            if (seatingChanged)
             {
                 var timing = ShiftTimingFor(change, removedAnyCard);
                 ShiftCards(timing);
@@ -178,7 +180,7 @@ namespace YARG.Menu.Overshell
             RaiseArrivedCards(arrivedCards, change);
         }
 
-        public void Refit()
+        public void Tick()
         {
             RefitWidthIfChanged();
             RefitHeightIfChanged();
@@ -194,10 +196,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var slot in _joinSlots)
             {
-                slot.Card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
-                    .SetEase(Ease.InCubic)
-                    .SetUpdate(true)
-                    .SetLink(slot.Card.gameObject);
+                SlideOutJoinSlot(slot);
             }
         }
 
@@ -326,15 +325,11 @@ namespace YARG.Menu.Overshell
                 _picker.Card.View.SetWidth(cardWidth);
             }
 
-            ApplyCardWidthsAndFocus(cardWidth);
+            ApplyCardWidths(cardWidth);
         }
 
         private void ApplyJoinSlotWidths(float cardWidth)
         {
-            string joinText = _session.IsFull
-                ? Localize.KeyFormat("Menu.DifficultySelect.Band.Full", OvershellSession.MAX_PLAYERS)
-                : Localize.Key("Menu.DifficultySelect.Band.JoinPrompt");
-
             foreach (var slot in _joinSlots)
             {
                 if (!Mathf.Approximately(slot.Layout.preferredWidth, cardWidth))
@@ -342,24 +337,35 @@ namespace YARG.Menu.Overshell
                     slot.Layout.preferredWidth = cardWidth;
                     slot.Card.sizeDelta = new Vector2(cardWidth, slot.Card.sizeDelta.y);
                 }
+            }
+        }
 
+        private void ApplyCardWidths(float cardWidth)
+        {
+            foreach (var card in _cardsByModel.Values)
+            {
+                card.View.SetWidth(cardWidth);
+            }
+        }
+
+        private void UpdateJoinSlotLabels()
+        {
+            string joinText = _session.IsFull
+                ? Localize.KeyFormat("Menu.DifficultySelect.Band.Full", OvershellSession.MAX_PLAYERS)
+                : Localize.Key("Menu.DifficultySelect.Band.JoinPrompt");
+
+            foreach (var slot in _joinSlots)
+            {
                 slot.Label.text = joinText;
             }
         }
 
-        private void ApplyCardWidthsAndFocus(float cardWidth)
+        private void UpdateCardFocus()
         {
             var highlightedModel = PlayerContainer.HasConnectedKeyboardProfile() ? null : _session.FocusedCard;
-            foreach (var model in _session.Seats)
+            foreach (var card in _cardsByModel.Values)
             {
-                var card = CardOf(model);
-                if (card == null)
-                {
-                    continue;
-                }
-
-                card.View.SetWidth(cardWidth);
-                card.View.SetFocused(_session.IsEverywhere || model == highlightedModel);
+                card.View.SetFocused(_session.IsEverywhere || card.Model == highlightedModel);
             }
         }
 
@@ -473,6 +479,14 @@ namespace YARG.Menu.Overshell
             LayoutRebuilder.ForceRebuildLayoutImmediate(view.Card);
             float offset = _joinCard.rect.height - view.Card.rect.height;
             view.RiseFrom(offset);
+        }
+
+        private static void SlideOutJoinSlot(JoinSlot slot)
+        {
+            slot.Card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
+                .SetEase(Ease.InCubic)
+                .SetUpdate(true)
+                .SetLink(slot.Card.gameObject);
         }
 
         private void ResizeJoinSlots(int joinSlotCount)

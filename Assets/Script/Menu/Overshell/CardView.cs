@@ -54,22 +54,12 @@ namespace YARG.Menu.Overshell
         private sealed class ShownRow
         {
             public CardMenuItem Item;
+            public Transform Root;
+            public GameObject Divider;
             public DifficultyItem Row;
             public ModifierItem Toggle;
             public NavigatableBehaviour Navigatable;
             public VerticalLayoutGroup AvatarLayout;
-        }
-
-        private readonly struct DividerEntry
-        {
-            public readonly Transform Row;
-            public readonly GameObject Divider;
-
-            public DividerEntry(Transform row, GameObject divider)
-            {
-                Row = row;
-                Divider = divider;
-            }
         }
 
         [Header("Card")]
@@ -121,14 +111,13 @@ namespace YARG.Menu.Overshell
         private Sprite _profileBotSprite;
 
         private readonly List<ShownRow> _shownRows = new();
-        private readonly List<DividerEntry> _dividers = new();
         private readonly List<Texture2D> _avatarTextures = new();
 
         private PlayerCardHeader _playerHeader;
         private LayoutElement _iconLayout;
         private HorizontalLayoutGroup _headerContent;
         private Color _headingColor;
-        private bool _wantsIcon;
+        private bool _showHeaderImage;
 
         private YARGImage _headerAvatarSource;
         private Sprite _headerAvatarSprite;
@@ -157,7 +146,8 @@ namespace YARG.Menu.Overshell
         public CardMenuItem SelectedItem => FindShownRow(_nav.SelectedBehaviour)?.Item;
 
         private RectTransform Rows => _scroll.content;
-        private float CollapsedHeight => _cardLayout.padding.top + _expandedBottomPadding - COLLAPSED_PADDING_TRIM;
+        private int CollapsedBottomPadding => _expandedBottomPadding - COLLAPSED_PADDING_TRIM;
+        private float CollapsedHeight => _cardLayout.padding.top + CollapsedBottomPadding;
 
         private void Awake()
         {
@@ -194,13 +184,7 @@ namespace YARG.Menu.Overshell
 
         public void Refresh(CardContent content, int? restoreIndex)
         {
-            if (_collapse != null)
-            {
-                _collapse.Kill();
-                _collapse = null;
-                _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, 0f);
-            }
-
+            CancelCollapse();
             ClearRows();
             ShowHeader(content);
             foreach (var item in content.Items)
@@ -281,9 +265,7 @@ namespace YARG.Menu.Overshell
 
         public void Fit(bool collapsed, float maxCardHeight)
         {
-            _cardLayout.padding.bottom = collapsed
-                ? _expandedBottomPadding - COLLAPSED_PADDING_TRIM
-                : _expandedBottomPadding;
+            _cardLayout.padding.bottom = collapsed ? CollapsedBottomPadding : _expandedBottomPadding;
 
             WrapLongRows();
 
@@ -348,13 +330,9 @@ namespace YARG.Menu.Overshell
         public void SlideOut()
         {
             _hasSlidOut = true;
-            _rise?.Kill();
-            _collapse?.Kill();
+            KillRiseAndCollapse();
             StopBlockingRaycasts();
-            _card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
-                .SetEase(Ease.InCubic)
-                .SetUpdate(true)
-                .SetLink(gameObject);
+            SlideOffScreen();
         }
 
         public void SlideDownAndCollapse(Action onComplete)
@@ -364,18 +342,33 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _rise?.Kill();
-            _collapse?.Kill();
-
+            KillRiseAndCollapse();
             _collapse = _card.DOAnchorPosY(CollapsedHeight - _card.rect.height, StripAnimator.SLIDE_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .OnComplete(() =>
                 {
                     _collapse = null;
-                    _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, 0f);
+                    ResetCardPosition();
                     onComplete();
                 });
+        }
+
+        private void CancelCollapse()
+        {
+            if (_collapse == null)
+            {
+                return;
+            }
+
+            _collapse.Kill();
+            _collapse = null;
+            ResetCardPosition();
+        }
+
+        private void ResetCardPosition()
+        {
+            _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, 0f);
         }
 
         public void DismissAndDestroy()
@@ -385,11 +378,21 @@ namespace YARG.Menu.Overshell
             StopBlockingRaycasts();
 
             _card.DOKill();
-            _card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
+            SlideOffScreen().OnComplete(() => Destroy(gameObject));
+        }
+
+        private Tween SlideOffScreen()
+        {
+            return _card.DOAnchorPosY(-StripAnimator.SLIDE_DISTANCE, StripAnimator.SLIDE_SECONDS)
                 .SetEase(Ease.InCubic)
                 .SetUpdate(true)
-                .SetLink(gameObject)
-                .OnComplete(() => Destroy(gameObject));
+                .SetLink(gameObject);
+        }
+
+        private void KillRiseAndCollapse()
+        {
+            _rise?.Kill();
+            _collapse?.Kill();
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -443,7 +446,7 @@ namespace YARG.Menu.Overshell
             var profile = content.HeaderProfile;
             if (profile == null)
             {
-                SetHeaderText(content.HeaderText, showIcon: false);
+                SetHeaderText(content.HeaderText, _headingColor, showImage: false);
                 return;
             }
 
@@ -456,11 +459,8 @@ namespace YARG.Menu.Overshell
                 ShowGameModeIcon(profile);
             }
 
-            SetHeaderText(profile.Name, showIcon: true);
-            if (content.IsHeaderReady)
-            {
-                _heading.color = READY_COLOR;
-            }
+            var color = content.IsHeaderReady ? READY_COLOR : _headingColor;
+            SetHeaderText(profile.Name, color, showImage: true);
         }
 
         private void ShowGameModeIcon(YargProfile profile)
@@ -517,31 +517,36 @@ namespace YARG.Menu.Overshell
             _headerAvatarSource = null;
         }
 
-        private void SetHeaderText(string text, bool showIcon)
+        private void SetHeaderText(string text, Color color, bool showImage)
         {
             _heading.text = text;
-            _heading.color = _headingColor;
+            _heading.color = color;
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
             bool hasImage = _icon.sprite != null || _headerAvatarSprite != null;
-            _wantsIcon = showIcon && hasImage;
+            _showHeaderImage = showImage && hasImage;
             FitHeader();
         }
 
         private void FitHeader()
         {
             float width = _layout.preferredWidth;
-            bool showIcon = _wantsIcon && width >= ICON_MIN_CARD_WIDTH;
-            _icon.gameObject.SetActive(showIcon);
-            float scale = Mathf.Clamp01(width * AVATAR_WIDTH_SHARE / ICON_SIZE);
-            float iconSize = ICON_SIZE * scale;
-            _iconLayout.minWidth = iconSize;
-            _iconLayout.minHeight = iconSize;
-            _iconLayout.preferredWidth = iconSize;
-            _iconLayout.preferredHeight = iconSize;
-            _icon.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
-            float spaceScale = scale * scale;
-            _headerContent.spacing = HEADER_SPACING * spaceScale;
-            _playerHeader.Fit(width, HEADER_MARGIN * spaceScale);
+            _icon.gameObject.SetActive(_showHeaderImage && width >= ICON_MIN_CARD_WIDTH);
+
+            float iconScale = Mathf.Clamp01(width * AVATAR_WIDTH_SHARE / ICON_SIZE);
+            SetIconSize(ICON_SIZE * iconScale);
+
+            float spacingScale = iconScale * iconScale;
+            _headerContent.spacing = HEADER_SPACING * spacingScale;
+            _playerHeader.Fit(width, HEADER_MARGIN * spacingScale);
+        }
+
+        private void SetIconSize(float size)
+        {
+            _iconLayout.minWidth = size;
+            _iconLayout.minHeight = size;
+            _iconLayout.preferredWidth = size;
+            _iconLayout.preferredHeight = size;
+            _icon.rectTransform.sizeDelta = new Vector2(size, size);
         }
 
         private void ClearRows()
@@ -604,7 +609,7 @@ namespace YARG.Menu.Overshell
                 label.GetComponent<LayoutElement>().preferredHeight = height;
             }
 
-            _shownRows.Add(new ShownRow { Item = item, Row = label });
+            _shownRows.Add(new ShownRow { Item = item, Root = label.transform, Row = label });
         }
 
         private void AddToggle(CardMenuItem item)
@@ -618,7 +623,10 @@ namespace YARG.Menu.Overshell
             toggle.CenterTitle();
 
             _nav.AddNavigatable(toggle);
-            _shownRows.Add(new ShownRow { Item = item, Toggle = toggle, Navigatable = toggle });
+            _shownRows.Add(new ShownRow
+            {
+                Item = item, Root = toggle.transform, Toggle = toggle, Navigatable = toggle,
+            });
         }
 
         private void AddButton(CardMenuItem item)
@@ -639,26 +647,28 @@ namespace YARG.Menu.Overshell
 
             row.GetComponent<LayoutElement>().preferredHeight = item.Height ?? ROW_HEIGHT;
             row.SetInteractable(item.IsEnabled);
+            var shown = new ShownRow { Item = item, Root = row.transform, Row = row };
             if (item.IsEnabled)
             {
+                shown.Navigatable = row.Button;
                 _nav.AddNavigatable(row.Button);
             }
 
-            var navigatable = item.IsEnabled ? row.Button : null;
-            var shown = new ShownRow { Item = item, Row = row, Navigatable = navigatable };
             _shownRows.Add(shown);
-            DecorateButton(shown, isStepper);
-        }
-
-        private void DecorateButton(ShownRow shown, bool isStepper)
-        {
-            var item = shown.Item;
-            var row = shown.Row;
             if (item.Avatar != null)
             {
                 ShowAvatar(shown);
             }
 
+            ApplyButtonStyle(item, row);
+            if (isStepper)
+            {
+                ListenForStepperClicks(item, row);
+            }
+        }
+
+        private static void ApplyButtonStyle(CardMenuItem item, DifficultyItem row)
+        {
             if (item.AllowTinyText)
             {
                 row.AllowTinyText();
@@ -674,13 +684,13 @@ namespace YARG.Menu.Overshell
                 var rings = row.gameObject.AddComponent<DifficultyItemRings>();
                 rings.ShowInstrumentTiers(item.RingTemplate, item.RingInstruments, item.RingCurrent, item.RingSong);
             }
+        }
 
-            if (isStepper)
-            {
-                var relay = row.Button.gameObject.AddComponent<PointerClickRelay>();
-                var buttonRect = (RectTransform) relay.transform;
-                relay.Clicked += eventData => OnStepperClicked(item, buttonRect, eventData);
-            }
+        private void ListenForStepperClicks(CardMenuItem item, DifficultyItem row)
+        {
+            var relay = row.Button.gameObject.AddComponent<PointerClickRelay>();
+            var buttonRect = (RectTransform) relay.transform;
+            relay.Clicked += eventData => OnStepperClicked(item, buttonRect, eventData);
         }
 
         private void OnStepperClicked(CardMenuItem item, RectTransform rect, PointerEventData eventData)
@@ -793,36 +803,26 @@ namespace YARG.Menu.Overshell
 
         private void StyleRows()
         {
-            _dividers.Clear();
             float dividerThickness = GetOneScreenPixel();
-            foreach (Transform row in Rows)
+            foreach (var shown in _shownRows)
             {
-                if (!row.gameObject.activeSelf)
-                {
-                    continue;
-                }
+                var background = shown.Root.Find(ROW_BACKGROUND_NAME);
+                HideBackground(background);
 
-                var background = row.Find(ROW_BACKGROUND_NAME);
-                Image image = null;
-                bool hasBackgroundImage = background != null && background.TryGetComponent(out image);
-                if (hasBackgroundImage)
+                bool isFirstRow = shown == _shownRows[0];
+                if (!isFirstRow)
                 {
-                    image.sprite = null;
-                    image.color = Color.clear;
+                    shown.Divider = AddDivider(shown.Root, background, dividerThickness);
                 }
+            }
+        }
 
-                GameObject divider = null;
-                if (_dividers.Count > 0)
-                {
-                    divider = AddDivider(row, dividerThickness);
-                    if (background != null)
-                    {
-                        int dividerIndex = background.GetSiblingIndex() + 1;
-                        divider.transform.SetSiblingIndex(dividerIndex);
-                    }
-                }
-
-                _dividers.Add(new DividerEntry(row, divider));
+        private static void HideBackground(Transform background)
+        {
+            if (background != null && background.TryGetComponent(out Image image))
+            {
+                image.sprite = null;
+                image.color = Color.clear;
             }
         }
 
@@ -841,11 +841,16 @@ namespace YARG.Menu.Overshell
             return 1f / canvas.rootCanvas.scaleFactor;
         }
 
-        private static GameObject AddDivider(Transform row, float thickness)
+        private static GameObject AddDivider(Transform row, Transform background, float thickness)
         {
             var divider = new GameObject("Divider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             var rect = (RectTransform) divider.transform;
             rect.SetParent(row, false);
+            if (background != null)
+            {
+                rect.SetSiblingIndex(background.GetSiblingIndex() + 1);
+            }
+
             rect.anchorMin = new Vector2(0f, 1f);
             rect.anchorMax = Vector2.one;
             rect.pivot = new Vector2(0.5f, 1f);
@@ -861,37 +866,18 @@ namespace YARG.Menu.Overshell
 
         private void UpdateDividers()
         {
-            int selectedRowIndex = FindSelectedRowIndex();
-            for (int rowIndex = 0; rowIndex < _dividers.Count; rowIndex++)
+            int selectedRowIndex = _shownRows.IndexOf(FindShownRow(_nav.SelectedBehaviour));
+            for (int rowIndex = 0; rowIndex < _shownRows.Count; rowIndex++)
             {
-                var divider = _dividers[rowIndex].Divider;
+                var divider = _shownRows[rowIndex].Divider;
                 if (divider == null)
                 {
                     continue;
                 }
 
-                bool touchesSelection = rowIndex == selectedRowIndex || rowIndex == selectedRowIndex + 1;
-                divider.SetActive(!touchesSelection);
+                bool bordersSelectedRow = rowIndex == selectedRowIndex || rowIndex == selectedRowIndex + 1;
+                divider.SetActive(!bordersSelectedRow);
             }
-        }
-
-        private int FindSelectedRowIndex()
-        {
-            var selected = _nav.SelectedBehaviour;
-            if (selected == null)
-            {
-                return -1;
-            }
-
-            for (int rowIndex = 0; rowIndex < _dividers.Count; rowIndex++)
-            {
-                if (selected.transform.IsChildOf(_dividers[rowIndex].Row))
-                {
-                    return rowIndex;
-                }
-            }
-
-            return -1;
         }
 
         private void ScrollToSelection()
@@ -937,23 +923,17 @@ namespace YARG.Menu.Overshell
             float scrollY = Rows.anchoredPosition.y;
             bool isAtTop = scrollY <= SCROLL_EDGE_TOLERANCE;
             bool isAtBottom = scrollY >= maxScroll - SCROLL_EDGE_TOLERANCE;
-            float bottomFade = isAtBottom ? -SCROLL_FADE : 0f;
-            float topFade = isAtTop ? -SCROLL_FADE : 0f;
-            _viewportMask.padding = new Vector4(0f, bottomFade, 0f, topFade);
+            _viewportMask.padding = new Vector4(0f, FadePadding(hideFade: isAtBottom), 0f, FadePadding(hideFade: isAtTop));
+        }
+
+        private static float FadePadding(bool hideFade)
+        {
+            return hideFade ? -SCROLL_FADE : 0f;
         }
 
         private void WrapLongRows()
         {
-            bool anyWrappable = false;
-            foreach (var shown in _shownRows)
-            {
-                if (shown.Item.WrapIfLong)
-                {
-                    anyWrappable = true;
-                    break;
-                }
-            }
-
+            bool anyWrappable = _shownRows.Exists(shown => shown.Item.WrapIfLong);
             if (!anyWrappable)
             {
                 return;
