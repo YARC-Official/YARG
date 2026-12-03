@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using Cinemachine;
 using Cysharp.Threading.Tasks;
-using Newtonsoft.Json;
 using UniHumanoid;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -35,11 +34,6 @@ namespace YARG.Gameplay
 {
     public class BackgroundManager : GameplayBehaviour, IDisposable
     {
-        // e.g. DefaultController.Vocals.Rock.controller
-        private const string DEFAULT_ANIMATION_CONTROLLER_PATH     = "Animations/{0}/{1}/";
-        private const string DEFAULT_ANIMATION_CONTROLLER_FILENAME = "DefaultController";
-        private const string DEFAULT_ANIMATION_PARAMETERS_FILENAME = "AnimatorParameters";
-
         private string VIDEO_PATH;
 
         [SerializeField]
@@ -649,14 +643,13 @@ namespace YARG.Gameplay
             }
 
             var hint = GameManager.Song.VocalCharacterHint;
-            var usingCustomChar = await LoadCharacter(bgInstance, hint, gender);
+            var customSlots = await LoadCharacters(bgInstance, hint, gender);
 
-
-            // Initialize CharacterManager, if it exists
+            // Initialize CharacterManager, if it exists (must happen after every slot has been swapped)
             var characterManager = bgInstance.GetComponentInChildren<CharacterManager>();
             if (characterManager != null)
             {
-                characterManager.Initialize(usingCustomChar);
+                characterManager.Initialize(customSlots);
             }
         }
 
@@ -1051,7 +1044,8 @@ namespace YARG.Gameplay
             return null;
         }
 
-        private async UniTask<GameObject> GetAddressableCharacter(VocalGender gender)
+        private async UniTask<(GameObject Prefab, CustomCharacterInfo? Info)> GetAddressableCharacter(
+            VocalGender gender)
         {
             const string typeLabel = "character";
             var genderString = gender switch
@@ -1066,40 +1060,41 @@ namespace YARG.Gameplay
             // Unspecified gender means we should fall back to defaults
             if (genderString == null)
             {
-                return null;
+                return (null, null);
             }
 
             var labelGroup = new List<string>() { typeLabel };
             labelGroup.Add(genderString);
 
-
-            GameObject character = null;
             var locationHandle = Addressables.LoadResourceLocationsAsync(labelGroup, Addressables.MergeMode.Intersection);
             var characterKeys = await locationHandle.Task;
 
-            // If we didn't find a character with the required gender, let the caller deal with it
-            if (characterKeys.Count == 0)
+            // Either no character of this gender exists, or the user hid every one of them; the caller falls back
+            var filteredKeys = RemoveHiddenCharacters(characterKeys);
+            if (filteredKeys.Count == 0)
             {
-                return null;
-            }
+                if (characterKeys.Count > 0)
+                {
+                    YargLogger.LogWarning("No addressable characters with the specified gender exist!");
+                }
 
-            if (characterKeys.Count > 0)
-            {
-                var filteredKeys = RemoveHiddenCharacters(characterKeys);
-
-                var location = filteredKeys[Random.Range(0, filteredKeys.Count)];
-                var key = location.PrimaryKey;
                 Addressables.Release(locationHandle);
-                var handle = Addressables.LoadAssetAsync<GameObject>(key);
-                _handles.Add(handle);
-                character = await handle.Task;
-            }
-            else
-            {
-                YargLogger.LogWarning("No addressable characters with the specified gender exist!");
+                return (null, null);
             }
 
-            return character;
+            var location = filteredKeys[Random.Range(0, filteredKeys.Count)];
+            var key = location.PrimaryKey;
+            Addressables.Release(locationHandle);
+
+            var handle = Addressables.LoadAssetAsync<GameObject>(key);
+            _handles.Add(handle);
+            var character = await handle.Task;
+
+            return (character, new CustomCharacterInfo
+            {
+                Source = CustomCharacterSource.Addressable,
+                Identifier = key,
+            });
         }
 
         private static List<IResourceLocation> RemoveHiddenCharacters(IList<IResourceLocation> locations)
@@ -1126,6 +1121,12 @@ namespace YARG.Gameplay
         private GameObject GetCustomCharacterFromBundle(string characterPath,
             Dictionary<string, GameObject> bundlePrefabCache)
         {
+            // Characters ship inside the venue bundle, and the editor-venue path loads a scene instead
+            if (_bundleBackgroundManager == null)
+            {
+                return null;
+            }
+
             var result = CharacterPrefabLoader.Load(characterPath,
                 _bundleBackgroundManager.CharacterBundles, bundlePrefabCache);
 
@@ -1172,81 +1173,130 @@ namespace YARG.Gameplay
             return null;
         }
 
-        private async UniTask<bool> LoadCharacter(GameObject venueRoot, string hint, VocalGender gender)
+        /// <summary>
+        /// Replaces the venue's characters with custom characters where a slot resolves to one.
+        /// </summary>
+        /// <returns>The set of slots that were replaced.</returns>
+        private async UniTask<HashSet<VenueCharacter.CharacterType>> LoadCharacters(GameObject venueRoot,
+            string vocalHint, VocalGender vocalGender)
         {
-            if (!HasCharacter(venueRoot, VenueCharacter.CharacterType.Vocals))
-            {
-                return false;
-            }
-
             // Don't let a previous song's character leak into this song's replay
             ResetUsedCharacters();
 
-            var slotType = VenueCharacter.CharacterType.Vocals;
+            var customSlots = new HashSet<VenueCharacter.CharacterType>();
 
             // One song only ever needs a handful of characters, and a repeated path must not load twice in a frame
             var bundlePrefabCache = new Dictionary<string, GameObject>();
 
-            CustomCharacterInfo? characterInfo = null;
-            GameObject character = null;
+            // Snapshot before we start mutating the hierarchy
+            var slots = venueRoot.GetComponentsInChildren<VenueCharacter>(false).ToList();
+            var handledTypes = new HashSet<VenueCharacter.CharacterType>();
 
-            if (GetReplayCharacter(slotType) is { } replayInfo)
+            foreach (var slot in slots)
             {
-                character = await GetCharacterPrefab(replayInfo, bundlePrefabCache);
-                if (character != null)
+                var slotType = slot.Type;
+
+                // CharacterManager supports one character per type, so only the first slot of a type is replaced
+                if (!handledTypes.Add(slotType))
                 {
-                    characterInfo = replayInfo;
+                    continue;
                 }
-                else
+
+                var (characterPrefab, characterInfo) = await ResolveCharacter(slotType, vocalHint, vocalGender,
+                    bundlePrefabCache);
+
+                // Nothing to replace with, so the venue's own character stays
+                if (characterPrefab == null)
                 {
-                    YargLogger.LogFormatWarning("Replay character {0} is unavailable; falling back",
-                        replayInfo.Identifier);
+                    continue;
+                }
+
+                if (LoadCharacterForSlot(venueRoot, slot, characterPrefab) == null)
+                {
+                    continue;
+                }
+
+                customSlots.Add(slotType);
+
+                if (characterInfo != null)
+                {
+                    RecordUsedCharacter(slotType, characterInfo);
                 }
             }
 
-            if (character == null)
+            return customSlots;
+        }
+
+        /// <summary>
+        /// Assembles <paramref name="characterPrefab"/> into the slot and tears the venue's own character down.
+        /// </summary>
+        /// <returns>The live custom character, or null when the assembler refused the prefab.</returns>
+        private VenueCharacter LoadCharacterForSlot(GameObject venueRoot, VenueCharacter existingSlot,
+            GameObject characterPrefab)
+        {
+            // Assembling is the pipeline's job; the venue's references and its original character are ours
+            var newCharacter = CharacterAssembler.Assemble(characterPrefab, existingSlot);
+            if (newCharacter == null)
             {
-                character = await GetAddressableCharacter(hint);
-                if (character != null)
+                return null;
+            }
+
+            ReplaceReferences(venueRoot, existingSlot.gameObject, newCharacter.gameObject);
+            existingSlot.gameObject.SetActive(false);
+            Destroy(existingSlot.gameObject);
+
+            return newCharacter;
+        }
+
+        /// <summary>
+        /// Resolves the character for a slot, in order: the character pinned by a replay, the chart's vocal hint,
+        /// the player's own choice, the global band slot selection, and finally a character matching the singer's
+        /// gender.
+        /// </summary>
+        private async UniTask<(GameObject Prefab, CustomCharacterInfo? Info)> ResolveCharacter(
+            VenueCharacter.CharacterType slotType, string vocalHint, VocalGender vocalGender,
+            Dictionary<string, GameObject> bundlePrefabCache)
+        {
+            if (GetReplayCharacter(slotType) is { } replayCharacter)
+            {
+                var replayPrefab = await GetCharacterPrefab(replayCharacter, bundlePrefabCache);
+                if (replayPrefab != null)
                 {
-                    characterInfo = new CustomCharacterInfo
+                    return (replayPrefab, replayCharacter);
+                }
+
+                // An unresolvable pin falls back to the normal chain, since venues may eventually ship without
+                // default characters of their own
+                YargLogger.LogWarning($"Replay character {replayCharacter.Identifier} is unavailable; falling back");
+            }
+
+            if (slotType == VenueCharacter.CharacterType.Vocals)
+            {
+                var hintPrefab = await GetAddressableCharacter(vocalHint);
+                if (hintPrefab != null)
+                {
+                    return (hintPrefab, new CustomCharacterInfo
                     {
                         Source = CustomCharacterSource.Addressable,
-                        Identifier = hint,
-                    };
+                        Identifier = vocalHint,
+                    });
                 }
             }
 
-            // Hint failed, try the player's own choice, then the global band slot
-            if (character == null)
+            if ((ProfileCustomization.GetCharacterForSlot(GameManager.YargPlayers, slotType)
+                    ?? GetGlobalCharacter(slotType)) is { } characterInfo)
             {
-                var custom = ProfileCustomization.GetCharacterForSlot(GameManager.YargPlayers, slotType)
-                    ?? GetGlobalCharacter(slotType);
-
-                if (custom is { } customInfo)
+                var characterPrefab = await GetCharacterPrefab(characterInfo, bundlePrefabCache);
+                if (characterPrefab != null)
                 {
-                    character = await GetCharacterPrefab(customInfo, bundlePrefabCache);
-                    if (character != null)
-                    {
-                        characterInfo = customInfo;
-                    }
+                    return (characterPrefab, characterInfo);
                 }
             }
 
-            // Couldn't get a custom character, try gender
-            if (character == null)
-            {
-                character = await GetAddressableCharacter(gender);
-            }
-
-            var usingCustomChar = LoadCharacter(venueRoot, character);
-
-            if (usingCustomChar && characterInfo != null)
-            {
-                RecordUsedCharacter(slotType, characterInfo);
-            }
-
-            return usingCustomChar;
+            // Only a singer has a gender to fall back to
+            return slotType == VenueCharacter.CharacterType.Vocals
+                ? await GetAddressableCharacter(vocalGender)
+                : (null, null);
         }
 
         private void ResetUsedCharacters()
@@ -1277,254 +1327,6 @@ namespace YARG.Gameplay
                     ProfileCustomization.SetUsedCharacter(player.Profile, characterInfo);
                 }
             }
-        }
-
-        private static bool HasCharacter(GameObject venueRoot, VenueCharacter.CharacterType type)
-        {
-            var characters = venueRoot.GetComponentsInChildren<VenueCharacter>();
-            foreach (var character in characters)
-            {
-                if (character.Type == type)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private bool LoadCharacter(GameObject venueRoot, GameObject character)
-        {
-            if (character == null)
-            {
-                YargLogger.LogWarning("Failed to load custom character");
-                return false;
-            }
-
-            // Load default animation controller and parameters if necessary
-            LoadAnimationDefaults(character);
-
-            var venueCharacter = character.GetComponent<VenueCharacter>();
-            // Find a character of the same type in venueRoot
-            GameObject existingCharacter = null;
-
-            var characters = venueRoot.GetComponentsInChildren<VenueCharacter>();
-            foreach (var c in characters)
-            {
-                if (c.Type == venueCharacter.Type)
-                {
-                    existingCharacter = c.gameObject;
-                    break;
-                }
-            }
-
-            if (existingCharacter == null)
-            {
-                YargLogger.LogFormatDebug("Failed to find character of type {0} in venue root", venueCharacter.Type);
-                return false;
-            }
-
-            // Replace existingCharacter with the new character
-            var existingParent = existingCharacter.transform.parent;
-
-            var newCharacter = Instantiate(character, existingParent);
-            ReplaceReferences(venueRoot, existingCharacter, newCharacter);
-            existingCharacter.SetActive(false);
-            Destroy(existingCharacter);
-
-            if (venueCharacter is VRMCharacter vrmCharacter)
-            {
-                CopyLipsyncToNewCharacter(venueRoot, vrmCharacter);
-            }
-
-            AddMicrophoneToCharacter(newCharacter);
-
-            // Lastly, make sure the new character and all its children are in the Venue layer
-            var layerIndex = LayerMask.NameToLayer("Venue");
-            SetLayer(newCharacter, layerIndex);
-
-            return true;
-        }
-
-        private static void CopyLipsyncToNewCharacter(GameObject venueRoot, VRMCharacter character)
-        {
-            // Find CharacterManager
-            var characterManager = venueRoot.GetComponentInChildren<CharacterManager>();
-
-            if (characterManager == null)
-            {
-                return;
-            }
-
-            characterManager.AssignLipsyncToCharacter(character);
-        }
-
-        private void AddMicrophoneToCharacter(GameObject character)
-        {
-            var vrmCharacter = character.GetComponent<VRMCharacter>();
-            if (vrmCharacter == null || vrmCharacter.Type != VenueCharacter.CharacterType.Vocals ||
-                vrmCharacter.UseCustomAnimations)
-            {
-                return;
-            }
-
-            var animator = vrmCharacter.GetComponent<Animator>();
-
-            if (animator == null)
-            {
-                return;
-            }
-
-            // TODO: Come up with a better means of doing this, because this is both cursed and barely adequate
-
-            // Make sure the animator has taken the character out of t-pose
-            animator.Update(0f);
-
-            Transform rightHand;
-            Transform rightThumbDistal;
-            Transform rightLittleDistal;
-            Transform rightIndexIntermediate;
-            Transform rightIndexProximal;
-            Transform rightLittleProximal;
-
-            try
-            {
-                rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-
-                // Needed to calculate position and rotation
-                rightLittleDistal = animator.GetBoneTransform(HumanBodyBones.RightLittleDistal);
-                rightLittleProximal = animator.GetBoneTransform(HumanBodyBones.RightLittleProximal);
-                rightIndexIntermediate = animator.GetBoneTransform(HumanBodyBones.RightIndexIntermediate);
-                rightIndexProximal = animator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
-                rightThumbDistal = animator.GetBoneTransform(HumanBodyBones.RightThumbDistal);
-            }
-            catch (NullReferenceException)
-            {
-                // We're missing bones we need, so never mind
-                YargLogger.LogError("Custom character is missing one or more required hand bones!");
-                return;
-            }
-
-            // Parent microphone to right hand
-            var mic = Instantiate(Resources.Load<GameObject>("Animations/Vocals/Microphone"), rightHand);
-
-            var indexGripCenter = Vector3.Lerp(rightThumbDistal.position, rightIndexIntermediate.position, 0.25f);
-            var yuiIndexGripCenter = Vector3.Lerp(rightThumbDistal.position, rightIndexProximal.position, 0.25f);
-            var littleGripCenter = Vector3.Lerp(rightLittleDistal.position, rightLittleProximal.position, 0.5f);
-
-            mic.transform.position = yuiIndexGripCenter;
-        }
-
-        private void LoadAnimationDefaults(GameObject character)
-        {
-            // Check for an existing animation controller and use default if none is found
-            var animator = character.GetComponent<Animator>();
-            var vrmCharacter = character.GetComponent<VRMCharacter>();
-            if (!vrmCharacter.UseCustomAnimations && animator != null)
-            {
-                var controller = animator.runtimeAnimatorController;
-                if (controller == null || !vrmCharacter.UseCustomAnimations)
-                {
-                    var genre = GetDefaultGenre(GameManager.Song.Genre);
-                    var charType = character.GetComponent<VenueCharacter>().Type;
-                    var basePath = string.Format(DEFAULT_ANIMATION_CONTROLLER_PATH, charType.ToString(), genre);
-                    var controllerPath = Path.Combine(basePath, DEFAULT_ANIMATION_CONTROLLER_FILENAME);
-                    var newController = Resources.Load<RuntimeAnimatorController>(controllerPath);
-                    if (newController != null)
-                    {
-                        animator.runtimeAnimatorController = newController;
-                        animator.Rebind();
-
-                        // We swapped controllers, so we need to clear the character's animation dicts
-                        vrmCharacter.AnimationStates.Clear();
-                        vrmCharacter.LayerStates.Clear();
-                    }
-                    else
-                    {
-                        YargLogger.LogFormatError("Failed to load default animation controller for {0}", charType);
-                    }
-
-                    // Read AnimatorParameters json and set _actionsPerAnimationCycle and _framesToFirstHit
-                    var parametersPath = Path.Combine(basePath, DEFAULT_ANIMATION_PARAMETERS_FILENAME);
-                    var jsonAsset = Resources.Load<TextAsset>(parametersPath);
-                    if (jsonAsset != null)
-                    {
-                        var props =
-                            JsonConvert.DeserializeObject<Dictionary<string, int>>(jsonAsset.text);
-                        if (props != null)
-                        {
-                            vrmCharacter.ActionsPerAnimationCycle = props["ActionsPerAnimationCycle"];
-                            vrmCharacter.FramesToFirstHit = props["FramesToFirstHit"];
-                        }
-                    }
-                    else
-                    {
-                        YargLogger.LogFormatError("Failed to load default animation parameters for {0}", charType);
-                    }
-                }
-            }
-            else
-            {
-                SetCustomGenreSpecificAnimator(vrmCharacter);
-            }
-        }
-
-        /// <summary>
-        /// Checks the supplied VRMCharacter for genre-specific animator overrides
-        /// </summary>
-        /// <param name="character"></param>
-        /// <returns>
-        /// true: We found and replaced the character's animator<br />
-        /// false: We did not find a genre-specific animator override
-        /// </returns>
-        private bool SetCustomGenreSpecificAnimator(VRMCharacter character)
-        {
-            if (character == null)
-            {
-                return false;
-            }
-
-            var animator = character.GetComponent<Animator>();
-            if (animator == null)
-            {
-                return false;
-            }
-
-            var anims = character.GetGenreSpecificAnimations();
-
-            if (anims == null || anims.Keys.Count <= 0)
-            {
-                return false;
-            }
-
-            var animationGenres = new List<Genrelizer.BaseGenre>();
-
-            if (GameManager.Chart.AnimationGenre is not MiloAnimation.MiloAnimationGenre.None)
-            {
-                animationGenres.AddRange(Genrelizer.GetAnimationGenres(GameManager.Chart.AnimationGenre));
-            }
-            // Add the song's actual base genre at the end of the list, if we can't find any from the animation genre
-            animationGenres.Add(Genrelizer.GetBaseGenre(GameManager.Song.Genre));
-
-            Genrelizer.BaseGenre? genre = null;
-            foreach (var animationGenre in animationGenres)
-            {
-                if (anims.ContainsKey(animationGenre))
-                {
-                    genre = animationGenre;
-                    break;
-                }
-            }
-
-            if (genre is null)
-            {
-                return false;
-            }
-
-            var controller = anims[genre.Value];
-            animator.runtimeAnimatorController = controller;
-            animator.Rebind();
-            return true;
         }
 
 #pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
@@ -1623,15 +1425,6 @@ namespace YARG.Gameplay
             }
         }
 
-        private void SetLayer(GameObject go, int layer)
-        {
-            go.layer = layer;
-            foreach (Transform child in go.transform)
-            {
-                SetLayer(child.gameObject, layer);
-            }
-        }
-
         private void SetYargroundOrigin(GameObject venueRoot)
         {
             // Calculate bounds for everything in venueRoot
@@ -1651,12 +1444,6 @@ namespace YARG.Gameplay
 
             // New origin places maxZ and maxX at -50
             venueRoot.transform.position = new Vector3(-offsetX, 0, -offsetZ);
-        }
-
-        // TODO: Move this to Genrelizer or sth and implement
-        public static string GetDefaultGenre(string realGenre)
-        {
-            return "Default";
         }
 
         public void Dispose()

@@ -1,0 +1,189 @@
+﻿using UnityEngine;
+
+namespace YARG.Venue.Instruments
+{
+    public class GuitarInstrumentAnchors : InstrumentAnchors
+    {
+        [Header("Neck Fretboard Line (canonical left-hand space: +Z along fingers, -Y palm onto fretboard)")]
+        public Transform Fret1;
+        public Transform Fret20;
+
+        [Tooltip("True = realistic logarithmic fret spacing; false = linear lerp.")]
+        public bool UseLogarithmicFretSpacing = true;
+
+        [Header("Picking / Strumming")]
+        public Transform StrumTarget;
+        public float     StrumArcAmplitude = 0.055f;
+
+        [Header("Pole Hints (authored in instrument space so they move with the guitar)")]
+        public Transform LeftElbowHint;
+        public Transform RightElbowHint;
+
+        [Header("Torso Scaling Reference")]
+        public float ReferenceTorsoHeight = 0.35f;
+
+        private const float DefaultReferencePalmLength = 0.085f;
+
+        /// <summary>Bounds on <see cref="ComputeTorsoScaleRatio"/>.</summary>
+        private const float MinTorsoScaleRatio = 0.65f;
+        private const float MaxTorsoScaleRatio = 1.35f;
+
+        /// <summary>
+        /// Offset from <see cref="HumanBodyBones.UpperChest"/> to the point on the front of the torso where a guitar's
+        /// back surface rests, at <c>ReferenceTorsoHeight</c> (0.35 m) torso scale. In the mount bone's own frame:
+        /// <c>+X</c> is the character's right, <c>+Y</c> up and <c>+Z</c> forward.
+        /// <para>
+        /// An instrument's <c>MountPoint</c> now sits on the physical back surface of its body, so mounting it needs
+        /// this drop/lateral/forward offset to put the body against the torso instead of inside it. The values are the
+        /// measured offset of <c>DefaultGuitar.prefab</c>'s back-surface contact point from the chest bone, which keeps
+        /// every prefab authored against that convention in the pose it had when <c>MountPoint</c> sat on the chest.
+        /// </para>
+        /// </summary>
+        public static readonly Vector3 DefaultChestToMountOffset = new Vector3(0.09f, -0.36f, 0.16f);
+
+        [Header("Hand Palm Reference")]
+        [Tooltip("Wrist-to-middle-knuckle distance of the avatar these anchors were authored against, in meters. " +
+                 "The fret/strum anchors pin the hand bone (the wrist), so an avatar with a longer or shorter palm gets " +
+                 "its hand target shifted back along the palm until the knuckle line lands where this reference one does.")]
+        public float ReferencePalmLength = DefaultReferencePalmLength;
+
+        /// <summary>
+        /// <see cref="ReferencePalmLength"/>, falling back to the shipped default when it is unset (0).
+        /// </summary>
+        public float EffectiveReferencePalmLength =>
+            ReferencePalmLength > 0f ? ReferencePalmLength : DefaultReferencePalmLength;
+
+        public void EvaluateFret(float fretIndex1To20, out Vector3 worldPos, out Quaternion canonicalWorldRot)
+        {
+            if (Fret1 == null || Fret20 == null)
+            {
+                var fallback = Fret1 != null ? Fret1 : Fret20;
+                if (fallback != null)
+                {
+                    worldPos = fallback.position;
+                    canonicalWorldRot = fallback.rotation;
+                }
+                else
+                {
+                    worldPos = transform.position;
+                    canonicalWorldRot = transform.rotation;
+                }
+
+                return;
+            }
+
+            float t = ComputeFretT(fretIndex1To20);
+            worldPos = Vector3.Lerp(Fret1.position, Fret20.position, t);
+            canonicalWorldRot = Quaternion.Slerp(Fret1.rotation, Fret20.rotation, t);
+        }
+
+        public void EvaluateFretLocal(
+            float fretIndex1To20,
+            Transform spaceRoot,
+            out Vector3 localPos,
+            out Quaternion canonicalLocalRot)
+        {
+            EvaluateFret(fretIndex1To20, out var worldPos, out var worldRot);
+            if (spaceRoot == null)
+            {
+                localPos = worldPos;
+                canonicalLocalRot = worldRot;
+                return;
+            }
+
+            localPos = spaceRoot.InverseTransformPoint(worldPos);
+            canonicalLocalRot = Quaternion.Inverse(spaceRoot.rotation) * worldRot;
+        }
+
+        /// <summary>
+        /// Computes the default torso mount bone and local offset used when a character has no enabled authored
+        /// Guitar/Bass attach point. Shared between runtime mounting, the Editor authoring helper and the attach-point
+        /// seed, so all three agree on where the instrument's back surface meets the torso.
+        /// </summary>
+        public static bool TryComputeDefaultMount(
+            Animator animator,
+            float referenceTorsoHeight,
+            out HumanBodyBones mountBone,
+            out Transform mountBoneTransform,
+            out Vector3 localPosOffset,
+            out Vector3 localEulerOffset)
+        {
+            mountBone = HumanBodyBones.UpperChest;
+            mountBoneTransform = null;
+            localPosOffset = Vector3.zero;
+            localEulerOffset = Vector3.zero;
+
+            if (animator == null || !animator.isHuman)
+            {
+                return false;
+            }
+
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            var upperChest = animator.GetBoneTransform(HumanBodyBones.UpperChest);
+            var chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+            var spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+
+            if (upperChest != null)
+            {
+                mountBone = HumanBodyBones.UpperChest;
+                mountBoneTransform = upperChest;
+            }
+            else if (chest != null)
+            {
+                mountBone = HumanBodyBones.Chest;
+                mountBoneTransform = chest;
+            }
+            else if (spine != null)
+            {
+                mountBone = HumanBodyBones.Spine;
+                mountBoneTransform = spine;
+            }
+            else
+            {
+                return false;
+            }
+
+            float torsoScaleRatio = 1f;
+            var chestRef = upperChest != null ? upperChest : chest;
+            if (hips != null && chestRef != null)
+            {
+                torsoScaleRatio = ComputeTorsoScaleRatio(
+                    Vector3.Distance(chestRef.position, hips.position), referenceTorsoHeight);
+            }
+
+            // Drop, lateral shift and forward clearance all scale with the torso, so a broad chest gets a guitar that
+            // sits further out and a small avatar one that sits closer in, with the body against the torso either way.
+            localPosOffset = DefaultChestToMountOffset * torsoScaleRatio;
+            return true;
+        }
+
+        /// <summary>
+        /// Torso size relative to the instrument's <c>ReferenceTorsoHeight</c>, clamped so a mis-measured rig cannot drag
+        /// the mount off the character. Shared with the Editor authoring proxy so the preview and runtime agree.
+        /// </summary>
+        public static float ComputeTorsoScaleRatio(float torsoHeight, float referenceTorsoHeight)
+        {
+            if (referenceTorsoHeight <= 0f || torsoHeight <= 0f)
+            {
+                return 1f;
+            }
+
+            return Mathf.Clamp(torsoHeight / referenceTorsoHeight, MinTorsoScaleRatio, MaxTorsoScaleRatio);
+        }
+
+        private float ComputeFretT(float fretIndex1To20)
+        {
+            float clamped = Mathf.Clamp(fretIndex1To20, 1f, 20f);
+            if (!UseLogarithmicFretSpacing)
+            {
+                return (clamped - 1f) / 19f;
+            }
+
+            static float FretRatio(float n) => 1f - Mathf.Pow(2f, -n / 12f);
+
+            float f1 = FretRatio(1f);
+            float f20 = FretRatio(20f);
+            return (FretRatio(clamped) - f1) / (f20 - f1);
+        }
+    }
+}

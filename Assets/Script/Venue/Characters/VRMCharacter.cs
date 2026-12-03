@@ -63,18 +63,6 @@ namespace YARG.Venue.Characters
 
         private bool HasLipsyncEvents => _lipsyncEvents != null && _lipsyncEvents.Count > 0;
 
-        public int ActionsPerAnimationCycle
-        {
-            get => _actionsPerAnimationCycle;
-            set => _actionsPerAnimationCycle = value;
-        }
-
-        public int FramesToFirstHit
-        {
-            get => _framesToFirstHit;
-            set => _framesToFirstHit = value;
-        }
-
         private CameraManager _cameraManager;
 
         private bool _isCustomCharacter;
@@ -87,7 +75,10 @@ namespace YARG.Venue.Characters
             // Find camera manager
             _cameraManager = FindFirstObjectByType<CameraManager>();
             // Subscribe to camera cut event
-            _cameraManager.OnCameraCut += OnCameraCut;
+            if (_cameraManager != null)
+            {
+                _cameraManager.OnCameraCut += OnCameraCut;
+            }
 
             _isCustomCharacter = isCustom;
 
@@ -96,15 +87,19 @@ namespace YARG.Venue.Characters
             VrmInstance = GetComponent<Vrm10Instance>();
             _hasVrmInstance = VrmInstance != null;
             _modelLevels = new BlittableModelLevel();
-            _expression = VrmInstance.Runtime.Expression;
             _lipsyncEvents = new List<LipsyncEvent>();
             _singalongEvents = new List<PerformerEvent>();
 
-            var clips = VrmInstance.Vrm.Expression.CustomClips;
-
-            foreach (var clip in clips)
+            if (_hasVrmInstance)
             {
-                _customExpressions[clip.name] = VrmInstance.Vrm.Expression.CreateKey(clip);
+                _expression = VrmInstance.Runtime.Expression;
+
+                var clips = VrmInstance.Vrm.Expression.CustomClips;
+
+                foreach (var clip in clips)
+                {
+                    _customExpressions[clip.name] = VrmInstance.Vrm.Expression.CreateKey(clip);
+                }
             }
 
             base.Initialize(characterManager, isCustom);
@@ -195,6 +190,11 @@ namespace YARG.Venue.Characters
 
         private void ResetExpressions()
         {
+            if (!_hasVrmInstance)
+            {
+                return;
+            }
+
             foreach (var key in _customExpressions.Values)
             {
                 _expression.SetWeight(key, 0f);
@@ -349,8 +349,10 @@ namespace YARG.Venue.Characters
             return false;
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
+            base.OnDestroy();
+
             if (_cameraManager == null)
             {
                 return;

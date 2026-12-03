@@ -7,6 +7,7 @@ using UniVRM10;
 using YARG.Core.Chart;
 using YARG.Core.Logging;
 using YARG.Core.Song;
+using YARG.Venue.Characters.Rigging;
 using AnimationTrigger = YARG.Venue.Characters.CharacterManager.AnimationTrigger;
 using CharacterStateType = YARG.Core.Chart.Events.CharacterState.CharacterStateType;
 using AnimationType = YARG.Core.Chart.AnimationEvent.AnimationType;
@@ -91,6 +92,15 @@ namespace YARG.Venue.Characters
         [FormerlySerializedAs("_animationStates")]
         [SerializeField]
         public AnimationStateMap AnimationStates;
+
+        [Space]
+        [Header("Instrument Attach Points (Optional)")]
+        [Tooltip("Optional per-instrument attach point overrides authored on this character prefab. " +
+                 "Leave empty (or uncheck Enabled) to use YARG's default procedural placement heuristics.")]
+        [SerializeField]
+        private List<InstrumentAttachPoint> _instrumentAttachPoints = new();
+
+        public IReadOnlyList<InstrumentAttachPoint> InstrumentAttachPoints => _instrumentAttachPoints;
 
 #if UNITY_EDITOR
         [ContextMenu("Export Character")]
@@ -201,6 +211,103 @@ namespace YARG.Venue.Characters
         public int RngAtLastTransition;
         protected int  _rngHash;
 
+        private bool _nextStrumUp;
+
+        public int ActionsPerAnimationCycle
+        {
+            get => _actionsPerAnimationCycle;
+            set => _actionsPerAnimationCycle = value;
+        }
+
+        public int FramesToFirstHit
+        {
+            get => _framesToFirstHit;
+            set => _framesToFirstHit = value;
+        }
+
+        public IInstrumentIKDriver    IKDriver      { get; set; }
+        public CharacterRigController RigController { get; set; }
+
+        /// <summary>
+        /// Looks up an enabled, valid authored attach point for <paramref name="slot"/> on this character.
+        /// When <paramref name="allowFallback"/> is true, <see cref="InstrumentAttachSlot.Bass"/> falls back to
+        /// <see cref="InstrumentAttachSlot.Guitar"/> if no enabled Bass attach point is configured.
+        /// </summary>
+        public bool TryGetInstrumentAttachPoint(
+            InstrumentAttachSlot slot,
+            out InstrumentAttachPoint attachPoint,
+            bool allowFallback = true)
+        {
+            if (TryFindValidAttachPoint(slot, out attachPoint))
+            {
+                return true;
+            }
+
+            if (allowFallback && slot == InstrumentAttachSlot.Bass)
+            {
+                return TryFindValidAttachPoint(InstrumentAttachSlot.Guitar, out attachPoint);
+            }
+
+            attachPoint = default;
+            return false;
+        }
+
+        private bool TryFindValidAttachPoint(InstrumentAttachSlot slot, out InstrumentAttachPoint attachPoint)
+        {
+            if (_instrumentAttachPoints != null)
+            {
+                for (int i = 0; i < _instrumentAttachPoints.Count; i++)
+                {
+                    var entry = _instrumentAttachPoints[i];
+                    if (!entry.Enabled || entry.Slot != slot || entry.Point == null)
+                    {
+                        continue;
+                    }
+
+                    if (!entry.Point.IsChildOf(transform))
+                    {
+                        // Explicit type arguments disambiguate the 3-string overload from the [CallerFilePath] overload.
+                        YargLogger.LogFormatWarning<InstrumentAttachSlot, string, string>(
+                            "Ignoring {0} attach point '{1}' on character '{2}' because it is not a child of the character.",
+                            slot,
+                            entry.Point.name,
+                            name);
+                        continue;
+                    }
+
+                    attachPoint = entry;
+                    return true;
+                }
+            }
+
+            attachPoint = default;
+            return false;
+        }
+
+        protected virtual void OnValidate()
+        {
+            if (_instrumentAttachPoints == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _instrumentAttachPoints.Count; i++)
+            {
+                var entry = _instrumentAttachPoints[i];
+                bool changed = entry.NormalizeIfUninitialized();
+                if (entry.Scale <= 0f)
+                {
+                    entry.Scale = 1f;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    _instrumentAttachPoints[i] = entry;
+                }
+            }
+        }
+
         public virtual void Initialize(CharacterManager characterManager, bool isCustom = false)
         {
             _characterManager = characterManager;
@@ -238,7 +345,7 @@ namespace YARG.Venue.Characters
                 _strumUpHashes.Add(Animator.StringToHash(state));
             }
 
-            if (_hasAnimationController)
+            if (_hasAnimationController && _animatorController.animationClips.Length > 0)
             {
                 var clip = _animatorController.animationClips[0];
                 _animationLength = clip.length;
@@ -344,6 +451,20 @@ namespace YARG.Venue.Characters
                     _delayedTriggerState = null;
                 }
             }
+
+            IKDriver?.Tick(Time.deltaTime, _characterManager != null ? _characterManager.SongTime : 0.0);
+        }
+
+        public virtual void OnTimeReset()
+        {
+            CancelDelayedTrigger();
+            IKDriver?.Reset();
+        }
+
+        protected virtual void OnDestroy()
+        {
+            IKDriver?.Dispose();
+            IKDriver = null;
         }
 
         private void GetIKTargets()
@@ -501,6 +622,13 @@ namespace YARG.Venue.Characters
 
         public void OnAnimationEvent(AnimationType animation)
         {
+            // Hand position must reach the IK driver even when the controller has no HandPosition states
+            if (TryGetLeftHandFretIndex(animation, out var fretIndex))
+            {
+                CurrentHandPosition = AnimationStateType.LeftHandPosition1 + (fretIndex - 1);
+                IKDriver?.OnLeftHandPositionChanged(fretIndex);
+            }
+
             if (_animationEvents.TryGet(animation, out var animInfo))
             {
                 // YargLogger.LogDebug($"Animation {animInfo} triggered");
@@ -509,6 +637,24 @@ namespace YARG.Venue.Characters
             }
 
             YargLogger.LogTrace($"Animation {animation} not found for character type {Type}");
+        }
+
+        private static bool TryGetLeftHandFretIndex(AnimationType animation, out int fretIndex)
+        {
+            if (animation is >= AnimationType.LeftHandPosition1 and <= AnimationType.LeftHandPosition20)
+            {
+                fretIndex = animation - AnimationType.LeftHandPosition1 + 1;
+                return true;
+            }
+
+            fretIndex = 0;
+            return false;
+        }
+
+        public void OnDrumAnimation(YARG.Core.Chart.AnimationEvent animEvent)
+        {
+            IKDriver?.OnDrumEvent(animEvent.Type, animEvent.Time, (float) animEvent.TimeLength);
+            OnDrumAnimation(animEvent.Type);
         }
 
         public void OnDrumAnimation(AnimationType animation)
@@ -567,42 +713,50 @@ namespace YARG.Venue.Characters
                     return;
                 }
 
-                // Which layer has strum down?
-                if (!_animationEvents.TryGet(AnimationStateType.StrumDown, out var strumDownEvent))
-                {
-                    // TODO: Fall back to basic animations in this case
-                    return;
-                }
-                // Figure out which way to strum...I guess by looking at which state we're currently in?
-                // TODO: Handle the case where the state exists in more than one layer
-                var currentState = _animator.GetCurrentAnimatorStateInfo(strumDownEvent[0].Layer);
+                bool strumUp;
 
-                bool strumUp = false;
-                if (!_animationEvents.TryGet(currentState.shortNameHash, out var currentStateInfo))
+                // Which layer has strum down?
+                if (_animationEvents.TryGet(AnimationStateType.StrumDown, out var strumDownEvent))
                 {
-                    foreach (var hash in _strumUpHashes)
+                    // Figure out which way to strum...I guess by looking at which state we're currently in?
+                    // TODO: Handle the case where the state exists in more than one layer
+                    var currentState = _animator.GetCurrentAnimatorStateInfo(strumDownEvent[0].Layer);
+
+                    strumUp = false;
+                    if (!_animationEvents.TryGet(currentState.shortNameHash, out var currentStateInfo))
                     {
-                        if (currentState.shortNameHash == hash)
+                        foreach (var hash in _strumUpHashes)
                         {
-                            strumUp = true;
-                            break;
+                            if (currentState.shortNameHash == hash)
+                            {
+                                strumUp = true;
+                                break;
+                            }
                         }
                     }
-                }
-                else if (currentStateInfo.Type == AnimationStateType.StrumDown)
-                {
-                    strumUp = true;
-                }
+                    else if (currentStateInfo.Type == AnimationStateType.StrumDown)
+                    {
+                        strumUp = true;
+                    }
 
-                if (strumUp)
-                {
-                    SetTrigger(AnimationStateType.StrumUp);
+                    if (strumUp)
+                    {
+                        SetTrigger(AnimationStateType.StrumUp);
+                    }
+                    else
+                    {
+                        SetTrigger(AnimationStateType.StrumDown);
+                    }
                 }
                 else
                 {
-                    SetTrigger(AnimationStateType.StrumDown);
+                    // No strum states in the controller, so just alternate
+                    strumUp = _nextStrumUp;
                 }
 
+                _nextStrumUp = !strumUp;
+
+                IKDriver?.OnGuitarNote(gNote, strumUp);
                 SetHandAnimationForNote(gNote);
             }
 
@@ -617,7 +771,7 @@ namespace YARG.Venue.Characters
             int lowestFret = 5;
             bool openGreen = _handMap is HandMapType.DropD or HandMapType.DropD2;
             bool useChordShape =
-                (gNote.IsChord && (!_inhibitHandShape || Type != CharacterType.Guitar || Type != CharacterType.Bass) &&
+                (gNote.IsChord && (!_inhibitHandShape || (Type != CharacterType.Guitar && Type != CharacterType.Bass)) &&
                     _handMap != HandMapType.NoChords) || _handMap == HandMapType.AllChords;
             bool isSustain = gNote.IsSustain;
             float sustainLength = (float) gNote.TimeLength;
@@ -871,7 +1025,7 @@ namespace YARG.Venue.Characters
         public void UpdateTempo(double secondsPerBeat)
         {
             // Adjust the speed of the animation based on the song tempo
-            if (_actionsPerAnimationCycle == 0)
+            if (_actionsPerAnimationCycle == 0 || secondsPerBeat <= 0)
             {
                 return;
             }
@@ -898,7 +1052,8 @@ namespace YARG.Venue.Characters
 
         private void OnAnimatorIK()
         {
-            if (!_animator)
+            // Procedural IK is handled by RigBuilder, so don't fight it
+            if (!_animator || IKDriver != null)
             {
                 return;
             }
