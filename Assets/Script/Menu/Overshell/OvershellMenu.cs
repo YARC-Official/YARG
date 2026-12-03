@@ -146,10 +146,6 @@ namespace YARG.Menu.Overshell
             {
                 Navigator.Instance.AddInputInterceptor(InterceptEverywhereInput);
             }
-            else
-            {
-                Navigator.Instance.NavigationEvent += OnNavigationEvent;
-            }
         }
 
         private void Unsubscribe()
@@ -159,13 +155,10 @@ namespace YARG.Menu.Overshell
             PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
 
             var navigator = Navigator.Instance;
-            if (navigator == null)
+            if (navigator != null)
             {
-                return;
+                navigator.RemoveInputInterceptor(InterceptEverywhereInput);
             }
-
-            navigator.NavigationEvent -= OnNavigationEvent;
-            navigator.RemoveInputInterceptor(InterceptEverywhereInput);
         }
 
         private void OnSeatingChanged(SeatingChange change)
@@ -197,18 +190,12 @@ namespace YARG.Menu.Overshell
                 new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down", RouteBandInput),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", RouteBandInput),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", RouteBandInput),
+                new NavigationScheme.Entry(MenuAction.Left, "Menu.Common.Left", RouteBandInput, hide: true),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.Common.Right", RouteBandInput, hide: true),
             }, allowsMusicPlayer: false)
             {
                 AllowsRestrictedPlayers = true,
             };
-        }
-
-        private void OnNavigationEvent(NavigationContext context)
-        {
-            if (context.Action is MenuAction.Left or MenuAction.Right)
-            {
-                RouteBandInput(context);
-            }
         }
 
         private void RouteBandInput(NavigationContext context)

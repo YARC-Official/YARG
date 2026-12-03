@@ -105,6 +105,12 @@ namespace YARG.Menu.Persistent
                     continue;
                 }
 
+                // Don't create a button for hidden actions
+                if (entry.Hide)
+                {
+                    continue;
+                }
+
                 // Coalesce left/right into one button
                 if (entry.Action == MenuAction.Left)
                 {
@@ -115,12 +121,6 @@ namespace YARG.Menu.Persistent
                 if (entry.Action == MenuAction.Right)
                 {
                     hasRight = true;
-                    continue;
-                }
-
-                // Don't create a button for hidden actions
-                if (entry.Hide)
-                {
                     continue;
                 }
 
@@ -141,7 +141,8 @@ namespace YARG.Menu.Persistent
             {
                 foreach (var entry in scheme.Entries)
                 {
-                    if (entry.Action == MenuAction.Left || entry.Action == MenuAction.Right)
+                    bool isDirection = entry.Action == MenuAction.Left || entry.Action == MenuAction.Right;
+                    if (isDirection && !entry.Hide)
                     {
                         var button = _buttons[buttonIndex];
                         button.gameObject.SetActive(true);
