@@ -1073,26 +1073,4 @@ namespace YARG.Menu.Overshell
             return $"<noparse><</noparse>  {value}  <noparse>></noparse>";
         }
     }
-
-    /// <summary>
-    /// List helpers for the overshell cards.
-    /// </summary>
-    internal static class OvershellColumnExtensions
-    {
-        /// <summary>
-        /// Returns true if <paramref name="instruments"/> contains <paramref name="target"/>.
-        /// </summary>
-        public static bool ContainsInstrument(this IReadOnlyList<Instrument> instruments, Instrument target)
-        {
-            foreach (var instrument in instruments)
-            {
-                if (instrument == target)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
 }
