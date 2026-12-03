@@ -378,7 +378,28 @@
             "Disconnect": "Disconnect",
             "Done": "Done",
             "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu."
+            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu.",
+            "Band": {
+                "Title": "Select Difficulty",
+                "JoinPrompt": "Press to Join",
+                "Full": "Full ({0} of {0})",
+                "ChooseProfile": "Choose Profile",
+                "NoPlayableInstruments": "No playable instruments",
+                "NoMicrophone": "No microphone assigned",
+                "NoController": "No controller assigned",
+                "Ready": "Ready",
+                "Unready": "Unready",
+                "SitOut": "Skip This Song",
+                "SittingOut": "Skipping This Song",
+                "DropOut": "Drop Out",
+                "Position": "Position",
+                "Settings": "Settings",
+                "TrackSettingsHint": "Applies to highway instruments only",
+                "MoveLeft": "Move Left",
+                "MoveRight": "Move Right",
+                "Part": "Part {0}",
+                "NobodyPlaying": "Everyone is sitting out"
+            }
         },
         "GameModes": {
             "Options": {
@@ -976,6 +997,10 @@
                         "LeftyFlip": {
                             "Title": "Lefty Flip",
                             "Text": "Reorient guitar and drum charts for left-handed gameplay."
+                        },
+                        "MenuControl": {
+                            "Title": "Menu Control",
+                            "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
                         "EnginePreset": {
                             "Title": "Engine Preset",
@@ -2421,6 +2446,15 @@
             "SaveScoresWithBots": {
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
+            },
+            "ShowOvershell": {
+                "Name": "Show Overshell",
+                "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
+                "Dropdown": {
+                    "Everywhere": "Everywhere",
+                    "DifficultySelect": "Difficulty Select",
+                    "Off": "Off"
+                }
             },
             "SfxVolume": {
                 "Name": "SFX Volume",
