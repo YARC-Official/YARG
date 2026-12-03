@@ -6,7 +6,8 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// Owns where each band column sits: the ordered slots (a null slot is an empty join slot), which column has
-    /// focus, and the seats players return to the next time the band opens.
+    /// focus, and the seats players return to the next time the band opens. The focused column is null only while
+    /// no column is seated.
     /// </summary>
     internal sealed class Seating
     {
@@ -17,37 +18,22 @@ namespace YARG.Menu.Overshell
         private readonly List<OvershellColumnModel> _slots = new();
 
         public IReadOnlyList<OvershellColumnModel> Slots => _slots;
-        public int FocusedColumnIndex { get; private set; }
-
-        public OvershellColumnModel FocusedColumn
-        {
-            get
-            {
-                int occupiedCount = OccupiedCount;
-                if (occupiedCount == 0)
-                {
-                    return null;
-                }
-
-                int clampedFocusIndex = Math.Clamp(FocusedColumnIndex, 0, occupiedCount - 1);
-                return GetOccupiedColumn(clampedFocusIndex);
-            }
-        }
+        public OvershellColumnModel FocusedColumn { get; private set; }
 
         public int OccupiedCount
         {
             get
             {
-                int occupiedCount = 0;
+                int count = 0;
                 foreach (var slot in _slots)
                 {
                     if (slot != null)
                     {
-                        occupiedCount++;
+                        count++;
                     }
                 }
 
-                return occupiedCount;
+                return count;
             }
         }
 
@@ -56,21 +42,14 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void SeatColumns(IReadOnlyList<OvershellColumnModel> columns)
         {
-            FocusedColumnIndex = 0;
-            int slotCount = Math.Max(MIN_SLOTS, columns.Count + 1);
-
             _slots.Clear();
-            for (int slotIndex = 0; slotIndex < slotCount; slotIndex++)
-            {
-                _slots.Add(null);
-            }
+            int slotCount = Math.Max(MIN_SLOTS, columns.Count + 1);
+            ResizeJoinSlots(slotCount);
 
             foreach (var column in columns)
             {
                 bool hasFreeSavedSeat = _savedSeats.TryGetValue(column.Player, out int savedSlotIndex)
-                    && savedSlotIndex >= 0
-                    && savedSlotIndex < slotCount
-                    && _slots[savedSlotIndex] == null;
+                    && IsEmptySlot(savedSlotIndex);
                 if (hasFreeSavedSeat)
                 {
                     _slots[savedSlotIndex] = column;
@@ -79,13 +58,13 @@ namespace YARG.Menu.Overshell
 
             foreach (var column in columns)
             {
-                if (_slots.Contains(column))
+                if (!_slots.Contains(column))
                 {
-                    continue;
+                    _slots[_slots.IndexOf(null)] = column;
                 }
-
-                _slots[_slots.IndexOf(null)] = column;
             }
+
+            FocusedColumn = NearestColumn(0, 1);
         }
 
         /// <summary>
@@ -94,18 +73,27 @@ namespace YARG.Menu.Overshell
         public void Clear()
         {
             _slots.Clear();
+            FocusedColumn = null;
         }
 
         /// <summary>
-        /// Trims or pads empty join slots, remembers every player's seat, and keeps focus on an existing column.
+        /// Trims or pads empty join slots and remembers every player's seat.
         /// </summary>
         public void Settle(bool keepEmptyJoinSlot)
         {
-            int columnCount = OccupiedCount;
-            int emptyJoinSlotCount = keepEmptyJoinSlot ? 1 : 0;
-            AdjustJoinSlotsToCount(Math.Max(MIN_SLOTS, columnCount + emptyJoinSlotCount));
-            SaveSeats();
-            FocusedColumnIndex = Math.Clamp(FocusedColumnIndex, 0, Math.Max(0, columnCount - 1));
+            int joinSlotCount = keepEmptyJoinSlot ? 1 : 0;
+            int slotCount = Math.Max(MIN_SLOTS, OccupiedCount + joinSlotCount);
+            ResizeJoinSlots(slotCount);
+
+            _savedSeats.Clear();
+            for (int slotIndex = 0; slotIndex < _slots.Count; slotIndex++)
+            {
+                var column = _slots[slotIndex];
+                if (column != null)
+                {
+                    _savedSeats[column.Player] = slotIndex;
+                }
+            }
         }
 
         /// <summary>
@@ -121,7 +109,7 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool IsEmptySlot(int slotIndex)
         {
-            return slotIndex >= 0 && slotIndex < _slots.Count && _slots[slotIndex] == null;
+            return IsSlotInRange(slotIndex) && _slots[slotIndex] == null;
         }
 
         /// <summary>
@@ -150,34 +138,30 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool Focus(OvershellColumnModel column)
         {
-            int columnIndex = IndexOfOccupiedColumn(column);
-            if (columnIndex < 0 || columnIndex == FocusedColumnIndex)
+            bool isFocused = column == FocusedColumn;
+            bool isSeated = _slots.Contains(column);
+            if (isFocused || !isSeated)
             {
                 return false;
             }
 
-            FocusedColumnIndex = columnIndex;
+            FocusedColumn = column;
             return true;
         }
 
         /// <summary>
-        /// Moves focus left or right. Returns false if focus did not change.
+        /// Moves focus to the next column left or right. Returns false if there is none.
         /// </summary>
         public bool MoveFocus(int direction)
         {
-            int occupiedCount = OccupiedCount;
-            if (occupiedCount == 0)
+            int focusedSlotIndex = _slots.IndexOf(FocusedColumn);
+            var next = NearestColumn(focusedSlotIndex + direction, direction);
+            if (next == null)
             {
                 return false;
             }
 
-            int nextFocusIndex = Math.Clamp(FocusedColumnIndex + direction, 0, occupiedCount - 1);
-            if (nextFocusIndex == FocusedColumnIndex)
-            {
-                return false;
-            }
-
-            FocusedColumnIndex = nextFocusIndex;
+            FocusedColumn = next;
             return true;
         }
 
@@ -186,41 +170,52 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool CanMove(OvershellColumnModel column, int direction)
         {
-            int currentSlotIndex = _slots.IndexOf(column);
-            int targetSlotIndex = currentSlotIndex + direction;
-            return currentSlotIndex >= 0 && targetSlotIndex >= 0 && targetSlotIndex < _slots.Count;
+            int slotIndex = _slots.IndexOf(column);
+            if (slotIndex < 0)
+            {
+                return false;
+            }
+
+            return IsSlotInRange(slotIndex + direction);
         }
 
         /// <summary>
-        /// Swaps the column with the slot next to it, keeping focus on the same column.
+        /// Swaps the column with the slot next to it.
         /// </summary>
         public void Move(OvershellColumnModel column, int direction)
         {
-            int currentSlotIndex = _slots.IndexOf(column);
-            int targetSlotIndex = currentSlotIndex + direction;
-
-            var focusedColumn = FocusedColumn;
-            (_slots[currentSlotIndex], _slots[targetSlotIndex]) =
-                (_slots[targetSlotIndex], _slots[currentSlotIndex]);
-            FocusedColumnIndex = focusedColumn != null ? Math.Max(0, IndexOfOccupiedColumn(focusedColumn)) : 0;
+            int fromSlotIndex = _slots.IndexOf(column);
+            int toSlotIndex = fromSlotIndex + direction;
+            (_slots[fromSlotIndex], _slots[toSlotIndex]) = (_slots[toSlotIndex], _slots[fromSlotIndex]);
         }
 
         /// <summary>
         /// Seats a new column in the target slot if it is empty, otherwise the first empty slot, otherwise at the
-        /// end.
+        /// end. The column takes focus only when it is the first one seated.
         /// </summary>
-        public void Insert(OvershellColumnModel model, int targetSlotIndex)
+        public void Insert(OvershellColumnModel column, int targetSlotIndex)
         {
-            PlaceColumnInSlot(model, targetSlotIndex);
-            int columnIndex = IndexOfOccupiedColumn(model);
-            if (OccupiedCount > 1 && columnIndex <= FocusedColumnIndex)
+            FocusedColumn ??= column;
+
+            if (IsEmptySlot(targetSlotIndex))
             {
-                FocusedColumnIndex++;
+                _slots[targetSlotIndex] = column;
+                return;
             }
+
+            int firstEmptySlotIndex = _slots.IndexOf(null);
+            if (firstEmptySlotIndex >= 0)
+            {
+                _slots[firstEmptySlotIndex] = column;
+                return;
+            }
+
+            _slots.Add(column);
         }
 
         /// <summary>
         /// Removes a column, leaving an empty join slot behind while the band has fewer than the minimum slots.
+        /// Focus on the removed column moves to its right neighbour, or its left one at the end.
         /// </summary>
         public void Remove(OvershellColumnModel column)
         {
@@ -230,14 +225,13 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            int columnIndex = IndexOfOccupiedColumn(column);
-            if (columnIndex < FocusedColumnIndex)
+            if (column == FocusedColumn)
             {
-                FocusedColumnIndex--;
+                FocusedColumn = NearestColumn(slotIndex + 1, 1) ?? NearestColumn(slotIndex - 1, -1);
             }
 
-            int remainingColumns = OccupiedCount - 1;
-            if (remainingColumns < MIN_SLOTS)
+            int remainingColumnCount = OccupiedCount - 1;
+            if (remainingColumnCount < MIN_SLOTS)
             {
                 _slots[slotIndex] = null;
             }
@@ -247,81 +241,27 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private OvershellColumnModel GetOccupiedColumn(int targetColumnIndex)
+        private bool IsSlotInRange(int slotIndex)
         {
-            int columnIndex = 0;
-            foreach (var slot in _slots)
+            return slotIndex >= 0 && slotIndex < _slots.Count;
+        }
+
+        private OvershellColumnModel NearestColumn(int startSlotIndex, int step)
+        {
+            for (int slotIndex = startSlotIndex; IsSlotInRange(slotIndex); slotIndex += step)
             {
-                if (slot == null)
+                if (_slots[slotIndex] != null)
                 {
-                    continue;
+                    return _slots[slotIndex];
                 }
-
-                if (columnIndex == targetColumnIndex)
-                {
-                    return slot;
-                }
-
-                columnIndex++;
             }
 
             return null;
         }
 
-        private int IndexOfOccupiedColumn(OvershellColumnModel target)
+        private void ResizeJoinSlots(int slotCount)
         {
-            int columnIndex = 0;
-            foreach (var slot in _slots)
-            {
-                if (slot == null)
-                {
-                    continue;
-                }
-
-                if (slot == target)
-                {
-                    return columnIndex;
-                }
-
-                columnIndex++;
-            }
-
-            return -1;
-        }
-
-        private void PlaceColumnInSlot(OvershellColumnModel model, int targetSlotIndex)
-        {
-            if (IsEmptySlot(targetSlotIndex))
-            {
-                _slots[targetSlotIndex] = model;
-                return;
-            }
-
-            int firstEmptySlotIndex = _slots.IndexOf(null);
-            if (firstEmptySlotIndex >= 0)
-            {
-                _slots[firstEmptySlotIndex] = model;
-                return;
-            }
-
-            _slots.Add(model);
-        }
-
-        private void SaveSeats()
-        {
-            _savedSeats.Clear();
-            for (int slotIndex = 0; slotIndex < _slots.Count; slotIndex++)
-            {
-                if (_slots[slotIndex] != null)
-                {
-                    _savedSeats[_slots[slotIndex].Player] = slotIndex;
-                }
-            }
-        }
-
-        private void AdjustJoinSlotsToCount(int targetSlotCount)
-        {
-            while (_slots.Count > targetSlotCount)
+            while (_slots.Count > slotCount)
             {
                 int lastEmptySlotIndex = _slots.LastIndexOf(null);
                 if (lastEmptySlotIndex < 0)
@@ -332,7 +272,7 @@ namespace YARG.Menu.Overshell
                 _slots.RemoveAt(lastEmptySlotIndex);
             }
 
-            while (_slots.Count < targetSlotCount)
+            while (_slots.Count < slotCount)
             {
                 _slots.Add(null);
             }

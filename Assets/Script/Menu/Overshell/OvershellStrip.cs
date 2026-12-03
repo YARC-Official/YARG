@@ -351,7 +351,7 @@ namespace YARG.Menu.Overshell
             }
 
             bool hasKeyboard = PlayerContainer.HasConnectedKeyboardProfile();
-            int columnIndex = 0;
+            var focusedColumn = _session.FocusedColumn;
             foreach (var model in _session.Slots)
             {
                 var card = CardOf(model);
@@ -360,11 +360,10 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool isFocusedColumn = columnIndex == _session.FocusIndex && !hasKeyboard;
+                bool isFocusedColumn = model == focusedColumn && !hasKeyboard;
                 bool isFocused = _session.IsEverywhere || isFocusedColumn;
                 card.View.SetWidth(width);
                 card.View.SetFocused(isFocused);
-                columnIndex++;
             }
         }
 

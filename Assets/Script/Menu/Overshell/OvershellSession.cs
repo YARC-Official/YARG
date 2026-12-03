@@ -191,7 +191,6 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool IsEveryoneReady { get; private set; }
 
-        public int FocusIndex => _seating.FocusedColumnIndex;
         public bool IsNobodyPlaying { get; private set; }
         public bool IsGreenDisabled { get; private set; }
 
