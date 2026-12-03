@@ -685,11 +685,23 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// True when <paramref name="profile"/> is a temporary profile created for an unfinished join.
+        /// Fills <paramref name="people"/> and <paramref name="bots"/> with the saved profiles a column can pick,
+        /// skipping the temporary profiles created for unfinished joins.
         /// </summary>
-        public bool IsTemporaryProfile(YargProfile profile)
+        public void CollectChoosableProfiles(List<YargProfile> people, List<YargProfile> bots)
         {
-            return _joiner.IsTemporaryProfile(profile);
+            people.Clear();
+            bots.Clear();
+            foreach (var profile in PlayerContainer.Profiles)
+            {
+                if (_joiner.IsTemporaryProfile(profile))
+                {
+                    continue;
+                }
+
+                var destination = profile.IsBot ? bots : people;
+                destination.Add(profile);
+            }
         }
 
         /// <summary>

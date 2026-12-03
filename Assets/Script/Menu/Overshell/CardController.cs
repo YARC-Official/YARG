@@ -36,6 +36,8 @@ namespace YARG.Menu.Overshell
         private readonly CardContent _content = new();
         private readonly SettingsRows _settingsRows;
         private readonly List<GameMode> _activeModesBuffer = new();
+        private readonly List<YargProfile> _peopleBuffer = new();
+        private readonly List<YargProfile> _botBuffer = new();
         private readonly Action<YargProfile> _chooseProfile;
         private readonly Action _leave;
 
@@ -445,26 +447,13 @@ namespace YARG.Menu.Overshell
         {
             _content.HeaderText = Localize.Key("Menu.DifficultySelect.Band.ChooseProfile");
 
-            bool hasBots = false;
-            var profiles = PlayerContainer.Profiles;
-            foreach (var profile in profiles)
+            _session.CollectChoosableProfiles(_peopleBuffer, _botBuffer);
+            foreach (var profile in _peopleBuffer)
             {
-                if (_session.IsTemporaryProfile(profile))
-                {
-                    continue;
-                }
-
-                if (profile.IsBot)
-                {
-                    hasBots = true;
-                }
-                else
-                {
-                    AddProfileRow(profile);
-                }
+                AddProfileRow(profile);
             }
 
-            if (hasBots)
+            if (_botBuffer.Count > 0)
             {
                 string key = nameof(ColumnState.BotPicker);
                 var botsRow = _content.Add(CardMenuItem.Button(Localize.Key("Menu.ProfileList.Bots"),
@@ -488,12 +477,10 @@ namespace YARG.Menu.Overshell
         {
             _content.HeaderText = Localize.Key("Menu.ProfileList.Bots");
 
-            foreach (var profile in PlayerContainer.Profiles)
+            _session.CollectChoosableProfiles(_peopleBuffer, _botBuffer);
+            foreach (var profile in _botBuffer)
             {
-                if (profile.IsBot && !_session.IsTemporaryProfile(profile))
-                {
-                    AddProfileRow(profile);
-                }
+                AddProfileRow(profile);
             }
 
             var cancel = _content.Add(CardMenuItem.Button(Localize.Key("Menu.Common.Cancel"), PopView));
