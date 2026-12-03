@@ -142,6 +142,7 @@ namespace YARG.Menu.Overshell
         private float _appliedWidth = -1f;
         private Tween _rise;
         private Tween _collapse;
+        private bool _hasSlidOut;
 
         /// <summary>
         /// True while the card is sliding down into its collapsed header.
@@ -386,6 +387,11 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void RiseFrom(float offset)
         {
+            if (_hasSlidOut)
+            {
+                return;
+            }
+
             _rise?.Kill();
             _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, offset);
             _rise = _card.DOAnchorPosY(0f, StripAnimator.SLIDE_SECONDS)
@@ -394,10 +400,12 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Slides the card off the bottom of the screen and stops it taking clicks.
+        /// Slides the card off the bottom of the screen and stops it taking clicks. Later rises and collapses are
+        /// ignored, so a card that readies up as the song starts stays off screen.
         /// </summary>
         public void SlideOut()
         {
+            _hasSlidOut = true;
             _rise?.Kill();
             _collapse?.Kill();
             StopBlockingRaycasts();
@@ -412,6 +420,11 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void SlideDownAndCollapse(Action onComplete)
         {
+            if (_hasSlidOut)
+            {
+                return;
+            }
+
             _rise?.Kill();
             _collapse?.Kill();
 

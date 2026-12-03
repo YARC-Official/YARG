@@ -130,12 +130,6 @@ namespace YARG.Menu.Overshell
 
             _session.StartPendingJoins();
 
-            if (_session.IsStartPending)
-            {
-                _session.ConsumeStartPending();
-                StartSong();
-            }
-
             RefitOnStripResize();
             RefitOnBandResize();
             UpdateSortingOrder();
@@ -367,6 +361,10 @@ namespace YARG.Menu.Overshell
             }
 
             RaiseArrivedCards(change);
+            if (_session.IsEveryoneReady)
+            {
+                StartSong();
+            }
         }
 
         private static ShiftTiming ShiftTimingFor(ColumnsChange change, bool removedAnyCard)

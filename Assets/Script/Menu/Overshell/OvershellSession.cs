@@ -112,7 +112,13 @@ namespace YARG.Menu.Overshell
         public bool IsEverywhere { get; private set; }
         public bool IsHidden { get; private set; }
         public bool IsStartingSong { get; private set; }
-        public bool IsStartPending { get; private set; }
+
+        /// <summary>
+        /// True when every column has readied up or sits out and at least one player is ready, so the song can
+        /// start. Recomputed on every sync.
+        /// </summary>
+        public bool IsEveryoneReady { get; private set; }
+
         public int FocusIndex => _seating.FocusedColumnIndex;
         public bool IsNobodyPlaying { get; private set; }
         public bool IsGreenDisabled { get; private set; }
@@ -164,7 +170,6 @@ namespace YARG.Menu.Overshell
             _onInstrumentChanged = onInstrumentChanged;
             IsHidden = false;
             IsOpen = true;
-            IsStartPending = false;
             IsStartingSong = false;
             ProfilePickerColumn = null;
             _pendingJoins.Clear();
@@ -200,7 +205,6 @@ namespace YARG.Menu.Overshell
             }
 
             IsOpen = false;
-            IsStartPending = false;
             ProfilePickerColumn = null;
             _pendingJoins.Clear();
             var cancelledPlayers = _joiner.SnapshotJoiningPlayers();
@@ -935,14 +939,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        /// <summary>
-        /// Clears the start request once the menu has acted on it.
-        /// </summary>
-        public void ConsumeStartPending()
-        {
-            IsStartPending = false;
-        }
-
         private void CancelOrCollapseExpandedColumns(List<OvershellColumnModel> cancelledJoins)
         {
             var slots = _seating.Slots;
@@ -1119,7 +1115,7 @@ namespace YARG.Menu.Overshell
             if (IsEverywhere)
             {
                 IsNobodyPlaying = false;
-                IsStartPending = false;
+                IsEveryoneReady = false;
                 IsGreenDisabled = false;
                 return;
             }
@@ -1151,7 +1147,7 @@ namespace YARG.Menu.Overshell
             }
 
             IsNobodyPlaying = allDecided && readyPlayerCount == 0;
-            IsStartPending = allDecided && readyPlayerCount > 0;
+            IsEveryoneReady = allDecided && readyPlayerCount > 0;
             IsGreenDisabled = !anyConfirmable;
         }
 
