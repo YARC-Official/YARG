@@ -13,8 +13,11 @@ namespace YARG.Menu.Overshell
     {
         internal const float SLIDE_DISTANCE = 900f;
         internal const float SLIDE_SECONDS = 0.3f;
-        private const float POSITION_SETTLE_TOLERANCE = 0.5f;
+        private const float SETTLE_TOLERANCE = 0.5f;
 
+        /// <summary>
+        /// Where a card sat and how wide it was before the layout changed.
+        /// </summary>
         private readonly struct CardSnapshot
         {
             public readonly float Position;
@@ -31,25 +34,17 @@ namespace YARG.Menu.Overshell
         private readonly Dictionary<RectTransform, Tween> _shifts = new();
         private readonly Dictionary<RectTransform, Tween> _resizes = new();
 
-        /// <summary>
-        /// Forgets every captured card position.
-        /// </summary>
         public void ClearSnapshots()
         {
             _snapshots.Clear();
         }
 
-        /// <summary>
-        /// Remembers where a card is and how wide it is right now.
-        /// </summary>
         public void Capture(RectTransform card)
         {
-            _snapshots[card] = new CardSnapshot(GetCardPositionX(card), card.sizeDelta.x);
+            float position = SlotPositionX(card) + card.anchoredPosition.x;
+            _snapshots[card] = new CardSnapshot(position, card.sizeDelta.x);
         }
 
-        /// <summary>
-        /// Moves a captured position from one card to another, so the new card slides from where the old one was.
-        /// </summary>
         public void RemapSnapshot(RectTransform oldCard, RectTransform newCard)
         {
             if (_snapshots.Remove(oldCard, out var snapshot))
@@ -58,9 +53,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        /// <summary>
-        /// Slides a captured card to its slot, or rises an uncaptured one from below when a rise delay is given.
-        /// </summary>
         public void ShiftOrRise(RectTransform card, float shiftDelaySeconds, float? riseDelaySeconds)
         {
             if (_snapshots.ContainsKey(card))
@@ -69,7 +61,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (riseDelaySeconds is not { } rise)
+            if (riseDelaySeconds is not { } riseDelay)
             {
                 return;
             }
@@ -77,53 +69,44 @@ namespace YARG.Menu.Overshell
             card.DOKill();
             card.anchoredPosition = new Vector2(0f, -SLIDE_DISTANCE);
             card.DOAnchorPosY(0f, SLIDE_SECONDS)
-                .SetDelay(rise)
+                .SetDelay(riseDelay)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
         }
 
-        /// <summary>
-        /// Slides and resizes a card from its captured position and width to where the layout put it.
-        /// </summary>
-        public void Shift(RectTransform card, float shiftDelaySeconds)
+        public void Shift(RectTransform card, float delaySeconds)
         {
             if (_shifts.Remove(card, out var running))
             {
                 running.Kill();
             }
 
-            bool captured = _snapshots.TryGetValue(card, out var snapshot);
-            if (captured)
+            float offset = 0f;
+            if (_snapshots.TryGetValue(card, out var snapshot))
             {
-                Resize(card, snapshot.Width, shiftDelaySeconds);
+                Resize(card, snapshot.Width, delaySeconds);
+                offset = snapshot.Position - SlotPositionX(card);
             }
 
-            float offset = captured ? snapshot.Position - GetSlotPositionX(card) : 0f;
-            bool settled = Mathf.Abs(offset) < POSITION_SETTLE_TOLERANCE;
-            card.anchoredPosition = new Vector2(settled ? 0f : offset, card.anchoredPosition.y);
-            if (settled)
+            float y = card.anchoredPosition.y;
+            if (Mathf.Abs(offset) < SETTLE_TOLERANCE)
             {
+                card.anchoredPosition = new Vector2(0f, y);
                 return;
             }
 
+            card.anchoredPosition = new Vector2(offset, y);
             _shifts[card] = card.DOAnchorPosX(0f, SLIDE_SECONDS)
-                .SetDelay(shiftDelaySeconds)
+                .SetDelay(delaySeconds)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
         }
 
-        /// <summary>
-        /// Stops every tween running on a card.
-        /// </summary>
         public void Kill(RectTransform card)
         {
-            if (_shifts.Remove(card, out var shift))
-            {
-                shift.Kill();
-            }
-
+            _shifts.Remove(card);
             if (_resizes.Remove(card, out var resize))
             {
                 resize.Kill();
@@ -132,9 +115,6 @@ namespace YARG.Menu.Overshell
             card.DOKill();
         }
 
-        /// <summary>
-        /// Stops every slide and resize this animator started.
-        /// </summary>
         public void KillAll()
         {
             foreach (var shift in _shifts.Values)
@@ -151,9 +131,6 @@ namespace YARG.Menu.Overshell
             _resizes.Clear();
         }
 
-        /// <summary>
-        /// Jumps every running slide and resize to its end, so cards sit settled in their slots.
-        /// </summary>
         public void CompleteAll()
         {
             foreach (var shift in _shifts.Values)
@@ -178,6 +155,11 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private static float SlotPositionX(RectTransform card)
+        {
+            return card.parent.localPosition.x;
+        }
+
         private void Resize(RectTransform card, float fromWidth, float delaySeconds)
         {
             if (_resizes.Remove(card, out var running))
@@ -185,8 +167,8 @@ namespace YARG.Menu.Overshell
                 running.Kill();
             }
 
-            float to = card.sizeDelta.x;
-            if (Mathf.Abs(to - fromWidth) < POSITION_SETTLE_TOLERANCE)
+            float toWidth = card.sizeDelta.x;
+            if (Mathf.Abs(toWidth - fromWidth) < SETTLE_TOLERANCE)
             {
                 return;
             }
@@ -194,23 +176,13 @@ namespace YARG.Menu.Overshell
             card.sizeDelta = new Vector2(fromWidth, card.sizeDelta.y);
             _resizes[card] = DOTween.To(
                     () => card.sizeDelta.x,
-                    x => card.sizeDelta = new Vector2(x, card.sizeDelta.y),
-                    to,
+                    width => card.sizeDelta = new Vector2(width, card.sizeDelta.y),
+                    toWidth,
                     SLIDE_SECONDS)
                 .SetDelay(delaySeconds)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
-        }
-
-        private static float GetSlotPositionX(RectTransform card)
-        {
-            return card.parent.localPosition.x;
-        }
-
-        private static float GetCardPositionX(RectTransform card)
-        {
-            return GetSlotPositionX(card) + card.anchoredPosition.x;
         }
     }
 }

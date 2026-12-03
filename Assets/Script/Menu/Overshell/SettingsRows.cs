@@ -15,109 +15,76 @@ using YARG.Settings.Customization;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Builds the profile Settings submenu rows for a band card: decides which profile settings the card can edit,
-    /// and turns each into a preset, choice, number, or toggle row bound to the profile.
+    /// Builds the profile Settings submenu rows for a band card: the input mode, note speed and highway length,
+    /// then every preset or toggle the player's game mode offers that the card can edit. Choice rows open the
+    /// setting options submenu, and every choice or number row is tagged with its key so it is re-selected on
+    /// return.
     /// </summary>
     internal sealed class SettingsRows
     {
         private const string SETTING_LABEL_PREFIX = "Menu.ProfileList.Tooltip.Profiles.Settings";
         private const string INPUT_MODE_KEY = "InputMode";
-
-        private static readonly HashSet<string> SETTINGS_OUTSIDE_CARD = new()
-        {
-            ProfileSettingStrings.INSTRUMENT_SELECT,
-            ProfileSettingStrings.CONTROLLERS,
-            ProfileSettingStrings.MICROPHONES,
-            ProfileSettingStrings.CONFIGURE_FOUR_LANE_DRUMS_HIGHWAY,
-            ProfileSettingStrings.CONFIGURE_PRO_DRUMS_HIGHWAY,
-            ProfileSettingStrings.CONFIGURE_FIVE_LANE_DRUMS_HIGHWAY,
-            ProfileSettingStrings.COLOR_PROFILE_SELECT,
-            ProfileSettingStrings.CAMERA_PRESET,
-            ProfileSettingStrings.ROCK_METER_PRESET,
-            ProfileSettingStrings.INPUT_CALIBRATION,
-            ProfileSettingStrings.LEFTY_FLIP,
-            ProfileSettingStrings.RANGE_DISABLE,
-            ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE,
-            ProfileSettingStrings.USE_CYMBAL_MODELS,
-            ProfileSettingStrings.DRUM_STAR_POWER_ACTIVATION_TYPE,
-        };
+        private const int STEP_PRECISION_DIGITS = 3;
 
         private readonly CardContent _content;
-        private readonly Action<string, string, List<SettingOption>> _openOptions;
-        private readonly Action<GameMode> _changeInputMode;
-        private string _restoreFocusKey;
+        private readonly OvershellSession _session;
+        private readonly OvershellColumnModel _model;
 
-        public SettingsRows(CardContent content, Action<string, string, List<SettingOption>> openOptions,
-            Action<GameMode> changeInputMode)
+        public SettingsRows(CardContent content, OvershellSession session, OvershellColumnModel model)
         {
             _content = content;
-            _openOptions = openOptions;
-            _changeInputMode = changeInputMode;
+            _session = session;
+            _model = model;
         }
 
-        /// <summary>
-        /// Adds the input mode row and every editable overshell setting for <paramref name="player"/>'s game mode
-        /// onto a single flat settings screen. The row whose key matches <paramref name="restoreFocusKey"/> becomes
-        /// the default selection.
-        /// </summary>
-        public void AddAll(YargPlayer player, string restoreFocusKey)
+        public void AddAll()
         {
+            var player = _model.Player;
             var profile = player.Profile;
-            var mode = profile.GameMode;
-            _restoreFocusKey = restoreFocusKey;
 
             AddInputModeRow(player);
-            if (mode != GameMode.Vocals)
+            if (profile.GameMode != GameMode.Vocals)
             {
                 AddNoteSpeedAndHighwayLengthRows(profile);
             }
 
-            var settings = new HashSet<string>();
-            var orderedSettings = new List<string>();
-            CollectSettingsForMode(GameMode.Vocals, settings, orderedSettings);
-            CollectSettingsForMode(mode, settings, orderedSettings);
-
-            foreach (var setting in orderedSettings)
+            var seen = new HashSet<string>();
+            var modes = new[] { GameMode.Vocals, profile.GameMode };
+            foreach (var mode in modes)
             {
-                if (setting != ProfileSettingStrings.NOTE_SPEED_AND_HIGHWAY_LENGTH && IsEditableOnCard(profile, setting))
+                foreach (var (setting, _) in mode.PossibleProfileSettings(new()))
                 {
-                    AddSetting(profile, setting);
+                    if (!seen.Add(setting))
+                    {
+                        continue;
+                    }
+
+                    bool isHiddenForBot = profile.IsBot &&
+                        ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(setting);
+                    if (!isHiddenForBot)
+                    {
+                        AddSetting(profile, setting);
+                    }
                 }
             }
-        }
-
-        private static void CollectSettingsForMode(GameMode mode, HashSet<string> seen, List<string> ordered)
-        {
-            foreach (var entry in mode.PossibleProfileSettings(new()))
-            {
-                if (seen.Add(entry.setting))
-                {
-                    ordered.Add(entry.setting);
-                }
-            }
-        }
-
-        private static bool IsEditableOnCard(YargProfile profile, string setting)
-        {
-            if (SETTINGS_OUTSIDE_CARD.Contains(setting))
-            {
-                return false;
-            }
-
-            bool isIrrelevantForBot = ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(setting);
-            return !profile.IsBot || !isIrrelevantForBot;
         }
 
         private void AddInputModeRow(YargPlayer player)
         {
             var profile = player.Profile;
+            var options = new List<SettingOption>();
+            foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
+            {
+                bool isCurrent = mode == profile.GameMode;
+                bool isOffered = profile.IsBot || isCurrent || PlayerSelectionRules.IsModePlayable(player, mode);
+                if (isOffered)
+                {
+                    string label = mode.ToLocalizedName();
+                    options.Add(new SettingOption(label, isCurrent, () => _session.ChangeInputMode(_model, mode)));
+                }
+            }
+
             string current = profile.GameMode.ToLocalizedName();
-            var options = ProfileSettingsCatalog.GAME_MODES
-                .Where(mode => profile.IsBot || mode == profile.GameMode || PlayerSelectionRules.IsModePlayable(player, mode))
-                .Select(mode => new SettingOption(
-                    mode.ToLocalizedName(),
-                    mode == profile.GameMode,
-                    () => _changeInputMode(mode)));
             AddChoiceRow(INPUT_MODE_KEY, current, options);
         }
 
@@ -132,29 +99,15 @@ namespace YARG.Menu.Overshell
                     break;
                 case ProfileSettingStrings.THEME_SELECT:
                     AddPresetRow("NoteTheme", CustomContentManager.ThemePresets, profile.ThemePreset,
-                        id => profile.ThemePreset = id);
+                        id => profile.ThemePreset = id, _ => true);
                     break;
                 case ProfileSettingStrings.HIGHWAY_PRESET:
                     AddPresetRow("HighwayPreset", CustomContentManager.HighwayPresets, profile.HighwayPreset,
-                        id => profile.HighwayPreset = id);
-                    break;
-                case ProfileSettingStrings.NOTE_SPEED_AND_HIGHWAY_LENGTH:
-                    AddNoteSpeedAndHighwayLengthRows(profile);
+                        id => profile.HighwayPreset = id, _ => true);
                     break;
                 case ProfileSettingStrings.MENU_CONTROL:
                     _content.Add(CardMenuItem.Toggle(GetSettingLabel("MenuControl"), () => profile.CanControlMenus,
                         on => profile.CanControlMenus = on));
-                    break;
-                case ProfileSettingStrings.LEFTY_FLIP:
-                    _content.Add(CardMenuItem.Toggle(GetSettingLabel("LeftyFlip"), () => profile.LeftyFlip,
-                        on => profile.LeftyFlip = on));
-                    break;
-                case ProfileSettingStrings.RANGE_DISABLE:
-                    _content.Add(CardMenuItem.Toggle(GetSettingLabel("RangeDisable"), () => profile.RangeEnabled,
-                        on => profile.RangeEnabled = on));
-                    break;
-                case ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE:
-                    AddOpenLaneRow(profile);
                     break;
             }
         }
@@ -171,39 +124,30 @@ namespace YARG.Menu.Overshell
                     ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
         }
 
-        private void AddOpenLaneRow(YargProfile profile)
-        {
-            string current = profile.OpenLaneDisplayType.ToLocalizedName();
-            var options = ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES.Select(type => new SettingOption(
-                type.ToLocalizedName(),
-                type == profile.OpenLaneDisplayType,
-                () => profile.OpenLaneDisplayType = type));
-            AddChoiceRow("DedicatedOpenNoteLane", current, options);
-        }
-
         private void AddPresetRow(string key, CustomContent container, Guid current, Action<Guid> pick,
-            Func<Guid, bool> allowed = null)
+            Func<Guid, bool> isAllowed)
         {
             var presets = container.DefaultBasePresets
                 .Concat(container.CustomBasePresets)
-                .Where(preset => allowed == null || allowed(preset.Id))
+                .Where(preset => isAllowed(preset.Id))
                 .ToList();
 
             string currentName = presets.FirstOrDefault(preset => preset.Id == current)?.Name ?? string.Empty;
-            var options = presets.Select(preset =>
-                new SettingOption(preset.Name, preset.Id == current, () => pick(preset.Id)));
+            var options = presets
+                .Select(preset => new SettingOption(preset.Name, preset.Id == current, () => pick(preset.Id)))
+                .ToList();
             AddChoiceRow(key, currentName, options);
         }
 
-        private void AddChoiceRow(string key, string value, IEnumerable<SettingOption> options)
+        private void AddChoiceRow(string key, string value, List<SettingOption> options)
         {
             string title = GetSettingLabel(key);
-            var choices = options.ToList();
-            var row = _content.Add(CardMenuItem.Button(title, value, () => _openOptions(key, title, choices)));
+            var row = _content.Add(CardMenuItem.Button(title, value,
+                () => _session.PushView(_model, ColumnState.SettingOptions, key, title, options)));
             row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
             row.AllowTinyText = true;
             row.WrapIfLong = true;
-            MarkDefault(key, row);
+            row.FocusKey = key;
         }
 
         private void AddNumberRow(string key, Func<string> format, Action<int> step)
@@ -211,15 +155,7 @@ namespace YARG.Menu.Overshell
             var row = _content.Add(CardMenuItem.Stepper(GetSettingLabel(key), format, step));
             row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
             row.AllowTinyText = true;
-            MarkDefault(key, row);
-        }
-
-        private void MarkDefault(string key, CardMenuItem row)
-        {
-            if (key == _restoreFocusKey)
-            {
-                _content.DefaultItem = row;
-            }
+            row.FocusKey = key;
         }
 
         private static string GetSettingLabel(string key)
@@ -234,7 +170,6 @@ namespace YARG.Menu.Overshell
 
         private static float Step(float value, int direction, float step, float min, float max)
         {
-            const int STEP_PRECISION_DIGITS = 3;
             float stepped = (float) Math.Round(value + direction * step, STEP_PRECISION_DIGITS);
             return Math.Clamp(stepped, min, max);
         }

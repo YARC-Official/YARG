@@ -20,6 +20,10 @@ namespace YARG.Menu.Overshell
     /// Hosts the band strip: opens and closes it, routes controller input to each card, and starts the song once
     /// everyone is ready. Who is in the band lives in <see cref="OvershellSession"/>, the card and join slot
     /// views in <see cref="OvershellStrip"/>, and what each card shows in its <see cref="CardController"/>.
+    /// The strip is set up on Awake or on the first Open, whichever comes first, because a host on the same
+    /// GameObject can open the overshell from its own OnEnable before this component's Awake runs.
+    /// On difficulty select the strip listens to its own pushed navigation scheme; everywhere else it intercepts
+    /// menu input so players can work their cards without the menu behind reacting.
     /// </summary>
     public sealed class OvershellMenu : MonoBehaviour
     {
@@ -50,9 +54,6 @@ namespace YARG.Menu.Overshell
         private Tween _startDelay;
         private NavigationScheme _scheme;
 
-        /// <summary>
-        /// True while the band strip is showing, on the difficulty select menu or everywhere.
-        /// </summary>
         public bool IsOpen => _session.IsOpen;
 
         private void Awake()
@@ -67,14 +68,14 @@ namespace YARG.Menu.Overshell
 
         private void OnDisable()
         {
-            CancelStartDelay();
+            CancelSongStart();
             Unsubscribe();
         }
 
         private void OnDestroy()
         {
             _session.ColumnsChanged -= OnSessionColumnsChanged;
-            CancelStartDelay();
+            CancelSongStart();
             Unsubscribe();
         }
 
@@ -89,10 +90,64 @@ namespace YARG.Menu.Overshell
             _strip.Refit();
         }
 
-        /// <summary>
-        /// Sets up the strip once. A host on the same GameObject can open the overshell from its own OnEnable,
-        /// which may run before this component's Awake.
-        /// </summary>
+        public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,
+            Action startSong, Action exitMenu)
+        {
+            _startSong = startSong;
+            _exitMenu = exitMenu;
+
+            ShowStrip(ringTemplate);
+            ShowFooter();
+            _session.Open(songs, currentSong, isCareer, isEverywhere: false, canEngage: null);
+
+            _scheme = CreateBandScheme();
+            _ = Navigator.Instance.PushScheme(_scheme);
+
+            Subscribe();
+        }
+
+        public void OpenEverywhere(Func<bool> canEngage)
+        {
+            ShowStrip(ringTemplate: null);
+            HideFooter();
+            _session.Open(songs: null, currentSong: null, isCareer: false, isEverywhere: true,
+                canEngage: canEngage);
+
+            Subscribe();
+        }
+
+        public void SetHidden(bool hidden)
+        {
+            if (!_session.SetHidden(hidden))
+            {
+                return;
+            }
+
+            bool visible = !hidden;
+            _strip.SetVisible(visible);
+        }
+
+        public void Close()
+        {
+            if (!_session.IsOpen)
+            {
+                return;
+            }
+
+            bool wasEverywhere = _session.IsEverywhere;
+            CancelSongStart();
+            Unsubscribe();
+
+            _session.Close();
+            _strip.Clear();
+            HideFooter();
+
+            if (!wasEverywhere)
+            {
+                Navigator.Instance.PopScheme();
+            }
+        }
+
         private void EnsureInitialized()
         {
             if (_strip != null)
@@ -107,91 +162,44 @@ namespace YARG.Menu.Overshell
             _session.ColumnsChanged += OnSessionColumnsChanged;
         }
 
-        /// <summary>
-        /// Opens the band strip on the difficulty select menu. <paramref name="startSong"/> runs once every player
-        /// is ready and the cards have slid away, and <paramref name="exitMenu"/> runs when a player backs out of
-        /// the menu.
-        /// </summary>
-        public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,
-            Action startSong, Action exitMenu)
-        {
-            _startSong = startSong;
-            _exitMenu = exitMenu;
-
-            OpenSession(songs, currentSong, isCareer, ringTemplate, isEverywhere: false, canEngage: null);
-
-            _scheme = CreateBandScheme();
-            _ = Navigator.Instance.PushScheme(_scheme);
-
-            Subscribe();
-        }
-
-        /// <summary>
-        /// Opens the collapsed band strip on a regular menu. <paramref name="canEngage"/> says whether players can
-        /// open their cards right now.
-        /// </summary>
-        public void OpenEverywhere(Func<bool> canEngage)
-        {
-            OpenSession(songs: null, currentSong: null, isCareer: false, ringTemplate: null, isEverywhere: true,
-                canEngage: canEngage);
-            Subscribe();
-        }
-
-        /// <summary>
-        /// Hides or shows the everywhere strip, cancelling joins and closing the profile picker when hidden.
-        /// </summary>
-        public void SetHidden(bool hidden)
-        {
-            if (!_session.SetHidden(hidden))
-            {
-                return;
-            }
-
-            _strip.SetVisible(!hidden);
-        }
-
-        /// <summary>
-        /// Closes the strip, destroys every card, and stops listening for players.
-        /// </summary>
-        public void Close()
-        {
-            if (!_session.IsOpen)
-            {
-                return;
-            }
-
-            bool wasEverywhere = _session.IsEverywhere;
-            CancelStartDelay();
-            Unsubscribe();
-
-            _session.Close();
-            _strip.Clear();
-            _footer.gameObject.SetActive(false);
-            ShowFooterBackground(false);
-
-            if (!wasEverywhere)
-            {
-                Navigator.Instance.PopScheme();
-            }
-        }
-
-        private void OpenSession(List<SongEntry> songs, SongEntry currentSong, bool isCareer,
-            DifficultyRing ringTemplate, bool isEverywhere, Func<bool> canEngage)
+        private void ShowStrip(DifficultyRing ringTemplate)
         {
             EnsureInitialized();
 
             _joinSlot.gameObject.SetActive(false);
             _strip.Show(ringTemplate);
-            _footer.gameObject.SetActive(!isEverywhere);
-            ShowFooterBackground(!isEverywhere);
-
-            _session.Open(songs, currentSong, isCareer, isEverywhere, canEngage);
         }
 
-        /// <summary>
-        /// Attaches the player listeners and the input route for the open mode: the everywhere strip intercepts
-        /// menu input, while difficulty select listens to its own pushed scheme. Safe to call more than once.
-        /// </summary>
+        private void ShowFooter()
+        {
+            _footer.gameObject.SetActive(true);
+
+            if (_footerBackground == null)
+            {
+                return;
+            }
+
+            _footerBackground.gameObject.SetActive(true);
+
+            if (HelpBar.Instance == null)
+            {
+                return;
+            }
+
+            var helpBar = (RectTransform) HelpBar.Instance.transform;
+            _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, helpBar.rect.height);
+        }
+
+        private void HideFooter()
+        {
+            _footer.gameObject.SetActive(false);
+
+            if (_footerBackground != null)
+            {
+                _footerBackground.gameObject.SetActive(false);
+            }
+        }
+
         private void Subscribe()
         {
             if (!_session.IsOpen)
@@ -225,7 +233,6 @@ namespace YARG.Menu.Overshell
         private void Unsubscribe()
         {
             InputManager.RemoveUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
-
             PlayerContainer.PlayerAdded -= OnPlayerAdded;
             PlayerContainer.PlayerRemoved -= OnPlayerRemoved;
 
@@ -239,29 +246,36 @@ namespace YARG.Menu.Overshell
             navigator.RemoveInputInterceptor(InterceptEverywhereInput);
         }
 
-        /// <summary>
-        /// The one place the menu follows the session: syncs the strip, updates the footer and Confirm prompt, and
-        /// starts the song once everyone is ready.
-        /// </summary>
         private void OnSessionColumnsChanged(ColumnsChange change)
         {
             _strip.Sync(change);
-            UpdateStatus();
-            if (_session.IsEveryoneReady)
+
+            var status = _session.GetStatus();
+            UpdateStatus(status);
+            if (status.IsEveryoneReady)
             {
                 StartSong();
             }
         }
 
-        private void UpdateStatus()
+        private void UpdateStatus(BandStatus status)
         {
-            _footer.text = _session.IsNobodyPlaying
+            _footer.text = status.IsNobodyPlaying
                 ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
                 : string.Empty;
 
-            bool greenStateChanged = _scheme != null
-                && _scheme.SetActionDisabled(MenuAction.Green, _session.IsGreenDisabled);
-            if (greenStateChanged && HelpBar.Instance != null)
+            if (_scheme == null)
+            {
+                return;
+            }
+
+            bool greenStateChanged = _scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
+            if (!greenStateChanged)
+            {
+                return;
+            }
+
+            if (HelpBar.Instance != null)
             {
                 HelpBar.Instance.RefreshDisabledActions(_scheme);
             }
@@ -271,16 +285,24 @@ namespace YARG.Menu.Overshell
         {
             return new NavigationScheme(new()
             {
-                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
-                    ctx => CardForPlayerOrFocus(ctx.Player)?.NavigateVertical(-1, ctx.IsRepeat)),
-                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down",
-                    ctx => CardForPlayerOrFocus(ctx.Player)?.NavigateVertical(1, ctx.IsRepeat)),
+                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up", OnUp),
+                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down", OnDown),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", OnConfirm),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", OnBack),
             }, allowsMusicPlayer: false)
             {
                 AllowsRestrictedPlayers = true,
             };
+        }
+
+        private void OnUp(NavigationContext context)
+        {
+            CardForPlayerOrFocus(context.Player)?.NavigateVertical(-1, context.IsRepeat);
+        }
+
+        private void OnDown(NavigationContext context)
+        {
+            CardForPlayerOrFocus(context.Player)?.NavigateVertical(1, context.IsRepeat);
         }
 
         private void OnConfirm(NavigationContext context)
@@ -291,7 +313,12 @@ namespace YARG.Menu.Overshell
             }
 
             var card = CardForPlayerOrFocus(context.Player);
-            if (card != null && !card.Expand())
+            if (card == null)
+            {
+                return;
+            }
+
+            if (!card.Expand())
             {
                 card.Confirm();
             }
@@ -305,8 +332,8 @@ namespace YARG.Menu.Overshell
             }
 
             var card = CardForPlayerOrFocus(context.Player);
-            bool isAtTopLevel = card == null || card.IsAtTopLevel;
-            if (!isAtTopLevel)
+            bool isInsideCard = card != null && !card.Model.IsAtTopLevel;
+            if (isInsideCard)
             {
                 card.Back();
                 return;
@@ -346,8 +373,8 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            bool isSharedNavigation = context.Player == null;
-            if (isSharedNavigation && _strip.HasCards)
+            bool isSharedInput = context.Player == null;
+            if (isSharedInput && _strip.HasCards)
             {
                 _session.MoveFocus(direction);
             }
@@ -355,12 +382,14 @@ namespace YARG.Menu.Overshell
 
         private bool InterceptEverywhereInput(NavigationContext context)
         {
-            if (_session.IsHidden || !_session.CanEngage)
+            bool canUseStrip = !_session.IsHidden && _session.CanEngage;
+            if (!canUseStrip)
             {
                 return false;
             }
 
-            var card = _strip.CardOf(_session.FindColumn(context.Player));
+            var column = _session.FindColumn(context.Player);
+            var card = _strip.CardOf(column);
             if (card == null)
             {
                 return BlocksMenuExit(context.Action);
@@ -368,51 +397,40 @@ namespace YARG.Menu.Overshell
 
             if (context.Action == MenuAction.Start)
             {
-                return HandleEverywhereStart(card);
-            }
-
-            if (!card.IsExpanded)
-            {
-                return HandleCollapsedEverywhereCard(card, context);
-            }
-
-            DispatchEverywhereAction(card, context);
-            return true;
-        }
-
-        /// <summary>
-        /// Opens a collapsed card with Green for a player who can't control menus. Otherwise the input only stops
-        /// the menu behind from confirming or backing out while a column is open.
-        /// </summary>
-        private bool HandleCollapsedEverywhereCard(CardController card, NavigationContext context)
-        {
-            bool openWithGreen = !context.Player.Profile.CanControlMenus && context.Action == MenuAction.Green;
-            if (!openWithGreen)
-            {
-                return BlocksMenuExit(context.Action);
-            }
-
-            card.Expand();
-            return true;
-        }
-
-        /// <summary>
-        /// True when the input is a Green or Red press the menu behind the strip must not get, because a
-        /// controller player has a column open.
-        /// </summary>
-        private bool BlocksMenuExit(MenuAction action)
-        {
-            return IsMenuExitAction(action) && _session.AnyEverywhereColumnOpen();
-        }
-
-        private bool HandleEverywhereStart(CardController card)
-        {
-            if (card.IsJoining)
-            {
+                ToggleEverywhereCard(card);
                 return true;
             }
 
-            if (card.IsExpanded)
+            if (card.Model.IsExpanded)
+            {
+                DispatchExpandedCardAction(card, context);
+                return true;
+            }
+
+            bool opensWithGreen = !context.Player.Profile.CanControlMenus && context.Action == MenuAction.Green;
+            if (opensWithGreen)
+            {
+                card.Expand();
+                return true;
+            }
+
+            return BlocksMenuExit(context.Action);
+        }
+
+        private bool BlocksMenuExit(MenuAction action)
+        {
+            bool isMenuExit = action is MenuAction.Green or MenuAction.Red;
+            return isMenuExit && _session.AnyEverywhereColumnOpen();
+        }
+
+        private static void ToggleEverywhereCard(CardController card)
+        {
+            if (card.Model.IsJoining)
+            {
+                return;
+            }
+
+            if (card.Model.IsExpanded)
             {
                 card.Back();
             }
@@ -420,11 +438,9 @@ namespace YARG.Menu.Overshell
             {
                 card.Expand();
             }
-
-            return true;
         }
 
-        private static void DispatchEverywhereAction(CardController card, NavigationContext context)
+        private static void DispatchExpandedCardAction(CardController card, NavigationContext context)
         {
             switch (context.Action)
             {
@@ -449,14 +465,10 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static bool IsMenuExitAction(MenuAction action)
-        {
-            return action is MenuAction.Green or MenuAction.Red;
-        }
-
         private CardController CardForPlayerOrFocus(YargPlayer player)
         {
-            return _strip.CardOf(_session.ColumnFor(player));
+            var column = _session.ColumnFor(player);
+            return _strip.CardOf(column);
         }
 
         private bool OnUnclaimedDevicePressed(InputDevice device)
@@ -475,24 +487,6 @@ namespace YARG.Menu.Overshell
             _session.RemoveExternalPlayer(player);
         }
 
-        private void ShowFooterBackground(bool show)
-        {
-            if (_footerBackground == null)
-            {
-                return;
-            }
-
-            _footerBackground.gameObject.SetActive(show);
-
-            if (!show || HelpBar.Instance == null)
-            {
-                return;
-            }
-
-            var helpBar = (RectTransform) HelpBar.Instance.transform;
-            _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, helpBar.rect.height);
-        }
-
         private void StartSong()
         {
             if (_session.IsStartingSong)
@@ -504,25 +498,23 @@ namespace YARG.Menu.Overshell
             _startInputBlocker = Navigator.Instance.PushInputBlocker();
             _strip.SlideOut();
 
-            _startDelay = DOVirtual.DelayedCall(StripAnimator.SLIDE_SECONDS, () =>
-                {
-                    _startDelay = null;
-                    ReleaseStartInputBlocker();
-                    _startSong();
-                })
+            _startDelay = DOVirtual.DelayedCall(StripAnimator.SLIDE_SECONDS, OnStartDelayElapsed)
                 .SetUpdate(true)
                 .SetLink(gameObject);
         }
 
-        private void CancelStartDelay()
+        private void OnStartDelayElapsed()
+        {
+            _startDelay = null;
+            CancelSongStart();
+            _startSong();
+        }
+
+        private void CancelSongStart()
         {
             _startDelay?.Kill();
             _startDelay = null;
-            ReleaseStartInputBlocker();
-        }
 
-        private void ReleaseStartInputBlocker()
-        {
             _startInputBlocker?.Dispose();
             _startInputBlocker = null;
         }

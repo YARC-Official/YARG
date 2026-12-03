@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using YARG.Core;
 using YARG.Core.Extensions;
@@ -9,13 +8,14 @@ using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.ProfileList;
-using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// Runs one band card: decides what each submenu shows, hands that to the card view, and reacts when the
-    /// player uses it. Rules that involve other players go through <see cref="OvershellSession"/>.
+    /// player uses it. Rules that involve other players go through <see cref="OvershellSession"/>. A card that
+    /// is not seated, such as the in-use profile picker, passes its own handlers for choosing a profile and
+    /// for leaving instead of using the session's.
     /// </summary>
     internal sealed class CardController
     {
@@ -28,7 +28,6 @@ namespace YARG.Menu.Overshell
         private const int PRO_GUITAR_RING_GROUP = -3;
         private const int PRO_BASS_RING_GROUP = -4;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
-        private static readonly Color CAPTION_COLOR = new Color32(0xAA, 0xB8, 0xCC, 0xFF);
 
         private readonly OvershellSession _session;
         private readonly Func<float> _getMaxCardHeight;
@@ -41,28 +40,14 @@ namespace YARG.Menu.Overshell
         private readonly Action _leave;
 
         private ColumnState _builtState;
-        private string _restoreFocusKey;
         private CardMenuItem _editingItem;
         private CardMenuItem _readyItem;
-        private CardMenuItem _difficultyItem;
         private CardMenuItem _moveLeftItem;
         private CardMenuItem _moveRightItem;
 
         public OvershellColumnModel Model { get; }
         public OvershellColumn View { get; }
-        public ColumnState State => Model.State;
-        public bool IsJoining => Model.IsJoining;
-        public bool IsExpanded => Model.IsExpanded;
-        public bool IsAtTopLevel => Model.IsAtTopLevel;
 
-        private YargPlayer Player => Model.Player;
-        private bool IsReady => Model.IsReady;
-
-        /// <summary>
-        /// Creates the card for a seated column. A card that is not seated, such as the in-use profile picker,
-        /// passes <paramref name="chooseProfile"/> and <paramref name="leave"/> to handle its profile rows and
-        /// cancel instead of the session.
-        /// </summary>
         public CardController(OvershellSession session, OvershellColumnModel model, OvershellColumn view,
             Func<float> getMaxCardHeight, DifficultyRing ringTemplate = null,
             Action<YargProfile> chooseProfile = null, Action leave = null)
@@ -72,77 +57,37 @@ namespace YARG.Menu.Overshell
             _ringTemplate = ringTemplate;
             _chooseProfile = chooseProfile ?? ChooseProfile;
             _leave = leave ?? Leave;
+            _settingsRows = new SettingsRows(_content, session, model);
             Model = model;
             View = view;
 
             view.Clicked += OnClicked;
             view.SelectionChanged += OnSelectionChanged;
             model.RebuildRequested += Rebuild;
-
-            _settingsRows = new SettingsRows(_content,
-                (key, title, choices) => _session.PushView(Model, ColumnState.SettingOptions, key, title, choices),
-                mode => _session.ChangeInputMode(Model, mode));
         }
 
-        /// <summary>
-        /// Builds the current screen again and shows it, keeping the selection if the screen did not change.
-        /// </summary>
         public void Rebuild()
         {
-            int? previousRowIndex = View.SelectedIndex;
-            bool sameState = _builtState == State;
+            var state = Model.State;
+            bool isSameScreen = _builtState == state;
+            int? rowIndexToRestore = isSameScreen ? View.SelectedIndex : null;
+            string restoreFocusKey = isSameScreen ? null : Model.RestoreFocusKey;
 
             _editingItem = null;
-            _restoreFocusKey = sameState ? null : Model.ViewStack.RestoreFocusKey;
-            BuildContent();
+            BuildContent(state, restoreFocusKey);
+            _builtState = state;
 
-            _builtState = State;
-
-            int? rowIndexToRestore = sameState ? previousRowIndex : null;
-            bool resetScroll = !sameState;
+            bool resetScroll = !isSameScreen;
             View.Show(_content, rowIndexToRestore, resetScroll);
             FitRows();
         }
 
-        /// <summary>
-        /// Sizes the card to its rows, up to the height of the band area.
-        /// </summary>
         public void FitRows()
         {
-            View.Fit(Model.IsCollapsed, _getMaxCardHeight());
+            float maxCardHeight = _getMaxCardHeight();
+            View.Fit(Model.IsCollapsed, maxCardHeight);
         }
 
-        private void ChooseProfile(YargProfile profile)
-        {
-            if (_session.ChooseJoinProfile(Model, profile))
-            {
-                CompleteJoin();
-            }
-        }
-
-        private void Leave()
-        {
-            _session.Disconnect(Model);
-        }
-
-        /// <summary>
-        /// Shows the card once the player has a profile.
-        /// </summary>
-        private void CompleteJoin()
-        {
-            if (_session.IsEverywhere)
-            {
-                RebuildFromCurrentTop();
-            }
-            else
-            {
-                Rebuild();
-            }
-        }
-
-        /// <summary>
-        /// Opens a collapsed overshell card. Returns false if the card was already open.
-        /// </summary>
         public bool Expand()
         {
             if (!Model.TryExpand())
@@ -154,34 +99,29 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        /// <summary>
-        /// Uses the selected row, or starts and stops editing it if it is a number.
-        /// </summary>
         public void Confirm()
         {
             var selected = View.SelectedItem;
-            if (selected is { Kind: CardMenuItemKind.Stepper })
+            bool isStepper = selected?.Kind == CardMenuItemKind.Stepper;
+            if (!isStepper)
             {
-                if (!StopEditing())
-                {
-                    _editingItem = selected;
-                    View.SetEditing(selected, true);
-                }
-
+                View.ConfirmSelection();
                 return;
             }
 
-            View.ConfirmSelection();
+            if (!StopEditing())
+            {
+                _editingItem = selected;
+                View.SetEditing(selected, true);
+            }
         }
 
-        /// <summary>
-        /// Moves the selection up or down, or changes the number being edited.
-        /// </summary>
         public void NavigateVertical(int direction, bool isRepeat)
         {
             if (_editingItem != null)
             {
-                View.Step(_editingItem, -direction);
+                int stepDirection = -direction;
+                View.Step(_editingItem, stepDirection);
                 return;
             }
 
@@ -195,13 +135,11 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        /// <summary>
-        /// Changes the selected number with left and right. Returns false if the selected row is not a number.
-        /// </summary>
         public bool AdjustSelection(int direction)
         {
             var selected = View.SelectedItem;
-            if (selected is not { Kind: CardMenuItemKind.Stepper })
+            bool isStepper = selected?.Kind == CardMenuItemKind.Stepper;
+            if (!isStepper)
             {
                 return false;
             }
@@ -210,9 +148,6 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        /// <summary>
-        /// Goes back one step: stops editing, closes a submenu, unreadies, collapses, or leaves the band.
-        /// </summary>
         public void Back()
         {
             if (StopEditing())
@@ -220,51 +155,76 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            bool isFirstScreen = State == ColumnState.ProfilePicker ||
-                (State == ColumnState.Instrument && Model.ViewStack.Depth == 0);
-            if (isFirstScreen)
+            switch (Model.State)
             {
-                _leave();
+                case ColumnState.ProfilePicker:
+                case ColumnState.Instrument when Model.Depth == 0:
+                    _leave();
+                    break;
+                case ColumnState.Main:
+                    BackFromMain();
+                    break;
+                case ColumnState.SittingOut:
+                    OpenInstrumentPicker();
+                    break;
+                default:
+                    PopView();
+                    break;
+            }
+        }
+
+        private void BackFromMain()
+        {
+            if (Model.IsReady)
+            {
+                ToggleReady();
+            }
+            else if (Model.TryCollapse())
+            {
+                View.SlideDownAndCollapse(Rebuild);
+            }
+        }
+
+        private void ChooseProfile(YargProfile profile)
+        {
+            if (!_session.ChooseJoinProfile(Model, profile))
+            {
                 return;
             }
 
-            if (State == ColumnState.Main)
+            if (_session.IsEverywhere)
             {
-                if (IsReady)
-                {
-                    ToggleReady();
-                }
-                else if (Model.TryCollapse())
-                {
-                    View.SlideDownAndCollapse(Rebuild);
-                }
-
-                return;
+                RebuildFromCurrentTop();
             }
-
-            if (State == ColumnState.SittingOut)
+            else
             {
-                _session.OpenInstrumentPicker(Model, canCancel: true);
-                return;
+                Rebuild();
             }
+        }
 
+        private void Leave()
+        {
+            _session.Disconnect(Model);
+        }
+
+        private void PopView()
+        {
             _session.PopView(Model);
+        }
+
+        private void OpenInstrumentPicker()
+        {
+            _session.OpenInstrumentPicker(Model, canCancel: true);
         }
 
         private void ToggleReady()
         {
-            if (_session.ToggleReady(Model))
+            if (!_session.ToggleReady(Model))
             {
-                ApplyReadyVisuals();
+                return;
             }
-        }
 
-        /// <summary>
-        /// Shows the card after the player's state changed between ready and not ready.
-        /// </summary>
-        private void ApplyReadyVisuals()
-        {
-            if (IsReady)
+            if (Model.IsReady)
             {
                 View.SlideDownAndCollapse(Rebuild);
                 return;
@@ -277,14 +237,12 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        /// <summary>
-        /// Rebuilds the card, then slides it up from where its top edge was before.
-        /// </summary>
         private void RebuildFromCurrentTop()
         {
             float top = View.TopEdge;
             Rebuild();
-            View.RiseFrom(top - View.Card.rect.height);
+            float riseStart = top - View.Card.rect.height;
+            View.RiseFrom(riseStart);
         }
 
         private bool StopEditing()
@@ -306,7 +264,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (State != ColumnState.Main)
+            if (Model.State != ColumnState.Main)
             {
                 if (onHeader)
                 {
@@ -316,7 +274,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (IsReady)
+            if (Model.IsReady)
             {
                 ToggleReady();
                 return;
@@ -333,13 +291,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        /// <summary>
-        /// Closes whatever screen the card is on: cancels the profile picker, or collapses an overshell card
-        /// from any submenu.
-        /// </summary>
         private void CloseFromHeader()
         {
-            if (State == ColumnState.ProfilePicker)
+            if (Model.State == ColumnState.ProfilePicker)
             {
                 CancelProfilePicker();
                 return;
@@ -356,7 +310,7 @@ namespace YARG.Menu.Overshell
 
         private void OnSelectionChanged(CardMenuItem selected, bool fromMouse)
         {
-            if (_editingItem != null && selected != _editingItem)
+            if (selected != _editingItem)
             {
                 StopEditing();
             }
@@ -367,15 +321,21 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void BuildContent()
+        private void BuildContent(ColumnState state, string restoreFocusKey)
         {
             _content.Clear();
             _readyItem = null;
-            _difficultyItem = null;
             _moveLeftItem = null;
             _moveRightItem = null;
 
-            switch (State)
+            bool isChoosingProfile = state is ColumnState.ProfilePicker or ColumnState.BotPicker;
+            if (!isChoosingProfile)
+            {
+                _content.HeaderProfile = Model.Player.Profile;
+                _content.IsHeaderReady = Model.IsReady;
+            }
+
+            switch (state)
             {
                 case ColumnState.ProfilePicker:
                     BuildProfilePicker();
@@ -418,28 +378,18 @@ namespace YARG.Menu.Overshell
                     break;
             }
 
-            if (_content.DefaultItem == null && IsReady)
+            if (restoreFocusKey == null)
             {
-                _content.DefaultItem = _readyItem;
+                return;
             }
 
-            _content.DefaultItem ??= _difficultyItem;
-        }
-
-        private void SetPlayerHeading()
-        {
-            _content.HeaderProfile = Player.Profile;
-            _content.IsHeaderReady = Model.IsReady;
-        }
-
-        private void PopView()
-        {
-            _session.PopView(Model);
-        }
-
-        private void OpenInstrumentPicker()
-        {
-            _session.OpenInstrumentPicker(Model, canCancel: true);
+            foreach (var item in _content.Items)
+            {
+                if (item.FocusKey == restoreFocusKey)
+                {
+                    _content.DefaultItem = item;
+                }
+            }
         }
 
         private void BuildProfilePicker()
@@ -457,11 +407,11 @@ namespace YARG.Menu.Overshell
                 string key = nameof(ColumnState.BotPicker);
                 var botsRow = _content.Add(CardMenuItem.Button(Localize.Key("Menu.ProfileList.Bots"),
                     () => _session.PushView(Model, ColumnState.BotPicker, key)));
+                botsRow.FocusKey = key;
 
-                bool isReturningFromBots = _restoreFocusKey == key;
-                bool isCurrentBot = Player != null && Player.Profile.IsBot;
-                bool shouldFocusCurrentBot = isCurrentBot && _content.DefaultItem == null;
-                if (isReturningFromBots || shouldFocusCurrentBot)
+                bool isCurrentBot = Model.Player?.Profile.IsBot == true;
+                bool isPersonFocused = _content.DefaultItem != null;
+                if (isCurrentBot && !isPersonFocused)
                 {
                     _content.DefaultItem = botsRow;
                 }
@@ -499,14 +449,12 @@ namespace YARG.Menu.Overshell
 
         private void AddProfileRow(YargProfile profile)
         {
-            bool isCurrent = Player != null && profile == Player.Profile;
-
-            Action choose = () => _chooseProfile(profile);
-            var row = _content.Add(CardMenuItem.Button(profile.Name, choose));
+            var row = _content.Add(CardMenuItem.Button(profile.Name, () => _chooseProfile(profile)));
             row.Style = CardRowStyle.Profile;
             row.Height = OvershellColumn.PROFILE_ROW_HEIGHT;
             row.Avatar = profile;
 
+            bool isCurrent = profile == Model.Player?.Profile;
             if (isCurrent)
             {
                 row.TextColor = OvershellColumn.READY_COLOR;
@@ -516,22 +464,22 @@ namespace YARG.Menu.Overshell
 
         private void BuildMain()
         {
-            var profile = Player.Profile;
-
-            SetPlayerHeading();
-
             if (Model.IsCollapsed)
             {
                 return;
             }
 
-            if (_session.IsEverywhere)
+            if (!_session.IsEverywhere)
             {
-                AddSettingsEntryRow();
-                AddPositionRow();
-                AddDropOutRow();
-                return;
+                AddSongRows();
             }
+
+            AddBandRows();
+        }
+
+        private void AddSongRows()
+        {
+            var profile = Model.Player.Profile;
 
             if (Model.MissingDevice != MissingDevice.None)
             {
@@ -542,7 +490,7 @@ namespace YARG.Menu.Overshell
             }
 
             AddReadyRow();
-            AddInstrumentRow();
+            AddInstrumentRow(profile);
             AddDifficultyRow(profile);
 
             bool hasHarmonyParts = profile.CurrentInstrument == Instrument.Harmony && _session.MaxHarmonyPartCount > 1;
@@ -552,6 +500,10 @@ namespace YARG.Menu.Overshell
             }
 
             AddAdjustmentsRow(profile);
+        }
+
+        private void AddBandRows()
+        {
             AddSettingsEntryRow();
             AddPositionRow();
             AddDropOutRow();
@@ -563,99 +515,16 @@ namespace YARG.Menu.Overshell
             string label = Localize.Key("Menu.DifficultySelect.Band", readyKey);
             _readyItem = _content.Add(CardMenuItem.Button(label, ToggleReady));
             _readyItem.Style = CardRowStyle.Ready;
-        }
 
-        private void AddDifficultyRow(YargProfile profile)
-        {
-            bool canPickDifficulty = !Model.IsReady && Model.Difficulties.Count > 0;
-            string header = Localize.Key("Menu.DifficultySelect.Difficulty");
-            string body = profile.CurrentDifficulty.ToLocalizedName();
-            var difficulty = AddStateRow(header, body, ColumnState.Difficulty, canPickDifficulty);
-            if (canPickDifficulty)
+            if (Model.IsReady)
             {
-                _difficultyItem = difficulty;
+                _content.DefaultItem = _readyItem;
             }
         }
 
-        private void AddHarmonyPartRow(YargProfile profile)
+        private void AddInstrumentRow(YargProfile profile)
         {
-            int partNumber = profile.HarmonyIndex + 1;
-            string label = Localize.KeyFormat("Menu.DifficultySelect.Band.Part", partNumber);
-            bool canChangePart = !Model.IsReady;
-            _content.Add(CardMenuItem.Button(label, () => _session.CycleHarmonyPart(Model), canChangePart));
-        }
-
-        private void AddAdjustmentsRow(YargProfile profile)
-        {
-            string header = Localize.Key("Menu.DifficultySelect.Adjustments");
-            string adjustments = PlayerSelectionRules.BuildAdjustmentsSummary(profile, Model.Modifiers,
-                Model.ExcusableModifiers, out int optionCount);
-            bool canAdjust = !Model.IsReady;
-            float height = MultiLineHeight(optionCount);
-            AddStateRow(header, adjustments, ColumnState.Adjustments, canAdjust, height);
-        }
-
-        private void AddDropOutRow()
-        {
-            var dropOut = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.DropOut"),
-                _leave));
-            dropOut.Style = CardRowStyle.Small;
-        }
-
-        private void AddPositionRow()
-        {
-            var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Position"),
-                () => _session.PushView(Model, ColumnState.Position, nameof(ColumnState.Position))));
-            if (_restoreFocusKey == nameof(ColumnState.Position))
-            {
-                _content.DefaultItem = row;
-            }
-        }
-
-        private void AddSettingsEntryRow()
-        {
-            var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Settings"),
-                () => _session.PushView(Model, ColumnState.Settings, nameof(ColumnState.Settings)), !Model.IsReady));
-            if (_restoreFocusKey == nameof(ColumnState.Settings))
-            {
-                _content.DefaultItem = row;
-            }
-        }
-
-        private void BuildPosition()
-        {
-            SetPlayerHeading();
-
-            _moveLeftItem = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
-                () => MoveColumn(-1), _session.CanMoveColumn(Model, -1)));
-            _moveRightItem = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
-                () => MoveColumn(1), _session.CanMoveColumn(Model, 1)));
-
-            _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
-        }
-
-        private void MoveColumn(int direction)
-        {
-            if (!_session.MoveColumn(Model, direction))
-            {
-                return;
-            }
-
-            Rebuild();
-
-            var sameWay = direction < 0 ? _moveLeftItem : _moveRightItem;
-            var otherWay = direction < 0 ? _moveRightItem : _moveLeftItem;
-            bool canMoveSameWayAgain = _session.CanMoveColumn(Model, direction);
-            View.TrySelect(canMoveSameWayAgain ? sameWay : otherWay);
-        }
-
-        private void AddInstrumentRow()
-        {
-            var profile = Player.Profile;
-            var song = _session.CurrentSong;
-            var unblockedInstruments =
-                _session.Instruments.Where(instrument => _session.GetInstrumentBlocker(Model, instrument, out _) == null);
-            var instruments = CollapseSharedDifficultyInstruments(unblockedInstruments, profile.CurrentInstrument);
+            var instruments = CollectRingInstruments(profile.CurrentInstrument);
             bool showRings = _ringTemplate != null && instruments.Count > 0;
 
             float height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
@@ -664,10 +533,12 @@ namespace YARG.Menu.Overshell
                 height += DifficultyItemRings.RingRowHeight(DifficultyItemRings.INSTRUMENT_RING_SIZE, instruments.Count);
             }
 
+            string header = Localize.Key("Menu.DifficultySelect.Instrument");
             string displayName = PlayerSelectionRules.GetInstrumentDisplayName(
                 profile.CurrentInstrument, profile.GameMode);
-            var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Instrument"),
-                displayName, OpenInstrumentPicker, !Model.IsReady));
+            bool canChangeInstrument = !Model.IsReady;
+            var row = _content.Add(CardMenuItem.Button(header, displayName, OpenInstrumentPicker,
+                canChangeInstrument));
             row.Height = height;
 
             if (showRings)
@@ -675,36 +546,34 @@ namespace YARG.Menu.Overshell
                 row.RingTemplate = _ringTemplate;
                 row.RingInstruments = instruments;
                 row.RingCurrent = profile.CurrentInstrument;
-                row.RingSong = song;
+                row.RingSong = _session.CurrentSong;
             }
         }
 
-        private static List<Instrument> CollapseSharedDifficultyInstruments(IEnumerable<Instrument> instruments,
-            Instrument currentInstrument)
+        private List<Instrument> CollectRingInstruments(Instrument currentInstrument)
         {
             var ringInstruments = new List<Instrument>();
-            var seenGroupKeys = new HashSet<int>();
+            var ringIndexByGroup = new Dictionary<int, int>();
 
-            foreach (var instrument in instruments)
+            foreach (var instrument in _session.Instruments)
             {
-                int groupKey = GetRingGroupKey(instrument);
-                bool isFirstInGroup = seenGroupKeys.Add(groupKey);
-                if (isFirstInGroup)
+                if (_session.GetInstrumentBlocker(Model, instrument, out _) != null)
                 {
+                    continue;
+                }
+
+                int groupKey = GetRingGroupKey(instrument);
+                if (!ringIndexByGroup.TryGetValue(groupKey, out int ringIndex))
+                {
+                    ringIndexByGroup.Add(groupKey, ringInstruments.Count);
                     ringInstruments.Add(instrument);
                     continue;
                 }
 
-                if (instrument != currentInstrument)
-                {
-                    continue;
-                }
-
                 // The player's own instrument represents its group, replacing whichever member came first.
-                int groupIndex = ringInstruments.FindIndex(item => GetRingGroupKey(item) == groupKey);
-                if (groupIndex >= 0)
+                if (instrument == currentInstrument)
                 {
-                    ringInstruments[groupIndex] = currentInstrument;
+                    ringInstruments[ringIndex] = instrument;
                 }
             }
 
@@ -734,11 +603,93 @@ namespace YARG.Menu.Overshell
             };
         }
 
+        private void AddDifficultyRow(YargProfile profile)
+        {
+            bool canPickDifficulty = !Model.IsReady && Model.Difficulties.Count > 0;
+            string header = Localize.Key("Menu.DifficultySelect.Difficulty");
+            string body = profile.CurrentDifficulty.ToLocalizedName();
+            var row = AddStateRow(header, body, ColumnState.Difficulty, canPickDifficulty);
+
+            if (canPickDifficulty)
+            {
+                _content.DefaultItem = row;
+            }
+        }
+
+        private void AddHarmonyPartRow(YargProfile profile)
+        {
+            int partNumber = profile.HarmonyIndex + 1;
+            string label = Localize.KeyFormat("Menu.DifficultySelect.Band.Part", partNumber);
+            bool canChangePart = !Model.IsReady;
+            _content.Add(CardMenuItem.Button(label, () => _session.CycleHarmonyPart(Model), canChangePart));
+        }
+
+        private void AddAdjustmentsRow(YargProfile profile)
+        {
+            string header = Localize.Key("Menu.DifficultySelect.Adjustments");
+            string adjustments = PlayerSelectionRules.BuildAdjustmentsSummary(profile, Model.Modifiers,
+                Model.ExcusableModifiers, out int optionCount);
+            bool canAdjust = !Model.IsReady;
+            float height = OvershellColumn.TWO_LINE_ROW_HEIGHT + Mathf.Max(0, optionCount - 1) * MODIFIER_LINE_HEIGHT;
+            AddStateRow(header, adjustments, ColumnState.Adjustments, canAdjust, height);
+        }
+
+        private void AddSettingsEntryRow()
+        {
+            string key = nameof(ColumnState.Settings);
+            bool canOpenSettings = !Model.IsReady;
+            var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Settings"),
+                () => _session.PushView(Model, ColumnState.Settings, key), canOpenSettings));
+            row.FocusKey = key;
+        }
+
+        private void AddPositionRow()
+        {
+            string key = nameof(ColumnState.Position);
+            var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Position"),
+                () => _session.PushView(Model, ColumnState.Position, key)));
+            row.FocusKey = key;
+        }
+
+        private void AddDropOutRow()
+        {
+            var dropOut = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.DropOut"),
+                _leave));
+            dropOut.Style = CardRowStyle.Small;
+        }
+
+        private void BuildPosition()
+        {
+            bool canMoveLeft = _session.CanMoveColumn(Model, -1);
+            bool canMoveRight = _session.CanMoveColumn(Model, 1);
+            _moveLeftItem = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
+                () => MoveColumn(-1), canMoveLeft));
+            _moveRightItem = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
+                () => MoveColumn(1), canMoveRight));
+
+            AddDoneRow();
+        }
+
+        private void MoveColumn(int direction)
+        {
+            if (!_session.MoveColumn(Model, direction))
+            {
+                return;
+            }
+
+            Rebuild();
+
+            bool movedLeft = direction < 0;
+            var sameWay = movedLeft ? _moveLeftItem : _moveRightItem;
+            var otherWay = movedLeft ? _moveRightItem : _moveLeftItem;
+            bool canMoveSameWayAgain = _session.CanMoveColumn(Model, direction);
+            var next = canMoveSameWayAgain ? sameWay : otherWay;
+            View.TrySelect(next);
+        }
+
         private void BuildDifficultyPicker()
         {
-            SetPlayerHeading();
-
-            var current = Player.Profile.CurrentDifficulty;
+            var current = Model.Player.Profile.CurrentDifficulty;
             foreach (var difficulty in EnumExtensions<Difficulty>.Values)
             {
                 if (!Model.Difficulties.Contains(difficulty))
@@ -764,10 +715,9 @@ namespace YARG.Menu.Overshell
 
         private void BuildInstrumentPicker()
         {
-            var profile = Player.Profile;
-
-            SetPlayerHeading();
+            var profile = Model.Player.Profile;
             var song = _session.CurrentSong;
+            bool isFirstScreen = Model.Depth == 0;
 
             bool anyPlayable = false;
             foreach (var instrument in _session.Instruments)
@@ -783,34 +733,32 @@ namespace YARG.Menu.Overshell
                     () => _session.PickInstrument(Model, instrument)));
                 row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
 
-                if (instrument == profile.CurrentInstrument && Model.ViewStack.Depth > 0)
+                bool isCurrent = instrument == profile.CurrentInstrument;
+                if (isCurrent && !isFirstScreen)
                 {
                     _content.FocusItem = row;
                 }
             }
 
-            if (!anyPlayable)
+            if (anyPlayable)
             {
-                var label = _content.Add(CardMenuItem.Label(
-                    Localize.Key("Menu.DifficultySelect.Band.NoPlayableInstruments")));
-                label.WrapText = true;
-                label.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
+                return;
+            }
 
-                bool isFirstScreen = Model.ViewStack.Depth == 0;
-                if (isFirstScreen)
-                {
-                    AddSettingsEntryRow();
-                    AddPositionRow();
-                    AddDropOutRow();
-                }
+            var noInstruments = _content.Add(CardMenuItem.Label(
+                Localize.Key("Menu.DifficultySelect.Band.NoPlayableInstruments")));
+            noInstruments.WrapText = true;
+            noInstruments.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
+
+            if (isFirstScreen)
+            {
+                AddBandRows();
             }
         }
 
         private void BuildAdjustments()
         {
-            var profile = Player.Profile;
-
-            SetPlayerHeading();
+            var profile = Model.Player.Profile;
 
             AddStateRow(Localize.Key("Menu.DifficultySelect.Modifiers"),
                 PlayerSelectionRules.BuildModifierSummary(profile, Model.Modifiers, Model.ExcusableModifiers),
@@ -823,18 +771,17 @@ namespace YARG.Menu.Overshell
                     ColumnState.Accessibility);
             }
 
-            _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
+            AddDoneRow();
         }
 
         private void BuildModifiers()
         {
-            var profile = Player.Profile;
-
-            SetPlayerHeading();
+            var profile = Model.Player.Profile;
 
             foreach (var modifier in Model.Modifiers)
             {
-                if ((modifier & PlayerSelectionRules.ACCESSIBILITY_MODIFIERS) == 0)
+                bool isAccessibility = (modifier & PlayerSelectionRules.ACCESSIBILITY_MODIFIERS) != 0;
+                if (!isAccessibility)
                 {
                     AddModifierToggle(profile, modifier);
                 }
@@ -846,14 +793,12 @@ namespace YARG.Menu.Overshell
                     profile.OpenLaneDisplayType.ToLocalizedName(), ColumnState.OpenLane);
             }
 
-            _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
+            AddDoneRow();
         }
 
         private void BuildAccessibility()
         {
-            var profile = Player.Profile;
-
-            SetPlayerHeading();
+            var profile = Model.Player.Profile;
 
             if (PlayerSelectionRules.SupportsLeftyFlip(profile.GameMode))
             {
@@ -871,13 +816,14 @@ namespace YARG.Menu.Overshell
             foreach (var modifier in Model.Modifiers)
             {
                 bool isAccessibility = (modifier & PlayerSelectionRules.ACCESSIBILITY_MODIFIERS) != 0;
-                if (isAccessibility && modifier != Modifier.RangeCompress)
+                bool isRangeCompress = modifier == Modifier.RangeCompress;
+                if (isAccessibility && !isRangeCompress)
                 {
                     AddModifierToggle(profile, modifier);
                 }
             }
 
-            _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
+            AddDoneRow();
         }
 
         private void AddModifierToggle(YargProfile profile, Modifier modifier)
@@ -898,9 +844,7 @@ namespace YARG.Menu.Overshell
 
         private void BuildOpenLane()
         {
-            var profile = Player.Profile;
-
-            SetPlayerHeading();
+            var profile = Model.Player.Profile;
 
             foreach (var displayType in ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES)
             {
@@ -921,26 +865,23 @@ namespace YARG.Menu.Overshell
 
         private void BuildSittingOut()
         {
-            SetPlayerHeading();
+            bool canChooseInstrument = !Model.IsLocked;
             _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
-                OpenInstrumentPicker, !Model.IsLocked));
+                OpenInstrumentPicker, canChooseInstrument));
         }
 
         private void BuildSettings()
         {
-            SetPlayerHeading();
-            _settingsRows.AddAll(Player, _restoreFocusKey);
-
-            _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
+            _settingsRows.AddAll();
+            AddDoneRow();
         }
 
         private void BuildSettingOptions()
         {
-            SetPlayerHeading();
+            var title = _content.Add(CardMenuItem.Label(Model.SettingTitle));
+            title.WrapIfLong = true;
 
-            _content.Add(CardMenuItem.Label(Model.ViewStack.SettingTitle)).WrapIfLong = true;
-
-            foreach (var option in Model.ViewStack.SettingOptions)
+            foreach (var option in Model.SettingOptions)
             {
                 var row = _content.Add(CardMenuItem.Button(option.Label, () =>
                 {
@@ -957,6 +898,11 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void AddDoneRow()
+        {
+            _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
+        }
+
         private CardMenuItem AddStateRow(string header, string body, ColumnState state, bool enabled = true,
             float height = OvershellColumn.TWO_LINE_ROW_HEIGHT)
         {
@@ -964,17 +910,12 @@ namespace YARG.Menu.Overshell
             var row = _content.Add(CardMenuItem.Button(header, body,
                 () => _session.PushView(Model, state, key), enabled));
             row.Height = height;
-            if (enabled && _restoreFocusKey == key)
+            if (enabled)
             {
-                _content.DefaultItem = row;
+                row.FocusKey = key;
             }
 
             return row;
-        }
-
-        private static float MultiLineHeight(int lineCount)
-        {
-            return OvershellColumn.TWO_LINE_ROW_HEIGHT + Mathf.Max(0, lineCount - 1) * MODIFIER_LINE_HEIGHT;
         }
     }
 }
