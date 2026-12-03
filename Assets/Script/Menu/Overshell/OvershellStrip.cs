@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
-using UnityEngine.UI;
 using YARG.Core.Game;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
@@ -358,8 +357,7 @@ namespace YARG.Menu.Overshell
             {
                 foreach (var card in arrivedCards)
                 {
-                    LayoutRebuilder.ForceRebuildLayoutImmediate(card.View.Card);
-                    card.View.RiseFrom(_joinSlotTemplate.Card.rect.height - card.View.Card.rect.height);
+                    card.View.RiseFromTopEdge(_joinSlotTemplate.Card.rect.height);
                 }
 
                 return;
@@ -372,7 +370,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in arrivedCards)
             {
-                card.View.RiseFrom(-SLIDE_DISTANCE);
+                card.View.RiseFromBelowScreen();
             }
         }
 
@@ -380,7 +378,7 @@ namespace YARG.Menu.Overshell
         {
             var slot = Instantiate(_joinSlotTemplate, transform);
             slot.Seat = seat;
-            slot.Clicked += _session.TryJoinWithoutDevice;
+            slot.Clicked += _session.JoinAtSeat;
             slot.gameObject.SetActive(true);
             _joinSlots.Add(slot);
             return slot;

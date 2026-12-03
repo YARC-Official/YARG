@@ -76,12 +76,6 @@ namespace YARG.Menu.Overshell
             return TryStartJoin(profile, new PendingJoin(null, false, null), out player);
         }
 
-        public static InputDevice GetPrimaryController(YargPlayer player)
-        {
-            var controllers = player.DeviceInfo?.Controllers;
-            return controllers != null && controllers.Count > 0 ? controllers[0] : null;
-        }
-
         public bool IsTemporaryProfile(YargProfile profile)
         {
             foreach (var join in _joins.Values)

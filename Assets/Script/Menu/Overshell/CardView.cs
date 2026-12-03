@@ -143,7 +143,6 @@ namespace YARG.Menu.Overshell
         private bool _isLeaving;
 
         public bool IsCollapsing => _collapse != null && _collapse.IsActive();
-        public RectTransform Card => _card;
         public float TopEdge => _card.anchoredPosition.y + _card.rect.height;
         public int? SelectedIndex => _nav.SelectedIndex;
         public CardRow SelectedRow => FindRow(_nav.SelectedBehaviour);
@@ -325,7 +324,7 @@ namespace YARG.Menu.Overshell
             SizeDividers();
             if (_nav.Count > 0)
             {
-                SelectDefault(FindRow(focusKey) ?? _defaultRow);
+                SelectRow(FindRow(focusKey) ?? _defaultRow);
             }
 
             UpdateDividers();
@@ -343,44 +342,14 @@ namespace YARG.Menu.Overshell
                 }
                 else
                 {
-                    SelectDefault(_defaultRow);
+                    SelectRow(_defaultRow);
                 }
             }
 
             UpdateDividers();
         }
 
-        public void Select(CardRow row)
-        {
-            if (!TrySelect(row))
-            {
-                _nav.SelectAt(0);
-            }
-        }
-
-        public bool TrySelect(CardRow row)
-        {
-            if (row?.Navigatable == null)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < _nav.Navigatables.Count; i++)
-            {
-                if (_nav.Navigatables[i] == row.Navigatable)
-                {
-                    _nav.SelectAt(i);
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        public CardRow FindRow(string focusKey)
-        {
-            return focusKey == null ? null : _rows.Find(row => row.FocusKey == focusKey);
-        }
+        public void Select(string focusKey) => SelectRow(FindRow(focusKey));
 
         public void SelectPrevious(bool isRepeat) => _nav.SelectPrevious(isRepeat);
         public void SelectNext(bool isRepeat) => _nav.SelectNext(isRepeat);
@@ -422,19 +391,13 @@ namespace YARG.Menu.Overshell
                 : (_borderColor * UNFOCUSED_BORDER_BRIGHTNESS).WithAlpha(_borderColor.a);
         }
 
-        public void RiseFrom(float offset)
+        public void RiseFromTopEdge(float topEdge)
         {
-            if (_isLeaving)
-            {
-                return;
-            }
-
-            _card.DOKill();
-            _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, offset);
-            _card.DOAnchorPosY(0f, OvershellStrip.SLIDE_SECONDS)
-                .SetEase(Ease.OutCubic)
-                .SetUpdate(true);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+            RiseFrom(topEdge - _card.rect.height);
         }
+
+        public void RiseFromBelowScreen() => RiseFrom(-OvershellStrip.SLIDE_DISTANCE);
 
         public void SlideDownAndCollapse(Action onComplete)
         {
@@ -521,16 +484,24 @@ namespace YARG.Menu.Overshell
             return row;
         }
 
-        private void SelectDefault(CardRow row)
+        private void SelectRow(CardRow row)
         {
-            if (row == null)
+            var target = row?.Navigatable;
+            for (int i = 0; i < _nav.Count; i++)
             {
-                _nav.SelectFirst();
+                if (_nav.Navigatables[i] == target)
+                {
+                    _nav.SelectAt(i);
+                    return;
+                }
             }
-            else
-            {
-                Select(row);
-            }
+
+            _nav.SelectFirst();
+        }
+
+        private CardRow FindRow(string focusKey)
+        {
+            return focusKey == null ? null : _rows.Find(row => row.FocusKey == focusKey);
         }
 
         private void Track(CardRow row, Transform root)
@@ -574,6 +545,20 @@ namespace YARG.Menu.Overshell
             _isLeaving = true;
             _canvasGroup.blocksRaycasts = false;
             _card.DOKill();
+        }
+
+        private void RiseFrom(float offset)
+        {
+            if (_isLeaving)
+            {
+                return;
+            }
+
+            _card.DOKill();
+            _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, offset);
+            _card.DOAnchorPosY(0f, OvershellStrip.SLIDE_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true);
         }
 
         private Tween SlideOffScreen()

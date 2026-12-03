@@ -73,12 +73,12 @@ namespace YARG.Menu.Overshell
             _startSong = startSong;
             _exitMenu = exitMenu;
 
+            _scheme = CreateBandScheme();
+            _ = Navigator.Instance.PushScheme(_scheme);
+
             _strip.Show(ringTemplate);
             ShowFooter();
             _session.OpenForSong(songs, currentSong, isCareer);
-
-            _scheme = CreateBandScheme();
-            _ = Navigator.Instance.PushScheme(_scheme);
             Subscribe();
         }
 
@@ -105,7 +105,6 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            bool wasEverywhere = _session.IsEverywhere;
             ClearSongStart();
             Unsubscribe();
 
@@ -113,9 +112,10 @@ namespace YARG.Menu.Overshell
             _strip.Clear();
             HideFooter();
 
-            if (!wasEverywhere)
+            if (_scheme != null)
             {
                 Navigator.Instance.PopScheme();
+                _scheme = null;
             }
         }
 
@@ -164,14 +164,18 @@ namespace YARG.Menu.Overshell
         private void OnSeatingChanged(SeatingChange change)
         {
             _strip.Sync(change);
+            if (_scheme == null)
+            {
+                return;
+            }
 
             var status = _session.GetStatus();
             _footer.text = status.IsNobodyPlaying
                 ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
                 : string.Empty;
 
-            if (_scheme != null && _scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled) &&
-                HelpBar.Instance != null)
+            bool greenChanged = _scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
+            if (greenChanged && HelpBar.Instance != null)
             {
                 HelpBar.Instance.RefreshDisabledActions(_scheme);
             }
@@ -245,18 +249,7 @@ namespace YARG.Menu.Overshell
 
             if (context.Action == MenuAction.Start)
             {
-                if (!card.Model.IsJoining)
-                {
-                    if (card.Model.IsExpanded)
-                    {
-                        card.Back();
-                    }
-                    else
-                    {
-                        card.Expand();
-                    }
-                }
-
+                card.ToggleExpanded();
                 return true;
             }
 

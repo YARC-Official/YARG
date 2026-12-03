@@ -446,10 +446,10 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Returns why the player can't pick <paramref name="instrument"/>, or null if they can. Also returns the
-        /// game mode the player would use for it.
+        /// Returns true if the player can pick <paramref name="instrument"/>, along with the game mode they would
+        /// use for it.
         /// </summary>
-        public static string GetInstrumentBlocker(SongEntry song, YargPlayer player, Instrument instrument,
+        public static bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument,
             IEnumerable<Instrument> otherChosenInstruments, out GameMode mode)
         {
             var profile = player.Profile;
@@ -459,34 +459,24 @@ namespace YARG.Menu.DifficultySelect
             {
                 if (profile.IsBot && mode != GameMode.Vocals)
                 {
-                    return Localize.Key("Menu.DifficultySelect.Band.NoBinding");
+                    return false;
                 }
 
                 mode = GameMode.Vocals;
-                return GetVocalsBlocker(player, instrument, otherChosenInstruments);
+                return CanPickVocals(player, instrument, otherChosenInstruments);
             }
 
             if (!mode.PossibleInstrumentsForSong(song).Contains(instrument))
             {
-                return Localize.Key("Menu.DifficultySelect.Band.NoBinding");
+                return false;
             }
 
             if (profile.IsBot)
             {
-                return null;
+                return true;
             }
 
-            if (!player.DeviceInfo.HasControllerAssigned)
-            {
-                return Localize.Key("Menu.DifficultySelect.Band.NeedsController");
-            }
-
-            if (player.DeviceInfo.HasGameplayBindingsForMode(mode))
-            {
-                return null;
-            }
-
-            return Localize.Key("Menu.DifficultySelect.Band.NoBinding");
+            return player.DeviceInfo.HasControllerAssigned && player.DeviceInfo.HasGameplayBindingsForMode(mode);
         }
 
         /// <summary>
@@ -589,23 +579,18 @@ namespace YARG.Menu.DifficultySelect
             };
         }
 
-        private static string GetVocalsBlocker(YargPlayer player, Instrument instrument,
+        private static bool CanPickVocals(YargPlayer player, Instrument instrument,
             IEnumerable<Instrument> otherChosenInstruments)
         {
             foreach (var otherInstrument in otherChosenInstruments)
             {
                 if (IsVocalsInstrument(otherInstrument) && otherInstrument != instrument)
                 {
-                    return Localize.Key("Menu.DifficultySelect.Band.SingersMustMatch");
+                    return false;
                 }
             }
 
-            if (player.Profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned)
-            {
-                return null;
-            }
-
-            return Localize.Key("Menu.DifficultySelect.Band.NeedsMicrophone");
+            return player.Profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned;
         }
 
         private static string LocalizeHeader(string key)
