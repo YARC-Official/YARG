@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using YARG.Venue;
 using YARG.Venue.Characters;
 
 #if UNITY_EDITOR || UNITY_STANDALONE_OSX
@@ -126,6 +127,7 @@ namespace YARG.Helpers
         private sealed class ContentExportContext
         {
             public byte[] MetadataJson;
+            public byte[] PreviewBytes;
         }
 
         /// <summary>
@@ -154,6 +156,45 @@ namespace YARG.Helpers
         public static bool TryResolveCharacterRoot(GameObject candidate, out GameObject characterRoot, out string error)
         {
             return TryResolveContentRoot<VenueCharacter>(candidate, "character", out characterRoot, out error);
+        }
+
+        /// <summary>
+        /// Resolves the object a background export packages. A venue root is usually a scene object, so unlike a
+        /// character this does not require a prefab asset.
+        /// </summary>
+        public static bool TryResolveBackgroundRoot(GameObject candidate, out GameObject venueRoot, out string error)
+        {
+            venueRoot = null;
+            error = null;
+
+            if (candidate == null)
+            {
+                error = "No venue object was supplied.";
+                return false;
+            }
+
+            if (candidate.GetComponent<BundleBackgroundManager>() != null)
+            {
+                venueRoot = candidate;
+                return true;
+            }
+
+            var onChildren = candidate.GetComponentsInChildren<BundleBackgroundManager>(true);
+            if (onChildren.Length == 0)
+            {
+                error = "'" + candidate.name + "' has no " + nameof(BundleBackgroundManager) + " component.";
+                return false;
+            }
+
+            if (onChildren.Length > 1)
+            {
+                error = "'" + candidate.name + "' contains more than one " + nameof(BundleBackgroundManager) +
+                    "; export one venue at a time.";
+                return false;
+            }
+
+            venueRoot = onChildren[0].gameObject;
+            return true;
         }
 
         private static bool TryResolveContentRoot<T>(GameObject candidate, string what, out GameObject root,
@@ -295,6 +336,41 @@ namespace YARG.Helpers
             };
 
             Export(characterRoot, ExportType.Character, Array.Empty<string>(), path, contentContext);
+        }
+
+        public static void ExportBackground(GameObject root, string path, string name, string author,
+            string description, byte[] previewBytes, bool legacyRawBundle)
+        {
+            if (!TryResolveBackgroundRoot(root, out var venueRoot, out var error))
+            {
+                EditorUtility.DisplayDialog("Export Unsuccessful", error, "OK");
+                return;
+            }
+
+            if (legacyRawBundle)
+            {
+                Export(venueRoot, ExportType.Background, Array.Empty<string>(), path);
+                return;
+            }
+
+            string json = JsonConvert.SerializeObject(new
+            {
+                format = 1,
+                name = name ?? string.Empty,
+                author = author ?? string.Empty,
+                description = description ?? string.Empty
+            }, new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore
+            });
+
+            var contentContext = new ContentExportContext
+            {
+                MetadataJson = new UTF8Encoding(false).GetBytes(json),
+                PreviewBytes = previewBytes is { Length: > 0 } ? previewBytes : null
+            };
+
+            Export(venueRoot, ExportType.Background, Array.Empty<string>(), path, contentContext);
         }
 
         public static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets)
@@ -494,11 +570,19 @@ namespace YARG.Helpers
                     byte[] bundleBytes = File.ReadAllBytes(builtBundlePath);
                     File.Delete(builtBundlePath);
 
-                    var entries = new[]
+                    var entries = new List<KeyValuePair<string, byte[]>>(3)
                     {
-                        new KeyValuePair<string, byte[]>(ContentPackageReader.TagJson, contentContext.MetadataJson),
-                        new KeyValuePair<string, byte[]>(ContentPackageReader.TagBundle, bundleBytes)
+                        new(ContentPackageReader.TagJson, contentContext.MetadataJson),
                     };
+
+                    if (contentContext.PreviewBytes != null)
+                    {
+                        // The venue format's preview entry, written literally to stay independent of its reader
+                        entries.Add(new("PREV", contentContext.PreviewBytes));
+                    }
+
+                    // Last, so the loader can open the bundle by file offset instead of copying it
+                    entries.Add(new(ContentPackageReader.TagBundle, bundleBytes));
 
                     if (!ContentPackageWriter.TryWrite(path, entries, out var error))
                     {

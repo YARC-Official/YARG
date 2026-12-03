@@ -4,15 +4,15 @@ using UnityEngine;
 namespace YARG.Editor
 {
     /// <summary>
-    /// The shell every content package export window shares: a prefab picker, the metadata fields that go into the
-    /// package, those values remembered per prefab, and the export button. A subclass supplies only what its format
+    /// The shell every content package export window shares: a candidate picker, the metadata fields that go into the
+    /// package, those values remembered per candidate, and the export button. A subclass supplies only what its format
     /// adds.
     /// </summary>
     public abstract class ContentExportWindow : EditorWindow
     {
         private GameObject _candidate;
         private GameObject _root;
-        private string     _prefabGuid;
+        private string     _prefsIdentity;
 
         private string _error;
         private string _name        = string.Empty;
@@ -33,8 +33,13 @@ namespace YARG.Editor
 
         protected abstract string HelpText { get; }
 
-        /// <summary>Label of the prefab picker.</summary>
+        /// <summary>Label of the candidate picker.</summary>
         protected virtual string CandidateLabel => "Prefab";
+
+        /// <summary>
+        /// Whether the candidate picker accepts scene objects, for formats that do not export prefab assets.
+        /// </summary>
+        protected virtual bool AllowSceneObjects => false;
 
         /// <summary>Prefix of this window's <see cref="EditorPrefs"/> keys. Distinct per format.</summary>
         protected abstract string PrefPrefix { get; }
@@ -78,8 +83,16 @@ namespace YARG.Editor
                 return;
             }
 
+            ShowForObject(prefab);
+        }
+
+        /// <summary>
+        /// Opens the window for an object that need not be a prefab asset, such as a venue root in a scene.
+        /// </summary>
+        protected void ShowForObject(GameObject candidate)
+        {
             minSize = new Vector2(420f, 280f);
-            SetTarget(prefab);
+            SetTarget(candidate);
             Show();
         }
 
@@ -90,7 +103,7 @@ namespace YARG.Editor
 
             EditorGUI.BeginChangeCheck();
             var candidate = (GameObject) EditorGUILayout.ObjectField(CandidateLabel, _candidate, typeof(GameObject),
-                false);
+                AllowSceneObjects);
             if (EditorGUI.EndChangeCheck())
             {
                 SetTarget(candidate);
@@ -126,7 +139,7 @@ namespace YARG.Editor
         {
             _candidate = candidate;
             _root = null;
-            _prefabGuid = null;
+            _prefsIdentity = null;
             _error = null;
 
             if (candidate == null)
@@ -141,10 +154,9 @@ namespace YARG.Editor
                 return;
             }
 
-            var assetPath = AssetDatabase.GetAssetPath(_root);
-            _prefabGuid = string.IsNullOrEmpty(assetPath) ? null : AssetDatabase.AssetPathToGUID(assetPath);
+            _prefsIdentity = GetPrefsIdentity(_root);
 
-            if (_prefabGuid == null)
+            if (_prefsIdentity == null)
             {
                 _name = _root.name;
                 _author = string.Empty;
@@ -155,6 +167,26 @@ namespace YARG.Editor
             _name = EditorPrefs.GetString(PrefKey("name"), _root.name);
             _author = EditorPrefs.GetString(PrefKey("author"), string.Empty);
             _description = EditorPrefs.GetString(PrefKey("description"), string.Empty);
+
+            OnTargetChanged();
+        }
+
+        // A prefab is identified by its GUID; a saved scene object only by its scene and name, which is enough to
+        // remember its metadata between exports. Anything unsaved keeps no preferences.
+        private static string GetPrefsIdentity(GameObject root)
+        {
+            var assetPath = AssetDatabase.GetAssetPath(root);
+            if (!string.IsNullOrEmpty(assetPath))
+            {
+                var guid = AssetDatabase.AssetPathToGUID(assetPath);
+                if (!string.IsNullOrEmpty(guid))
+                {
+                    return guid;
+                }
+            }
+
+            var scenePath = root.scene.path;
+            return string.IsNullOrEmpty(scenePath) ? null : scenePath + "/" + root.name;
         }
 
         private void Export()
@@ -171,12 +203,12 @@ namespace YARG.Editor
 
         private string PrefKey(string suffix)
         {
-            return PrefPrefix + _prefabGuid + "_" + suffix;
+            return PrefPrefix + _prefsIdentity + "_" + suffix;
         }
 
         private void SavePrefs()
         {
-            if (_prefabGuid == null)
+            if (_prefsIdentity == null)
             {
                 return;
             }
@@ -184,6 +216,10 @@ namespace YARG.Editor
             EditorPrefs.SetString(PrefKey("name"), _name ?? string.Empty);
             EditorPrefs.SetString(PrefKey("author"), _author ?? string.Empty);
             EditorPrefs.SetString(PrefKey("description"), _description ?? string.Empty);
+        }
+
+        protected virtual void OnTargetChanged()
+        {
         }
     }
 }

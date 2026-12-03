@@ -39,6 +39,7 @@ namespace YARG.Venue
         public string             Description;
         public string             FilePath;
         public string             PreviewImagePath;
+        public bool               HasEmbeddedPreview;
         public Sprite             PreviewSprite;
         public bool               ExcludeFromRandomByDefault;
         public bool               HasMetadata;
@@ -464,6 +465,7 @@ namespace YARG.Venue
                     Description = metadata.Description,
                     FilePath = filePath,
                     PreviewImagePath = metadata.PreviewImagePath,
+                    HasEmbeddedPreview = metadata.HasEmbeddedPreview,
                     ExcludeFromRandomByDefault = false,
                     HasMetadata = metadata.HasMetadata,
                 });

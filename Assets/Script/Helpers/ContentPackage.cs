@@ -53,20 +53,7 @@ namespace YARG.Helpers
         /// </summary>
         public bool TryGetEntry(string tag, out ContentPackageEntry entry)
         {
-            if (!string.IsNullOrEmpty(tag))
-            {
-                for (int i = 0; i < _entries.Length; i++)
-                {
-                    if (string.Equals(_entries[i].Tag, tag, StringComparison.Ordinal))
-                    {
-                        entry = _entries[i];
-                        return true;
-                    }
-                }
-            }
-
-            entry = default;
-            return false;
+            return ContentPackageReader.TryFindEntry(_entries, tag, out entry);
         }
 
         /// <summary>
@@ -97,6 +84,21 @@ namespace YARG.Helpers
             }
 
             return ContentPackageReader.ComputeCrc32(data, 0, data.Length) == entry.Crc32 ? data : null;
+        }
+
+        /// <summary>
+        /// Reads an entry into an unmanaged buffer, for payloads that hand their bytes straight to a native decoder.
+        /// Returns null when the entry is absent.
+        /// </summary>
+        public FixedArray<byte> ReadEntryBuffer(string tag)
+        {
+            if (!TryGetEntry(tag, out var entry))
+            {
+                return null;
+            }
+
+            _stream.Position = entry.Offset;
+            return FixedArray.Read(_stream, entry.Length);
         }
 
         /// <summary>
@@ -246,6 +248,9 @@ namespace YARG.Helpers
         /// <summary>AssetBundle payload.</summary>
         public const string TagBundle = "BUND";
 
+        /// <summary>Raw preview-image bytes; the consuming format decides the encoding. Optional.</summary>
+        public const string TagPreview = "PREV";
+
         /// <summary>
         /// Entries at or below this size are checksum-verified while the package opens, so corrupt or
         /// tampered definitions are refused before the consumer does any work. Larger payloads are verified
@@ -276,6 +281,15 @@ namespace YARG.Helpers
         /// </summary>
         public static bool TryOpen(string path, out ContentPackage package, out string error)
         {
+            return TryOpen(path, true, out package, out error);
+        }
+
+        /// <summary>
+        /// Opens a package, with <paramref name="verifyEntries"/> controlling the up-front checksum pass. A caller that
+        /// only inspects the entry table, or reads a single section, can skip it; those reads verify their own entry.
+        /// </summary>
+        public static bool TryOpen(string path, bool verifyEntries, out ContentPackage package, out string error)
+        {
             package = null;
             error = null;
 
@@ -298,7 +312,7 @@ namespace YARG.Helpers
 
             try
             {
-                if (!TryReadTable(stream, path, out ushort containerVersion, out var entries, out error))
+                if (!TryReadTable(stream, path, verifyEntries, out ushort containerVersion, out var entries, out error))
                 {
                     stream.Dispose();
                     return false;
@@ -358,19 +372,7 @@ namespace YARG.Helpers
             try
             {
                 stream = new FileStream(location.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                stream.Seek((long) location.BundleOffset, SeekOrigin.Begin);
-
-                var buffer = FixedArray.Read(stream, location.BundleLength);
-                var bundle = AssetBundle.LoadFromStream(buffer.ToReferenceStream());
-
-                if (bundle == null)
-                {
-                    buffer.Dispose();
-                    return null;
-                }
-
-                section = buffer;
-                return bundle;
+                return LoadSection(stream, location.BundleOffset, location.BundleLength, out section);
             }
             catch (Exception ex)
             {
@@ -381,6 +383,130 @@ namespace YARG.Helpers
             {
                 stream?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Loads a bundle from a seekable stream that is either a package or a bare AssetBundle, so gameplay can read
+        /// container files and <c>.sng</c>-embedded venues the same way. A bare bundle is loaded in place; a packaged
+        /// one uses the file offset when Unity can, and otherwise hands the caller the memory copy the bundle reads from
+        /// for its whole lifetime.
+        /// </summary>
+        public static bool TryOpenBundleFromStream(Stream stream, out AssetBundle bundle, out FixedArray<byte> section,
+            out string error)
+        {
+            bundle = null;
+            section = null;
+            error = null;
+
+            if (stream == null)
+            {
+                error = "Bundle stream is null.";
+                return false;
+            }
+
+            if (!stream.CanRead || !stream.CanSeek)
+            {
+                error = "Bundle stream must be readable and seekable.";
+                return false;
+            }
+
+            string label = stream is FileStream fileStream ? fileStream.Name : "bundle stream";
+
+            try
+            {
+                var magic = new byte[MAGIC.Length];
+                stream.Position = 0;
+                int read = stream.Read(magic, 0, magic.Length);
+
+                if (read != magic.Length || !MatchesMagic(magic))
+                {
+                    // Legacy bare .yarground; zero overhead over the pre-container load path
+                    stream.Position = 0;
+                    bundle = AssetBundle.LoadFromStream(stream);
+                    if (bundle == null)
+                    {
+                        error = $"'{label}' is not a loadable AssetBundle.";
+                        return false;
+                    }
+
+                    return true;
+                }
+
+                // TryReadTable re-reads the magic, so rewind past the sniff first
+                stream.Position = 0;
+                if (!TryReadTable(stream, label, verifyEntries: false, out _, out var entries, out error))
+                {
+                    return false;
+                }
+
+                if (!TryFindEntry(entries, TagBundle, out var bundleEntry))
+                {
+                    error = $"'{label}' is missing its bundle section.";
+                    return false;
+                }
+
+                if (stream is FileStream file &&
+                    (ulong) bundleEntry.Offset + bundleEntry.Length == (ulong) stream.Length)
+                {
+                    bundle = AssetBundle.LoadFromFile(file.Name, 0, bundleEntry.Offset);
+                }
+                else
+                {
+                    bundle = LoadSection(stream, bundleEntry.Offset, (int) bundleEntry.Length, out section);
+                }
+
+                if (bundle == null)
+                {
+                    section?.Dispose();
+                    section = null;
+                    error = $"Could not load the bundle section of '{label}'.";
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                section?.Dispose();
+                section = null;
+                bundle = null;
+                error = $"Could not open '{label}': {ex.Message}";
+                return false;
+            }
+        }
+
+        private static AssetBundle LoadSection(Stream stream, ulong offset, int length, out FixedArray<byte> section)
+        {
+            section = null;
+
+            stream.Position = (long) offset;
+
+            var buffer = FixedArray.Read(stream, length);
+            var bundle = AssetBundle.LoadFromStream(buffer.ToReferenceStream());
+
+            if (bundle == null)
+            {
+                buffer.Dispose();
+                return null;
+            }
+
+            section = buffer;
+            return bundle;
+        }
+
+        internal static bool TryFindEntry(ContentPackageEntry[] entries, string tag, out ContentPackageEntry entry)
+        {
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if (string.Equals(entries[i].Tag, tag, StringComparison.Ordinal))
+                {
+                    entry = entries[i];
+                    return true;
+                }
+            }
+
+            entry = default;
+            return false;
         }
 
         /// <summary>
@@ -458,7 +584,7 @@ namespace YARG.Helpers
             return FinishCrc32(UpdateCrc32(CRC32_INITIAL, data, offset, count));
         }
 
-        internal static bool TryComputeEntryCrc(FileStream stream, ContentPackageEntry entry, out uint crc)
+        internal static bool TryComputeEntryCrc(Stream stream, ContentPackageEntry entry, out uint crc)
         {
             crc = 0;
 
@@ -490,7 +616,7 @@ namespace YARG.Helpers
             return true;
         }
 
-        private static bool TryReadTable(FileStream stream, string path, out ushort containerVersion,
+        private static bool TryReadTable(Stream stream, string label, bool verifyEntries, out ushort containerVersion,
             out ContentPackageEntry[] entries, out string error)
         {
             containerVersion = 0;
@@ -502,27 +628,27 @@ namespace YARG.Helpers
 
             if (fileLength < HEADER_BYTE_LENGTH || !MatchesMagic(reader.ReadBytes(MAGIC.Length)))
             {
-                error = $"'{path}' is not a YARG package.";
+                error = $"'{label}' is not a YARG package.";
                 return false;
             }
 
             containerVersion = reader.ReadUInt16();
             if (containerVersion > CONTAINER_VERSION)
             {
-                error = $"Package '{path}' needs a newer version of YARG (container version {containerVersion}).";
+                error = $"Package '{label}' needs a newer version of YARG (container version {containerVersion}).";
                 return false;
             }
 
             if (containerVersion != CONTAINER_VERSION)
             {
-                error = $"Package '{path}' uses unsupported container version {containerVersion}.";
+                error = $"Package '{label}' uses unsupported container version {containerVersion}.";
                 return false;
             }
 
             ushort flags = reader.ReadUInt16();
             if (flags != 0)
             {
-                error = $"Package '{path}' is corrupt (unsupported header flags 0x{flags:X4}).";
+                error = $"Package '{label}' is corrupt (unsupported header flags 0x{flags:X4}).";
                 return false;
             }
 
@@ -530,14 +656,14 @@ namespace YARG.Helpers
             if (tableByteLength < sizeof(uint) ||
                 (ulong) HEADER_BYTE_LENGTH + tableByteLength > fileLength)
             {
-                error = $"Package '{path}' is corrupt (entry table does not fit in the file).";
+                error = $"Package '{label}' is corrupt (entry table does not fit in the file).";
                 return false;
             }
 
             uint entryCount = reader.ReadUInt32();
             if ((ulong) tableByteLength != sizeof(uint) + (ulong) entryCount * ENTRY_BYTE_LENGTH)
             {
-                error = $"Package '{path}' is corrupt (entry table length does not match its entry count).";
+                error = $"Package '{label}' is corrupt (entry table length does not match its entry count).";
                 return false;
             }
 
@@ -549,7 +675,7 @@ namespace YARG.Helpers
                 string tag = DecodeTag(reader.ReadBytes(TAG_BYTE_LENGTH));
                 if (tag == null)
                 {
-                    error = $"Package '{path}' is corrupt (entry {i} has an invalid tag).";
+                    error = $"Package '{label}' is corrupt (entry {i} has an invalid tag).";
                     return false;
                 }
 
@@ -559,25 +685,25 @@ namespace YARG.Helpers
 
                 if (length > int.MaxValue)
                 {
-                    error = $"Package '{path}' is corrupt (entry '{tag}' is larger than this reader supports).";
+                    error = $"Package '{label}' is corrupt (entry '{tag}' is larger than this reader supports).";
                     return false;
                 }
 
                 if ((ulong) offset + length > fileLength)
                 {
-                    error = $"Package '{path}' is corrupt (entry '{tag}' extends past the end of the file).";
+                    error = $"Package '{label}' is corrupt (entry '{tag}' extends past the end of the file).";
                     return false;
                 }
 
                 if (offset < HEADER_BYTE_LENGTH + tableByteLength)
                 {
-                    error = $"Package '{path}' is corrupt (entry '{tag}' has invalid offset).";
+                    error = $"Package '{label}' is corrupt (entry '{tag}' has invalid offset).";
                     return false;
                 }
 
                 if (!tags.Add(tag))
                 {
-                    error = $"Package '{path}' is corrupt (duplicate entry tag '{tag}').";
+                    error = $"Package '{label}' is corrupt (duplicate entry tag '{tag}').";
                     return false;
                 }
 
@@ -586,25 +712,36 @@ namespace YARG.Helpers
 
             if (TryFindOverlap(parsed, out string overlapError))
             {
-                error = $"Package '{path}' is corrupt ({overlapError}).";
+                error = $"Package '{label}' is corrupt ({overlapError}).";
                 return false;
             }
 
-            for (int i = 0; i < parsed.Length; i++)
+            if (verifyEntries && !VerifyEntries(stream, label, parsed, out error))
             {
-                if (parsed[i].Length > DefinitionVerifyLimit)
+                return false;
+            }
+
+            entries = parsed;
+            return true;
+        }
+
+        private static bool VerifyEntries(Stream stream, string label, ContentPackageEntry[] entries, out string error)
+        {
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if (entries[i].Length > DefinitionVerifyLimit)
                 {
                     continue;
                 }
 
-                if (!TryComputeEntryCrc(stream, parsed[i], out uint crc) || crc != parsed[i].Crc32)
+                if (!TryComputeEntryCrc(stream, entries[i], out uint crc) || crc != entries[i].Crc32)
                 {
-                    error = $"Package '{path}' is corrupt (checksum mismatch in the '{parsed[i].Tag}' section).";
+                    error = $"Package '{label}' is corrupt (checksum mismatch in the '{entries[i].Tag}' section).";
                     return false;
                 }
             }
 
-            entries = parsed;
+            error = null;
             return true;
         }
 

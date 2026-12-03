@@ -540,10 +540,10 @@ namespace YARG.Gameplay
                 return false;
             }
 
-            var bundle = AssetBundle.LoadFromStream(result.Stream);
-            if (bundle == null)
+            if (!ContentPackageReader.TryOpenBundleFromStream(result.Stream, out var bundle, out var section,
+                    out string error))
             {
-                YargLogger.LogWarning("Failed to load venue bundle");
+                YargLogger.LogFormatWarning("Failed to load venue bundle: {0}", error);
                 return false;
             }
 
@@ -568,6 +568,7 @@ namespace YARG.Gameplay
                     }
 
                     bundle.Unload(true);
+                    section?.Dispose();
                     return false;
                 }
 
@@ -583,6 +584,7 @@ namespace YARG.Gameplay
                     bundleTransferred = true;
                     manager.Bundle = bundle;
                     manager.ShaderBundles.Add(shaderBundle);
+                    manager.BundleSection = section;
                 });
             }
             catch (Exception ex)
@@ -598,6 +600,7 @@ namespace YARG.Gameplay
                     }
 
                     bundle.Unload(true);
+                    section?.Dispose();
                 }
 
                 return false;
