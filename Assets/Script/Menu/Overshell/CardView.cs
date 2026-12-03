@@ -19,7 +19,7 @@ namespace YARG.Menu.Overshell
     /// The view for one band card. It draws whatever <see cref="CardContent"/> it is given, moves the
     /// selection, scrolls, and plays animations when told. It makes no decisions about what the card shows.
     /// </summary>
-    internal sealed class OvershellColumn : MonoBehaviour, IPointerClickHandler, IScrollHandler
+    internal sealed class CardView : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
         public const float TWO_LINE_ROW_HEIGHT = 72f;
         public const float PROFILE_ROW_HEIGHT = 64f;
@@ -186,7 +186,13 @@ namespace YARG.Menu.Overshell
             ReleaseAvatars();
         }
 
-        public void Show(CardContent content, int? restoreIndex, bool resetScroll)
+        public void Show(CardContent content)
+        {
+            Refresh(content, restoreIndex: null);
+            Rows.anchoredPosition = Vector2.zero;
+        }
+
+        public void Refresh(CardContent content, int? restoreIndex)
         {
             if (_collapse != null)
             {
@@ -205,10 +211,6 @@ namespace YARG.Menu.Overshell
             StyleRows();
             SelectInitial(content, restoreIndex);
             UpdateDividers();
-            if (resetScroll)
-            {
-                Rows.anchoredPosition = Vector2.zero;
-            }
         }
 
         public void Select(CardMenuItem item)

@@ -33,7 +33,7 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private RectTransform _overshellStrip;
         [SerializeField]
-        private OvershellColumn _columnPrefab;
+        private CardView _columnPrefab;
         [SerializeField]
         private LayoutElement _joinSlot;
         [SerializeField]
@@ -68,14 +68,14 @@ namespace YARG.Menu.Overshell
 
         private void OnDisable()
         {
-            CancelSongStart();
+            ClearSongStart();
             Unsubscribe();
         }
 
         private void OnDestroy()
         {
-            _session.ColumnsChanged -= OnSessionColumnsChanged;
-            CancelSongStart();
+            _session.SeatingChanged -= OnSeatingChanged;
+            ClearSongStart();
             Unsubscribe();
         }
 
@@ -98,7 +98,7 @@ namespace YARG.Menu.Overshell
 
             ShowStrip(ringTemplate);
             ShowFooter();
-            _session.Open(songs, currentSong, isCareer, isEverywhere: false, canEngage: null);
+            _session.OpenForSong(songs, currentSong, isCareer);
 
             _scheme = CreateBandScheme();
             _ = Navigator.Instance.PushScheme(_scheme);
@@ -110,8 +110,7 @@ namespace YARG.Menu.Overshell
         {
             ShowStrip(ringTemplate: null);
             HideFooter();
-            _session.Open(songs: null, currentSong: null, isCareer: false, isEverywhere: true,
-                canEngage: canEngage);
+            _session.OpenEverywhere(canEngage);
 
             Subscribe();
         }
@@ -135,7 +134,7 @@ namespace YARG.Menu.Overshell
             }
 
             bool wasEverywhere = _session.IsEverywhere;
-            CancelSongStart();
+            ClearSongStart();
             Unsubscribe();
 
             _session.Close();
@@ -159,7 +158,7 @@ namespace YARG.Menu.Overshell
             _joinSlot.transform.SetParent(transform, false);
 
             _strip = new OvershellStrip(_session, _overshellStrip, _columnPrefab, _joinSlot, _joinCard);
-            _session.ColumnsChanged += OnSessionColumnsChanged;
+            _session.SeatingChanged += OnSeatingChanged;
         }
 
         private void ShowStrip(DifficultyRing ringTemplate)
@@ -246,7 +245,7 @@ namespace YARG.Menu.Overshell
             navigator.RemoveInputInterceptor(InterceptEverywhereInput);
         }
 
-        private void OnSessionColumnsChanged(ColumnsChange change)
+        private void OnSeatingChanged(SeatingChange change)
         {
             _strip.Sync(change);
 
@@ -388,8 +387,8 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var column = _session.FindColumn(context.Player);
-            var card = _strip.CardOf(column);
+            var model = _session.FindCard(context.Player);
+            var card = _strip.CardOf(model);
             if (card == null)
             {
                 return BlocksMenuExit(context.Action);
@@ -420,7 +419,7 @@ namespace YARG.Menu.Overshell
         private bool BlocksMenuExit(MenuAction action)
         {
             bool isMenuExit = action is MenuAction.Green or MenuAction.Red;
-            return isMenuExit && _session.AnyEverywhereColumnOpen();
+            return isMenuExit && _session.AnyEverywhereCardOpen();
         }
 
         private static void ToggleEverywhereCard(CardController card)
@@ -467,8 +466,8 @@ namespace YARG.Menu.Overshell
 
         private CardController CardForPlayerOrFocus(YargPlayer player)
         {
-            var column = _session.ColumnFor(player);
-            return _strip.CardOf(column);
+            var model = _session.CardFor(player);
+            return _strip.CardOf(model);
         }
 
         private bool OnUnclaimedDevicePressed(InputDevice device)
@@ -506,11 +505,11 @@ namespace YARG.Menu.Overshell
         private void OnStartDelayElapsed()
         {
             _startDelay = null;
-            CancelSongStart();
+            ClearSongStart();
             _startSong();
         }
 
-        private void CancelSongStart()
+        private void ClearSongStart()
         {
             _startDelay?.Kill();
             _startDelay = null;

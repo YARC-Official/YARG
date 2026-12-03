@@ -5,29 +5,29 @@ using YARG.Player;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Owns where each band column sits: the ordered slots (a null slot is an empty join slot), which column has
-    /// focus, and the seats players return to the next time the band opens. The focused column is null only while
-    /// no column is seated.
+    /// Owns where each band card sits: the ordered seats (a null seat is empty and shows a join slot), which card has
+    /// focus, and the seats players return to the next time the band opens. The focused card is null only while
+    /// no card is seated.
     /// </summary>
     internal sealed class Seating
     {
-        private const int MIN_SLOTS = 4;
+        private const int MIN_SEATS = 4;
 
         private static readonly Dictionary<YargPlayer, int> _savedSeats = new();
 
-        private readonly List<OvershellColumnModel> _slots = new();
+        private readonly List<CardModel> _seats = new();
 
-        public IReadOnlyList<OvershellColumnModel> Slots => _slots;
-        public OvershellColumnModel FocusedColumn { get; private set; }
+        public IReadOnlyList<CardModel> Seats => _seats;
+        public CardModel FocusedCard { get; private set; }
 
         public int OccupiedCount
         {
             get
             {
                 int count = 0;
-                foreach (var slot in _slots)
+                foreach (var seat in _seats)
                 {
-                    if (slot != null)
+                    if (seat != null)
                     {
                         count++;
                     }
@@ -37,52 +37,61 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void SeatColumns(IReadOnlyList<OvershellColumnModel> columns)
+        public void SeatCards(IReadOnlyList<CardModel> cards)
         {
-            _slots.Clear();
-            int slotCount = Math.Max(MIN_SLOTS, columns.Count + 1);
-            ResizeJoinSlots(slotCount);
+            _seats.Clear();
+            int seatCount = Math.Max(MIN_SEATS, cards.Count + 1);
+            ResizeSeats(seatCount);
 
-            foreach (var column in columns)
+            foreach (var card in cards)
             {
-                bool hasSavedSeat = _savedSeats.TryGetValue(column.Player, out int savedSlotIndex);
-                bool hasFreeSavedSeat = hasSavedSeat && IsEmptySlot(savedSlotIndex);
+                bool hasSavedSeat = _savedSeats.TryGetValue(card.Player, out int savedSeatIndex);
+                bool hasFreeSavedSeat = hasSavedSeat && IsEmptySeat(savedSeatIndex);
                 if (hasFreeSavedSeat)
                 {
-                    _slots[savedSlotIndex] = column;
+                    _seats[savedSeatIndex] = card;
                 }
             }
 
-            foreach (var column in columns)
+            foreach (var card in cards)
             {
-                if (!_slots.Contains(column))
+                if (!_seats.Contains(card))
                 {
-                    _slots[_slots.IndexOf(null)] = column;
+                    _seats[_seats.IndexOf(null)] = card;
                 }
             }
 
-            FocusedColumn = NearestColumn(0, 1);
+            FocusedCard = NearestCard(0, 1);
         }
 
         public void Clear()
         {
-            _slots.Clear();
-            FocusedColumn = null;
+            _seats.Clear();
+            FocusedCard = null;
         }
 
-        public void Settle(bool keepEmptyJoinSlot)
+        public void RefreshSeats()
         {
-            int joinSlotCount = keepEmptyJoinSlot ? 1 : 0;
-            int slotCount = Math.Max(MIN_SLOTS, OccupiedCount + joinSlotCount);
-            ResizeJoinSlots(slotCount);
+            bool anyJoining = false;
+            foreach (var card in _seats)
+            {
+                if (card != null && card.IsJoining)
+                {
+                    anyJoining = true;
+                }
+            }
+
+            int spareSeatCount = anyJoining ? 0 : 1;
+            int seatCount = Math.Max(MIN_SEATS, OccupiedCount + spareSeatCount);
+            ResizeSeats(seatCount);
 
             _savedSeats.Clear();
-            for (int slotIndex = 0; slotIndex < _slots.Count; slotIndex++)
+            for (int seatIndex = 0; seatIndex < _seats.Count; seatIndex++)
             {
-                var column = _slots[slotIndex];
-                if (column != null)
+                var card = _seats[seatIndex];
+                if (card != null)
                 {
-                    _savedSeats[column.Player] = slotIndex;
+                    _savedSeats[card.Player] = seatIndex;
                 }
             }
         }
@@ -92,146 +101,152 @@ namespace YARG.Menu.Overshell
             _savedSeats.Remove(player);
         }
 
-        public bool IsEmptySlot(int slotIndex)
+        public bool IsEmptySeat(int seatIndex)
         {
-            return IsSlotInRange(slotIndex) && _slots[slotIndex] == null;
+            return IsSeatInRange(seatIndex) && _seats[seatIndex] == null;
         }
 
-        public OvershellColumnModel Find(YargPlayer player)
+        public CardModel Find(YargPlayer player)
         {
-            foreach (var column in _slots)
+            foreach (var card in _seats)
             {
-                if (column?.Player == player)
+                if (card?.Player == player)
                 {
-                    return column;
+                    return card;
                 }
             }
 
             return null;
         }
 
-        public bool Focus(OvershellColumnModel column)
+        public bool Focus(CardModel card)
         {
-            bool isFocused = column == FocusedColumn;
-            bool isSeated = _slots.Contains(column);
+            bool isFocused = card == FocusedCard;
+            bool isSeated = _seats.Contains(card);
             if (isFocused || !isSeated)
             {
                 return false;
             }
 
-            FocusedColumn = column;
+            FocusedCard = card;
             return true;
         }
 
         public bool MoveFocus(int direction)
         {
-            int focusedSlotIndex = _slots.IndexOf(FocusedColumn);
-            var next = NearestColumn(focusedSlotIndex + direction, direction);
+            int focusedSeatIndex = _seats.IndexOf(FocusedCard);
+            var next = NearestCard(focusedSeatIndex + direction, direction);
             if (next == null)
             {
                 return false;
             }
 
-            FocusedColumn = next;
+            FocusedCard = next;
             return true;
         }
 
-        public bool CanMove(OvershellColumnModel column, int direction)
+        public bool CanMove(CardModel card, int direction)
         {
-            int slotIndex = _slots.IndexOf(column);
-            if (slotIndex < 0)
+            int seatIndex = _seats.IndexOf(card);
+            if (seatIndex < 0)
             {
                 return false;
             }
 
-            return IsSlotInRange(slotIndex + direction);
+            return IsSeatInRange(seatIndex + direction);
         }
 
-        public void Move(OvershellColumnModel column, int direction)
+        public void Move(CardModel card, int direction)
         {
-            int fromSlotIndex = _slots.IndexOf(column);
-            int toSlotIndex = fromSlotIndex + direction;
-            (_slots[fromSlotIndex], _slots[toSlotIndex]) = (_slots[toSlotIndex], _slots[fromSlotIndex]);
+            int fromSeatIndex = _seats.IndexOf(card);
+            int toSeatIndex = fromSeatIndex + direction;
+            (_seats[fromSeatIndex], _seats[toSeatIndex]) = (_seats[toSeatIndex], _seats[fromSeatIndex]);
         }
 
-        public void Insert(OvershellColumnModel column, int targetSlotIndex)
+        public void Insert(CardModel card, int seatIndex)
         {
-            FocusedColumn ??= column;
-
-            if (IsEmptySlot(targetSlotIndex))
+            if (!IsEmptySeat(seatIndex))
             {
-                _slots[targetSlotIndex] = column;
+                Add(card);
                 return;
             }
 
-            int firstEmptySlotIndex = _slots.IndexOf(null);
-            if (firstEmptySlotIndex >= 0)
-            {
-                _slots[firstEmptySlotIndex] = column;
-                return;
-            }
-
-            _slots.Add(column);
+            FocusedCard ??= card;
+            _seats[seatIndex] = card;
         }
 
-        public void Remove(OvershellColumnModel column)
+        public void Add(CardModel card)
         {
-            int slotIndex = _slots.IndexOf(column);
-            if (slotIndex < 0)
+            FocusedCard ??= card;
+
+            int firstEmptySeatIndex = _seats.IndexOf(null);
+            if (firstEmptySeatIndex >= 0)
+            {
+                _seats[firstEmptySeatIndex] = card;
+                return;
+            }
+
+            _seats.Add(card);
+        }
+
+        public void Remove(CardModel card)
+        {
+            int seatIndex = _seats.IndexOf(card);
+            if (seatIndex < 0)
             {
                 return;
             }
 
-            if (column == FocusedColumn)
+            if (card == FocusedCard)
             {
-                FocusedColumn = NearestColumn(slotIndex + 1, 1) ?? NearestColumn(slotIndex - 1, -1);
+                FocusedCard = NearestCard(seatIndex + 1, 1) ?? NearestCard(seatIndex - 1, -1);
             }
 
-            int remainingColumnCount = OccupiedCount - 1;
-            if (remainingColumnCount < MIN_SLOTS)
+            int remainingCardCount = OccupiedCount - 1;
+            if (remainingCardCount < MIN_SEATS)
             {
-                _slots[slotIndex] = null;
+                _seats[seatIndex] = null;
             }
             else
             {
-                _slots.RemoveAt(slotIndex);
+                _seats.RemoveAt(seatIndex);
             }
         }
 
-        private bool IsSlotInRange(int slotIndex)
+        private bool IsSeatInRange(int seatIndex)
         {
-            return slotIndex >= 0 && slotIndex < _slots.Count;
+            return seatIndex >= 0 && seatIndex < _seats.Count;
         }
 
-        private OvershellColumnModel NearestColumn(int startSlotIndex, int step)
+        private CardModel NearestCard(int startSeatIndex, int step)
         {
-            for (int slotIndex = startSlotIndex; IsSlotInRange(slotIndex); slotIndex += step)
+            for (int seatIndex = startSeatIndex; IsSeatInRange(seatIndex); seatIndex += step)
             {
-                if (_slots[slotIndex] != null)
+                if (_seats[seatIndex] != null)
                 {
-                    return _slots[slotIndex];
+                    return _seats[seatIndex];
                 }
             }
 
             return null;
         }
 
-        private void ResizeJoinSlots(int slotCount)
+        private void ResizeSeats(int seatCount)
         {
-            while (_slots.Count > slotCount)
+            while (_seats.Count > seatCount)
             {
-                int lastEmptySlotIndex = _slots.LastIndexOf(null);
-                if (lastEmptySlotIndex < 0)
+                int lastEmptySeatIndex = _seats.LastIndexOf(null);
+                if (lastEmptySeatIndex < 0)
                 {
                     break;
                 }
 
-                _slots.RemoveAt(lastEmptySlotIndex);
+                _seats.RemoveAt(lastEmptySeatIndex);
             }
 
-            while (_slots.Count < slotCount)
+            while (_seats.Count < seatCount)
             {
-                _slots.Add(null);
+                _seats.Add(null);
             }
         }
     }

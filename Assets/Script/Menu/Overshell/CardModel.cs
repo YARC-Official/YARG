@@ -7,9 +7,9 @@ using YARG.Player;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Screen or submenu a player's band column shows.
+    /// Screen or submenu a player's band card shows.
     /// </summary>
-    internal enum ColumnState
+    internal enum CardScreen
     {
         ProfilePicker,
         BotPicker,
@@ -29,7 +29,7 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// A selectable choice in a band column's generic setting-options submenu.
+    /// A selectable choice in a band card's generic setting-options submenu.
     /// </summary>
     internal readonly struct SettingOption
     {
@@ -46,7 +46,7 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// Input device a column needs before it can ready up.
+    /// Input device a card needs before it can ready up.
     /// </summary>
     internal enum MissingDevice
     {
@@ -56,9 +56,9 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// Whether a column's main screen is open, folded down by the player, or folded because the player is ready.
+    /// Whether a card's main screen is open, folded down by the player, or folded because the player is ready.
     /// </summary>
-    internal enum ColumnReadiness
+    internal enum CardReadiness
     {
         Open,
         Collapsed,
@@ -66,35 +66,35 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// One player's column in the overshell: who it belongs to, its ready state, and its screen history. Back
-    /// returns to the previous screen and re-selects the row that opened the submenu. A new column shows the
+    /// One player's card in the overshell: who it belongs to, its ready state, and its screen history. Back
+    /// returns to the previous screen and re-selects the row that opened the submenu. A new card shows the
     /// profile picker until the session gives it a first screen. Only <see cref="OvershellSession"/> changes it.
     /// </summary>
-    internal sealed class OvershellColumnModel
+    internal sealed class CardModel
     {
-        private readonly struct ColumnView
+        private readonly struct ScreenEntry
         {
-            public readonly ColumnState State;
+            public readonly CardScreen Screen;
             public readonly string FocusKey;
             public readonly string SettingTitle;
             public readonly List<SettingOption> SettingOptions;
 
-            public ColumnView(ColumnState state, string focusKey, string settingTitle,
+            public ScreenEntry(CardScreen screen, string focusKey, string settingTitle,
                 List<SettingOption> settingOptions)
             {
-                State = state;
+                Screen = screen;
                 FocusKey = focusKey;
                 SettingTitle = settingTitle;
                 SettingOptions = settingOptions;
             }
         }
 
-        private readonly Stack<ColumnView> _history = new();
-        private ColumnView _view;
+        private readonly Stack<ScreenEntry> _history = new();
+        private ScreenEntry _current;
 
         public YargPlayer Player { get; set; }
 
-        public ColumnReadiness Readiness { get; set; }
+        public CardReadiness Readiness { get; set; }
         public bool IsLocked { get; set; }
         public MissingDevice MissingDevice { get; set; }
 
@@ -102,31 +102,31 @@ namespace YARG.Menu.Overshell
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
 
-        public ColumnState State => _view.State;
+        public CardScreen Screen => _current.Screen;
         public int Depth => _history.Count;
-        public string SettingTitle => _view.SettingTitle;
-        public List<SettingOption> SettingOptions => _view.SettingOptions;
-        public string RestoreFocusKey => _view.FocusKey;
+        public string SettingTitle => _current.SettingTitle;
+        public List<SettingOption> SettingOptions => _current.SettingOptions;
+        public string RestoreFocusKey => _current.FocusKey;
 
-        public bool IsJoining => State == ColumnState.ProfilePicker && Depth == 0;
-        public bool IsReady => Readiness == ColumnReadiness.Ready;
-        public bool IsCollapsed => State == ColumnState.Main && Readiness != ColumnReadiness.Open;
+        public bool IsJoining => Screen == CardScreen.ProfilePicker && Depth == 0;
+        public bool IsReady => Readiness == CardReadiness.Ready;
+        public bool IsCollapsed => Screen == CardScreen.Main && Readiness != CardReadiness.Open;
         public bool IsExpanded => !IsCollapsed;
 
-        public bool IsAtTopLevel => State switch
+        public bool IsAtTopLevel => Screen switch
         {
-            ColumnState.Main       => !IsReady,
-            ColumnState.SittingOut => true,
-            ColumnState.Instrument => Depth == 0,
+            CardScreen.Main       => !IsReady,
+            CardScreen.SittingOut => true,
+            CardScreen.Instrument => Depth == 0,
             _                      => false,
         };
 
-        public bool HasChosenInstrument => State switch
+        public bool HasChosenInstrument => Screen switch
         {
-            ColumnState.ProfilePicker => false,
-            ColumnState.BotPicker     => false,
-            ColumnState.SittingOut    => false,
-            ColumnState.Instrument    => Depth > 0 && _history.Peek().State == ColumnState.Main,
+            CardScreen.ProfilePicker => false,
+            CardScreen.BotPicker     => false,
+            CardScreen.SittingOut    => false,
+            CardScreen.Instrument    => Depth > 0 && _history.Peek().Screen == CardScreen.Main,
             _                         => true,
         };
 
@@ -134,7 +134,7 @@ namespace YARG.Menu.Overshell
 
         public void RequestRebuild() => RebuildRequested?.Invoke();
 
-        public void ResetReadiness(ColumnReadiness readiness)
+        public void ResetReadiness(CardReadiness readiness)
         {
             Readiness = readiness;
             MissingDevice = MissingDevice.None;
@@ -145,54 +145,54 @@ namespace YARG.Menu.Overshell
         {
             if (IsReady)
             {
-                Readiness = ColumnReadiness.Open;
+                Readiness = CardReadiness.Open;
             }
         }
 
         public bool TryExpand()
         {
-            bool canExpand = State == ColumnState.Main && Readiness == ColumnReadiness.Collapsed;
+            bool canExpand = Screen == CardScreen.Main && Readiness == CardReadiness.Collapsed;
             if (!canExpand)
             {
                 return false;
             }
 
-            Readiness = ColumnReadiness.Open;
+            Readiness = CardReadiness.Open;
             return true;
         }
 
         public bool TryCollapse()
         {
-            bool canCollapse = State == ColumnState.Main && Readiness == ColumnReadiness.Open;
+            bool canCollapse = Screen == CardScreen.Main && Readiness == CardReadiness.Open;
             if (!canCollapse)
             {
                 return false;
             }
 
-            Readiness = ColumnReadiness.Collapsed;
+            Readiness = CardReadiness.Collapsed;
             return true;
         }
 
         public void ClearManualCollapse()
         {
-            if (Readiness == ColumnReadiness.Collapsed)
+            if (Readiness == CardReadiness.Collapsed)
             {
-                Readiness = ColumnReadiness.Open;
+                Readiness = CardReadiness.Open;
             }
         }
 
-        internal void SetRoot(ColumnState state)
+        internal void SetRoot(CardScreen screen)
         {
             _history.Clear();
-            _view = new ColumnView(state, focusKey: null, settingTitle: null, settingOptions: null);
+            _current = new ScreenEntry(screen, focusKey: null, settingTitle: null, settingOptions: null);
         }
 
-        internal void Push(ColumnState state, string focusKey, string settingTitle,
+        internal void Push(CardScreen screen, string focusKey, string settingTitle,
             List<SettingOption> settingOptions)
         {
-            var previous = new ColumnView(_view.State, focusKey, _view.SettingTitle, _view.SettingOptions);
+            var previous = new ScreenEntry(_current.Screen, focusKey, _current.SettingTitle, _current.SettingOptions);
             _history.Push(previous);
-            _view = new ColumnView(state, focusKey: null, settingTitle, settingOptions);
+            _current = new ScreenEntry(screen, focusKey: null, settingTitle, settingOptions);
         }
 
         internal bool Pop()
@@ -202,7 +202,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            _view = _history.Pop();
+            _current = _history.Pop();
             return true;
         }
     }

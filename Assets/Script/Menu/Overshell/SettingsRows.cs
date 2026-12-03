@@ -28,9 +28,9 @@ namespace YARG.Menu.Overshell
 
         private readonly CardContent _content;
         private readonly OvershellSession _session;
-        private readonly OvershellColumnModel _model;
+        private readonly CardModel _model;
 
-        public SettingsRows(CardContent content, OvershellSession session, OvershellColumnModel model)
+        public SettingsRows(CardContent content, OvershellSession session, CardModel model)
         {
             _content = content;
             _session = session;
@@ -143,8 +143,8 @@ namespace YARG.Menu.Overshell
         {
             string title = GetSettingLabel(key);
             var row = _content.Add(CardMenuItem.Button(title, value,
-                () => _session.PushView(_model, ColumnState.SettingOptions, key, title, options)));
-            row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
+                () => _session.PushScreen(_model, CardScreen.SettingOptions, key, title, options)));
+            row.Height = CardView.TWO_LINE_ROW_HEIGHT;
             row.AllowTinyText = true;
             row.WrapIfLong = true;
             row.FocusKey = key;
@@ -153,7 +153,7 @@ namespace YARG.Menu.Overshell
         private void AddNumberRow(string key, Func<string> format, Action<int> step)
         {
             var row = _content.Add(CardMenuItem.Stepper(GetSettingLabel(key), format, step));
-            row.Height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
+            row.Height = CardView.TWO_LINE_ROW_HEIGHT;
             row.AllowTinyText = true;
             row.FocusKey = key;
         }
