@@ -52,6 +52,27 @@ namespace YARG.Input
 
         internal static double ClampInputTime(double time) => Math.Min(time, CurrentInputTime);
 
+        private static bool HasButtonPress(InputEventPtr eventPtr)
+        {
+            // Don't ask me why, but we get events with no controls changed, so we have to check that there
+            // was a change in addition to checking if it was a noisy control that did change
+            foreach (var control in eventPtr.EnumerateChangedControls())
+            {
+                if (control.noisy || control is not ButtonControl button)
+                {
+                    continue;
+                }
+
+                float value = button.ReadValueFromEvent(eventPtr);
+                if (value >= button.pressPointOrDefault)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static HashSet<InputDevice> _seenDevices = new();
         private static HashSet<InputDevice> _disabledDevices = new();
 
@@ -255,21 +276,9 @@ namespace YARG.Input
 
             if (!_registeredDevices.Contains(device))
             {
-                // Don't ask me why, but we get events with no controls changed, so we have to check that there
-                // was a change in addition to checking if it was a noisy control that did change
-                bool controlChanged = false;
-
-                foreach (var control in eventPtr.EnumerateChangedControls())
-                {
-                    if (control.noisy || control is not ButtonControl)
-                    {
-                        continue;
-                    }
-                    controlChanged = true;
-                    break;
-                }
-
-                if (controlChanged)
+                // Only a button press connects a profile, so releasing the button that disconnected one
+                // doesn't immediately reconnect it
+                if (HasButtonPress(eventPtr))
                 {
                     eventPtr.handled = PlayerContainer.TryConnectProfile(device);
                 }
