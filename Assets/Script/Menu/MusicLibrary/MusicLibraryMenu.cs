@@ -14,6 +14,7 @@ using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
+using YARG.Menu.Data;
 using YARG.Menu.Filters;
 using YARG.Menu.ListMenu;
 using YARG.Menu.Navigation;
@@ -105,6 +106,37 @@ namespace YARG.Menu.MusicLibrary
         private const int MINIMUM_ALBUM_GROUP_SIZE = 3;
 
         public static MusicLibraryMode LibraryMode;
+
+        internal static Color ThemeTextColor(Color original)
+        {
+            if (LibraryMode != MusicLibraryMode.Practice)
+            {
+                return original;
+            }
+
+            const float hueShift = -65f / 360f;
+            const float saturationScale = 0.85f;
+            const float opacity = 0.60f;
+
+            // Use the HSV hue, but adjust chroma at constant HSL lightness.
+            Color.RGBToHSV(original, out float hue, out float saturation, out float value);
+            float chroma = value * saturation;
+            float lightness = value - chroma / 2f;
+            float adjustedChroma = chroma * saturationScale;
+            var hueColor = Color.HSVToRGB(Mathf.Repeat(hue + hueShift, 1f), 1f, 1f);
+            float minimum = lightness - adjustedChroma / 2f;
+            var adjusted = new Color(
+                minimum + hueColor.r * adjustedChroma,
+                minimum + hueColor.g * adjustedChroma,
+                minimum + hueColor.b * adjustedChroma,
+                original.a);
+            return Color.Lerp(original, adjusted, opacity);
+        }
+
+        internal static string StyleText(string text, Color color, int fontWeight)
+        {
+            return TextColorer.StyleString(text, ThemeTextColor(color), fontWeight);
+        }
 
         public static SongEntry CurrentlyPlaying;
         public        MenuState MenuState;
@@ -370,6 +402,7 @@ namespace YARG.Menu.MusicLibrary
             _reloadState = MusicLibraryReloadState.None;
 
             // Set proper text
+            _subHeader.color = ThemeTextColor(MenuData.Colors.PrimaryText);
             _subHeader.text = LibraryMode switch
             {
                 MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
@@ -398,6 +431,9 @@ namespace YARG.Menu.MusicLibrary
 
             _setlistHadSongs = ShowPlaylist.Count > 0;
             Setlist.Changed += OnSetlistChanged;
+
+            // Reapply the current mode's palette to reused rows.
+            RefreshViewsObjects();
 
             // Ensure the sidebar is rendered correctly on first entry
             _sidebar.UpdateSidebar(true);

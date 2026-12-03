@@ -157,7 +157,8 @@ namespace YARG.Menu.MusicLibrary
             _asMadeFamousByTextContainer.SetActive(viewType.UseAsMadeFamousBy);
             if (viewType.UseAsMadeFamousBy)
             {
-                _asMadeFamousByTextContainer.GetComponent<TextMeshProUGUI>().color = selected ? MenuData.Colors.BrightText : MenuData.Colors.TrackDefaultSecondary;
+                _asMadeFamousByTextContainer.GetComponent<TextMeshProUGUI>().color =
+                    MusicLibraryMenu.ThemeTextColor(selected ? MenuData.Colors.BrightText : MenuData.Colors.TrackDefaultSecondary);
             }
 
             // Set stars obtained view
@@ -181,6 +182,7 @@ namespace YARG.Menu.MusicLibrary
             _buttonHelpText.gameObject.SetActive(viewType is ButtonViewType);
             if (viewType is ButtonViewType)
             {
+                _buttonHelpText.color = MusicLibraryMenu.ThemeTextColor(MenuData.Colors.ActionSecondary);
                 _buttonHelpText.text = viewType.GetSideText(selected);
             }
 

@@ -1,5 +1,6 @@
 ﻿using Cysharp.Text;
 using YARG.Core;
+using UnityEngine;
 using YARG.Core.Game;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
@@ -12,6 +13,8 @@ namespace YARG.Menu.MusicLibrary
     public abstract class ViewType : BaseViewType
     {
         public abstract string StableId { get; }
+
+        protected override Color ThemeTextColor(Color color) => MusicLibraryMenu.ThemeTextColor(color);
 
         public struct FavoriteInfo
         {
@@ -74,12 +77,12 @@ namespace YARG.Menu.MusicLibrary
 
         protected static string CreateSongCountString(int songCount)
         {
-            var count = TextColorer.StyleString(
+            var count = MusicLibraryMenu.StyleText(
                 ZString.Format("{0:N0}", songCount),
                 MenuData.Colors.HeaderSecondary,
                 500);
 
-            var songs = TextColorer.StyleString(
+            var songs = MusicLibraryMenu.StyleText(
                 songCount == 1 ? "SONG" : "SONGS",
                 MenuData.Colors.HeaderTertiary,
                 600);

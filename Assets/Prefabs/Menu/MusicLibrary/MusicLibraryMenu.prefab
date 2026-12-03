@@ -2786,12 +2786,8 @@ MonoBehaviour:
   _modeSprites:
   - Quickplay: {fileID: 21300000, guid: c5201ccb219e20342adfc548baa6fd62, type: 3}
     Practice: {fileID: 21300000, guid: 631c5d2d8ffac4c49ad5f52675010b08, type: 3}
-  - Quickplay: {fileID: 21300000, guid: d89566a5d616a3a4b813c80dbdb7705c, type: 3}
-    Practice: {fileID: 21300000, guid: 86758dee67740c245b0fa5ba47971071, type: 3}
   - Quickplay: {fileID: 21300000, guid: 39c873e18ca2e7340b55e7bff8cb7b2e, type: 3}
     Practice: {fileID: 21300000, guid: d9f375380552ab046afb88dfccd1c1e9, type: 3}
-  - Quickplay: {fileID: 21300000, guid: d89a92adc14690744a665ed3a961bd5e, type: 3}
-    Practice: {fileID: 21300000, guid: 94b97c78497bb86489f9297724addc95, type: 3}
   - Quickplay: {fileID: 21300000, guid: 1d1676b47e9f31e489a52d8804289bfb, type: 3}
     Practice: {fileID: 21300000, guid: 6310573a98f8f64468432c8a5ffdd3ed, type: 3}
   - Quickplay: {fileID: 21300000, guid: e2192da8e97319446a16b8a92bf3e838, type: 3}

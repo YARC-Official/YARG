@@ -70,11 +70,11 @@ namespace YARG.Menu.MusicLibrary
         {
             if (selected)
             {
-                return TextColorer.StyleString(HeaderText, MenuData.Colors.HeaderSelectedPrimary, 600);
+                return MusicLibraryMenu.StyleText(HeaderText, MenuData.Colors.HeaderSelectedPrimary, 600);
             }
             else
             {
-                return TextColorer.StyleString(HeaderText, MenuData.Colors.HeaderPrimary, 600);
+                return MusicLibraryMenu.StyleText(HeaderText, MenuData.Colors.HeaderPrimary, 600);
             }
         }
 
@@ -85,12 +85,12 @@ namespace YARG.Menu.MusicLibrary
 
         public override string GetSideText(bool selected)
         {
-            var obtainedStars = TextColorer.StyleString(
+            var obtainedStars = MusicLibraryMenu.StyleText(
                 ZString.Format("{0}", TotalStarsCount),
                 MenuData.Colors.HeaderSecondary,
                 700);
 
-            var totalStars = TextColorer.StyleString(
+            var totalStars = MusicLibraryMenu.StyleText(
                 ZString.Format(" / {0}", _songCount * 5),
                 MenuData.Colors.HeaderTertiary,
                 600);
