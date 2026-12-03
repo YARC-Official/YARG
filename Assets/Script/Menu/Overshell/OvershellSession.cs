@@ -35,6 +35,14 @@ namespace YARG.Menu.Overshell
         HighwayPreset,
     }
 
+    internal enum CardPhase
+    {
+        Joining,
+        PickingInstrument,
+        SittingOut,
+        Playing,
+    }
+
     internal enum MissingDevice
     {
         None,
@@ -77,7 +85,8 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// Per-card state: player, readiness, screen history stack, and song option caches.
+    /// Per-card state: the player's phase in joining the band, readiness, the screens opened on top of the
+    /// phase's home screen, and song option caches.
     /// </summary>
     internal sealed class CardModel
     {
@@ -97,6 +106,7 @@ namespace YARG.Menu.Overshell
         private ScreenEntry _current;
 
         public YargPlayer Player { get; set; }
+        public CardPhase Phase { get; private set; }
         public CardReadiness Readiness { get; set; }
         public MissingDevice MissingDevice { get; set; }
         public List<Modifier> Modifiers { get; } = new();
@@ -104,52 +114,52 @@ namespace YARG.Menu.Overshell
         public List<Difficulty> Difficulties { get; } = new();
 
         public CardScreen Screen => _current.Screen;
-        public int Depth => _history.Count;
+        public bool IsAtHome => _history.Count == 0;
         public string RestoreFocusKey => _current.FocusKey;
 
-        public bool IsJoining => Screen == CardScreen.ProfilePicker && Depth == 0;
+        public bool IsJoining => Phase == CardPhase.Joining;
+        public bool HasChosenInstrument => Phase == CardPhase.Playing;
         public bool IsReady => Readiness == CardReadiness.Ready;
         public bool IsCollapsed => Screen == CardScreen.Main && Readiness != CardReadiness.Open;
         public bool IsExpanded => !IsCollapsed;
 
-        public bool IsAtTopLevel => Screen switch
+        public bool IsAtTopLevel => IsAtHome && Phase switch
         {
-            CardScreen.Main       => !IsReady,
-            CardScreen.SittingOut => true,
-            CardScreen.Instrument => Depth == 0,
-            _                      => false,
-        };
-
-        public bool HasChosenInstrument => Screen switch
-        {
-            CardScreen.ProfilePicker => false,
-            CardScreen.BotPicker     => false,
-            CardScreen.SittingOut    => false,
-            CardScreen.Instrument    => Depth > 0 && _history.Peek().Screen == CardScreen.Main,
-            _                         => true,
+            CardPhase.Joining => false,
+            CardPhase.Playing => !IsReady,
+            _                 => true,
         };
 
         public event Action RebuildRequested;
 
-        public CardModel(YargPlayer player, CardScreen root)
+        public CardModel(YargPlayer player, CardPhase phase)
         {
             Player = player;
-            SetRoot(root);
+            Phase = phase;
+            ReturnHome();
         }
 
         public void RequestRebuild() => RebuildRequested?.Invoke();
 
-        public void Reset(CardReadiness readiness, CardScreen root)
+        public void Reset(CardReadiness readiness, CardPhase phase)
         {
             Readiness = readiness;
             MissingDevice = MissingDevice.None;
-            SetRoot(root);
+            Phase = phase;
+            ReturnHome();
         }
 
-        public void SetRoot(CardScreen screen)
+        public void ReturnHome()
         {
             _history.Clear();
-            _current = new ScreenEntry(screen, focusKey: null);
+            var home = Phase switch
+            {
+                CardPhase.Joining           => CardScreen.ProfilePicker,
+                CardPhase.PickingInstrument => CardScreen.Instrument,
+                CardPhase.SittingOut        => CardScreen.SittingOut,
+                _                           => CardScreen.Main,
+            };
+            _current = new ScreenEntry(home, focusKey: null);
         }
 
         public void Push(CardScreen screen, string focusKey)
@@ -194,7 +204,6 @@ namespace YARG.Menu.Overshell
         private readonly List<Instrument> _otherInstrumentBuffer = new();
 
         private SessionMode _mode;
-        private Func<bool> _canEngage;
         private IReadOnlyList<SongEntry> _songs;
         private bool _isCareer;
 
@@ -209,10 +218,7 @@ namespace YARG.Menu.Overshell
         public bool IsOpen => _mode != SessionMode.Closed;
         public bool IsEverywhere => _mode == SessionMode.Everywhere;
         public bool IsFull => PlayerContainer.Players.Count >= MAX_PLAYERS;
-        public bool CanEngage => _canEngage != null && _canEngage();
-
-        public bool CanClickCards => !IsStartingSong && !DialogManager.Instance.IsDialogShowing &&
-            (!IsEverywhere || (!IsHidden && CanEngage));
+        public bool CanClickCards => !IsStartingSong && !IsHidden && !DialogManager.Instance.IsDialogShowing;
 
         private bool IsJoinBlocked => !CanClickCards || IsFull;
 
@@ -240,18 +246,16 @@ namespace YARG.Menu.Overshell
             _songs = songs;
             CurrentSong = currentSong;
             _isCareer = isCareer;
-            _canEngage = null;
             MaxHarmonyPartCount = PlayerSelectionRules.GetMaxHarmonyPartCount(currentSong, songs);
             PlayerSelectionRules.CollectSongInstruments(currentSong, songs, _instruments);
             Open(SessionMode.DifficultySelect);
         }
 
-        public void OpenEverywhere(Func<bool> canEngage)
+        public void OpenEverywhere()
         {
             _songs = null;
             CurrentSong = null;
             _isCareer = false;
-            _canEngage = canEngage;
             Open(SessionMode.Everywhere);
         }
 
@@ -297,7 +301,7 @@ namespace YARG.Menu.Overshell
                 }
                 else if (card.IsExpanded)
                 {
-                    card.Reset(CardReadiness.Collapsed, CardScreen.Main);
+                    card.Reset(CardReadiness.Collapsed, CardPhase.Playing);
                     card.RequestRebuild();
                 }
             }
@@ -329,12 +333,12 @@ namespace YARG.Menu.Overshell
 
         public bool CloseToCollapsed(CardModel card)
         {
-            if (!IsEverywhere || !card.IsExpanded)
+            if (!IsEverywhere || !card.IsExpanded || card.IsJoining)
             {
                 return false;
             }
 
-            card.Reset(CardReadiness.Collapsed, CardScreen.Main);
+            card.Reset(CardReadiness.Collapsed, CardPhase.Playing);
             return true;
         }
 
@@ -394,7 +398,7 @@ namespace YARG.Menu.Overshell
             }
 
             CollectOptions(card);
-            card.Reset(CardReadiness.Open, CardScreen.Main);
+            card.Reset(CardReadiness.Open, CardPhase.Playing);
             ShowChangedScreen(card);
             return true;
         }
@@ -404,7 +408,7 @@ namespace YARG.Menu.Overshell
             var profile = card.Player.Profile;
             profile.CurrentDifficulty = difficulty;
             profile.DifficultyFallback = difficulty;
-            card.SetRoot(CardScreen.Main);
+            card.ReturnHome();
             ShowChangedScreen(card);
         }
 
@@ -472,7 +476,7 @@ namespace YARG.Menu.Overshell
 
                 if (!PlayerContainer.IsControllerTaken(device) && _joiner.TryJoinWithDevice(device, out var player))
                 {
-                    AddSeat(new CardModel(player, CardScreen.ProfilePicker));
+                    AddSeat(new CardModel(player, CardPhase.Joining));
                     anyJoined = true;
                 }
             }
@@ -560,30 +564,22 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            InsertCard(new CardModel(player, CardScreen.ProfilePicker), seatIndex);
+            InsertCard(new CardModel(player, CardPhase.Joining), seatIndex);
             SyncSeating(SeatingChange.Joined);
         }
 
         public IEnumerable<YargProfile> ChoosableProfiles =>
             PlayerContainer.Profiles.Where(profile => !_joiner.IsTemporaryProfile(profile));
 
-        public bool ChooseJoinProfile(CardModel card, YargProfile profile)
+        public bool ChooseProfile(CardModel card, YargProfile profile)
         {
-            bool wasJoining = card.IsJoining;
-            bool isSameProfile = profile == card.Player.Profile;
-            if (isSameProfile && !wasJoining)
-            {
-                return PopScreen(card);
-            }
-
-            if (!isSameProfile && !TrySwitchProfile(card, profile))
-            {
-                return false;
-            }
-
-            if (wasJoining)
+            if (profile == card.Player.Profile)
             {
                 _joiner.ForgetJoin(card.Player);
+            }
+            else if (!TrySwapProfile(card, profile))
+            {
+                return false;
             }
 
             SyncGameModeToController(card.Player);
@@ -608,7 +604,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = new CardModel(player, CardScreen.Main);
+            var card = new CardModel(player, CardPhase.Playing);
             InitializeCardForMode(card);
             AddSeat(card);
             SyncSeating(SeatingChange.Added);
@@ -704,7 +700,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool stuckOnNoInstruments = card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card) && card.Depth > 0;
+                bool stuckOnNoInstruments = card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card) && !card.IsAtHome;
                 bool lockedSittingOut = card.Screen == CardScreen.SittingOut && IsLocked(card);
                 if (!stuckOnNoInstruments && !lockedSittingOut)
                 {
@@ -739,7 +735,7 @@ namespace YARG.Menu.Overshell
             var cards = new List<CardModel>(PlayerContainer.Players.Count);
             foreach (var player in PlayerContainer.Players)
             {
-                cards.Add(new CardModel(player, CardScreen.ProfilePicker));
+                cards.Add(new CardModel(player, CardPhase.Joining));
             }
 
             _seats.Clear();
@@ -767,37 +763,22 @@ namespace YARG.Menu.Overshell
             SyncSeating();
         }
 
-        private bool TrySwitchProfile(CardModel card, YargProfile profile)
+        private bool TrySwapProfile(CardModel card, YargProfile profile)
         {
-            foreach (var seat in _seats)
+            var holder = _seats.Find(seat => seat?.Player.Profile == profile);
+            if (holder != null)
             {
-                if (seat != null && seat.Player.Profile == profile)
-                {
-                    VacateCard(seat);
-                    break;
-                }
+                VacateCard(holder);
             }
 
-            var oldPlayer = card.Player;
-            bool attached = card.IsJoining
-                ? _joiner.TrySwapJoiningProfile(oldPlayer, profile, out var newPlayer)
-                : _joiner.TrySwapSeatedProfile(oldPlayer, profile, out newPlayer);
-            if (attached)
+            if (_joiner.TrySwapJoiningProfile(card.Player, profile, out var player))
             {
-                card.Player = newPlayer;
+                card.Player = player;
                 return true;
             }
 
-            if (newPlayer == null)
-            {
-                Unseat(card);
-                SyncSeating(SeatingChange.Left);
-                return false;
-            }
-
-            card.Player = newPlayer;
-            card.RequestRebuild();
-            SyncSeating(SeatingChange.ProfileChanged);
+            Unseat(card);
+            SyncSeating(SeatingChange.Left);
             return false;
         }
 
@@ -810,7 +791,7 @@ namespace YARG.Menu.Overshell
             if (!isBot && _joiner.TryJoinTemporary(device, out var tempPlayer))
             {
                 card.Player = tempPlayer;
-                card.Reset(CardReadiness.Open, CardScreen.ProfilePicker);
+                card.Reset(CardReadiness.Open, CardPhase.Joining);
                 card.RequestRebuild();
                 return;
             }
@@ -951,25 +932,25 @@ namespace YARG.Menu.Overshell
         {
             if (IsEverywhere)
             {
-                card.Reset(CardReadiness.Collapsed, CardScreen.Main);
+                card.Reset(CardReadiness.Collapsed, CardPhase.Playing);
                 return;
             }
 
             card.Player.Profile.RestoreSavedModifiers();
             if (IsLocked(card))
             {
-                card.Reset(CardReadiness.Open, CardScreen.SittingOut);
+                card.Reset(CardReadiness.Open, CardPhase.SittingOut);
                 return;
             }
 
             if (TryAutoSelectInstrument(card))
             {
                 CollectOptions(card);
-                card.Reset(CardReadiness.Open, CardScreen.Main);
+                card.Reset(CardReadiness.Open, CardPhase.Playing);
                 return;
             }
 
-            card.Reset(CardReadiness.Open, CardScreen.Instrument);
+            card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
         }
 
         private void ShowChangedScreen(CardModel card)

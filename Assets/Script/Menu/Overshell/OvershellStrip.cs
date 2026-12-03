@@ -49,7 +49,6 @@ namespace YARG.Menu.Overshell
         private readonly Dictionary<CardModel, CardController> _cardsByModel = new();
         private readonly List<JoinSlot> _joinSlots = new();
         private readonly List<CardView> _dismissingViews = new();
-        private readonly Dictionary<RectTransform, Sequence> _shifts = new();
 
         private DifficultyRing _ringTemplate;
         private float _fittedStripHeight;
@@ -74,10 +73,8 @@ namespace YARG.Menu.Overshell
             _strip = strip;
             _cardPrefab = cardPrefab;
             _joinCard = joinCard;
-            if (strip.TryGetComponent(out _canvas))
-            {
-                _baseSortingOrder = _canvas.sortingOrder;
-            }
+            _canvas = strip.GetComponent<Canvas>();
+            _baseSortingOrder = _canvas.sortingOrder;
         }
 
         public void Show(DifficultyRing ringTemplate)
@@ -90,12 +87,6 @@ namespace YARG.Menu.Overshell
 
         public void Clear()
         {
-            foreach (var shift in _shifts.Values)
-            {
-                shift.Kill();
-            }
-
-            _shifts.Clear();
             while (_joinSlots.Count > 0)
             {
                 DestroyJoinSlot(_joinSlots[0]);
@@ -184,7 +175,7 @@ namespace YARG.Menu.Overshell
 
                 var view = UnityEngine.Object.Instantiate(_cardPrefab, _strip);
                 var root = (RectTransform) view.transform;
-                var replacedSlot = _joinSlots.Find(slot => slot.Seat == i);
+                var replacedSlot = FindJoinSlot(i);
                 if (replacedSlot != null)
                 {
                     root.anchoredPosition = replacedSlot.Root.anchoredPosition;
@@ -216,7 +207,7 @@ namespace YARG.Menu.Overshell
 
             for (int i = 0; i < seats.Count; i++)
             {
-                if (seats[i] != null || _joinSlots.Exists(slot => slot.Seat == i))
+                if (seats[i] != null || FindJoinSlot(i) != null)
                 {
                     continue;
                 }
@@ -286,7 +277,7 @@ namespace YARG.Menu.Overshell
             foreach (var card in unseated)
             {
                 _cardsByModel.Remove(card.Model);
-                StopShift((RectTransform) card.View.transform);
+                card.View.transform.DOKill();
                 card.View.DismissAndDestroy();
                 _dismissingViews.Add(card.View);
             }
@@ -299,6 +290,12 @@ namespace YARG.Menu.Overshell
             float shiftDelay = removedAnyCard || change is SeatingChange.Joined or SeatingChange.Left
                 ? SLIDE_SECONDS
                 : 0f;
+            float width = CardWidth;
+            for (int i = 0; i < _session.Seats.Count; i++)
+            {
+                Shift(SeatRoot(i), i, width, shiftDelay);
+            }
+
             float? riseDelay = removedAnyCard ? SLIDE_SECONDS : change switch
             {
                 SeatingChange.Joined         => SLIDE_SECONDS * 2f,
@@ -306,14 +303,7 @@ namespace YARG.Menu.Overshell
                 SeatingChange.ProfileChanged => SLIDE_SECONDS,
                 _                            => null,
             };
-
-            float width = CardWidth;
-            for (int i = 0; i < _session.Seats.Count; i++)
-            {
-                Shift(SeatRoot(i), i, width, shiftDelay);
-            }
-
-            if (riseDelay is not { } delay)
+            if (!riseDelay.HasValue)
             {
                 return;
             }
@@ -322,7 +312,7 @@ namespace YARG.Menu.Overshell
             {
                 slot.Card.anchoredPosition = new Vector2(0f, -SLIDE_DISTANCE);
                 slot.Card.DOAnchorPosY(0f, SLIDE_SECONDS)
-                    .SetDelay(delay)
+                    .SetDelay(riseDelay.Value)
                     .SetEase(Ease.OutCubic)
                     .SetUpdate(true)
                     .SetLink(slot.Card.gameObject);
@@ -331,16 +321,12 @@ namespace YARG.Menu.Overshell
 
         private void SnapToSeats()
         {
-            foreach (var shift in _shifts.Values)
-            {
-                shift.Kill();
-            }
-
-            _shifts.Clear();
             float width = CardWidth;
             for (int i = 0; i < _session.Seats.Count; i++)
             {
-                Place(SeatRoot(i), i, width);
+                var root = SeatRoot(i);
+                root.DOKill();
+                Place(root, i, width);
             }
 
             FitCardsToStrip();
@@ -350,7 +336,7 @@ namespace YARG.Menu.Overshell
         {
             var model = _session.Seats[seat];
             return model == null
-                ? _joinSlots.Find(slot => slot.Seat == seat).Root
+                ? FindJoinSlot(seat).Root
                 : (RectTransform) _cardsByModel[model].View.transform;
         }
 
@@ -368,7 +354,7 @@ namespace YARG.Menu.Overshell
 
         private void Shift(RectTransform root, int seat, float width, float delaySeconds)
         {
-            StopShift(root);
+            root.DOKill();
 
             float x = SeatX(seat, width);
             bool moves = Mathf.Abs(root.anchoredPosition.x - x) >= SETTLE_TOLERANCE;
@@ -379,7 +365,8 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _shifts[root] = DOTween.Sequence()
+            DOTween.Sequence()
+                .SetTarget(root)
                 .SetDelay(delaySeconds)
                 .Join(root.DOAnchorPosX(x, SLIDE_SECONDS).SetEase(Ease.OutCubic))
                 .Join(root.DOSizeDelta(new Vector2(width, root.sizeDelta.y), SLIDE_SECONDS).SetEase(Ease.OutCubic))
@@ -391,7 +378,7 @@ namespace YARG.Menu.Overshell
         {
             foreach (var card in _cardsByModel.Values)
             {
-                if (card.Model.Screen is CardScreen.ProfilePicker or CardScreen.BotPicker)
+                if (card.Model.IsJoining)
                 {
                     card.Rebuild();
                 }
@@ -404,7 +391,8 @@ namespace YARG.Menu.Overshell
             {
                 foreach (var card in arrivedCards)
                 {
-                    RiseFromJoinCard(card.View);
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(card.View.Card);
+                    card.View.RiseFrom(_joinCard.rect.height - card.View.Card.rect.height);
                 }
 
                 return;
@@ -421,12 +409,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void RiseFromJoinCard(CardView view)
-        {
-            LayoutRebuilder.ForceRebuildLayoutImmediate(view.Card);
-            view.RiseFrom(_joinCard.rect.height - view.Card.rect.height);
-        }
-
         private JoinSlot CreateJoinSlot(int seat)
         {
             var root = UnityEngine.Object.Instantiate(JoinSlotTemplate, _strip);
@@ -441,40 +423,40 @@ namespace YARG.Menu.Overshell
         private void DestroyJoinSlot(JoinSlot slot)
         {
             _joinSlots.Remove(slot);
-            StopShift(slot.Root);
             UnityEngine.Object.Destroy(slot.Root.gameObject);
+        }
+
+        private JoinSlot FindJoinSlot(int seat)
+        {
+            foreach (var slot in _joinSlots)
+            {
+                if (slot.Seat == seat)
+                {
+                    return slot;
+                }
+            }
+
+            return null;
         }
 
         private void UpdateSortingOrder()
         {
-            if (_canvas == null)
-            {
-                return;
-            }
-
             _dismissingViews.RemoveAll(view => view == null);
-            bool anyCardOpen = _dismissingViews.Count > 0;
-            if (!anyCardOpen)
-            {
-                foreach (var card in _cardsByModel.Values)
-                {
-                    if (card.Model.IsExpanded || card.View.IsCollapsing)
-                    {
-                        anyCardOpen = true;
-                        break;
-                    }
-                }
-            }
-
+            bool anyCardOpen = _dismissingViews.Count > 0 || IsAnyCardOpen();
             _canvas.sortingOrder = _session.IsEverywhere && anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
         }
 
-        private void StopShift(RectTransform root)
+        private bool IsAnyCardOpen()
         {
-            if (_shifts.Remove(root, out var running))
+            foreach (var card in _cardsByModel.Values)
             {
-                running.Kill();
+                if (card.Model.IsExpanded || card.View.IsCollapsing)
+                {
+                    return true;
+                }
             }
+
+            return false;
         }
     }
 }

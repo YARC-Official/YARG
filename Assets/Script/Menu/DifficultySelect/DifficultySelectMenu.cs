@@ -17,7 +17,6 @@ using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Navigation;
-using YARG.Menu.Overshell;
 using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
 using YARG.Menu.Filters;
@@ -97,8 +96,6 @@ namespace YARG.Menu.DifficultySelect
         private GameObject _ringsItemPrefab;
         [SerializeField]
         private ModifierItem _modifierItemPrefab;
-        [SerializeField]
-        private OvershellMenu _overshell;
         [SerializeField]
         private TextMeshProUGUI _headerText;
 
@@ -856,9 +853,10 @@ namespace YARG.Menu.DifficultySelect
 
         private void OnDisable()
         {
-            if (_overshell.IsOpen)
+            var overshell = MenuManager.Instance.Overshell;
+            if (overshell.IsOpen)
             {
-                _overshell.Close();
+                overshell.Close();
                 return;
             }
 
@@ -888,7 +886,13 @@ namespace YARG.Menu.DifficultySelect
                 : new List<SongEntry> { song };
 
             bool isCareer = state.CurrentCareer is not null;
-            _overshell.Open(_songList, song, isCareer, _difficultyRing, LoadGameplay, MenuManager.Instance.PopMenu);
+            MenuManager.Instance.Overshell.Open(
+                songs: _songList,
+                currentSong: song,
+                isCareer: isCareer,
+                ringTemplate: _difficultyRing,
+                startSong: LoadGameplay,
+                exitMenu: MenuManager.Instance.PopMenu);
         }
 
         private void LoadGameplay()

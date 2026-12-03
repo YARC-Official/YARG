@@ -49,10 +49,9 @@ namespace YARG.Menu
         private static Menu _lastOpenMenu = Menu.None;
 
         [SerializeField]
-        private OvershellMenu _overshellPrefab;
+        private OvershellMenu _overshell;
 
         private Dictionary<Menu, MenuObject> _menus;
-        private OvershellMenu _overshell;
         private MenuObject _overshellHost;
         private bool _isSettingsOpen;
         private bool _isFiltersOpen;
@@ -74,6 +73,8 @@ namespace YARG.Menu
         /// True when no players are connected and the overshell is off, so the player must add one elsewhere.
         /// </summary>
         public static bool NeedsPlayers => PlayerContainer.Players.Count <= 0 && !IsOvershellEnabled;
+
+        public OvershellMenu Overshell => _overshell;
 
         protected override void SingletonAwake()
         {
@@ -106,7 +107,10 @@ namespace YARG.Menu
             SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
             SettingsMenu.OpenStateChanged -= OnSettingsOpenStateChanged;
             FiltersMenu.OpenStateChanged -= OnFiltersOpenStateChanged;
-            SetOvershellHost(null);
+            if (_overshell != null)
+            {
+                SetOvershellHost(null);
+            }
             _lastOpenMenu = Menu.None;
 
             // Set the last open menu to the first instance of the allowed menu
@@ -200,19 +204,10 @@ namespace YARG.Menu
             RefreshOvershell();
         }
 
-        /// <summary>
-        /// Moves the everywhere overshell onto the top menu if it supports one, or closes it, and hides it while an
-        /// overlay menu is open.
-        /// </summary>
         public void RefreshOvershell()
         {
-            var host = FindOvershellHost();
-            SetOvershellHost(host);
-
-            if (_overshell != null)
-            {
-                _overshell.SetHidden(IsOvershellHidden());
-            }
+            SetOvershellHost(FindOvershellHost());
+            _overshell.SetHidden(_isSettingsOpen || _isFiltersOpen);
         }
 
         private MenuObject FindOvershellHost()
@@ -238,54 +233,16 @@ namespace YARG.Menu
                 return;
             }
 
-            if (_overshell != null)
+            if (_overshell.IsEverywhere)
             {
                 _overshell.Close();
             }
 
             _overshellHost = host;
-            if (host == null)
+            if (host != null)
             {
-                return;
+                _overshell.OpenEverywhere();
             }
-
-            if (!TryAttachOvershell(host.transform))
-            {
-                return;
-            }
-
-            _overshell.transform.SetAsLastSibling();
-            _overshell.OpenEverywhere(CanEngageOvershell);
-        }
-
-        private bool TryAttachOvershell(Transform parent)
-        {
-            if (_overshell != null)
-            {
-                _overshell.transform.SetParent(parent, false);
-                return true;
-            }
-
-            if (_overshellPrefab == null)
-            {
-                return false;
-            }
-
-            _overshell = Instantiate(_overshellPrefab, parent, false);
-            return true;
-        }
-
-        private bool CanEngageOvershell()
-        {
-            return !IsOvershellHidden() && !DialogManager.Instance.IsDialogShowing;
-        }
-
-        /// <summary>
-        /// True while the settings or filters overlay is open, tracked from their open and close events.
-        /// </summary>
-        private bool IsOvershellHidden()
-        {
-            return _isSettingsOpen || _isFiltersOpen;
         }
 
         // Disables the current menu without popping it from the stack

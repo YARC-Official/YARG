@@ -172,19 +172,11 @@ namespace YARG.Menu.Overshell
             switch (Model.Screen)
             {
                 case CardScreen.ProfilePicker:
-                case CardScreen.Instrument when Model.Depth == 0:
+                case CardScreen.Instrument when Model.IsAtHome:
                     _session.Disconnect(Model);
                     break;
                 case CardScreen.Main:
-                    if (Model.IsReady)
-                    {
-                        ToggleReady();
-                    }
-                    else if (Model.Readiness == CardReadiness.Open)
-                    {
-                        Model.Readiness = CardReadiness.Collapsed;
-                        View.SlideDownAndCollapse(Rebuild);
-                    }
+                    BackFromMain();
                     break;
                 case CardScreen.SittingOut:
                     _session.OpenInstrumentPicker(Model);
@@ -195,9 +187,22 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void BackFromMain()
+        {
+            if (Model.IsReady)
+            {
+                ToggleReady();
+            }
+            else if (Model.Readiness == CardReadiness.Open)
+            {
+                Model.Readiness = CardReadiness.Collapsed;
+                View.SlideDownAndCollapse(Rebuild);
+            }
+        }
+
         private void ChooseProfile(YargProfile profile)
         {
-            if (!_session.ChooseJoinProfile(Model, profile))
+            if (!_session.ChooseProfile(Model, profile))
             {
                 return;
             }
@@ -264,14 +269,7 @@ namespace YARG.Menu.Overshell
 
                 if (Model.Screen == CardScreen.ProfilePicker)
                 {
-                    if (Model.IsJoining)
-                    {
-                        _session.Disconnect(Model);
-                    }
-                    else
-                    {
-                        _session.PopScreen(Model);
-                    }
+                    _session.Disconnect(Model);
                 }
                 else if (_session.CloseToCollapsed(Model))
                 {
@@ -383,18 +381,8 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            string cancelKey = Model.IsJoining ? "Menu.DifficultySelect.Band.DropOut" : "Menu.Common.Cancel";
-            View.AddButton(Localize.Key(cancelKey), () =>
-            {
-                if (Model.IsJoining)
-                {
-                    _session.Disconnect(Model);
-                }
-                else
-                {
-                    _session.PopScreen(Model);
-                }
-            }, style: CardRowStyle.Small);
+            View.AddButton(Localize.Key("Menu.DifficultySelect.Band.DropOut"), () => _session.Disconnect(Model),
+                style: CardRowStyle.Small);
         }
 
         private void BuildBotPicker()
@@ -571,7 +559,7 @@ namespace YARG.Menu.Overshell
         private void BuildInstrumentPicker()
         {
             var profile = Model.Player.Profile;
-            bool isFirstScreen = Model.Depth == 0;
+            bool isFirstScreen = Model.IsAtHome;
             bool anyPlayable = false;
 
             foreach (var instrument in _session.Instruments)

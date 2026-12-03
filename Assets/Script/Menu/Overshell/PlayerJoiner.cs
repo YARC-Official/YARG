@@ -103,22 +103,6 @@ namespace YARG.Menu.Overshell
             return player != null;
         }
 
-        public bool TrySwapSeatedProfile(YargPlayer currentPlayer, YargProfile profile, out YargPlayer player)
-        {
-            var device = GetPrimaryController(currentPlayer);
-            var previousProfile = currentPlayer.Profile;
-            DisposePlayer(currentPlayer);
-
-            player = AttachPlayer(profile, device);
-            if (player != null)
-            {
-                return true;
-            }
-
-            player = AttachPlayer(previousProfile, device);
-            return false;
-        }
-
         public void ForgetJoin(YargPlayer player) => _joins.Remove(player);
 
         public void CancelJoin(YargPlayer player)

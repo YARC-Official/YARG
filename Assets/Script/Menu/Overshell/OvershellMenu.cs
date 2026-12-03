@@ -46,14 +46,12 @@ namespace YARG.Menu.Overshell
         private NavigationScheme _scheme;
 
         public bool IsOpen => _session.IsOpen;
+        public bool IsEverywhere => _session.IsEverywhere;
 
-        private void Awake() => EnsureInitialized();
-        private void OnEnable() => Subscribe();
-
-        private void OnDisable()
+        private void Awake()
         {
-            ClearSongStart();
-            Unsubscribe();
+            _strip = new OvershellStrip(_session, _overshellStrip, _columnPrefab, _joinCard);
+            _session.SeatingChanged += OnSeatingChanged;
         }
 
         private void OnDestroy()
@@ -77,10 +75,11 @@ namespace YARG.Menu.Overshell
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,
             Action startSong, Action exitMenu)
         {
+            Close();
             _startSong = startSong;
             _exitMenu = exitMenu;
 
-            ShowStrip(ringTemplate);
+            _strip.Show(ringTemplate);
             ShowFooter();
             _session.OpenForSong(songs, currentSong, isCareer);
 
@@ -89,11 +88,11 @@ namespace YARG.Menu.Overshell
             Subscribe();
         }
 
-        public void OpenEverywhere(Func<bool> canEngage)
+        public void OpenEverywhere()
         {
-            ShowStrip(ringTemplate: null);
+            _strip.Show(ringTemplate: null);
             HideFooter();
-            _session.OpenEverywhere(canEngage);
+            _session.OpenEverywhere();
             Subscribe();
         }
 
@@ -126,31 +125,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void EnsureInitialized()
-        {
-            if (_strip != null)
-            {
-                return;
-            }
-
-            _strip = new OvershellStrip(_session, _overshellStrip, _columnPrefab, _joinCard);
-            _session.SeatingChanged += OnSeatingChanged;
-        }
-
-        private void ShowStrip(DifficultyRing ringTemplate)
-        {
-            EnsureInitialized();
-            _strip.Show(ringTemplate);
-        }
-
         private void ShowFooter()
         {
             _footer.gameObject.SetActive(true);
-            if (_footerBackground == null)
-            {
-                return;
-            }
-
             _footerBackground.gameObject.SetActive(true);
             if (HelpBar.Instance != null)
             {
@@ -162,39 +139,22 @@ namespace YARG.Menu.Overshell
         private void HideFooter()
         {
             _footer.gameObject.SetActive(false);
-            if (_footerBackground != null)
-            {
-                _footerBackground.gameObject.SetActive(false);
-            }
+            _footerBackground.gameObject.SetActive(false);
         }
 
         private void Subscribe()
         {
-            if (!_session.IsOpen)
-            {
-                return;
-            }
-
             InputManager.AddUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
-            PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
             PlayerContainer.PlayerAdded += _session.AddExternalPlayer;
-            PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
             PlayerContainer.PlayerRemoved += _session.RemoveExternalPlayer;
-
-            var navigator = Navigator.Instance;
-            if (navigator == null)
-            {
-                return;
-            }
 
             if (_session.IsEverywhere)
             {
-                navigator.AddInputInterceptor(InterceptEverywhereInput);
+                Navigator.Instance.AddInputInterceptor(InterceptEverywhereInput);
             }
             else
             {
-                navigator.NavigationEvent -= OnNavigationEvent;
-                navigator.NavigationEvent += OnNavigationEvent;
+                Navigator.Instance.NavigationEvent += OnNavigationEvent;
             }
         }
 
@@ -239,19 +199,27 @@ namespace YARG.Menu.Overshell
         {
             return new NavigationScheme(new()
             {
-                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up", OnSchemeAction),
-                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down", OnSchemeAction),
-                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", OnSchemeAction),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", OnSchemeAction),
+                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up", RouteBandInput),
+                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down", RouteBandInput),
+                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", RouteBandInput),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", RouteBandInput),
             }, allowsMusicPlayer: false)
             {
                 AllowsRestrictedPlayers = true,
             };
         }
 
-        private void OnSchemeAction(NavigationContext context)
+        private void OnNavigationEvent(NavigationContext context)
         {
-            if (context.Action is MenuAction.Green or MenuAction.Red && _session.IsStartingSong)
+            if (context.Action is MenuAction.Left or MenuAction.Right)
+            {
+                RouteBandInput(context);
+            }
+        }
+
+        private void RouteBandInput(NavigationContext context)
+        {
+            if (_session.IsStartingSong)
             {
                 return;
             }
@@ -268,44 +236,22 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (card != null)
-            {
-                DispatchCardAction(card, context);
-            }
-        }
-
-        private void OnNavigationEvent(NavigationContext context)
-        {
-            int direction = context.Action switch
-            {
-                MenuAction.Left  => -1,
-                MenuAction.Right => 1,
-                _                => 0,
-            };
-
-            if (direction == 0)
+            if (card != null && DispatchCardAction(card, context))
             {
                 return;
             }
 
-            if (!_session.IsStartingSong)
+            bool movesFocus = context.Action is MenuAction.Left or MenuAction.Right &&
+                context.Player == null && _strip.HasCards;
+            if (movesFocus)
             {
-                var card = _strip.CardOf(_session.CardFor(context.Player));
-                if (card != null && card.AdjustSelection(direction))
-                {
-                    return;
-                }
-            }
-
-            if (context.Player == null && _strip.HasCards)
-            {
-                _session.MoveFocus(direction);
+                _session.MoveFocus(context.Action == MenuAction.Left ? -1 : 1);
             }
         }
 
         private bool InterceptEverywhereInput(NavigationContext context)
         {
-            if (_session.IsHidden || !_session.CanEngage)
+            if (_session.IsHidden || DialogManager.Instance.IsDialogShowing)
             {
                 return false;
             }
@@ -353,28 +299,28 @@ namespace YARG.Menu.Overshell
             return action is MenuAction.Green or MenuAction.Red && _session.AnyEverywhereCardOpen();
         }
 
-        private static void DispatchCardAction(CardController card, NavigationContext context)
+        private static bool DispatchCardAction(CardController card, NavigationContext context)
         {
             switch (context.Action)
             {
                 case MenuAction.Up:
                     card.NavigateVertical(-1, context.IsRepeat);
-                    break;
+                    return true;
                 case MenuAction.Down:
                     card.NavigateVertical(1, context.IsRepeat);
-                    break;
+                    return true;
                 case MenuAction.Green:
                     card.Confirm();
-                    break;
+                    return true;
                 case MenuAction.Red:
                     card.Back();
-                    break;
+                    return true;
                 case MenuAction.Left:
-                    card.AdjustSelection(-1);
-                    break;
+                    return card.AdjustSelection(-1);
                 case MenuAction.Right:
-                    card.AdjustSelection(1);
-                    break;
+                    return card.AdjustSelection(1);
+                default:
+                    return false;
             }
         }
 
