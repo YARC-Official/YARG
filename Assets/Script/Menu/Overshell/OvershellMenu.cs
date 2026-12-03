@@ -31,10 +31,10 @@ namespace YARG.Menu.Overshell
         private const int OPEN_CARD_SORTING_ORDER = 107;
         private const float JOIN_RISE_DELAY_SECONDS = StripAnimator.SLIDE_SECONDS * 2f;
 
-        private static readonly ShiftTiming DEFAULT_SHIFT = new(0f, StripAnimator.SLIDE_SECONDS);
         private static readonly ShiftTiming JOIN_SHIFT = new(StripAnimator.SLIDE_SECONDS, JOIN_RISE_DELAY_SECONDS);
         private static readonly ShiftTiming LEAVE_SHIFT = new(StripAnimator.SLIDE_SECONDS, StripAnimator.SLIDE_SECONDS);
-        private static readonly ShiftTiming EXTERNAL_ADD_SHIFT = new(0f, null);
+        private static readonly ShiftTiming PROFILE_CHANGE_SHIFT = new(0f, StripAnimator.SLIDE_SECONDS);
+        private static readonly ShiftTiming IMMEDIATE_SHIFT = new(0f, null);
 
         /// <summary>
         /// When cards start sliding to their new slots, and when new join slots rise, after a layout change.
@@ -73,6 +73,7 @@ namespace YARG.Menu.Overshell
         private readonly List<OvershellColumnModel> _cancelJoinBuffer = new();
         private readonly List<int> _emptySeatBuffer = new();
         private readonly List<CardController> _unseatedCardBuffer = new();
+        private readonly List<CardController> _arrivedCardBuffer = new();
         private readonly List<OvershellColumn> _dismissingViews = new();
 
         private JoinSlotStrip _joinSlots;
@@ -87,8 +88,6 @@ namespace YARG.Menu.Overshell
         private int _bandSortingOrder;
         private float _fittedBandHeight;
         private float _fittedStripWidth;
-        private bool _isLayoutCaptured;
-        private ShiftTiming _nextShift = DEFAULT_SHIFT;
         private NavigationScheme _scheme;
         private DifficultyRing _ringTemplate;
 
@@ -118,7 +117,6 @@ namespace YARG.Menu.Overshell
         private void OnDestroy()
         {
             _session.ColumnsChanged -= OnSessionColumnsChanged;
-            _session.ColumnsChanging -= CaptureCardPositions;
             CancelStartDelay();
             Unsubscribe();
         }
@@ -130,10 +128,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            while (_session.TryStartPendingJoin(out var joined))
-            {
-                FinishJoin(joined.Column, joined.ReplacedSlotIndex);
-            }
+            _session.StartPendingJoins();
 
             if (_session.IsStartPending)
             {
@@ -168,7 +163,6 @@ namespace YARG.Menu.Overshell
 
             _joinSlots = new JoinSlotStrip(_overshellStrip, _joinSlot, _animator, JoinWithoutDevice);
             _session.ColumnsChanged += OnSessionColumnsChanged;
-            _session.ColumnsChanging += CaptureCardPositions;
         }
 
         /// <summary>
@@ -242,8 +236,6 @@ namespace YARG.Menu.Overshell
             _session.Close();
 
             _animator.KillAll();
-            _isLayoutCaptured = false;
-            _nextShift = DEFAULT_SHIFT;
             _joinSlots.SetCount(0);
 
             foreach (var card in _cardsByModel.Values)
@@ -347,38 +339,75 @@ namespace YARG.Menu.Overshell
             navigator.RemoveInputInterceptor(InterceptEverywhereInput);
         }
 
-        private void OnSessionColumnsChanged()
+        /// <summary>
+        /// The one place the strip follows the session: records where cards are, seats cards for new columns,
+        /// removes cards for columns that left, then slides everything to the new layout.
+        /// </summary>
+        private void OnSessionColumnsChanged(ColumnsChange change)
         {
             if (!_session.IsOpen)
             {
                 return;
             }
 
+            bool isLayoutChange = change != ColumnsChange.None;
+            if (isLayoutChange)
+            {
+                CaptureCardPositions();
+            }
+
             SyncCardsWithSession();
             ApplyColumnWidths();
             UpdateStatus();
             bool removedAnyCard = RemoveUnseatedCards();
-            ShiftChangedLayout(removedAnyCard);
+            if (isLayoutChange || removedAnyCard)
+            {
+                var timing = ShiftTimingFor(change, removedAnyCard);
+                ShiftCards(timing);
+                RefreshProfilePickers();
+            }
+
+            RaiseArrivedCards(change);
+        }
+
+        private static ShiftTiming ShiftTimingFor(ColumnsChange change, bool removedAnyCard)
+        {
+            if (removedAnyCard)
+            {
+                return LEAVE_SHIFT;
+            }
+
+            return change switch
+            {
+                ColumnsChange.Joined         => JOIN_SHIFT,
+                ColumnsChange.Left           => LEAVE_SHIFT,
+                ColumnsChange.ProfileChanged => PROFILE_CHANGE_SHIFT,
+                _                            => IMMEDIATE_SHIFT,
+            };
         }
 
         /// <summary>
-        /// Slides cards from where <see cref="CaptureCardPositions"/> recorded them to their new slots, once per
-        /// join, leave, profile change, or move, and refreshes the profile pickers that list who is taken.
+        /// Slides the cards created by this sync up into place: joins rise out of their join slot, and players
+        /// seated from outside (or on opening the difficulty select band) rise from below the screen.
         /// </summary>
-        private void ShiftChangedLayout(bool removedAnyCard)
+        private void RaiseArrivedCards(ColumnsChange change)
         {
-            bool hasLayoutChange = _isLayoutCaptured || removedAnyCard;
-            if (!hasLayoutChange)
+            bool isJoin = change == ColumnsChange.Joined;
+            bool risesFromBelow = change == ColumnsChange.Added || !_session.IsEverywhere;
+            foreach (var card in _arrivedCardBuffer)
             {
-                return;
+                if (isJoin)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(card.View.Card);
+                    card.View.RiseFrom(_joinCard.rect.height - card.View.Card.rect.height);
+                }
+                else if (risesFromBelow)
+                {
+                    card.View.RiseFrom(-StripAnimator.SLIDE_DISTANCE);
+                }
             }
 
-            var timing = removedAnyCard ? LEAVE_SHIFT : _nextShift;
-            _isLayoutCaptured = false;
-            _nextShift = DEFAULT_SHIFT;
-
-            ShiftCards(timing);
-            RefreshProfilePickers();
+            _arrivedCardBuffer.Clear();
         }
 
         /// <summary>
@@ -441,7 +470,6 @@ namespace YARG.Menu.Overshell
             }
 
             _animator.CompleteAll();
-            _isLayoutCaptured = false;
             ApplyColumnWidths();
         }
 
@@ -465,12 +493,9 @@ namespace YARG.Menu.Overshell
                 }
 
                 var card = CreateCard(model);
-                if (!_session.IsEverywhere)
-                {
-                    card.View.RiseFrom(-StripAnimator.SLIDE_DISTANCE);
-                }
-
+                TakeJoinSlotPlace(card, slotIndex);
                 card.Rebuild();
+                _arrivedCardBuffer.Add(card);
             }
 
             _joinSlots.SetCount(_emptySeatBuffer.Count);
@@ -728,27 +753,11 @@ namespace YARG.Menu.Overshell
             }
 
             int slotIndex = slot.transform.GetSiblingIndex();
-            if (!_session.TryStartJoinWithoutDevice(slotIndex, out var model, out bool needsProfilePicker,
-                    out int replacedSlotIndex))
+            bool joined = _session.TryStartJoinWithoutDevice(slotIndex, out bool needsProfilePicker);
+            if (!joined && needsProfilePicker)
             {
-                if (needsProfilePicker)
-                {
-                    ShowProfilesInUse(slot);
-                }
-
-                return;
+                ShowProfilesInUse(slot);
             }
-
-            FinishJoin(model, replacedSlotIndex);
-        }
-
-        private void FinishJoin(OvershellColumnModel model, int replacedSlotIndex)
-        {
-            _nextShift = JOIN_SHIFT;
-            var card = SeatCard(model, replacedSlotIndex);
-
-            LayoutRebuilder.ForceRebuildLayoutImmediate(card.View.Card);
-            card.View.RiseFrom(_joinCard.rect.height - card.View.Card.rect.height);
         }
 
         private void ChooseProfileForPendingSlot(YargProfile profile)
@@ -761,12 +770,7 @@ namespace YARG.Menu.Overshell
             }
 
             int slotIndex = slot.transform.GetSiblingIndex();
-            if (!_session.TryJoinWithChosenProfile(slotIndex, profile, out var model, out int replacedSlotIndex))
-            {
-                return;
-            }
-
-            FinishJoin(model, replacedSlotIndex);
+            _session.TryJoinWithChosenProfile(slotIndex, profile);
         }
 
         private void RefreshProfilePickers()
@@ -827,10 +831,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _nextShift = EXTERNAL_ADD_SHIFT;
-            var model = _session.AddExternalPlayer(player, out int replacedSlotIndex);
-            var card = SeatCard(model, replacedSlotIndex);
-            card.View.RiseFrom(-StripAnimator.SLIDE_DISTANCE);
+            _session.AddExternalPlayer(player);
         }
 
         private void OnPlayerRemoved(YargPlayer player)
@@ -847,23 +848,20 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Creates the card for a column the session just seated, puts it where the join slot it replaced was,
-        /// shows it, and lets the session settle the slots around it.
+        /// Puts a new card where the join slot for its seat was, so it slides from that slot's position. Runs before
+        /// the join slots are matched to the new seats, while the strip still shows the old layout.
         /// </summary>
-        private CardController SeatCard(OvershellColumnModel model, int replacedSlotIndex)
+        private void TakeJoinSlotPlace(CardController card, int slotIndex)
         {
-            var card = CreateCard(model);
-            var replacedSlot = replacedSlotIndex >= 0 ? _joinSlots.FindAtSiblingIndex(replacedSlotIndex) : null;
-            if (replacedSlot != null)
+            var replacedSlot = _joinSlots.FindAtSiblingIndex(slotIndex);
+            if (replacedSlot == null)
             {
-                card.View.transform.SetSiblingIndex(replacedSlotIndex);
-                _animator.RemapSnapshot(_joinSlots.CardOf(replacedSlot), card.View.Card);
-                _joinSlots.Destroy(replacedSlot);
+                return;
             }
 
-            card.Rebuild();
-            _session.SyncColumnsAndSlots();
-            return card;
+            card.View.transform.SetSiblingIndex(slotIndex);
+            _animator.RemapSnapshot(_joinSlots.CardOf(replacedSlot), card.View.Card);
+            _joinSlots.Destroy(replacedSlot);
         }
 
         private void RemoveCard(CardController card)
@@ -959,7 +957,6 @@ namespace YARG.Menu.Overshell
             }
 
             _joinSlots.CapturePositions();
-            _isLayoutCaptured = true;
         }
 
         private void ShiftCards(ShiftTiming timing)
