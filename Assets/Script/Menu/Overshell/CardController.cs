@@ -145,7 +145,7 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool Expand()
         {
-            if (!_session.ExpandColumn(Model))
+            if (!Model.TryExpand())
             {
                 return false;
             }
@@ -234,7 +234,7 @@ namespace YARG.Menu.Overshell
                 {
                     ToggleReady();
                 }
-                else if (_session.CollapseColumn(Model))
+                else if (Model.TryCollapse())
                 {
                     View.SlideDownAndCollapse(Rebuild);
                 }

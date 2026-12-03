@@ -57,9 +57,7 @@ namespace YARG.Menu.Overshell
         public void SeatColumns(IReadOnlyList<OvershellColumnModel> columns)
         {
             FocusedColumnIndex = 0;
-            var savedSeats = new Dictionary<YargPlayer, int>(_savedSeats);
-            int joinSlotCount = Math.Max(MIN_SLOTS, columns.Count + 1) - columns.Count;
-            int slotCount = columns.Count + joinSlotCount;
+            int slotCount = Math.Max(MIN_SLOTS, columns.Count + 1);
 
             _slots.Clear();
             for (int slotIndex = 0; slotIndex < slotCount; slotIndex++)
@@ -67,10 +65,9 @@ namespace YARG.Menu.Overshell
                 _slots.Add(null);
             }
 
-            var unseatedColumns = new List<OvershellColumnModel>();
             foreach (var column in columns)
             {
-                bool hasFreeSavedSeat = savedSeats.TryGetValue(column.Player, out int savedSlotIndex)
+                bool hasFreeSavedSeat = _savedSeats.TryGetValue(column.Player, out int savedSlotIndex)
                     && savedSlotIndex >= 0
                     && savedSlotIndex < slotCount
                     && _slots[savedSlotIndex] == null;
@@ -78,21 +75,16 @@ namespace YARG.Menu.Overshell
                 {
                     _slots[savedSlotIndex] = column;
                 }
-                else
-                {
-                    unseatedColumns.Add(column);
-                }
             }
 
-            int nextFreeSlotIndex = 0;
-            foreach (var column in unseatedColumns)
+            foreach (var column in columns)
             {
-                while (_slots[nextFreeSlotIndex] != null)
+                if (_slots.Contains(column))
                 {
-                    nextFreeSlotIndex++;
+                    continue;
                 }
 
-                _slots[nextFreeSlotIndex] = column;
+                _slots[_slots.IndexOf(null)] = column;
             }
         }
 

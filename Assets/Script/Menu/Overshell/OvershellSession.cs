@@ -80,6 +80,36 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
+        /// Opens a main screen the player folded down. Returns false if the column can't expand.
+        /// </summary>
+        public bool TryExpand()
+        {
+            bool canExpand = State == ColumnState.Main && Readiness == ColumnReadiness.Collapsed;
+            if (!canExpand)
+            {
+                return false;
+            }
+
+            Readiness = ColumnReadiness.Open;
+            return true;
+        }
+
+        /// <summary>
+        /// Folds down an open main screen. Returns false if the column can't collapse.
+        /// </summary>
+        public bool TryCollapse()
+        {
+            bool canCollapse = State == ColumnState.Main && Readiness == ColumnReadiness.Open;
+            if (!canCollapse)
+            {
+                return false;
+            }
+
+            Readiness = ColumnReadiness.Collapsed;
+            return true;
+        }
+
+        /// <summary>
         /// Opens a column the player folded down, leaving a ready column ready.
         /// </summary>
         public void ClearManualCollapse()
@@ -231,26 +261,24 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Ends the session, cancels any joins in progress, and returns the players whose joins were cancelled.
+        /// Ends the session and cancels any joins in progress.
         /// </summary>
-        public List<YargPlayer> Close()
+        public void Close()
         {
             if (!IsOpen)
             {
-                return new List<YargPlayer>();
+                return;
             }
 
             IsOpen = false;
             ProfilePickerColumn = null;
             _pendingJoins.Clear();
-            var cancelledPlayers = _joiner.SnapshotJoiningPlayers();
-            foreach (var player in cancelledPlayers)
+            foreach (var player in _joiner.SnapshotJoiningPlayers())
             {
                 _joiner.ReleaseJoin(player);
             }
 
             _seating.Clear();
-            return cancelledPlayers;
         }
 
         /// <summary>
@@ -296,36 +324,6 @@ namespace YARG.Menu.Overshell
 
             return PlayerSelectionRules.GetInstrumentBlocker(CurrentSong, column.Player,
                 instrument, _otherInstrumentBuffer, out mode, _modeBuffer);
-        }
-
-        /// <summary>
-        /// Opens a manually collapsed main screen. Returns false if the column can't expand.
-        /// </summary>
-        public bool ExpandColumn(OvershellColumnModel column)
-        {
-            bool canExpand = column.State == ColumnState.Main && column.Readiness == ColumnReadiness.Collapsed;
-            if (!canExpand)
-            {
-                return false;
-            }
-
-            column.Readiness = ColumnReadiness.Open;
-            return true;
-        }
-
-        /// <summary>
-        /// Collapses an open main screen. Returns false if the column can't collapse.
-        /// </summary>
-        public bool CollapseColumn(OvershellColumnModel column)
-        {
-            bool canCollapse = column.State == ColumnState.Main && column.Readiness == ColumnReadiness.Open;
-            if (!canCollapse)
-            {
-                return false;
-            }
-
-            column.Readiness = ColumnReadiness.Collapsed;
-            return true;
         }
 
         /// <summary>
@@ -478,35 +476,29 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool ToggleReady(OvershellColumnModel column)
         {
-            if (!column.IsReady && !HasRequiredInputDevice(column))
+            column.MissingDevice = column.IsReady ? MissingDevice.None : FindMissingDevice(column.Player);
+            if (column.MissingDevice != MissingDevice.None)
             {
                 column.RequestRebuild();
                 return false;
             }
 
-            column.MissingDevice = MissingDevice.None;
             column.Readiness = column.IsReady ? ColumnReadiness.Open : ColumnReadiness.Ready;
             SyncColumnsAndSlots();
             return true;
         }
 
         /// <summary>
-        /// Queues a join for an unclaimed device. Presses while joining is blocked are ignored, not swallowed, so the
-        /// Input System still tracks the device's state. Always returns false.
+        /// Queues a join for an unclaimed device, to start on the next <see cref="StartPendingJoins"/> rather than
+        /// inside the input callback. Presses while joining is blocked are ignored.
         /// </summary>
-        public bool QueuePendingJoin(InputDevice device)
+        public void QueuePendingJoin(InputDevice device)
         {
-            if (IsJoinBlocked)
-            {
-                return false;
-            }
-
-            if (!_pendingJoins.Contains(device))
+            bool canQueue = !IsJoinBlocked && !_pendingJoins.Contains(device);
+            if (canQueue)
             {
                 _pendingJoins.Add(device);
             }
-
-            return false;
         }
 
         /// <summary>
@@ -1086,21 +1078,19 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static bool HasRequiredInputDevice(OvershellColumnModel column)
+        private static MissingDevice FindMissingDevice(YargPlayer player)
         {
-            if (column.Player.IsMissingMicrophone)
+            if (player.IsMissingMicrophone)
             {
-                column.MissingDevice = MissingDevice.Microphone;
-                return false;
+                return MissingDevice.Microphone;
             }
 
-            if (column.Player.IsMissingController)
+            if (player.IsMissingController)
             {
-                column.MissingDevice = MissingDevice.Controller;
-                return false;
+                return MissingDevice.Controller;
             }
 
-            return true;
+            return MissingDevice.None;
         }
 
         private bool TryStartJoinWithDevice(InputDevice device)
