@@ -22,6 +22,16 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// Whether a column's main screen is open, folded down by the player, or folded because the player is ready.
+    /// </summary>
+    internal enum ColumnReadiness
+    {
+        Open,
+        Collapsed,
+        Ready,
+    }
+
+    /// <summary>
     /// One player's column in the overshell: who it belongs to, which screen it shows, and its ready state.
     /// </summary>
     internal sealed class OvershellColumnModel
@@ -29,8 +39,7 @@ namespace YARG.Menu.Overshell
         public YargPlayer Player { get; set; }
         public ColumnViewStack ViewStack { get; } = new();
 
-        public bool IsReady { get; set; }
-        public bool IsManuallyCollapsed { get; set; }
+        public ColumnReadiness Readiness { get; set; }
         public bool IsLocked { get; set; }
         public MissingDevice MissingDevice { get; set; }
 
@@ -40,7 +49,8 @@ namespace YARG.Menu.Overshell
 
         public ColumnState State => ViewStack.State;
         public bool IsJoining => State == ColumnState.ProfilePicker && ViewStack.Depth == 0;
-        public bool IsCollapsed => State == ColumnState.Main && (IsReady || IsManuallyCollapsed);
+        public bool IsReady => Readiness == ColumnReadiness.Ready;
+        public bool IsCollapsed => State == ColumnState.Main && Readiness != ColumnReadiness.Open;
         public bool IsExpanded => !IsCollapsed;
         public bool IsAtTopLevel => ViewStack.IsAtTopLevel(IsReady);
         public bool HasChosenInstrument => ViewStack.HasChosenInstrument();
@@ -50,10 +60,31 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void ResetReadiness(bool isManuallyCollapsed)
         {
-            IsReady = false;
+            Readiness = isManuallyCollapsed ? ColumnReadiness.Collapsed : ColumnReadiness.Open;
             MissingDevice = MissingDevice.None;
             IsLocked = false;
-            IsManuallyCollapsed = isManuallyCollapsed;
+        }
+
+        /// <summary>
+        /// Unreadies the column, leaving a folded-down column folded.
+        /// </summary>
+        public void Unready()
+        {
+            if (IsReady)
+            {
+                Readiness = ColumnReadiness.Open;
+            }
+        }
+
+        /// <summary>
+        /// Opens a column the player folded down, leaving a ready column ready.
+        /// </summary>
+        public void ClearManualCollapse()
+        {
+            if (Readiness == ColumnReadiness.Collapsed)
+            {
+                Readiness = ColumnReadiness.Open;
+            }
         }
 
         /// <summary>
@@ -300,13 +331,13 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool ExpandColumn(OvershellColumnModel column)
         {
-            bool canExpand = column.State == ColumnState.Main && !column.IsReady && column.IsManuallyCollapsed;
+            bool canExpand = column.State == ColumnState.Main && column.Readiness == ColumnReadiness.Collapsed;
             if (!canExpand)
             {
                 return false;
             }
 
-            column.IsManuallyCollapsed = false;
+            column.Readiness = ColumnReadiness.Open;
             return true;
         }
 
@@ -315,13 +346,13 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool CollapseColumn(OvershellColumnModel column)
         {
-            bool canCollapse = column.State == ColumnState.Main && !column.IsReady && !column.IsManuallyCollapsed;
+            bool canCollapse = column.State == ColumnState.Main && column.Readiness == ColumnReadiness.Open;
             if (!canCollapse)
             {
                 return false;
             }
 
-            column.IsManuallyCollapsed = true;
+            column.Readiness = ColumnReadiness.Collapsed;
             return true;
         }
 
@@ -347,7 +378,7 @@ namespace YARG.Menu.Overshell
             string settingTitle = null, List<SettingOption> settingOptions = null)
         {
             column.ViewStack.Push(state, focusKey, settingTitle, settingOptions);
-            column.IsManuallyCollapsed = false;
+            column.ClearManualCollapse();
             column.RequestRebuild();
             SyncColumnsAndSlots();
         }
@@ -362,7 +393,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            column.IsManuallyCollapsed = false;
+            column.ClearManualCollapse();
             column.RequestRebuild();
             SyncColumnsAndSlots();
             return true;
@@ -378,7 +409,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            column.IsReady = false;
+            column.Unready();
             if (canCancel)
             {
                 PushView(column, ColumnState.Instrument, nameof(ColumnState.Instrument));
@@ -443,7 +474,7 @@ namespace YARG.Menu.Overshell
             }
 
             CollectOptions(column);
-            column.IsReady = false;
+            column.Unready();
             column.MissingDevice = MissingDevice.None;
             SetRootState(column, ColumnState.Main);
         }
@@ -503,8 +534,7 @@ namespace YARG.Menu.Overshell
             }
 
             column.MissingDevice = MissingDevice.None;
-            column.IsManuallyCollapsed = false;
-            column.IsReady = !column.IsReady;
+            column.Readiness = column.IsReady ? ColumnReadiness.Open : ColumnReadiness.Ready;
             SyncColumnsAndSlots();
             return true;
         }
@@ -1055,7 +1085,7 @@ namespace YARG.Menu.Overshell
         private void SetRootState(OvershellColumnModel column, ColumnState state)
         {
             column.ViewStack.SetRoot(state);
-            column.IsManuallyCollapsed = false;
+            column.ClearManualCollapse();
             column.RequestRebuild();
             SyncColumnsAndSlots();
         }
