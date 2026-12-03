@@ -31,7 +31,7 @@ namespace YARG.Input
 
         public static event MenuInputEvent MenuInput;
 
-        public static Func<InputDevice, bool> UnclaimedDevicePressed;
+        private static readonly List<Func<InputDevice, bool>> _unclaimedDeviceHandlers = new();
 
         private static double _latestInputTime;
 
@@ -121,6 +121,24 @@ namespace YARG.Input
             InputSystem.onAfterUpdate -= OnAfterUpdate;
 
             InputSystem.onDeviceChange -= OnDeviceChange;
+        }
+
+        /// <summary>
+        /// Adds a handler for button presses on devices no player owns, replacing automatic profile connection while
+        /// any handler is registered. The most recently added handler is active.
+        /// </summary>
+        public static void AddUnclaimedDeviceHandler(Func<InputDevice, bool> handler)
+        {
+            _unclaimedDeviceHandlers.Remove(handler);
+            _unclaimedDeviceHandlers.Add(handler);
+        }
+
+        /// <summary>
+        /// Removes a handler added with <see cref="AddUnclaimedDeviceHandler"/>. Does nothing if it isn't registered.
+        /// </summary>
+        public static void RemoveUnclaimedDeviceHandler(Func<InputDevice, bool> handler)
+        {
+            _unclaimedDeviceHandlers.Remove(handler);
         }
 
         public static void RegisterMenuInput(YargPlayer player)
@@ -296,13 +314,15 @@ namespace YARG.Input
 
                 if (controlChanged)
                 {
-                    if (UnclaimedDevicePressed == null)
+                    bool hasUnclaimedDeviceHandler = _unclaimedDeviceHandlers.Count > 0;
+                    if (!hasUnclaimedDeviceHandler)
                     {
                         eventPtr.handled = PlayerContainer.TryConnectProfile(device);
                     }
                     else if (buttonPressed)
                     {
-                        eventPtr.handled = UnclaimedDevicePressed(device);
+                        var activeHandler = _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1];
+                        eventPtr.handled = activeHandler(device);
                     }
                 }
             }

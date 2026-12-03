@@ -120,7 +120,7 @@ namespace YARG.Menu.Navigation
 
         public event Action<NavigationContext> NavigationEvent;
 
-        public Func<NavigationContext, bool> InputInterceptor;
+        private readonly List<Func<NavigationContext, bool>> _inputInterceptors = new();
 
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
@@ -207,7 +207,7 @@ namespace YARG.Menu.Navigation
                     var repeatContext = repeat.Context.AsRepeat();
                     if (repeat.IsIntercepted)
                     {
-                        InputInterceptor?.Invoke(repeatContext);
+                        TryIntercept(repeatContext);
                     }
                     else
                     {
@@ -270,7 +270,7 @@ namespace YARG.Menu.Navigation
 
             // The interceptor decides once per press, so the release and any repeats or hold clicks stay with
             // whoever received the press, even if the interceptor's state changes while the button is held.
-            if (InputInterceptor?.Invoke(context) == true)
+            if (TryIntercept(context))
             {
                 _interceptedPresses.Add(context);
                 if (RepeatActions.Contains(context.Action))
@@ -372,6 +372,35 @@ namespace YARG.Menu.Navigation
             {
                 hold.Tracker.Cancel();
             }
+        }
+
+        /// <summary>
+        /// Adds an interceptor that gets first refusal on each new menu press. The most recently added one is active,
+        /// so a newer overlay takes over input until it removes itself.
+        /// </summary>
+        public void AddInputInterceptor(Func<NavigationContext, bool> interceptor)
+        {
+            _inputInterceptors.Remove(interceptor);
+            _inputInterceptors.Add(interceptor);
+        }
+
+        /// <summary>
+        /// Removes an interceptor added with <see cref="AddInputInterceptor"/>. Does nothing if it isn't registered.
+        /// </summary>
+        public void RemoveInputInterceptor(Func<NavigationContext, bool> interceptor)
+        {
+            _inputInterceptors.Remove(interceptor);
+        }
+
+        private bool TryIntercept(NavigationContext context)
+        {
+            if (_inputInterceptors.Count == 0)
+            {
+                return false;
+            }
+
+            var activeInterceptor = _inputInterceptors[_inputInterceptors.Count - 1];
+            return activeInterceptor(context);
         }
 
         /// <summary>

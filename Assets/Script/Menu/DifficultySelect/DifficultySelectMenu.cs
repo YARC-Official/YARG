@@ -24,7 +24,6 @@ using YARG.Menu.Filters;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
 using YARG.Playlists;
-using YARG.Settings;
 using YARG.Song;
 using static YARG.Menu.DifficultySelect.PlayerSelectionRules;
 
@@ -135,7 +134,7 @@ namespace YARG.Menu.DifficultySelect
             string subHeaderKey = GlobalVariables.State.IsPractice ? "Practice" : "Quickplay";
             _subHeader.text = Localize.Key("Menu.Main.Options", subHeaderKey);
 
-            bool useBand = SettingsManager.Settings.ShowOvershell.Value != OvershellMode.Off;
+            bool useBand = MenuManager.IsOvershellEnabled;
 
             bool useClassicMenu = !useBand;
             var classicMenuPanel = _container.GetComponentInParent<ScrollRect>(true).transform.parent.gameObject;
@@ -828,7 +827,7 @@ namespace YARG.Menu.DifficultySelect
             }
 
             // Get the possible harmonies for this show
-            _maxHarmonyIndex = PlayerSelectionRules.GetMaxHarmonyPartCount(song, _songList);
+            _maxHarmonyIndex = GetMaxHarmonyPartCount(song, _songList);
 
             // Resolve the effective harmony index for this song from the player's last
             // explicit selection (clamped to the available parts). Uses ResolveHarmonyIndex
@@ -889,7 +888,7 @@ namespace YARG.Menu.DifficultySelect
                 : new List<SongEntry> { song };
 
             bool isCareer = state.CurrentCareer is not null;
-            _overshell.Open(_songList, song, isCareer, _difficultyRing, LoadGameplay);
+            _overshell.Open(_songList, song, isCareer, _difficultyRing, LoadGameplay, MenuManager.Instance.PopMenu);
         }
 
         private void LoadGameplay()
@@ -973,7 +972,7 @@ namespace YARG.Menu.DifficultySelect
         private bool HasPlayableInstrument(SongEntry entry, in Instrument instrument)
         {
             // For vocals, all players *must* select the same gamemode (solo/harmony/party)
-            if (PlayerSelectionRules.IsVocalsInstrument(instrument))
+            if (IsVocalsInstrument(instrument))
             {
                 if (!entry.HasInstrument(instrument))
                 {
@@ -988,7 +987,7 @@ namespace YARG.Menu.DifficultySelect
                     var player = PlayerContainer.Players[i];
                     if (player.SittingOut) continue;
                     var playerInstrument = player.Profile.CurrentInstrument;
-                    if (PlayerSelectionRules.IsVocalsInstrument(playerInstrument))
+                    if (IsVocalsInstrument(playerInstrument))
                     {
                         return playerInstrument == instrument;
                     }

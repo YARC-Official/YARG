@@ -54,6 +54,8 @@ namespace YARG.Menu
         private Dictionary<Menu, MenuObject> _menus;
         private OvershellMenu _overshell;
         private MenuObject _overshellHost;
+        private bool _isSettingsOpen;
+        private bool _isFiltersOpen;
 
         private readonly Stack<Menu> _openMenus = new();
         private Coroutine _reactivateCoroutine;
@@ -64,10 +66,14 @@ namespace YARG.Menu
         public static bool IsOvershellEverywhere => SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Everywhere;
 
         /// <summary>
+        /// True when the overshell setting is not off, so players join through the band strip.
+        /// </summary>
+        public static bool IsOvershellEnabled => SettingsManager.Settings.ShowOvershell.Value != OvershellMode.Off;
+
+        /// <summary>
         /// True when no players are connected and the overshell is off, so the player must add one elsewhere.
         /// </summary>
-        public static bool NeedsPlayers =>
-            PlayerContainer.Players.Count <= 0 && SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Off;
+        public static bool NeedsPlayers => PlayerContainer.Players.Count <= 0 && !IsOvershellEnabled;
 
         protected override void SingletonAwake()
         {
@@ -90,16 +96,16 @@ namespace YARG.Menu
         private void OnEnable()
         {
             SettingsManager.Settings.ShowOvershell.OnChange += OnOvershellSettingChanged;
-            SettingsMenu.OpenStateChanged += OnOverlayOpenStateChanged;
-            FiltersMenu.OpenStateChanged += OnOverlayOpenStateChanged;
+            SettingsMenu.OpenStateChanged += OnSettingsOpenStateChanged;
+            FiltersMenu.OpenStateChanged += OnFiltersOpenStateChanged;
             RefreshOvershell();
         }
 
         private void OnDisable()
         {
             SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
-            SettingsMenu.OpenStateChanged -= OnOverlayOpenStateChanged;
-            FiltersMenu.OpenStateChanged -= OnOverlayOpenStateChanged;
+            SettingsMenu.OpenStateChanged -= OnSettingsOpenStateChanged;
+            FiltersMenu.OpenStateChanged -= OnFiltersOpenStateChanged;
             SetOvershellHost(null);
             _lastOpenMenu = Menu.None;
 
@@ -182,8 +188,15 @@ namespace YARG.Menu
             RefreshOvershell();
         }
 
-        private void OnOverlayOpenStateChanged(bool _)
+        private void OnSettingsOpenStateChanged(bool isOpen)
         {
+            _isSettingsOpen = isOpen;
+            RefreshOvershell();
+        }
+
+        private void OnFiltersOpenStateChanged(bool isOpen)
+        {
+            _isFiltersOpen = isOpen;
             RefreshOvershell();
         }
 
@@ -262,18 +275,17 @@ namespace YARG.Menu
             return true;
         }
 
-        private static bool CanEngageOvershell()
+        private bool CanEngageOvershell()
         {
             return !IsOvershellHidden() && !DialogManager.Instance.IsDialogShowing;
         }
 
-        private static bool IsOvershellHidden()
+        /// <summary>
+        /// True while the settings or filters overlay is open, tracked from their open and close events.
+        /// </summary>
+        private bool IsOvershellHidden()
         {
-            var settingsMenu = SettingsMenu.Instance;
-            var filtersMenu = FiltersMenu.Instance;
-            bool isSettingsOpen = settingsMenu != null && settingsMenu.gameObject.activeSelf;
-            bool isFiltersOpen = filtersMenu != null && filtersMenu.gameObject.activeInHierarchy;
-            return isSettingsOpen || isFiltersOpen;
+            return _isSettingsOpen || _isFiltersOpen;
         }
 
         // Disables the current menu without popping it from the stack

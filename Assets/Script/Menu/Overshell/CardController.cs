@@ -20,6 +20,13 @@ namespace YARG.Menu.Overshell
     internal sealed class CardController
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
+
+        // Instruments that share one difficulty ring get the same negative key, so they never clash with the
+        // non-negative keys of instruments that keep their own ring.
+        private const int DRUMS_RING_GROUP = -1;
+        private const int VOCALS_RING_GROUP = -2;
+        private const int PRO_GUITAR_RING_GROUP = -3;
+        private const int PRO_BASS_RING_GROUP = -4;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
         private static readonly Color CAPTION_COLOR = new Color32(0xAA, 0xB8, 0xCC, 0xFF);
 
@@ -463,8 +470,10 @@ namespace YARG.Menu.Overshell
                 var botsRow = _content.Add(CardMenuItem.Button(Localize.Key("Menu.ProfileList.Bots"),
                     () => _session.PushView(Model, ColumnState.BotPicker, key)));
 
+                bool isReturningFromBots = Model.ViewStack.RestoreFocusKey == key;
                 bool isCurrentBot = Player != null && Player.Profile.IsBot;
-                if (Model.ViewStack.RestoreFocusKey == key || (isCurrentBot && _content.DefaultItem == null))
+                bool shouldFocusCurrentBot = isCurrentBot && _content.DefaultItem == null;
+                if (isReturningFromBots || shouldFocusCurrentBot)
                 {
                     _content.DefaultItem = botsRow;
                 }
@@ -658,9 +667,9 @@ namespace YARG.Menu.Overshell
         {
             var profile = Player.Profile;
             var song = _session.CurrentSong;
-            var instruments = CollapseSharedDifficultyInstruments(
-                _session.Instruments.Where(instrument => _session.GetInstrumentBlocker(Model, instrument, out _) == null),
-                profile.CurrentInstrument);
+            var unblockedInstruments =
+                _session.Instruments.Where(instrument => _session.GetInstrumentBlocker(Model, instrument, out _) == null);
+            var instruments = CollapseSharedDifficultyInstruments(unblockedInstruments, profile.CurrentInstrument);
             bool showRings = _ringTemplate != null && instruments.Count > 0;
 
             float height = OvershellColumn.TWO_LINE_ROW_HEIGHT;
@@ -687,30 +696,33 @@ namespace YARG.Menu.Overshell
         private static List<Instrument> CollapseSharedDifficultyInstruments(IEnumerable<Instrument> instruments,
             Instrument currentInstrument)
         {
-            var result = new List<Instrument>();
-            var seenGroups = new HashSet<int>();
+            var ringInstruments = new List<Instrument>();
+            var seenGroupKeys = new HashSet<int>();
 
             foreach (var instrument in instruments)
             {
-                int group = GetRingGroupKey(instrument);
-                if (!seenGroups.Add(group))
+                int groupKey = GetRingGroupKey(instrument);
+                bool isFirstInGroup = seenGroupKeys.Add(groupKey);
+                if (isFirstInGroup)
                 {
-                    if (instrument == currentInstrument)
-                    {
-                        int existingIndex = result.FindIndex(item => GetRingGroupKey(item) == group);
-                        if (existingIndex >= 0)
-                        {
-                            result[existingIndex] = currentInstrument;
-                        }
-                    }
-
+                    ringInstruments.Add(instrument);
                     continue;
                 }
 
-                result.Add(instrument);
+                if (instrument != currentInstrument)
+                {
+                    continue;
+                }
+
+                // The player's own instrument represents its group, replacing whichever member came first.
+                int groupIndex = ringInstruments.FindIndex(item => GetRingGroupKey(item) == groupKey);
+                if (groupIndex >= 0)
+                {
+                    ringInstruments[groupIndex] = currentInstrument;
+                }
             }
 
-            return result;
+            return ringInstruments;
         }
 
         private static int GetRingGroupKey(Instrument instrument)
@@ -720,17 +732,17 @@ namespace YARG.Menu.Overshell
                 Instrument.FourLaneDrums or
                 Instrument.ProDrums or
                 Instrument.FiveLaneDrums or
-                Instrument.EliteDrums => -1,
+                Instrument.EliteDrums => DRUMS_RING_GROUP,
 
                 Instrument.Vocals or
                 Instrument.Harmony or
-                Instrument.PartyVocals => -2,
+                Instrument.PartyVocals => VOCALS_RING_GROUP,
 
                 Instrument.ProGuitar_17Fret or
-                Instrument.ProGuitar_22Fret => -3,
+                Instrument.ProGuitar_22Fret => PRO_GUITAR_RING_GROUP,
 
                 Instrument.ProBass_17Fret or
-                Instrument.ProBass_22Fret => -4,
+                Instrument.ProBass_22Fret => PRO_BASS_RING_GROUP,
 
                 _ => (int) instrument,
             };

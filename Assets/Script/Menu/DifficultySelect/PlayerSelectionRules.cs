@@ -622,23 +622,25 @@ namespace YARG.Menu.DifficultySelect
                     continue;
                 }
 
-                if (!player.Profile.IsBot && !player.DeviceInfo.HasControllerAssigned)
+                bool isBot = player.Profile.IsBot;
+                bool hasNoController = !isBot && !player.DeviceInfo.HasControllerAssigned;
+                if (hasNoController)
                 {
                     continue;
                 }
 
                 GetCandidateModes(song, player.Profile, instrument, modeBuffer);
-                if (player.Profile.IsBot)
+                if (isBot)
                 {
                     destination.Add(new PlayableInstrumentOption(instrument, modeBuffer[0]));
                     continue;
                 }
 
-                foreach (var candidate in modeBuffer)
+                foreach (var candidateMode in modeBuffer)
                 {
-                    if (player.DeviceInfo.HasGameplayBindingsForMode(candidate))
+                    if (player.DeviceInfo.HasGameplayBindingsForMode(candidateMode))
                     {
-                        destination.Add(new PlayableInstrumentOption(instrument, candidate));
+                        destination.Add(new PlayableInstrumentOption(instrument, candidateMode));
                     }
                 }
             }
@@ -727,7 +729,8 @@ namespace YARG.Menu.DifficultySelect
 
             void TryAdd(GameMode mode)
             {
-                if (!destination.Contains(mode) && mode.PossibleInstrumentsForSong(song).Contains(instrument))
+                bool isAlreadyAdded = destination.Contains(mode);
+                if (!isAlreadyAdded && mode.PossibleInstrumentsForSong(song).Contains(instrument))
                 {
                     destination.Add(mode);
                 }

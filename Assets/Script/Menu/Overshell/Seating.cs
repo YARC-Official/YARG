@@ -23,8 +23,14 @@ namespace YARG.Menu.Overshell
         {
             get
             {
-                int count = OccupiedCount;
-                return count > 0 ? GetOccupiedColumn(Math.Clamp(FocusedColumnIndex, 0, count - 1)) : null;
+                int occupiedCount = OccupiedCount;
+                if (occupiedCount == 0)
+                {
+                    return null;
+                }
+
+                int clampedFocusIndex = Math.Clamp(FocusedColumnIndex, 0, occupiedCount - 1);
+                return GetOccupiedColumn(clampedFocusIndex);
             }
         }
 
@@ -32,16 +38,16 @@ namespace YARG.Menu.Overshell
         {
             get
             {
-                int count = 0;
+                int occupiedCount = 0;
                 foreach (var slot in _slots)
                 {
                     if (slot != null)
                     {
-                        count++;
+                        occupiedCount++;
                     }
                 }
 
-                return count;
+                return occupiedCount;
             }
         }
 
@@ -167,13 +173,13 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool MoveFocus(int direction)
         {
-            int count = OccupiedCount;
-            if (count == 0)
+            int occupiedCount = OccupiedCount;
+            if (occupiedCount == 0)
             {
                 return false;
             }
 
-            int nextFocusIndex = Math.Clamp(FocusedColumnIndex + direction, 0, count - 1);
+            int nextFocusIndex = Math.Clamp(FocusedColumnIndex + direction, 0, occupiedCount - 1);
             if (nextFocusIndex == FocusedColumnIndex)
             {
                 return false;
