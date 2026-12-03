@@ -564,18 +564,8 @@ namespace YARG.Menu.Overshell
             SyncSeating(SeatingChange.Joined);
         }
 
-        public void CollectChoosableProfiles(List<YargProfile> people, List<YargProfile> bots)
-        {
-            people.Clear();
-            bots.Clear();
-            foreach (var profile in PlayerContainer.Profiles)
-            {
-                if (!_joiner.IsTemporaryProfile(profile))
-                {
-                    (profile.IsBot ? bots : people).Add(profile);
-                }
-            }
-        }
+        public IEnumerable<YargProfile> ChoosableProfiles =>
+            PlayerContainer.Profiles.Where(profile => !_joiner.IsTemporaryProfile(profile));
 
         public bool ChooseJoinProfile(CardModel card, YargProfile profile)
         {

@@ -373,8 +373,9 @@ namespace YARG.Menu.Overshell
             row.Item.SetBody(FormatStepper(row.StepValue()));
         }
 
-        public void Fit(bool collapsed, float maxCardHeight)
+        public void Fit(bool collapsed)
         {
+            float maxCardHeight = ((RectTransform) transform.parent).rect.height;
             _cardLayout.padding.bottom = collapsed ? CollapsedBottomPadding : _expandedBottomPadding;
 
             if (_rows.Exists(row => row.WrapIfLong))

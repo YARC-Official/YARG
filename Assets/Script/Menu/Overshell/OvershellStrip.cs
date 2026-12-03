@@ -56,7 +56,6 @@ namespace YARG.Menu.Overshell
         private float _fittedStripWidth;
 
         public bool HasCards => _cardsByModel.Count > 0;
-        private float MaxCardHeight => _strip.rect.height;
         private RectTransform JoinSlotTemplate => (RectTransform) _joinCard.parent;
 
         private float CardWidth
@@ -197,7 +196,7 @@ namespace YARG.Menu.Overshell
                     Place(root, i, width);
                 }
 
-                var card = new CardController(_session, model, view, () => MaxCardHeight, _ringTemplate);
+                var card = new CardController(_session, model, view, _ringTemplate);
                 _cardsByModel[model] = card;
                 view.SetWidth(width);
                 card.Rebuild();

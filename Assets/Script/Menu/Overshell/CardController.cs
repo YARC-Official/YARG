@@ -45,10 +45,7 @@ namespace YARG.Menu.Overshell
         }
 
         private readonly OvershellSession _session;
-        private readonly Func<float> _getMaxCardHeight;
         private readonly DifficultyRing _ringTemplate;
-        private readonly List<YargProfile> _peopleBuffer = new();
-        private readonly List<YargProfile> _botBuffer = new();
 
         private CardScreen _builtScreen;
         private CardRow _editingItem;
@@ -57,10 +54,9 @@ namespace YARG.Menu.Overshell
         public CardView View { get; }
 
         public CardController(OvershellSession session, CardModel model, CardView view,
-            Func<float> getMaxCardHeight, DifficultyRing ringTemplate)
+            DifficultyRing ringTemplate)
         {
             _session = session;
-            _getMaxCardHeight = getMaxCardHeight;
             _ringTemplate = ringTemplate;
             Model = model;
             View = view;
@@ -97,7 +93,7 @@ namespace YARG.Menu.Overshell
             FitRows();
         }
 
-        public void FitRows() => View.Fit(Model.IsCollapsed, _getMaxCardHeight());
+        public void FitRows() => View.Fit(Model.IsCollapsed);
 
         public bool Expand()
         {
@@ -319,14 +315,7 @@ namespace YARG.Menu.Overshell
                     BuildProfilePicker();
                     break;
                 case CardScreen.BotPicker:
-                    _session.CollectChoosableProfiles(_peopleBuffer, _botBuffer);
-                    foreach (var profile in _botBuffer)
-                    {
-                        AddProfileRow(profile);
-                    }
-
-                    View.AddButton(Localize.Key("Menu.Common.Cancel"), () => _session.PopScreen(Model),
-                        style: CardRowStyle.Small);
+                    BuildBotPicker();
                     break;
                 case CardScreen.Main:
                     if (!Model.IsCollapsed)
@@ -362,15 +351,10 @@ namespace YARG.Menu.Overshell
                         () => _session.OpenInstrumentPicker(Model), !_session.IsLocked(Model));
                     break;
                 case CardScreen.Position:
-                    View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
-                        () => MoveCard(-1), _session.CanMoveCard(Model, -1), focusKey: MOVE_LEFT_KEY);
-                    View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
-                        () => MoveCard(1), _session.CanMoveCard(Model, 1), focusKey: MOVE_RIGHT_KEY);
-                    AddDoneRow();
+                    BuildPosition();
                     break;
                 case CardScreen.Settings:
                     BuildSettings();
-                    AddDoneRow();
                     break;
                 case CardScreen.InputMode:
                 case CardScreen.EnginePreset:
@@ -383,13 +367,12 @@ namespace YARG.Menu.Overshell
 
         private void BuildProfilePicker()
         {
-            _session.CollectChoosableProfiles(_peopleBuffer, _botBuffer);
-            foreach (var profile in _peopleBuffer)
+            foreach (var profile in _session.ChoosableProfiles.Where(profile => !profile.IsBot))
             {
                 AddProfileRow(profile);
             }
 
-            if (_botBuffer.Count > 0)
+            if (_session.ChoosableProfiles.Any(profile => profile.IsBot))
             {
                 string key = nameof(CardScreen.BotPicker);
                 var botsRow = View.AddButton(Localize.Key("Menu.ProfileList.Bots"),
@@ -412,6 +395,17 @@ namespace YARG.Menu.Overshell
                     _session.PopScreen(Model);
                 }
             }, style: CardRowStyle.Small);
+        }
+
+        private void BuildBotPicker()
+        {
+            foreach (var profile in _session.ChoosableProfiles.Where(profile => profile.IsBot))
+            {
+                AddProfileRow(profile);
+            }
+
+            View.AddButton(Localize.Key("Menu.Common.Cancel"), () => _session.PopScreen(Model),
+                style: CardRowStyle.Small);
         }
 
         private void AddProfileRow(YargProfile profile)
@@ -526,6 +520,15 @@ namespace YARG.Menu.Overshell
                 Instrument.ProBass_22Fret                                              => Instrument.ProBass_17Fret,
                 _                                                                      => instrument,
             };
+        }
+
+        private void BuildPosition()
+        {
+            View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
+                () => MoveCard(-1), _session.CanMoveCard(Model, -1), focusKey: MOVE_LEFT_KEY);
+            View.AddButton(Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
+                () => MoveCard(1), _session.CanMoveCard(Model, 1), focusKey: MOVE_RIGHT_KEY);
+            AddDoneRow();
         }
 
         private void MoveCard(int direction)
@@ -743,6 +746,8 @@ namespace YARG.Menu.Overshell
                     }
                 }
             }
+
+            AddDoneRow();
         }
 
         private void AddSettingRow(CardScreen setting)
