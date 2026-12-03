@@ -82,7 +82,6 @@ namespace YARG.Menu.Overshell
     internal sealed class OvershellSession
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
-        private const int NO_PROFILE_PICKER_SLOT = -1;
 
         private readonly PlayerJoiner _joiner = new();
         private readonly Seating _seating = new();
@@ -97,11 +96,16 @@ namespace YARG.Menu.Overshell
         private Action<YargProfile> _onInstrumentChanged;
         private IReadOnlyList<SongEntry> _songs;
         private bool _isCareer;
-        private int _pendingProfilePickerSlot = NO_PROFILE_PICKER_SLOT;
 
         public IReadOnlyList<OvershellColumnModel> Slots => _seating.Slots;
         public IReadOnlyList<Instrument> Instruments => _instruments;
         public SongEntry CurrentSong { get; private set; }
+
+        /// <summary>
+        /// The profile picker shown in an empty slot when every free profile is in use, or null when it is closed.
+        /// Joins are blocked while it is open.
+        /// </summary>
+        public OvershellColumnModel ProfilePickerColumn { get; private set; }
         public int MaxHarmonyPartCount { get; private set; }
 
         public bool IsOpen { get; private set; }
@@ -135,7 +139,7 @@ namespace YARG.Menu.Overshell
 
         private bool IsJoinBlocked => !CanClickCards || IsFull || IsProfilePickerOpen;
         private bool IsDialogShowing => _isDialogShowing != null && _isDialogShowing();
-        private bool IsProfilePickerOpen => _pendingProfilePickerSlot != NO_PROFILE_PICKER_SLOT;
+        private bool IsProfilePickerOpen => ProfilePickerColumn != null;
 
         /// <summary>
         /// Raised after the seated columns, focus, or band status change, with what changed the seated columns.
@@ -162,7 +166,7 @@ namespace YARG.Menu.Overshell
             IsOpen = true;
             IsStartPending = false;
             IsStartingSong = false;
-            _pendingProfilePickerSlot = NO_PROFILE_PICKER_SLOT;
+            ProfilePickerColumn = null;
             _pendingJoins.Clear();
 
             if (!isEverywhere)
@@ -197,7 +201,7 @@ namespace YARG.Menu.Overshell
 
             IsOpen = false;
             IsStartPending = false;
-            _pendingProfilePickerSlot = NO_PROFILE_PICKER_SLOT;
+            ProfilePickerColumn = null;
             _pendingJoins.Clear();
             var cancelledPlayers = _joiner.SnapshotJoiningPlayers();
             foreach (var player in cancelledPlayers)
@@ -226,7 +230,7 @@ namespace YARG.Menu.Overshell
                 return true;
             }
 
-            _pendingProfilePickerSlot = NO_PROFILE_PICKER_SLOT;
+            ProfilePickerColumn = null;
             _pendingJoins.Clear();
             CancelOrCollapseExpandedColumns(cancelledJoins);
             return true;
@@ -595,7 +599,8 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Starts a mouse join in an empty slot with the best free profile. Sets <paramref name="needsProfilePicker"/> when every profile is in use.
+        /// Starts a mouse join in an empty slot with the best free profile. When every profile is in use, opens
+        /// <see cref="ProfilePickerColumn"/> instead and sets <paramref name="needsProfilePicker"/>.
         /// </summary>
         public bool TryStartJoinWithoutDevice(int slotIndex, out bool needsProfilePicker)
         {
@@ -609,7 +614,8 @@ namespace YARG.Menu.Overshell
             var profile = PlayerJoiner.FindAvailableProfile();
             if (profile == null)
             {
-                _pendingProfilePickerSlot = slotIndex;
+                ProfilePickerColumn = new OvershellColumnModel();
+                ProfilePickerColumn.ViewStack.SetRoot(ColumnState.ProfilePicker);
                 needsProfilePicker = true;
                 return false;
             }
@@ -625,11 +631,11 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Clears the pending in-use profile picker state when its view is dismissed.
+        /// Closes the in-use profile picker without joining.
         /// </summary>
-        public void ClosePendingProfilePicker()
+        public void CloseProfilePicker()
         {
-            _pendingProfilePickerSlot = NO_PROFILE_PICKER_SLOT;
+            ProfilePickerColumn = null;
         }
 
         /// <summary>
@@ -637,7 +643,7 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool TryJoinWithChosenProfile(int slotIndex, YargProfile profile)
         {
-            _pendingProfilePickerSlot = NO_PROFILE_PICKER_SLOT;
+            ProfilePickerColumn = null;
 
             if (IsJoinBlocked || !_seating.IsEmptySlot(slotIndex))
             {

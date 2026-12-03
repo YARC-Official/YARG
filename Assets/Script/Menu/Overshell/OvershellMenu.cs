@@ -249,7 +249,6 @@ namespace YARG.Menu.Overshell
                 Destroy(_profilesInUseCard.View.gameObject);
             }
 
-            _session.ClosePendingProfilePicker();
             _profilesInUseCard = null;
             _profilesInUseSlot = null;
 
@@ -799,10 +798,10 @@ namespace YARG.Menu.Overshell
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
 
-            var card = new CardController(_session, new OvershellColumnModel(), view, () => MaxCardHeight,
+            var card = new CardController(_session, _session.ProfilePickerColumn, view, () => MaxCardHeight,
                 chooseProfile: ChooseProfileForPendingSlot, leave: CloseProfilesInUse);
             view.SetWidth(slot.preferredWidth);
-            card.ShowProfilesInUse();
+            card.Rebuild();
 
             _profilesInUseCard = card;
             _profilesInUseSlot = slot;
@@ -818,7 +817,7 @@ namespace YARG.Menu.Overshell
                 _profilesInUseCard.View.DismissAndDestroy();
             }
 
-            _session.ClosePendingProfilePicker();
+            _session.CloseProfilePicker();
             _profilesInUseCard = null;
             _profilesInUseSlot = null;
         }

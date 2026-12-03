@@ -139,15 +139,6 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>
-        /// Turns this card into the profile picker shown when every free profile is in use.
-        /// </summary>
-        public void ShowProfilesInUse()
-        {
-            Model.ViewStack.SetRoot(ColumnState.ProfilePicker);
-            Rebuild();
-        }
-
-        /// <summary>
         /// Opens a collapsed overshell card. Returns false if the card was already open.
         /// </summary>
         public bool Expand()
