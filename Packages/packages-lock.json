@@ -388,13 +388,13 @@
       "dependencies": {}
     },
     "jp.keijiro.minis": {
-      "version": "https://github.com/polson/Minis.git?path=/Packages/jp.keijiro.minis#fix/macos-universal-rtmidi",
+      "version": "https://github.com/polson/Minis.git?path=/Packages/jp.keijiro.minis#yarg",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.inputsystem": "1.0.1"
       },
-      "hash": "fe66c9d49a14c97eba1a7b16d8ab0471cd772bbf"
+      "hash": "3608bb1e7477188320aa43921cc33e365c6018f4"
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",

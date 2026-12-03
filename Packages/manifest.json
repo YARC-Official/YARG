@@ -52,7 +52,7 @@
     "com.vrmc.vrm": "https://github.com/vrm-c/UniVRM.git?path=/Packages/VRM10#v0.131.0",
     "com.yasirkula.simplefilebrowser": "https://github.com/yasirkula/UnitySimpleFileBrowser.git",
     "in.yarg.core": "file:../YARG.Core/YARG.Core",
-    "jp.keijiro.minis": "https://github.com/polson/Minis.git?path=/Packages/jp.keijiro.minis#fix/macos-universal-rtmidi",
+    "jp.keijiro.minis": "https://github.com/polson/Minis.git?path=/Packages/jp.keijiro.minis#yarg",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.adaptiveperformance": "1.0.0",
     "com.unity.modules.ai": "1.0.0",
