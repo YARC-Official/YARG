@@ -1902,7 +1902,6 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: -1
   m_LayoutPriority: 1
->>>>>>> 7cda9aa87 (Add overshell to main menu, card shadows, tap to leave difficulty select and block menu confirm and back while a card is open)
 --- !u!1 &2977662750619297993
 GameObject:
   m_ObjectHideFlags: 0
