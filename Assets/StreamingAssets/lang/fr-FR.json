@@ -25,8 +25,19 @@
             "FiveLaneDrums": "Batterie (5 voies)",
             "ProGuitar": "Guitare Pro (17 frettes, 22 frettes)",
             "ProKeys": "Clavier (5 voies, Pro)",
-            "Menu": "Menu",
-            "Vocals": "Chant"
+            "Menu": "Menu Navigation",
+            "Vocals": "Chant",
+            "Short": {
+                "FiveFretGuitar": "5F Guitar",
+                "SixFretGuitar": "6F Guitar",
+                "EliteDrums": "Drums",
+                "FourLaneDrums": "4L Drums",
+                "FiveLaneDrums": "5L Drums",
+                "ProGuitar": "Pro Guitar",
+                "ProKeys": "Keys",
+                "Vocals": "Vocals",
+                "Menu": "menu navigation"
+            }
         },
         "Instrument": {
             "FiveFretGuitar": "Guitare",
@@ -37,7 +48,7 @@
             "SixFretGuitar": "Guitare (6 frettes)",
             "SixFretBass": "Basse (6 frettes)",
             "SixFretRhythm": "Guitare rythmique (6 frettes)",
-            "SixFretCoopGuitar": "Guitare Co-op (6 frettes)",
+            "SixFretCoopGuitar": "Coop (6-Fret)",
             "FourLaneDrums": "Batterie à 4 voies",
             "ProDrums": "Batterie Pro",
             "FiveLaneDrums": "Batterie à 5 voies",
@@ -49,6 +60,7 @@
             "ProKeys": "Clavier Pro",
             "Vocals": "Chant",
             "Harmony": "Harmonie",
+            "PartyVocals": "Harmonies Libres",
             "Dj": "DJ",
             "Band": "Groupe"
         },
@@ -56,11 +68,11 @@
             "None": "Aucun",
             "AllStrums": "Toutes notes grattées",
             "AllHopos": "Toutes notes en HO-PO",
-            "AllTaps": "Toutes notes en Tapping",
-            "HoposToTaps": "HO-PO en Tapping",
+            "AllTaps": "Toutes notes en Zapping",
+            "HoposToTaps": "HO-PO en Zapping",
             "NoteShuffle": "Mélange de notes",
             "NoKicks": "Sans kicks",
-            "TapsToHopos": "Tapping en HO-PO",
+            "TapsToHopos": "Zapping en HO-PO",
             "UnpitchedOnly": "Sans hauteur",
             "NoDynamics": "Sans dynamiques",
             "NoVocalPercussion": "Sans percussion",
@@ -88,12 +100,12 @@
             "FiveFretGuitar": "Guitare (5 frettes)",
             "FiveFretBass": "Basse (5 frettes)",
             "FiveFretRhythm": "Guitare rythmique (5 frettes)",
-            "FiveFretCoop": "Guitare Co-op (5 frettes)",
+            "FiveFretCoop": "Guitare coop (5 frettes)",
             "Keys": "Clavier",
             "SixFretGuitar": "Guitare (6 frettes)",
             "SixFretBass": "Basse (6 frettes)",
             "SixFretRhythm": "Guitare rythmique (6 frettes)",
-            "SixFretCoop": "Guitare Co-op (6 frettes)",
+            "SixFretCoop": "Guitare coop (6 frettes)",
             "FourLaneDrums": "Batterie (4 voies)",
             "ProDrums": "Batterie Pro",
             "FiveLaneDrums": "Batterie (5 voies)",
@@ -106,6 +118,7 @@
             "ProKeys": "Clavier Pro",
             "Vocals": "Chant",
             "Harmony": "Harmonie",
+            "FreeHarmony": "Harmonie Libre",
             "Band": "Groupe",
             "Playcount": "Nombre de fois jouée",
             "Random": "Aléatoire"
@@ -120,6 +133,64 @@
             "Never": "Jamais",
             "Always": "Toujours",
             "IfChartContainsOpens": "Si la piste contient des notes ouvertes"
+        },
+        "ControllerFamily": {
+            "SingularTitle": {
+                "FiveFretGuitar": "5F Guitar",
+                "SixFretGuitar": "6F Guitar",
+                "FourLaneDrumkit": "4L Drumkit",
+                "FiveLaneDrumkit": "5L Drumkit",
+                "ProKeyboard": "Pro Keyboard",
+                "ProGuitar": "Pro Guitar",
+                "Turntable": "Turntable",
+                "MidiDevice": "MIDI Device",
+                "ComputerKeyboard": "Computer Keyboard",
+                "Mouse": "Computer Mouse",
+                "Gamepad": "Gamepad",
+                "Other": "Misc. Input Device"
+            },
+            "SingularSentence": {
+                "FiveFretGuitar": "5F guitar",
+                "SixFretGuitar": "6F guitar",
+                "FourLaneDrumkit": "4L drumkit",
+                "FiveLaneDrumkit": "5L drumkit",
+                "ProKeyboard": "pro keyboard",
+                "ProGuitar": "pro guitar",
+                "Turntable": "turntable",
+                "MidiDevice": "MIDI device",
+                "ComputerKeyboard": "computer keyboard",
+                "Mouse": "computer mouse",
+                "Gamepad": "gamepad",
+                "Other": "misc. input device"
+            },
+            "PluralTitle": {
+                "FiveFretGuitar": "5-Fret Guitar Controllers",
+                "SixFretGuitar": "6-Fret Guitar Controllers",
+                "FourLaneDrumkit": "Stock 4-Lane Drumkit Controllers",
+                "FiveLaneDrumkit": "Stock 5-Lane Drumkit Controllers",
+                "ProKeyboard": "Pro Keyboard Controllers",
+                "ProGuitar": "Pro Guitar Controllers",
+                "Turntable": "Turntable Controllers",
+                "MidiDevice": "MIDI Devices",
+                "ComputerKeyboard": "Computer Keyboards",
+                "Mouse": "Computer Mice",
+                "Gamepad": "Gamepads",
+                "Other": "Other Input Devices"
+            },
+            "PluralSentence": {
+                "FiveFretGuitar": "5-fret guitar controllers",
+                "SixFretGuitar": "6-fret guitar controllers",
+                "FourLaneDrumkit": "stock 4-Lane drumkit controllers",
+                "FiveLaneDrumkit": "stock 5-lane drumkit controllers",
+                "ProKeyboard": "pro keyboard controllers",
+                "ProGuitar": "pro guitar controllers",
+                "Turntable": "turntable controllers",
+                "MidiDevice": "MIDI devices",
+                "ComputerKeyboard": "computer keyboards",
+                "Mouse": "computer mice",
+                "Gamepad": "gamepads",
+                "Other": "misc. input devices"
+            }
         }
     },
     "Menu": {
@@ -138,7 +209,8 @@
             "Toggle": "Basculer",
             "On": "On",
             "Off": "Off",
-            "Start": "Start",
+            "Skip": "Passer",
+            "Start": "Star",
             "Up": "Haut",
             "Down": "Bas",
             "Left": "Gauche",
@@ -217,7 +289,6 @@
             "AutoCalibrationScore": "Sauvegarde du score désactivée : Calibration automatique active.",
             "NoFailScore": "Sauvegarde des scores désactivée : Sans échec activé.",
             "ResumeAfterFailInvalidate": "Sauvegarde des scores désactivée : Reprise après échec du score invalidé.",
-            "ProfileCreated": "Profil crée pour un nouvel appareil : {0}\nIl est temps de YARGer !",
             "TooManyPauses": "Sauvegarde du score désactivée : Trop de pauses.",
             "ProfileLoadWarning": "Le(s) profil(s) {0} n'a pas pu être chargé par cette version de YARG. Elles sont conservées et seront réessayées après une mise à jour, ou peuvent être supprimées de la liste de profil.",
             "UnsupportedDevice": "Création de profil automatique non prise en charge pour {0} !"
@@ -288,6 +359,16 @@
             "WarningPlayerNoInputDevice": "Ce.cette joueur.euse n'a pas d'appareil assigné ! Assignez en un depuis le menu des Profils.",
             "WarningVocalistNoMicrophone": "Ce.cette chanteur.euse n'a pas de microphone assigné ! Assignez en un depuis le menu des Profils."
         },
+        "GameModes": {
+            "Options": {
+                "Name": "Modes de jeu",
+                "CareerList": "Carrières",
+                "Practice": "Entraînement",
+                "History": "Historique",
+                "Back": "Menu principal"
+            },
+            "MessageOfTheDay": "Consultez le menu Carrières pour trouver les carrières incluses et les carrières personnalisées que vous avez créées ou importées de l'onglet Présents dans le menu Paramètres."
+        },
         "History": {
             "Name": "Historique",
             "Time": {
@@ -303,13 +384,30 @@
             "ViewScoreCard": "Voir les résultats",
             "PlayWithReplay": "Jouer avec le replay"
         },
+        "Career": {
+            "StarProgress": "{0} / {1}",
+            "UnlockStars": "Gagne {0} étoiles de plus pour débloquer",
+            "UnlockSongs": "Complétez {0} chansons supplémentaires pour déverrouiller",
+            "Locked": "Verrouillé",
+            "SongMissing": "Non trouvé dans la bibliothèque",
+            "SongArtistAlbum": "{0} - {1}",
+            "HeaderPlayers": "Joueurs : {0}",
+            "HeaderTier": "Palier actuel : {0}",
+            "NoPlayers": "Pas de joueurs éligibles !",
+            "Reset": "(Tenu) Réinitialiser la progression",
+            "ResetDone": "La progression de la carrière a été réinitialisée.",
+            "NothingToReset": "Cette carrière n'a pas encore de progrès à réinitialiser.",
+            "UnlockTitle": "Palier débloqué !",
+            "UnlockMessage": "Nouveau palier disponible : {0}",
+            "UnknownTier": "Palier inconnu",
+            "BonusTier": "Bonus : {0}"
+        },
         "Main": {
             "MessageOfTheDay": "<align=center><size=32><b>Bienvenue sur la v0.15 !</b></size></align>\n\nLa v0.15 est une mise à jour majeure ajoutant plusieurs fonctionnalités très attendues, tel que les lanes en roll/trill et les Big \"YARG\" Endings, tout en améliorant l'interface de sélection des musiques et des résultats, la customisation des pistes à la batterie, une catégorisation automatique des genres, une expérimentation avec un chanteur personnalisé sur scène, et bien plus.\n\n<b>Si vous souhaitez nous laisser un retour ou si vous trouvez un bug, faites-le nous savoir sur Discord ou GitHub.</b>\n\nC'est l'heure de YARGer !",
             "Options": {
                 "Quickplay": "Partie rapide",
-                "Practice": "Entraînement",
+                "GameModes": "Modes de jeu",
                 "Profiles": "Profils",
-                "History": "Historique",
                 "Content": "Contenu",
                 "Settings": "Paramètres",
                 "Credits": "Crédits",
@@ -332,6 +430,11 @@
             "Sort": {
                 "Intensity": "Intensité : {0}",
                 "Unplayed": "Chansons non jouées",
+                "PlayCount": {
+                    "Singular": "1 jouée",
+                    "Plural": "{0:N0} Jouées",
+                    "Bucket": "Jouée {0:N0} fois"
+                },
                 "NoPart": "Aucune partie",
                 "Percentage": {
                     "100": "100%",
@@ -372,21 +475,27 @@
                     "ScanSongs": "Scanner les chansons",
                     "SortBy": "Trier par...",
                     "GoToSection": "Aller à la sélection...",
+                    "StartTheSet": "Commencer le set",
+                    "Filters": "Filtres",
+                    "PlayShow": "Jouer un Show",
                     "AddToFavorites": "Ajouter aux favoris",
-                    "RemoveFromFavorites": "Retirer des favoris",
+                    "AddToSetlist": "Ajouter à la setlist",
                     "AddToPlaylist": "Ajouter à la playlist...",
-                    "RemoveFromPlaylist": "Retirer de la playlist",
+                    "AddPlaylistToSetlist": "Ajouter une playlist à la Setlist",
+                    "SaveSetlistToPlaylist": "Sauvegarder une playlist à la Setlist",
+                    "RemoveFromFavorites": "Retirer des favoris",
                     "RemoveFromSetlist": "Supprimer de la Setlist",
+                    "RemoveFromPlaylist": "Retirer de la playlist",
                     "CreateNewPlaylist": "Créer nouvelle...",
                     "AddPlaylistToSetlist": "Ajouter une playlist à la Setlist",
                     "SaveSetlistToPlaylist": "Sauvegarder une playlist à la Setlist",
                     "RenamePlaylist": "Renommer la Playlist",
-                    "DeletePlaylist": "Supprimer la Playlist",
                     "DeleteSetlist": "Supprimer la setlist",
-                    "ViewSongFolder": "Voir le dossier de la musique",
-                    "CopySongChecksum": "Copier le checksum de la musique",
+                    "DeletePlaylist": "Supprimer la Playlist",
                     "CollapseAll": "Afficher tout",
-                    "ExpandAll": "Développer tout"
+                    "ExpandAll": "Développer tout",
+                    "ViewSongFolder": "Voir le dossier de la musique",
+                    "CopySongChecksum": "Copier le checksum de la musique"
                 }
             },
             "Back": "RETOUR",
@@ -402,6 +511,7 @@
             "SelectArtist": "Sélectionner l'artiste actuel",
             "ExitSearchHold": "(Attendre) Quitter la recherche",
             "SkipSection": "<align=left>Naviguer par sections</align>",
+            "SkipPage": "<align=left>Naviguer par sections</align>",
             "MoveInPlaylist": "Déplacer la musique",
             "CurrentSetlist": "Setlist actuelle",
             "AddToSet": "Ajouter à la setlist",
@@ -411,12 +521,15 @@
             "PlayShow": "Jouer un concert",
             "HoldPlayShow": "(Tenu) Jouer un Show",
             "Filters": "Filtres",
+            "HoldFilters": "(Tenu) Filtres",
+            "SortAndFilter": "<align=left><br>Trier par...<size=80%>(Tenu) Filtres</size></align>",
             "NoSongsInPlaylist": "Aucune musique dans la playlist",
             "CannotAddToSelf": "Non, je ne vais pas créer un ouroboros pour toi. Bien tenté, Jaden.",
             "AddToShow": "Ajouter au concert",
             "AddedToShow": "Ajoutée au concert",
             "StartShow": "Débuter le concert",
-            "MoreOptions": "<align=left><size=80%>Plus d'options<br>(Tenu) Naviguer dans les sections</size></align>",
+            "MoreOptionsAndGoToSection": "<align=left><br>Plus d'options<size=80%>(Tenu) Naviguer dans les sections</size></align>",
+            "MoreOptions": "Plus d'options",
             "PlayAShow": {
                 "LongSong": "Une longue musique",
                 "RandomSong": "Une musique aléatoire",
@@ -525,7 +638,7 @@
             }
         },
         "ProfileInfo": {
-            "Name": "Éditer le profil",
+            "Name": "Profile Overview",
             "Stats": {
                 "SongPlays": "Jouée {0:N0} fois",
                 "TotalScore": "Score total",
@@ -534,17 +647,522 @@
             }
         },
         "ProfileList": {
-            "Name": "Profils",
+            "Name": "Profiles\n& Devices",
             "ActiveProfiles": "Profils actifs",
             "AddBot": "Ajouter un Bot",
             "AddProfile": "Ajouter un profil",
+            "Overview": "Overview",
+            "ImportBindingSet": "Import Binding Set",
+            "ExportBindingSet": "Export",
             "Bots": "Bots",
             "Players": "Joueurs",
             "CouldNotLoad": "Impossible de charger",
             "UnloadedEntry": "{0} <alpha=#66>— n'a pas pu être chargé par cette version de YARG",
             "UnloadedDeleteTitle": "Supprimer le profil ?",
             "UnloadedDelete": "La suppression est permanente.",
-            "BotDelete": "La suppression de ce bot est définitive."
+            "BotDelete": "La suppression de ce bot est définitive.",
+            "PressPoint": "Press Point",
+            "VelocityThreshold": "Velocity Threshold",
+            "StealDevice": "{0} <i>(steal from <color=#2DD9FE>{1}</color>)</i>",
+            "AddBindingSet": "ADD",
+            "AddOtherBindingSet": "ADD OTHER",
+            "AddOtherBindingSetNotRecommended": "ADD OTHER (<i>Not Recommended</i>)",
+            "QuickBind": "Quick Bind",
+            "DescriptiveBindingSetName": {
+                "Format": "{0}{1} {2} {3}",
+                "Gameplay": " gameplay",
+                "With": "with",
+                "On": "on"
+            },
+            "Record": {
+                "Waiting": "Waiting for Input\n<color=#2A5B87><size=24>Press any button on</color> <color=#5A8BB7>{0}</color></size>",
+                "Select": "Select Input"
+            },
+            "DeleteBindingSet": {
+                "Zero": "No profiles are currently using it.",
+                "OneActive": "It's currently being used by <color=#2DD9FE>{0}</color>! They will revert to default bindings.",
+                "OneInactive": "It's used by <color=#00A6D1>{0}</color>! They will revert to default bindings when they next connect.",
+                "Multiple": "It's used by <color=yellow>{0} profiles</color>! They will all revert to default bindings."
+            },
+            "BindingsIndicator": {
+                "Gameplay": "G",
+                "Menu": "M"
+            },
+            "BindingsTitle": {
+                "FiveFretGuitar": "5-Fret Guitar Gameplay Bindings",
+                "SixFretGuitar": "6-Fret Guitar Gameplay Bindings",
+                "FourLaneDrums": "4-Lane Drums Gameplay Bindings",
+                "FiveLaneDrums": "5-Lane Drums Gameplay Bindings",
+                "EliteDrums": "Drums Gameplay Bindings",
+                "ProKeys": "Keys Gameplay Bindings",
+                "ProGuitar": "Pro Guitar Gameplay Bindings",
+                "Vocals": "Vocals Gameplay Bindings",
+                "Menu": "Menu Navigation Bindings"
+            },
+            "UserCount": {
+                "Zero": "Used by no profiles",
+                "OneActive": "Used by <color=#2DD9FE>{0}</color>",
+                "OneInactive": "Used by <color=#00A6D1>{0}</color>",
+                "MultipleLocked": "<color=black>Used by {0} profiles</color>",
+                "MultipleUnlocked": "Used by <color=yellow>{0} profiles</color>"
+            },
+            "Tooltip": {
+                "Header": {
+                    "Back": {
+                        "Title": "Back",
+                        "Text": "Return to the Main Menu."
+                    },
+                    "AddProfile": {
+                        "Title": "Add Profile",
+                        "Text": "Create a new profile for a real person."
+                    },
+                    "AddBot": {
+                        "Title": "Add Bot",
+                        "Text": "Create a new profile for a bot."
+                    },
+                    "ImportBindingSet": {
+                        "Title": "Import Binding Set",
+                        "Text": "Opens a file browser that you can use to select and import an exported binding set file."
+                    }
+                },
+                "Profiles": {
+                    "Name": {
+                        "Title": "Profile Name",
+                        "Text": "The name of this profile."
+                    },
+                    "Header": {
+                        "Rename": {
+                            "Title": "Rename",
+                            "Text": "Edit the name of this profile."
+                        },
+                        "Overview": {
+                            "Title": "Profile Overview",
+                            "Text": "Open an overview of this profile's lifetime statistics."
+                        },
+                        "ProfilePicture": {
+                            "Title": "Profile Picture",
+                            "Text": "A custom image associated with this profile. It appears in various locations associated with this profile, such as over the player's highway at the start of a song. If no picture is provided, the game uses an icon based on the player's choice of instrument instead."
+                        },
+                        "EditProfilePicture": {
+                            "Title": "Edit Profile Picture",
+                            "Text": "Choose an image to use as a profile picture."
+                        }
+                    },
+                    "List": {
+                        "Connect": {
+                            "Title": "Connect Profile",
+                            "Text": "Connect this profile as an active player."
+                        },
+                        "Disconnect": {
+                            "Title": "Connect Profile",
+                            "Text": "Set this profile as inactive."
+                        },
+                        "Delete": {
+                            "Title": "Delete Profile",
+                            "Text": "Permanently delete this profile. <b><color=red>This cannot be undone!</color></b>"
+                        },
+                        "MoveUp": {
+                            "Title": "Move Up",
+                            "Text": "Move this profile up in the list.\n\nFor non-Vocals profiles, this affects the arrangement of the highways on the screen.\n\nFor Vocals profiles, the highest profile in the list is the one who gets to choose between Vocals and Harmonies and whose visual settings are applied to the vocal highway."
+                        },
+                        "MoveDown": {
+                            "Title": "Move Down",
+                            "Text": "Move this profile down in the list.\n\nFor non-Vocals profiles, this affects the arrangement of the highways on the screen.\n\nFor Vocals profiles, the highest profile in the list is the one who gets to choose between Vocals and Harmonies and whose visual settings are applied to the vocal highway."
+                        },
+                        "Header": {
+                            "Title": "{0}",
+                            "Text": "{0}",
+                            "ActiveProfiles": "Profiles that are currently connected, including bots and real people.",
+                            "Players": "Real-person profiles that are not currently connected.",
+                            "Bots": "Bot profiles that are not currently connected.",
+                            "CouldNotLoad": "Profiles that failed to load properly. A future update might fix a bug that makes them readable again, or they might just be corrupted."
+                        }
+                    },
+                    "Settings": {
+                        "InputMode": {
+                            "Title": "Input Mode",
+                            "Text": "Represents what type of device you'll be using to play songs. Determines which playable parts will be available to you, what engine you'll use to play them, and what gameplay bindings you can configure.\n\nThis profile's input mode is set to {0}, {1}",
+                            "FiveFretGuitar": "which is meant for guitar game controllers with fret buttons in a 1x5 arrangement.",
+                            "SixFretGuitar": "which is meant for guitar game controllers with fret buttons in a 2x3 arrangement.",
+                            "FourLaneDrums": "which is meant for drumkit game controllers with 4 drum pads, 1 or 2 kick pedals, and optionally up to 3 cymbal pads.",
+                            "FiveLaneDrums": "which is meant for drumkit game controllers with 3 drum pads, 1 or 2 kick pedals, and 2 cymbal pads.",
+                            "EliteDrums": "which is meant for MIDI drumkits with 4 drum pads, 1 or 2 kick pedals, a hi-hat pedal, and 3 or 4 cymbal pads. It's recommended that you also attach a gamepad or other controller to use for menu navigation.",
+                            "ProKeys": "which is meant for keyboard game controllers and MIDI keyboards with at least 2 octaves of keys. If you're using a MIDI keyboard, it's recommended that you also attach a gamepad or other controller to use for menu navigation.",
+                            "Vocals": "which is meant for 1 or more microphones. It's recommended that you also attach a gamepad or other controller to use for menu navigation."
+                        },
+                        "Controllers": {
+                            "Title": "Controllers",
+                            "Text": "A controller is any device that provides button and/or axis inputs to <i>YARG</i>. Use controllers to play most game modes (excluding Vocals and Harmonies) and to navigate menus. If your primary controller does not provide every input you need for gameplay and menu navigation, you can set up multiple controllers with additional and/or redundant bindings."
+                        },
+                        "AttachController": {
+                            "Title": "Attach Controller",
+                            "Text": "Attach a new controller to this profile. If that controller is currently attached to another profile, it will be detached from there."
+                        },
+                        "DetachController": {
+                            "Title": "Detach Controller",
+                            "Text": "Detach {0} from this profile."
+                        },
+                        "ControllerName": {
+                            "Title": "{0}",
+                            "Text": "This is a {0} that is connected to your setup."
+                        },
+                        "ExpandController": {
+                            "Title": "Expand Controller",
+                            "Text": "Expand this controller listing to view and edit its gameplay and menu binding sets."
+                        },
+                        "JumpTo": {
+                            "Title": "{0}",
+                            "Text": "{0}",
+                            "Populated": {
+								"Title": "Jump to Binding Set",
+								"Text": "Open the <b>Bindings</b> tab and view this binding set. {0} will automatically become the dummy controller, so you can use it to test and edit bindings."
+                            },
+                            "Unpopulated": {
+								"Title": "Jump to Bindings Tab",
+								"Text": "Open the {0} category on <b>Bindings</b> tab. From there, you can create a binding set for {1}.",
+								"GameplaySuffix": "gameplay",
+								"MenuSuffix": "menu navigation"
+                            }
+                        },
+                        "Microphones": {
+                            "Title": "Microphones",
+                            "Text": "A microphone is any device that provides an audio signal to <i>YARG</i>. Use microphones to play Vocals and Harmonies. To navigate menus as a vocalist, set up a controller."
+                        },
+                        "AttachMicrophone": {
+                            "Title": "Attach Microphone",
+                            "Text": "Attach a new microphone to this profile. If that microphone is currently attached to another profile, it will be detached from there."
+                        },
+                        "DetachMicrophone": {
+                            "Title": "Detach Microphone",
+                            "Text": "Detach this microphone from this profile."
+                        },
+                        "MicrophoneName": {
+                            "Title": "{0}",
+                            "Text": "This is a microphone (or other audio source) that is connected to your setup."
+                        },
+                        "GameplayBindingsIndicator": {
+                            "Title": "Gameplay Bindings",
+                            "Text": "{0}",
+                            "Lit": "This controller is configured with gameplay bindings for your current Input Mode. To change them, expand the controller listing and use the <b>Gameplay Bindings</b> dropdown.",
+                            "Unlit": "This controller is not configured with gameplay bindings. To assign a binding set, expand the controller listing and use the <b>Gameplay Bindings</b> dropdown."
+                        },
+                        "MenuBindingsIndicator": {
+                            "Title": "Menu Bindings",
+                            "Text": "{0}",
+                            "Lit": "This controller is configured with menu navigation bindings. To change them, expand the controller listing and use the <b>Menu Bindings</b> dropdown.",
+                            "Unlit": "This controller is not configured with menu navigation bindings. To assign a binding set, expand the controller listing and use the <b>Menu Bindings</b> dropdown."
+                        },
+                        "GameplayBindings": {
+                            "Title": "Gameplay Bindings",
+                            "Text": "{0} {1}.{2}",
+                            "Exist": {
+								"Prefix": "Select from all binding sets for",
+								"Suffix": ""
+                            },
+                            "NoneExist": {
+								"Prefix": "You don't have any binding sets for",
+								"Suffix": " If you want to make one, click the eye button to go to the appropriate section of the <b>Bindings</b> tab."
+                            }
+                        },
+                        "MenuBindings": {
+                            "Title": "Menu Bindings",
+                            "Text": "{0} binding sets for menu navigation on {1}.{2}",
+                            "Exist": {
+								"Prefix": "Select from all",
+								"Suffix": ""
+                            },
+                            "NoneExist": {
+								"Prefix": "You don't have any",
+								"Suffix": " If you want to make one, click the eye button to go to the appropriate section of the <b>Bindings</b> tab."
+                            }
+                        },
+                        "NoteSpeed": {
+                            "Title": "Note Speed",
+                            "Text": "Adjust the scrolling speed of the highway. At faster speeds, the gems are visually further apart.\n\nDefault value is 5.0. Higher values produce higher speeds."
+                        },
+                        "HighwayLength": {
+                            "Title": "Track Length",
+                            "Text": "Adjust the length of the highway.\n\nDefault value is 1.0. Higher values produce longer highways."
+                        },
+                        "LeftyFlip": {
+                            "Title": "Lefty Flip",
+                            "Text": "Reorient guitar and drum charts for left-handed gameplay."
+                        },
+                        "EnginePreset": {
+                            "Title": "Engine Preset",
+                            "Text": "Select a set of parameters to control gameplay engine behavior. The available options depend on your Input Mode."
+                        },
+                        "NoteTheme": {
+                            "Title": "Note Theme",
+                            "Text": "Select a set of models to use for gems on the highway during gameplay. Don't eat any of them."
+                        },
+                        "ColorProfile": {
+                            "Title": "Color Profile",
+                            "Text": "Select a set of colors to apply to gems and other gameplay graphics."
+                        },
+                        "CameraPreset": {
+                            "Title": "Camera Preset",
+                            "Text": "Select a configuration for how your note highway is projected onto the screen."
+                        },
+                        "HighwayPreset": {
+                            "Title": "Highway Preset",
+                            "Text": "Select a visual texture for your note highway."
+                        },
+                        "RockMeterPreset": {
+                            "Title": "Rock Meter Preset",
+                            "Text": "Configure how harshly the crowd judges your musicianship."
+                        },
+                        "InputCalibration": {
+                            "Title": "Input Calibration",
+                            "Text": "Apply a global timing offset to all of your gameplay inputs. Higher values mean your inputs are treated as if they occurred earlier."
+                        },
+                        "ConfigureFourLaneDrumsHighway": {
+                            "Title": "4-Lane Drums Highway Configuration",
+                            "Text": "Configure how the note highway is arranged when you play 4-Lane Drums (not Pro Drums). You can rearrange the order of the highway lanes and enable dedicated kick lanes."
+                        },
+                        "ConfigureProDrumsHighway": {
+                            "Title": "Pro Drums Highway Configuration",
+                            "Text": "Configure how the note highway is arranged when you play Pro Drums. You can rearrange the order of the highway lanes, split tom and cymbal lanes, and enable dedicated kick lanes."
+                        },
+                        "ConfigureFiveLaneDrumsHighway": {
+                            "Title": "5-Lane Drums Highway Configuration",
+                            "Text": "Configure how the note highway is arranged when you play 5-Lane Drums. You can rearrange the order of the highway lanes and enable dedicated kick lanes."
+                        },
+                        "DedicatedOpenNoteLane": {
+                            "Title": "Dedicated Open Note Lane",
+                            "Text": "Configure whether the note highway has a dedicated lane for open notes or if open notes appear as full-width bar gems."
+                        },
+                        "RangeDisable": {
+                            "Title": "Range Shift Markers",
+                            "Text": "Some Easy and Medium 5-Fret Guitar charts include visual annotations that tell you when to move your hand to a new position. Use this setting to disable those visuals.\n\nNote that this setting does not change the content of the chart; to disable the position shifts themselves, select the <b>No Range Shifts</b> gameplay modifier when starting a song."
+                        },
+                        "UseCymbalModels": {
+                            "Title": "Use Cymbal Models",
+                            "Text": "Toggles whether 5-Lane Drums uses cymbal gem models for cymbal notes. If disabled, cymbals use the same models as toms."
+                        },
+                        "StarPowerActivationType": {
+                            "Title": "Star Power Activation Type",
+                            "Text": "Choose how you want to activate star power during drums gameplay.\n\n<b>Note:</b> the \"Rightmost Gem\" option applies to the rightmost gem in terms of the default highway ordering, not your custom ordering. If <b>Lefty Flip</b> is enabled, it applies to the leftmost gem instead."
+                        }
+                    }
+                },
+                "Bindings": {
+                    "Name": {
+                        "Title": "Binding Set Name",
+                        "Text": "The name of this binding set."
+                    },
+                    "List": {
+                        "Add": {
+                            "Title": "Add New Binding Set",
+                            "Text": "Add a new, blank binding set for {0}."
+                        },
+                        "Delete": {
+                            "Title": "Delete Binding Set",
+                            "Text": "Permanently delete this binding set. <b><color=\"red\">If anyone is using this binding set, they'll revert to the default bindings!</color></b>"
+                        },
+                        "Duplicate": {
+                            "Title": "Duplicate Binding Set",
+                            "Text": "Create a copy of this binding set."
+                        },
+                        "Filter": {
+                            "Title": "Binding Sets Filter",
+                            "Text": "Pick a type of controller for which to show binding sets. Any controller can be used with any mode, but most controller types are intended for a particular mode."
+                        },
+                        "AddOtherBindingSet": {
+                            "Title": "Add Other Binding Set",
+                            "Text": "{0}",
+                            "Generic": "Create a binding set for use with miscellaneous input devices in a mode that isn't already listed here.\n\n<b><color=yellow>Note:</color></b> Because this is for unknown devices, we can't populate dropdowns with controls for you to pick from. You'll have to create this binding set by using the <b>Record</b> and/or <b>Quick Bind</b> buttons with a controller connected.",
+                            "Flexible": "Create a binding set for use with {0} in a mode that isn't already listed here.",
+                            "NotRecommended": "Create a binding set for use with {0} in a mode that isn't already listed here. <b><color=\"yellow\">Only use this if you know what you're doing!</color></b> This controller type wasn't designed for other modes."
+                        }
+                    },
+                    "Header": {
+                        "EditName": {
+                            "Title": "Rename",
+                            "Text": "Edit the name of this binding set."
+                        },
+                        "Export": {
+                            "Title": "Export Binding Set",
+                            "Text": "Export this binding set as a file that you can transfer to other <i>YARG</i> setups.\n\nNot applicable to built-in binding sets."
+                        },
+                        "QuickBind": {
+                            "Title": "Quick Bind",
+                            "Text": "Use the dummy controller to quickly provide bindings for this binding set. Quick Bind is currently supported for only drums and keys modes."
+                        },
+                        "DummyController": {
+                            "Title": "Dummy Controller",
+                            "Text": "Select from all currently-attached {0}. You can use the selected controller to record binding controls and to test your binding parameters against live input data. If this controller has menu bindings, they will be disabled until you leave this menu or unassign it from the dummy controller dropdown."
+                        },
+                        "UserCount": {
+                            "Title": "User Count",
+                            "Text": "{0}",
+                            "Zero": "No profiles currently use this binding set.",
+                            "OneActive": "One profile (<color=#2DD9FE>{0}</color>) is currently using this binding set. If you edit these bindings, your changes will affect that profile immediately.",
+                            "OneInactive": "One profile (<color=#00A6D1>{0}</color>) defaults to this binding set, but that profile is not currently connected. If you edit these bindings, your changes will affect that profile in the future.",
+                            "MultipleLocked": "Multiple profiles use this binding set. <color=yellow>To prevent unintentionally editing someone else's bindings, you must click the <b>Unlock</b> button to enable editing this binding set.</color>",
+                            "MultipleUnlocked": "Multiple profiles use this binding set. <color=yellow>Editing this binding set will affect all of them! If you're making these changes just for yourself, consider making and editing a duplicate.</color>"
+                        },
+                        "UnlockBindingSet": {
+                            "Title": "Unlock Binding Set",
+                            "Text": "Enables editing this binding set's bindings. <color=yellow>Any changes you make will apply to all profiles that use this binding set! If you're making these changes just for yourself, consider making and editing a duplicate."
+                        },
+                        "ShowLeftyFlipNames": {
+                            "Title": "Show Lefty Flip Names",
+                            "Text": "Display action names as they relate to lefty-flipped gameplay."
+                        }
+                    },
+                    "Group": {
+                        "AddNew": {
+                            "Title": "Add New Binding",
+                            "Text": "Add a new binding for this action. If you have a dummy controller, you will be prompted to provide an input to bind to. Otherwise, you can assign the binding manually."
+                        },
+                        "Expand": {
+                            "Title": "Toggle Bindings List",
+                            "Text": "Toggles the list of all individual bindings assigned to this action."
+                        },
+                        "Button": {
+                            "Header": {
+								"Title": "{0}",
+								"Text": "{0}",
+								"Regular": "This is a button action; its state is either \"on\" or \"off\", representing the logical OR of all the controls bound to it. If at least one of them is on, then this action is considered on. Otherwise, it is off.",
+								"Impulse": "This is an impulse action; it fires \"pressed\" events whenever you press any of its bound controls. It supports velocity information, but can also be bound with digital buttons; they will be treated as always sending maximum velocity."
+                            },
+                            "Settings": {
+								"Title": "Configure/Test Effective Value",
+								"Text": "Toggles a configuration panel where you can view the effective value of this binding, aggregated from all of its bindings, based on live input from your dummy controller. You can also configure an aggregate debounce value for this action, which applies across all of its bindings."
+                            },
+                            "EffectiveValue": {
+								"Title": "Effective Value",
+								"Text": "View aggregated live input from your dummy controller. The effective state of a button action represents the logical OR of all of its bindings. That is, if any one of those bindings is pressed, then the button action is considered pressed. Otherwise, it is not pressed."
+                            },
+                            "DebounceThreshold": {
+								"Title": "Debounce Threshold",
+								"Text": "Length of the debounce window, measured in milliseconds, for this action. Once a press is registered from any of this control's bindings, further inputs within this timeframe from any of its bindings are ignored.\n\nIn most cases, this can be left at 0. Consider using a positive value for situations where multiple bindings for an action might crosstalk with each other, such as if you have bound multiple zones of a MIDI drum pad to a single action."
+                            }
+                        },
+                        "Axis": {
+                            "Header": {
+								"Title": "{0}",
+								"Text": "This is an axis action; its state ranges from -1.0 to 1.0 (inclusive). If you bind multiple controls, the effective value will reflect whichever control's value has the greatest magnitude. For example, if one control reports 0.2 and another reports -0.8, the effective value is -0.8 because its magnitude (0.8) is greater than the other control's magnitude (0.2)."
+                            },
+                            "Settings": {
+								"Title": "Test Effective Value",
+								"Text": "Toggles a configuration panel where you can view the effective value of this binding, aggregated from all of its bindings, based on live input from your dummy controller."
+                            },
+                            "EffectiveValue": {
+								"Title": "Effective Value",
+								"Text": "View aggregated live input from your dummy controller. The effective state of an axis action represents the highest-value magnitude of all of its bindings. For example, if one binding reports 0.2 and another reports -0.8, the effective value is -0.8 because its magnitude (0.8) is greater than the other control's magnitude (0.2)."
+                            }
+                        },
+                        "Integer": {
+                            "Header": {
+								"Title": "{0}",
+								"Text": "This is an integer action; its state can be any nonnegative integer. If you bind multiple controls, the effective value will reflect the highest value from among those controls."
+                            },
+                            "Settings": {
+								"Title": "Test Effective Value",
+								"Text": "Toggles a configuration panel where you can view the effective value of this binding, aggregated from all of its bindings, based on live input from your dummy controller."
+                            },
+                            "EffectiveValue": {
+								"Title": "Effective Value",
+								"Text": "View aggregated live input from your dummy controller. The effective state of an integer action represents the maximum of all of its bindings."
+                            }
+                        }
+                    },
+                    "Single": {
+                        "Record": {
+                            "Title": "Record Binding",
+                            "Text": "Opens a dialog where you can capture an input on your dummy controller and assign it to this binding. You must have a dummy controller selected in order to do so."
+                        },
+                        "Delete": {
+                            "Title": "Delete Binding",
+                            "Text": "Removes this control from this action binding."
+                        },
+                        "Expand": {
+                            "Title": "Expand Binding",
+                            "Text": "Toggles a configuration panel where you can calibrate this binding and view live input data from the dummy controller."
+                        },
+                        "Dropdown": {
+                            "Title": "Select Input",
+                            "Text": "Select from applicable inputs supported by {0}."
+                        },
+                        "Button": {
+                            "CurrentValue": {
+								"Title": "Current Value",
+								"Text": "View live input from your dummy controller. The axis represents the internal state, which must surpass the <b>Press Point</b> to register as a press. The <b>Pressed</b> light indicates the final \"pressed or not\" boolean state of the button."
+                            },
+                            "Invert": {
+								"Title": "Invert",
+								"Text": "Inverts the internal axis state. Note that this does not necessarily correspond to flipping the \"on\" and \"off\" external state. To invert the external state of a digital button control, also set <b>Press Point</b> to a negative value."
+                            },
+                            "PressPoint": {
+								"Title": "Press Point",
+								"Text": "The button's internal axis state is measured from -1 to 1 (inclusive); it is considered \"on\" if that value is at least the <b>Press Point</b> value. Actual button inputs typically send 0 or 1, so any positive value should work for them. If you're binding an axis input to a button action, use the <b>Press Point</b> to calibrate how sensitive that input is."
+                            },
+                            "Debounce": {
+								"Title": "Debounce",
+								"Text": "Discards repeated inputs from this control that occur in quick succession. Calibrate the debounce of a control if it frequently registers \"phantom\" extra hits.",
+								"Mode": {
+                                    "Title": "Debounce Mode",
+                                    "Text": "Determines whether to start tracking the debounce timer when an input is pressed, released, or either."
+								},
+								"Threshold": {
+                                    "Title": "Debounce Threshold",
+                                    "Text": "Length of the debounce window, measured in milliseconds. Once an input is registered, further inputs within this timeframe are ignored (this does not restart the timer)."
+								}
+                            }
+                        },
+                        "Axis": {
+                            "RawValue": {
+								"Title": "Raw Value",
+								"Text": "View live input from your dummy controller, before applying the parameters below. This display overlays your <b>Minimum</b>, <b>Maximum</b>, and <b>Upper/Lower Deadzone</b> parameters for reference.",
+								"Deadzone": {
+                                    "Title": "Deadzone ({0}–{1})",
+                                    "Text": "If the raw value falls within this range, the calibrated value is treated as 0. Configure with the <b>Upper Deadzone</b> and <b>Lower Deadzone</b> parameters below."
+								},
+								"Minimum": {
+                                    "Title": "Minimum ({0})",
+                                    "Text": "If the raw value falls within this range, the calibrated value is treated as {0}."
+								},
+								"Maximum": {
+                                    "Title": "Maximum ({0})",
+                                    "Text": "If the raw value falls within this range, the calibrated value is treated as {0}."
+								}
+                            },
+                            "CalibratedValue": {
+								"Title": "Calibrated Value",
+								"Text": "View live input from your dummy controller, as affected by the parameters below."
+                            },
+                            "Invert": {
+								"Title": "Invert",
+								"Text": "Inverts the raw input. For example, if the raw value is 0.1, the calibrated value is treated as -0.1."
+                            },
+                            "Maximum": {
+								"Title": "Maximum",
+								"Text": "If the raw value is higher than this value, the calibrated value is clamped to this value."
+                            },
+                            "Minimum": {
+								"Title": "Minimum",
+								"Text": "If the raw value is lower than this value, the calibrated value is clamped to this value."
+                            },
+                            "UpperDeadzone": {
+								"Title": "Upper Deadzone",
+								"Text": "If the raw value is greater than 0 and less than or equal to this value, the calibrated value is treated as 0."
+                            },
+                            "LowerDeadzone": {
+								"Title": "Upper Deadzone",
+								"Text": "If the raw value is less than 0 and greater than or equal to this value, the calibrated value is treated as 0."
+                            }
+                        },
+                        "Integer": {
+                            "CurrentValue": {
+								"Title": "Current Value",
+								"Text": "View live input from your dummy controller."
+                            }
+                        }
+                    }
+                }
+            }
         },
         "ScoreScreen": {
             "BandScoreNotSaved": "Score non sauvegardé",
@@ -560,6 +1178,11 @@
         "Settings": {
             "ShowAdvanced": "Afficher Avancé",
             "HideAdvanced": "Cacher Avancé",
+            "HoldMoveTier": "(Tenu) Déplacer Palier",
+            "HoldMoveSong": "(Tenu) Déplacer Chanson",
+            "MoveTier": "Déplacer Palier",
+            "HoldDeleteTier": "(Tenu) Supprimer Palier",
+            "HoldDeleteSong": "(Tenu) Supprimer Chanson",
             "NoFolder": "<i>Aucun dossier</i>",
             "SearchHeader": {
                 "AllCategories": "Toutes les catégories",
@@ -580,9 +1203,50 @@
             },
             "Options": {
                 "Character": "Personnages",
+                "Venue": "Venues",
                 "Back": "Menu principal"
             },
-            "MessageOfTheDay": "Ici, vous pouvez définir vos préférences de contenu et prévisualiser certains contenus personnalisés. Pour l'instant, vous pouvez uniquement sélectionner un personnage vocal personnalisé, mais dans le futur, vous pourrez sélectionner des salles et éventuellement d'autres choses.\n\nComme toujours, les commentaires sont les bienvenus et appréciés !"
+            "VenueSelect": {
+                "Title": "Venues",
+                "NoVenues": "No venues available",
+                "NoVenuesSubtext": "Enable remote content, or drop .yarground files into the venue folder",
+                "UnspecifiedAuthor": "Unspecified Author",
+                "Summary": "{0} of {1} enabled",
+                "SummaryPinned": "{0} of {1} enabled  ·  Pinned: {2}",
+                "Filters": {
+                    "All": "All",
+                    "Remote": "Remote",
+                    "Local": "Local",
+                    "Disabled": "Disabled"
+                },
+                "Sources": {
+                    "Remote": "Remote",
+                    "Launcher": "Launcher",
+                    "Local": "Local"
+                },
+                "States": {
+                    "InRandomRotation": "In Random Rotation",
+                    "Pinned": "Pinned",
+                    "HintOnly": "Hint Only",
+                    "Disabled": "Disabled"
+                },
+                "Actions": {
+                    "Pin": "Pin",
+                    "Unpin": "Unpin",
+                    "Disable": "Disable",
+                    "Enable": "Enable",
+                    "IncludeInRandom": "Include in Random",
+                    "RestoreHintOnly": "Restore Hint Only",
+                    "OpenFolder": "Open Venue Folder",
+                    "Filter": "Filter"
+                },
+                "Banners": {
+                    "GlobalDisabled": "Global backgrounds are disabled in Settings — pinned and random venues will not be used during gameplay",
+                    "RemoteDisabled": "Remote venues are hidden because Allow Remote Content is disabled or you are offline",
+                    "EmptyPool": "No venues are enabled for random rotation — gameplay will fall back to the default venue"
+                }
+            },
+            "MessageOfTheDay": "Here you can set your content preferences and preview certain available custom content. You can select your vocal character, and choose which venues appear during gameplay.\n\nAs always, feedback is welcome and appreciated!"
         },
         "Filters": {
             "OptionsHeader": "Options",
@@ -608,6 +1272,14 @@
                 "Duet": "Duo / Harmonie 2 parties",
                 "Trio": "Trio / Harmonie 3 parties",
                 "Instrumental": "Instrumental"
+            },
+            "VocalistGender": {
+                "Name": "Genre du Chanteur",
+                "Woman": "Femme",
+                "Man": "Homme",
+                "NonBinary": "Non Binaire",
+                "Other": "Autre",
+                "Unspecified": "Non Spécifié"
             },
             "Sources": "Sources de la musique",
             "Charters": "Charters",
@@ -899,6 +1571,7 @@
         }
     },
     "Preview": {
+        "Title": "Aperçu",
         "Experimental": {
             "Notice": "IMPORTANT\n\nCes paramètres sont en cours de développement. Ils sont sujets à être modifiés, peuvent contenir des bugs, et même causer des problèmes majeurs si activés."
         }
@@ -945,7 +1618,16 @@
             "SoloRed": "Frette solo rouge",
             "SoloYellow": "Frette solo jaune",
             "SoloBlue": "Frette solo bleue",
-            "SoloOrange": "Frette solo orange"
+            "SoloOrange": "Frette solo orange",
+            "FxSwitch": "FX Switch"
+        },
+        "SixFret": {
+            "Black1": "Frette noire 1 (première)",
+            "Black2": "Frette noire 2 (deuxième)",
+            "Black3": "Frette noire 3 (troisième)",
+            "White1": "Frette Blanche 1 (quatrième)",
+            "White2": "Frette Blanche 2 (cinquième)",
+            "White3": "Frette Blanche 3 (sixième)"
         },
         "SixFret": {
             "Black1": "Frette noire 1 (première)",
@@ -1045,7 +1727,26 @@
             "OrangeKey": "Touche orange (Cinquième) 5 voies",
             "StarPower": "Activation Star Power",
             "TouchEffects": "Effets tactiles"
-        }
+        },
+        "Headers": {
+            "Menu": "For Menu Navigation",
+            "FiveFretGuitar": "For 5-Fret Guitar Gameplay",
+            "SixFretGuitar": "For 6-Fret Guitar Gameplay",
+            "FourLaneDrums": "For 4-Lane Drums Gameplay",
+            "FiveLaneDrums": "For 5-Lane Drums Gameplay",
+            "EliteDrums": "For All Kinds of Drums Gameplay",
+            "ProKeys": "For Keys Gameplay",
+            "ProGuitar": "For Pro Guitar Gameplay",
+            "Vocals": "For Vocal Gameplay",
+            "NotRecommended": "Not Recommended"
+        },
+        "Hardcoded": "Built-In",
+        "Custom": "Custom {0}",
+        "ModeOnController": "{0} on {1}",
+        "VocalsWithController": "{0} with {1}",
+        "MidiKeyboard": "MIDI Keyboard",
+        "MidiDrumkit": "MIDI Drumkit",
+        "GeneralDrums": "Drums"
     },
     "Settings": {
         "Tab": {
@@ -1060,6 +1761,7 @@
             "LightingPeripherals": "Éclairage périphériques",
             "Debug": "Débug et développement",
             "FileManagement": "Gestion des fichiers",
+            "ToastHistory": "Historique des notifications affichées",
             "Experimental": "Expérimental"
         },
         "Header": {
@@ -1068,6 +1770,7 @@
             "Volume": "Volume",
             "Graphics": "Graphismes",
             "Camera": "Caméra",
+            "Visuals": "Affichage",
             "SongFolders": "Dossier de musiques",
             "SongUpgrades": "Amélioration de musiques",
             "Cache": "Cache",
@@ -1084,6 +1787,8 @@
             "PathsAndFolders": "Chemins et dossiers",
             "CacheManagement": "Gestion des caches",
             "MusicLibrary": "Bibliothèque de musiques",
+            "LibraryDisplay": "Affichage de la bibliothèque",
+            "SortingAndFiltering": "Tri et filtrage",
             "PlayAShow": "Jouer un concert",
             "ScanningOptions": "Options de scan",
             "RB3E": "Paramètres RB3E",
@@ -1097,7 +1802,11 @@
             "Gameplay": "Jouabilité",
             "CrowdFX": "FX du public",
             "OutputConfiguration": "Configuration de la sortie",
-            "Accessibility": "Accessibilité"
+            "Accessibility": "Accessibilité",
+            "CareerInformation": "Informations de carrière",
+            "CareerSetlist": "Setlist Carrière",
+            "NoTiers": "  (Aucun palier créé. Cliquez sur '+ Ajouter un niveau' ci-dessus)",
+            "ToastHistory": "Historique de Notifications"
         },
         "Button": {
             "CopyCurrentSongJsonFilePath": "Copier le chemin du fichier Json de la musique actuelle",
@@ -1184,6 +1893,14 @@
                 "Dropdown": {
                     "Classic": "Classique",
                     "Expanded": "Étendu"
+                }
+            },
+            "NavigationJumpDistance": {
+                "Name": "Distance de saut de la navigation",
+                "Description": "Choisissez si les sauts de navigation entre les sections ou par un écran de contenu de la bibliothèque.",
+                "Dropdown": {
+                    "Sections": "Sections",
+                    "Pages": "Pages"
                 }
             },
             "DisableBloom": {
@@ -1349,6 +2066,14 @@
                     "LegacyLabels": "Court, moyen, long, épique"
                 }
             },
+            "DateAddedSort": {
+                "Name": "Trier par date ajoutée",
+                "Description": "Choisissez la date utilisée pour trier la bibliothèque de musique par Date d'ajout. Les chansons sans date de sortie utilisent la date du fichier de graphique.",
+                "Dropdown": {
+                    "ChartFileDate": "Date du fichier de la piste",
+                    "ReleaseDate": "Date de Publication"
+                }
+            },
             "HighwayTiltMultiplier": {
                 "Name": "Multiplicateur d'inclinaison",
                 "Description": "Définit le montant d'inclinaison intérieure des pistes en mode multijoueur."
@@ -1409,9 +2134,28 @@
                     "None": "Aucun"
                 }
             },
+            "UnratedSongRating": {
+                "Name": "Traiter les chansons non notées comme",
+                "Description": "Traiter les chansons sans métadonnées d'évaluation comme la note sélectionnée lors de l'application du filtre de notation maximale.",
+                "Dropdown": {
+                    "Family_Friendly": "Familial",
+                    "Supervision_Recommended": "Supervision Recommandée",
+                    "Mature": "Adulte",
+                    "Sensitive_Content": "Contenu sensible",
+                    "None": "Aucun"
+                }
+            },
             "CensorMatureContent": {
                 "Name": "Contenu avec censure appliquée",
                 "Description": "Sur les chansons supportées, les censures sur les paroles, rétrogradent la note de la chanson à \"Supervision Recommandée\"."
+            },
+            "RememberFilters": {
+                "Name": "Mémoriser les filtres",
+                "Description": "Sauvegarde les sélections du menu et filtres afin qu'elles soient restaurées lors du prochain démarrage du jeu."
+            },
+            "NumberOfRecommendations": {
+                "Name": "Nombre de recommandations",
+                "Description": "Définit le nombre de chansons recommandées dans la bibliothèque de musique. Les recommandations sont masquées lorsque la bibliothèque ou les résultats filtrés ne contiennent pas plus de chansons que cette valeur."
             },
             "MetronomeVolume": {
                 "Name": "Volume du métronome",
@@ -1557,9 +2301,9 @@
                 "Description": "Définit la résolution de l'écran. \"Par défaut\" est recommandé.",
                 "Default": "<i>Par défaut ({0})</i>"
             },
-            "ReverbImplementation": {
-                "Name": "Qualité de réverbération",
-                "Description": "Sélectionne la compensation de la réverb. Les performances utilisent un Freeverb, la qualité utilise une plaque de Dattorro plus complète.",
+            "EffectsMode": {
+                "Name": "Effets audio de haute qualité",
+                "Description": "Utilise des effets de réverbération et d'étirement améliorés, avec une utilisation accrue du processeur.",
                 "Dropdown": {
                     "Performance": "Performance",
                     "Quality": "Qualité"
@@ -1600,6 +2344,22 @@
                     "AlbumsByYearSongsByTitle": "Albums par Date / Chansons par Titre",
                     "AlbumsByYearSongsByTrack": "Albums par Date / Chansons par piste",
                     "Off": "Désactivé"
+                }
+            },
+            "SecondarySourceSort": {
+                "Name": "Trier les artistes secondaires",
+                "Description": "Groupe les chansons par intensité sous les en-têtes secondaires lors du tri de la bibliothèque de musique par source.",
+                "Dropdown": {
+                    "Off": "Désactivé",
+                    "Intensity": "Intensité"
+                }
+            },
+            "SecondaryIntensitySort": {
+                "Name": "Tri d'intensité secondaire",
+                "Description": "Groupe les chansons par source sous les en-têtes secondaires lors du tri de la bibliothèque de musique par intensité.",
+                "Dropdown": {
+                    "Off": "Désactivé",
+                    "Source": "Source"
                 }
             },
             "ShowHitWindow": {
@@ -1913,10 +2673,6 @@
                 "Name": "Reconnecter les profils",
                 "Description": "Au démarrage, YARG reconnectera les profils précédemment connectés."
             },
-            "AutoCreateProfiles": {
-                "Name": "Créer des profils automatiquement",
-                "Description": "Créé automatiquement un profil pour chaque nouvel instrument connecté."
-            },
             "DMXDimmerValues": {
                 "Name": "Valeurs du Master Dimmer DMX",
                 "Description": "Les valeurs respectives sur lesquelles les canaux Master Dimmer seront définis au démarrage de YARG."
@@ -1931,7 +2687,7 @@
             },
             "AllowRemoteContent": {
                 "Name": "Autoriser le contenu distant",
-                "Description": "Permet à YARG de télécharger et d'utiliser du contenu à partir de sources distantes. (N'affecte pas OpenSource et Genrelizer, nécessite un redémarrage pour prendre effet)"
+                "Description": "Allows YARG to download and use content from remote sources. (Does not affect OpenSource and Genrelizer)"
             },
             "WrapAroundNavigation": {
                 "Name": "Navigation circulaire",
@@ -1978,14 +2734,83 @@
                 "Description": "Sélectionnez un chanteur personnalisé à utiliser dans les salles qui prennent en charge les personnages."
             }
         },
+        "Dropdown": {
+            "Select": "(Sélection)",
+            "RefineSearch": "(Affiner la recherche pour \"Plus\")",
+            "Search": "Rechercher : {0}"
+        },
         "PresetType": {
             "CameraSettingsContainer": "Presets de caméra",
             "ColorProfileContainer": "Profils de couleurs",
             "EnginePresetContainer": "Presets du moteur",
             "HighwayPresetContainer": "Presets de la piste",
-            "RockMeterPresetContainer": "Presets du Rock-O-Mètre"
+            "RockMeterPresetContainer": "Presets du Rock-O-Mètre",
+            "CareerContainer": "Presets de carrière"
         },
         "PresetSetting": {
+            "CareerEditor": {
+                "AddTier": "Ajouter un Palier",
+                "AddSong": "Ajouter Chanson",
+                "Clear": "Nettoyer",
+                "TierTitle": "Palier {0}: {1}",
+                "TierDetails": " [{0}{1} {2} | {3} | {4}]",
+                "BonusSummary": "Bonus : ",
+                "SongSummary": "      {0}. {1} - {2} [{3}]",
+                "EmptySongSummary": "      {0}% à {1}]",
+                "UnknownSong": "Chanson inconnue",
+                "UnknownArtist": "Artiste inconnu",
+                "Fields": {
+                    "Name": "Nom",
+                    "Description": "Description",
+                    "UnlockCriteria": "Critères de déverrouillage",
+                    "UnlockThreshold": "Seuil de déverrouillage",
+                    "UnlockText": "Texte de déverrouillage",
+                    "IsBonusTier": "Est un palier Bonus",
+                    "SessionLength": "Durée de session",
+                    "VenueSize": "Taille du lieu",
+                    "VenueHint": "Indice de lieu",
+                    "BonusMediaType": "Type de média bonus",
+                    "BonusMediaFile": "Bonus de fichier média",
+                    "BonusMediaText": "Texte de média bonus",
+                    "Song": "Chanson",
+                    "Artist": "Artiste",
+                    "Source": "Source",
+                    "Charter": "Charter",
+                    "Identifier": "Identificateur",
+                    "FallbackDescription": "Description de secours"
+                },
+                "Enums": {
+                    "UnlockType": {
+                        "StarCount": "Nombre d'étoiles",
+                        "CompletionCount": "Nombre d'achèvements"
+                    },
+                    "CareerCompletionMode": {
+                        "SingleSong": "Chansons individuelles",
+                        "FullTierPlaylist": "Liste de palier",
+                        "FullCareerPlaylist": "Setlist actuelle"
+                    },
+                    "VenueSize": {
+                        "NotSpecified": "Non spécifié",
+                        "Starter": "Débutant",
+                        "Small": "Petite",
+                        "Medium": "Moyenne",
+                        "Large": "Grande",
+                        "Epic": "Épique"
+                    },
+                    "CompletionBonusType": {
+                        "None": "Aucune",
+                        "Image": "Image",
+                        "Sound": "Son",
+                        "Video": "Vidéo"
+                    },
+                    "CareerSongIdentifier": {
+                        "SongId": "ID de la chanson",
+                        "SongHash": "Hash de la chanson",
+                        "ShortName": "Nom court",
+                        "SongTuple": "Uplet de Chanson"
+                    }
+                }
+            },
             "PreviewVisuals": {
                 "Instrument": {
                     "Name": "Instrument"
@@ -2068,6 +2893,20 @@
                     "Description": "La taille de la vue orthographique (moitié de la hauteur de la vue verticale dans les unités du monde). Utilisée uniquement lorsque la caméra orthographique est activée."
                 }
             },
+            "CareerPreset": {
+                "Description": {
+                    "Name": "Description",
+                    "Description": "Le texte long de la carrière."
+                },
+                "BackgroundImageName": {
+                    "Name": "Arrière-Plan",
+                    "Description": "Le nom du fichier de l'image d'arrière-plan pour cette carrière."
+                },
+                "Source": {
+                    "Name": "Source",
+                    "Description": "La source de la carrière, dans le même format qu'une balise source ini"
+                }
+            },
             "ColorProfile": {
                 "SubSection": {
                     "Name": "Instrument",
@@ -2076,7 +2915,8 @@
                         "SixFretGuitar": "Guitare (6 frettes)",
                         "FiveLaneDrums": "Batterie (5 voies)",
                         "FourLaneDrums": "Batterie (4 voies)",
-                        "ProKeys": "Clavier Pro"
+                        "ProKeys": "Clavier Pro",
+                        "Vocals": "Chant"
                     }
                 },
                 "FiveLaneKeys": {
@@ -2431,6 +3271,18 @@
                 },
                 "OpenHopoNoteStarPower": {
                     "Name": "Notes Open HOPO en Star Power"
+                },
+                "LeadVocals": {
+                    "Name": "Chanteur Principal"
+                },
+                "Harmony1": {
+                    "Name": "HARM1"
+                },
+                "Harmony2": {
+                    "Name": "HARM2"
+                },
+                "Harmony3": {
+                    "Name": "HARM3"
                 }
             },
             "EnginePreset": {
@@ -2565,6 +3417,10 @@
                 "EnableLanes": {
                     "Name": "Activer les lignes de Trill/Tremolo",
                     "Description": "Si activé, les lignes de Trill/tremolo du jeu sont chartées."
+                },
+                "ReleaseKeysCanHitNotes": {
+                    "Name": "Frappe comptée sur la relâche du bouton",
+                    "Description": "Clavier 5 touches uniquement : Si activé, les touches de libération peuvent toucher des notes."
                 }
             },
             "HighwayPreset": {
