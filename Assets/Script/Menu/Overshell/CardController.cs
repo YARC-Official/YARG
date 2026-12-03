@@ -40,6 +40,7 @@ namespace YARG.Menu.Overshell
         private readonly Action _leave;
 
         private ColumnState _builtState;
+        private string _restoreFocusKey;
         private CardMenuItem _editingItem;
         private CardMenuItem _readyItem;
         private CardMenuItem _difficultyItem;
@@ -91,10 +92,10 @@ namespace YARG.Menu.Overshell
             bool sameState = _builtState == State;
 
             _editingItem = null;
+            _restoreFocusKey = sameState ? null : Model.ViewStack.RestoreFocusKey;
             BuildContent();
 
             _builtState = State;
-            Model.ViewStack.RestoreFocusKey = null;
 
             int? rowIndexToRestore = sameState ? previousRowIndex : null;
             bool resetScroll = !sameState;
@@ -469,7 +470,7 @@ namespace YARG.Menu.Overshell
                 var botsRow = _content.Add(CardMenuItem.Button(Localize.Key("Menu.ProfileList.Bots"),
                     () => _session.PushView(Model, ColumnState.BotPicker, key)));
 
-                bool isReturningFromBots = Model.ViewStack.RestoreFocusKey == key;
+                bool isReturningFromBots = _restoreFocusKey == key;
                 bool isCurrentBot = Player != null && Player.Profile.IsBot;
                 bool shouldFocusCurrentBot = isCurrentBot && _content.DefaultItem == null;
                 if (isReturningFromBots || shouldFocusCurrentBot)
@@ -619,7 +620,7 @@ namespace YARG.Menu.Overshell
         {
             var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Position"),
                 () => _session.PushView(Model, ColumnState.Position, nameof(ColumnState.Position))));
-            if (Model.ViewStack.RestoreFocusKey == nameof(ColumnState.Position))
+            if (_restoreFocusKey == nameof(ColumnState.Position))
             {
                 _content.DefaultItem = row;
             }
@@ -629,7 +630,7 @@ namespace YARG.Menu.Overshell
         {
             var row = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.Settings"),
                 () => _session.PushView(Model, ColumnState.Settings, nameof(ColumnState.Settings)), !Model.IsReady));
-            if (Model.ViewStack.RestoreFocusKey == nameof(ColumnState.Settings))
+            if (_restoreFocusKey == nameof(ColumnState.Settings))
             {
                 _content.DefaultItem = row;
             }
@@ -952,8 +953,8 @@ namespace YARG.Menu.Overshell
         {
             SetPlayerHeading();
             CollectActiveSettingsModes(_activeModesBuffer);
-            _settingsRows.AddInputModeRow(Player, Model.ViewStack.RestoreFocusKey);
-            _settingsRows.AddAll(Player, _activeModesBuffer, Model.ViewStack.RestoreFocusKey);
+            _settingsRows.AddInputModeRow(Player, _restoreFocusKey);
+            _settingsRows.AddAll(Player, _activeModesBuffer, _restoreFocusKey);
 
             _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Done"), PopView));
         }
@@ -988,7 +989,7 @@ namespace YARG.Menu.Overshell
             var row = _content.Add(CardMenuItem.Button(header, body,
                 () => _session.PushView(Model, state, key), enabled));
             row.Height = height;
-            if (enabled && Model.ViewStack.RestoreFocusKey == key)
+            if (enabled && _restoreFocusKey == key)
             {
                 _content.DefaultItem = row;
             }

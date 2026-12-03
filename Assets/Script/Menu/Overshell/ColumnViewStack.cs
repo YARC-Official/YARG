@@ -72,7 +72,12 @@ namespace YARG.Menu.Overshell
         public ColumnState State => _currentView.State;
         public string SettingTitle => _currentView.SettingTitle;
         public List<SettingOption> SettingOptions => _currentView.SettingOptions;
-        public string RestoreFocusKey { get; set; }
+
+        /// <summary>
+        /// Key of the row that opened the submenu this screen was returned to from, or null if the screen was
+        /// not reached with Back.
+        /// </summary>
+        public string RestoreFocusKey => _currentView.FocusKey;
         public int Depth => _history.Count;
 
         public bool IsAtTopLevel(bool ready)
@@ -119,9 +124,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var previous = _history.Pop();
-            RestoreFocusKey = previous.FocusKey;
-            _currentView = new ColumnView(previous.State, null, previous.SettingTitle, previous.SettingOptions);
+            _currentView = _history.Pop();
             return true;
         }
     }
