@@ -409,8 +409,10 @@
                 "16-5": "Nightly b3880-b3912",
                 "17-5": "Nightly b3913-b3954",
                 "18-5": "Nightly b3957-b4132",
-                "19-6": "Nightly b4135-Current",
-                "Unknown": "Unknown version"
+                "19-6": "Nightly b4135-b4396",
+                "19-7": "Nightly b4409-Current",
+                "Unknown": "Unknown version",
+                "Current": "Current version"
             },
             "Time": {
                 "Today": "Today",
