@@ -640,7 +640,7 @@ namespace YARG.Menu.Overshell
             var card = CardOf(_session.FindColumn(context.Player));
             if (card == null)
             {
-                return IsMenuExitAction(context.Action) && _session.AnyEverywhereColumnOpen();
+                return BlocksMenuExit(context.Action);
             }
 
             if (context.Action == MenuAction.Start)
@@ -650,18 +650,36 @@ namespace YARG.Menu.Overshell
 
             if (!card.IsExpanded)
             {
-                bool openWithGreen = !context.Player.Profile.CanControlMenus && context.Action == MenuAction.Green;
-                if (openWithGreen)
-                {
-                    card.Expand();
-                    return true;
-                }
-
-                return IsMenuExitAction(context.Action) && _session.AnyEverywhereColumnOpen();
+                return HandleCollapsedEverywhereCard(card, context);
             }
 
             DispatchEverywhereAction(card, context);
             return true;
+        }
+
+        /// <summary>
+        /// Opens a collapsed card with Green for a player who can't control menus. Otherwise the input only stops
+        /// the menu behind from confirming or backing out while a column is open.
+        /// </summary>
+        private bool HandleCollapsedEverywhereCard(CardController card, NavigationContext context)
+        {
+            bool openWithGreen = !context.Player.Profile.CanControlMenus && context.Action == MenuAction.Green;
+            if (!openWithGreen)
+            {
+                return BlocksMenuExit(context.Action);
+            }
+
+            card.Expand();
+            return true;
+        }
+
+        /// <summary>
+        /// True when the input is a Green or Red press the menu behind the strip must not get, because a
+        /// controller player has a column open.
+        /// </summary>
+        private bool BlocksMenuExit(MenuAction action)
+        {
+            return IsMenuExitAction(action) && _session.AnyEverywhereColumnOpen();
         }
 
         private bool HandleEverywhereStart(CardController card)
