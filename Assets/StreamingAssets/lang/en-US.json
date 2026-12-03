@@ -9,6 +9,13 @@
         }
     },
     "Enum": {
+        "CharacterType": {
+            "Bass": "Bass",
+            "Guitar": "Guitar",
+            "Drums": "Drums",
+            "Vocals": "Vocals",
+            "Keys": "Keys"
+        },
         "Difficulty": {
             "Beginner": "Beginner",
             "Easy": "Easy",
@@ -1277,9 +1284,32 @@
                 "NoCharacters": "No characters available",
                 "NoCharactersSubtext": "Go online or download some .yargchar files",
                 "UnspecifiedAuthor": "Unspecified Author",
+                "Assign": "Assign",
+                "AssignedToSlot": "Assigned to the {0} slot",
+                "AssignedToPlayer": "Assigned to {0}",
+                "NothingToUnset": "No custom characters are assigned",
+                "UnsetGlobal": "Cleared the {0} slot",
+                "UnsetPlayer": "Cleared {0}'s character",
                 "Hide": "Hide",
                 "Unhide": "Unhide",
-                "Unset": "Unset"
+                "Unset": "Unset",
+                "Popup": {
+                    "Header": {
+                        "AssignToSlot": "Assign to Slot",
+                        "ChooseTarget": "Assign To",
+                        "ChooseTargetUnset": "Unset...",
+                        "ChoosePlayerUnset": "Unset Player",
+                        "UnsetFromSlot": "Unset from Slot"
+                    },
+                    "Item": {
+                        "Guitar": "Guitar",
+                        "Vocals": "Vocals",
+                        "Bass": "Bass",
+                        "Global": "Global",
+                        "PlayerPreference": "Player",
+                        "Player": "Player: {0}"
+                    }
+                }
             },
             "Options": {
                 "Character": "Characters",

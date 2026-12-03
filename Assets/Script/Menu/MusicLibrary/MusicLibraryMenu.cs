@@ -141,7 +141,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private GameObject _noPlayerWarning;
         [SerializeField]
-        private PopupMenu _popupMenu;
+        private MusicLibraryPopupMenu _popupMenu;
 
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.gameObject.activeSelf;
@@ -321,7 +321,7 @@ namespace YARG.Menu.MusicLibrary
             _subHeader.text = LibraryMode switch
             {
                 MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
-                MusicLibraryMode.Practice  => Localize.Key("Menu.Main.Options.Practice"),
+                MusicLibraryMode.Practice  => Localize.Key("Menu.GameModes.Options.Practice"),
                 _                          => throw new Exception("Unreachable.")
             };
 
