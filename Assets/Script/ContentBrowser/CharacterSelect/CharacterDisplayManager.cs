@@ -893,64 +893,64 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private async UniTask<CharacterInfo> LoadLocalCharacter(string file, CancellationToken ct)
         {
-            var bundle = await AssetBundle.LoadFromFileAsync(file);
-            if (bundle == null) return null;
+            var bundles = new List<AssetBundle>();
 
-            if (ct.IsCancellationRequested)
+            try
             {
-                bundle.Unload(true);
-                return null;
-            }
-
-            var request = bundle.LoadAssetAsync<GameObject>(BackgroundHelper.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-            var prefab = await request as GameObject;
-
-            // Bail out before doing any shader work if we are shutting down or the prefab is missing
-            if (ct.IsCancellationRequested || prefab == null)
-            {
-                bundle.Unload(true);
-                return null;
-            }
-
-            BackgroundHelper.LoadMetalShaders(bundle, prefab, BackgroundHelper.ExportType.Character);
-
-            var instance = Instantiate(prefab);
-            instance.gameObject.SetActive(false);
-
-            string name;
-            string author;
-            var vrmInstance = instance.GetComponent<Vrm10Instance>();
-
-            if (vrmInstance != null && vrmInstance.Vrm != null && vrmInstance.Vrm.Meta != null)
-            {
-                name = string.IsNullOrWhiteSpace(vrmInstance.Vrm.Meta.Name)
-                    ? Path.GetFileNameWithoutExtension(file)
-                    : vrmInstance.Vrm.Meta.Name;
-                var authors = vrmInstance.Vrm.Meta.Authors;
-                author = authors.Count switch
+                var result = await CharacterPrefabLoader.LoadAsync(file, ct, bundles);
+                if (result.Prefab == null)
                 {
-                    0 => Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor"),
-                    1 => authors[0],
-                    _ => string.Join(", ", authors)
+                    return null;
+                }
+
+                string name = result.Metadata.Name;
+                string author = string.IsNullOrEmpty(result.Metadata.Author) ? Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor") : result.Metadata.Author;
+
+                // A bare bundle from before .yargchar carried metadata only has the model's own credit
+                if (result.Metadata.IsLegacy)
+                {
+                    var instance = Instantiate(result.Prefab);
+                    try
+                    {
+                        var vrmInstance = instance.GetComponent<Vrm10Instance>();
+                        var meta = vrmInstance != null && vrmInstance.Vrm != null ? vrmInstance.Vrm.Meta : null;
+
+                        if (meta != null && !string.IsNullOrWhiteSpace(meta.Name))
+                        {
+                            name = meta.Name;
+                        }
+
+                        var authors = meta?.Authors;
+                        author = authors is { Count: > 0 }
+                            ? string.Join(", ", authors)
+                            : Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor");
+                    }
+                    finally
+                    {
+                        Destroy(instance);
+                    }
+                }
+
+                return new CharacterInfo
+                {
+                    Prefab = result.Prefab,
+                    Identifier = file,
+                    Name = name,
+                    Author = author,
+                    IsAddressable = false
                 };
             }
-            else
+            catch (OperationCanceledException)
             {
-                name = Path.GetFileNameWithoutExtension(file);
-                author = Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor");
+                return null;
             }
-
-            Destroy(instance);
-            bundle.Unload(false);
-
-            return new CharacterInfo
+            finally
             {
-                Prefab = prefab,
-                Identifier = file,
-                Name = name,
-                Author = author,
-                IsAddressable = false
-            };
+                foreach (var bundle in bundles)
+                {
+                    bundle?.Unload(false);
+                }
+            }
         }
 
         private async UniTask<CharacterInfo> LoadRemoteCharacter(IResourceLocation result, CancellationToken ct)

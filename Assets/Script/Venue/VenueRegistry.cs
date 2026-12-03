@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -79,15 +78,9 @@ namespace YARG.Venue
 
     public static class VenueRegistry
     {
-        // Windows and macOS default to case-insensitive filesystems, Linux does not
-        private static readonly StringComparison PATH_COMPARISON =
-            RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
-                ? StringComparison.Ordinal
-                : StringComparison.OrdinalIgnoreCase;
-
         public static bool CanUseRemoteVenues()
         {
-            return !GlobalVariables.OfflineMode && SettingsManager.Settings.AllowRemoteContent.Value;
+            return ContentDiscovery.CanUseRemoteContent();
         }
 
         public static async UniTask<List<AddressableVenueLocation>> GetAddressableVenuesAsync()
@@ -98,10 +91,11 @@ namespace YARG.Venue
                 return venues;
             }
 
-            await WaitForCatalogAsync();
+            await ContentDiscovery.WaitForCatalogAsync();
 
             var excludedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var noRandomLocations = await LoadVenueLocationsAsync(VenueAddressablesConstants.VenueNoRandomLabel);
+            var noRandomLocations =
+                await ContentDiscovery.LoadLocationsAsync(VenueAddressablesConstants.VenueNoRandomLabel);
             if (noRandomLocations != null)
             {
                 foreach (var location in noRandomLocations)
@@ -113,7 +107,7 @@ namespace YARG.Venue
                 }
             }
 
-            var venueLocations = await LoadVenueLocationsAsync(VenueAddressablesConstants.VenueLabel);
+            var venueLocations = await ContentDiscovery.LoadLocationsAsync(VenueAddressablesConstants.VenueLabel);
             if (venueLocations == null)
             {
                 return venues;
@@ -141,9 +135,9 @@ namespace YARG.Venue
                 return null;
             }
 
-            await WaitForCatalogAsync();
+            await ContentDiscovery.WaitForCatalogAsync();
 
-            var locations = await LoadVenueLocationsAsync(VenueAddressablesConstants.VenueLabel);
+            var locations = await ContentDiscovery.LoadLocationsAsync(VenueAddressablesConstants.VenueLabel);
             if (locations == null)
             {
                 return null;
@@ -184,35 +178,9 @@ namespace YARG.Venue
                 _                             => null,
             };
 
-            if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(info.Identifier))
-            {
-                return null;
-            }
-
-            string fullPath;
-            string fullRoot;
-            try
-            {
-                fullPath = Path.GetFullPath(Path.Combine(root, info.Identifier));
-                fullRoot = Path.GetFullPath(root);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-
-            // Identifiers come from the settings file, so a stale or hand-edited one could point outside the
-            // venue folder
-            var rootPrefix = fullRoot.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
-                ? fullRoot
-                : fullRoot + Path.DirectorySeparatorChar;
-
-            if (!fullPath.StartsWith(rootPrefix, PATH_COMPARISON))
-            {
-                return null;
-            }
-
-            return File.Exists(fullPath) ? fullPath : null;
+            return string.IsNullOrEmpty(root)
+                ? null
+                : ContentDiscovery.ResolveLocalFilePath(root, info.Identifier);
         }
 
         public static async UniTask<VenueBrowserSession> LoadBrowserSessionAsync()
@@ -418,52 +386,13 @@ namespace YARG.Venue
             SettingsManager.SaveSettings();
         }
 
-        // Identifiers are relative to their root so the settings survive the venue folder being moved
         public static VenueSelectionInfo GetLocalVenueInfo(VenueEntrySource source, string root, string filePath)
         {
             return new VenueSelectionInfo
             {
                 Source = source,
-                Identifier = Path.GetRelativePath(root, filePath).Replace('\\', '/'),
+                Identifier = ContentDiscovery.MakeRelativeIdentifier(root, filePath),
             };
-        }
-
-        private static async UniTask WaitForCatalogAsync()
-        {
-            var loader = RemoteCatalogLoader.Instance;
-            if (loader != null)
-            {
-                await loader.WaitForCatalogAsync();
-            }
-        }
-
-        private static async UniTask<List<IResourceLocation>> LoadVenueLocationsAsync(string label)
-        {
-            AsyncOperationHandle<IList<IResourceLocation>> handle = default;
-            try
-            {
-                handle = Addressables.LoadResourceLocationsAsync(label);
-                await handle.Task;
-
-                if (handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null)
-                {
-                    return null;
-                }
-
-                return new List<IResourceLocation>(handle.Result);
-            }
-            catch (Exception ex)
-            {
-                YargLogger.LogWarning($"Failed to load venue locations for {label}: {ex.Message}");
-                return null;
-            }
-            finally
-            {
-                if (handle.IsValid())
-                {
-                    Addressables.Release(handle);
-                }
-            }
         }
 
         private static async UniTask<AsyncOperationHandle<IList<VenueMetadata>>> LoadVenueMetadataAsync()
@@ -524,12 +453,7 @@ namespace YARG.Venue
 
         private static void CollectLocalVenues(string root, VenueEntrySource source, List<VenueDescriptor> venues)
         {
-            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
-            {
-                return;
-            }
-
-            foreach (var filePath in Directory.EnumerateFiles(root, "*.yarground", PathHelper.SafeSearchOptions))
+            foreach (var filePath in ContentDiscovery.EnumerateLocalFiles(root, "*.yarground"))
             {
                 var metadata = LocalVenueMetadataReader.ReadMetadata(filePath);
                 venues.Add(new VenueDescriptor
@@ -550,12 +474,7 @@ namespace YARG.Venue
         {
             const string prefix = "Venue/";
 
-            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                return key.Substring(prefix.Length);
-            }
-
-            return key;
+            return ContentDiscovery.StripAddressPrefix(key, prefix);
         }
 
         private static int GetSourceSortOrder(VenueEntrySource source)

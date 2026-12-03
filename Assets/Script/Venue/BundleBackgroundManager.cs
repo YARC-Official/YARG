@@ -3,7 +3,6 @@ using UnityEngine;
 using YARG.Gameplay;
 using YARG.Helpers;
 using YARG.Venue.VenueCamera;
-using YARG.Venue.Characters;
 
 
 namespace YARG.Venue
@@ -20,10 +19,6 @@ namespace YARG.Venue
         // ReSharper disable once InconsistentNaming
         [SerializeField]
         private Camera mainCamera;
-
-        [Space]
-        [SerializeField]
-        private VenueCharacter _replaceableVocalist;
 
         public AssetBundle       Bundle        { get; set; }
         public List<AssetBundle> ShaderBundles { get; set; } = new();
@@ -98,14 +93,6 @@ namespace YARG.Venue
 
 
 #if UNITY_EDITOR
-        [ContextMenu("Export Vocalist")]
-        public void ExportCharacter()
-        {
-            var vocalist = _replaceableVocalist.gameObject;
-
-            BackgroundHelper.Export(vocalist, BackgroundHelper.ExportType.Character, new string[] {});
-        }
-
         [ContextMenu("Export Background")]
         public void ExportBackground()
         {

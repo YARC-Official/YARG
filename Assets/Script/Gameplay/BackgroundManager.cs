@@ -1120,34 +1120,19 @@ namespace YARG.Gameplay
             return filteredLocations;
         }
 
-        private GameObject GetCustomCharacterFromBundle(string characterPath)
+        private GameObject GetCustomCharacterFromBundle(string characterPath,
+            Dictionary<string, GameObject> bundlePrefabCache)
         {
-            // string characterPath = SettingsManager.Settings.CustomVocalsCharacter.Value;
+            var result = CharacterPrefabLoader.Load(characterPath,
+                _bundleBackgroundManager.CharacterBundles, bundlePrefabCache);
 
-            if (string.IsNullOrEmpty(characterPath))
+            // An empty path means "this slot has no custom character", which is not a failure worth reporting
+            if (result.Error != null && !string.IsNullOrEmpty(characterPath))
             {
-                return null;
+                YargLogger.LogWarning(result.Error);
             }
 
-            var bundle = AssetBundle.LoadFromFile(characterPath);
-
-            if (bundle == null)
-            {
-                return null;
-            }
-
-            _bundleBackgroundManager.CharacterBundles.Add(bundle);
-
-            var character = bundle.LoadAsset<GameObject>(BackgroundHelper.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-
-            // Load Metal shaders
-            var shaderBundle = BackgroundHelper.LoadMetalShaders(bundle, character, BackgroundHelper.ExportType.Character);
-            if (shaderBundle != null)
-            {
-                _bundleBackgroundManager.ShaderBundles.Add(shaderBundle);
-            }
-
-            return character;
+            return result.Prefab;
         }
 
         private CustomCharacterInfo? GetReplayCharacter(VenueCharacter.CharacterType slotType)
@@ -1168,11 +1153,12 @@ namespace YARG.Gameplay
                     : null;
         }
 
-        private async UniTask<GameObject> GetCharacterPrefab(CustomCharacterInfo characterInfo)
+        private async UniTask<GameObject> GetCharacterPrefab(CustomCharacterInfo characterInfo,
+            Dictionary<string, GameObject> bundlePrefabCache)
         {
             if (characterInfo.Source == CustomCharacterSource.File)
             {
-                return GetCustomCharacterFromBundle(characterInfo.Identifier);
+                return GetCustomCharacterFromBundle(characterInfo.Identifier, bundlePrefabCache);
             }
 
             if (characterInfo.Source == CustomCharacterSource.Addressable)
@@ -1195,12 +1181,15 @@ namespace YARG.Gameplay
 
             var slotType = VenueCharacter.CharacterType.Vocals;
 
+            // One song only ever needs a handful of characters, and a repeated path must not load twice in a frame
+            var bundlePrefabCache = new Dictionary<string, GameObject>();
+
             CustomCharacterInfo? characterInfo = null;
             GameObject character = null;
 
             if (GetReplayCharacter(slotType) is { } replayInfo)
             {
-                character = await GetCharacterPrefab(replayInfo);
+                character = await GetCharacterPrefab(replayInfo, bundlePrefabCache);
                 if (character != null)
                 {
                     characterInfo = replayInfo;
@@ -1233,7 +1222,7 @@ namespace YARG.Gameplay
 
                 if (custom is { } customInfo)
                 {
-                    character = await GetCharacterPrefab(customInfo);
+                    character = await GetCharacterPrefab(customInfo, bundlePrefabCache);
                     if (character != null)
                     {
                         characterInfo = customInfo;

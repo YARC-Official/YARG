@@ -14,6 +14,8 @@ using HandMapType = YARG.Core.Chart.Events.HandMap.HandMapType;
 using StrumMapType = YARG.Core.Chart.Events.StrumMap.StrumMapType;
 
 #if UNITY_EDITOR
+using System.Reflection;
+using UnityEditor;
 using UnityEditor.Animations;
 #endif
 
@@ -89,6 +91,39 @@ namespace YARG.Venue.Characters
         [FormerlySerializedAs("_animationStates")]
         [SerializeField]
         public AnimationStateMap AnimationStates;
+
+#if UNITY_EDITOR
+        [ContextMenu("Export Character")]
+        public void ExportCharacterPackage()
+        {
+            string prefabPath = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(this);
+            if (string.IsNullOrEmpty(prefabPath))
+            {
+                prefabPath = AssetDatabase.GetAssetPath(this);
+            }
+
+            if (string.IsNullOrEmpty(prefabPath) ||
+                !prefabPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogError("Export Character: '" + name +
+                               "' is not part of a saved prefab asset. Save it as a prefab first.", this);
+                return;
+            }
+
+            // We have to use reflection here because of the assembly boundary
+            System.Type windowType = System.Type.GetType("YARG.Editor.CharacterExportWindow, Assembly-CSharp-Editor");
+            MethodInfo show = windowType?.GetMethod("ShowWindowForPrefab",
+                BindingFlags.Public | BindingFlags.Static);
+
+            if (show == null)
+            {
+                Debug.LogError("Export Character: the character export window could not be found.", this);
+                return;
+            }
+
+            show.Invoke(null, new object[] { prefabPath });
+        }
+#endif
 
 
         private Dictionary<string, List<string>> _layerStates;
