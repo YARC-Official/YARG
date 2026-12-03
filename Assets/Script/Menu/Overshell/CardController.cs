@@ -246,7 +246,7 @@ namespace YARG.Menu.Overshell
             }
 
             Rebuild();
-            _session.NotifySeatingChanged();
+            _session.NotifyBandStatusChanged();
         }
 
         private void OpenInstrumentPicker()
@@ -494,7 +494,7 @@ namespace YARG.Menu.Overshell
             var row = View.AddProfileButton(profile, () => ChooseProfile(profile));
             if (profile == Model.Player.Profile)
             {
-                MarkCurrent(row);
+                View.MarkCurrent(row);
             }
         }
 
@@ -681,7 +681,7 @@ namespace YARG.Menu.Overshell
 
                 if (difficulty == current)
                 {
-                    MarkCurrent(row);
+                    View.MarkCurrent(row);
                 }
             }
         }
@@ -844,7 +844,7 @@ namespace YARG.Menu.Overshell
 
                 if (displayType == profile.OpenLaneDisplayType)
                 {
-                    MarkCurrent(row);
+                    View.MarkCurrent(row);
                 }
             }
         }
@@ -947,28 +947,7 @@ namespace YARG.Menu.Overshell
             }
 
             var binding = GetPresetBinding(setting, profile);
-            return FindPresetName(binding.Container, binding.Current);
-        }
-
-        private static string FindPresetName(CustomContent container, Guid id)
-        {
-            foreach (var preset in container.DefaultBasePresets)
-            {
-                if (preset.Id == id)
-                {
-                    return preset.Name;
-                }
-            }
-
-            foreach (var preset in container.CustomBasePresets)
-            {
-                if (preset.Id == id)
-                {
-                    return preset.Name;
-                }
-            }
-
-            return string.Empty;
+            return binding.Container.GetBasePresetById(binding.Current)?.Name ?? string.Empty;
         }
 
         private void BuildSettingOptions(CardScreen setting)
@@ -1077,14 +1056,8 @@ namespace YARG.Menu.Overshell
                 wrapIfLong: true);
             if (isCurrent)
             {
-                MarkCurrent(row);
+                View.MarkCurrent(row);
             }
-        }
-
-        private void MarkCurrent(CardRow row)
-        {
-            row.Item.SetTextColor(CardView.READY_COLOR);
-            View.MarkDefault(row);
         }
 
         private void AddDoneRow()

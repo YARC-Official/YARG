@@ -46,12 +46,12 @@ namespace YARG.Menu.Overshell
         private void Awake()
         {
             _strip.Initialize(_session);
-            _session.SeatingChanged += OnSeatingChanged;
+            _session.BandStatusChanged += OnBandStatusChanged;
         }
 
         private void OnDestroy()
         {
-            _session.SeatingChanged -= OnSeatingChanged;
+            _session.BandStatusChanged -= OnBandStatusChanged;
             ClearSongStart();
             Unsubscribe();
         }
@@ -161,10 +161,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void OnSeatingChanged(SeatingChange change)
+        private void OnBandStatusChanged()
         {
-            _strip.Sync(change);
-            if (_scheme == null)
+            if (_session.IsEverywhere)
             {
                 return;
             }

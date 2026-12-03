@@ -57,10 +57,13 @@ namespace YARG.Menu.Overshell
 
         private void OnDestroy()
         {
-            if (_session != null)
+            if (_session == null)
             {
-                _session.CardChanged -= OnCardChanged;
+                return;
             }
+
+            _session.CardChanged -= OnCardChanged;
+            _session.SeatingChanged -= Sync;
         }
 
         private void OnEnable() => _needsRefit = true;
@@ -80,13 +83,9 @@ namespace YARG.Menu.Overshell
 
         public void Initialize(OvershellSession session)
         {
-            if (_session != null)
-            {
-                _session.CardChanged -= OnCardChanged;
-            }
-
             _session = session;
             _session.CardChanged += OnCardChanged;
+            _session.SeatingChanged += Sync;
         }
 
         public void Show(DifficultyRing ringTemplate)
@@ -121,7 +120,7 @@ namespace YARG.Menu.Overshell
             return model != null && _cardsByModel.TryGetValue(model, out var card) ? card : null;
         }
 
-        public void Sync(SeatingChange change)
+        private void Sync(SeatingChange change)
         {
             var arrivedCards = CreateMissingCards();
             var newSlots = AssignJoinSlots();
@@ -391,24 +390,16 @@ namespace YARG.Menu.Overshell
 
         private void RaiseArrivedCards(List<CardController> arrivedCards, SeatingChange change)
         {
-            if (change == SeatingChange.Joined)
+            foreach (var card in arrivedCards)
             {
-                foreach (var card in arrivedCards)
+                if (change == SeatingChange.Joined)
                 {
                     card.View.RiseFromTopEdge(_joinSlotTemplate.Card.rect.height);
                 }
-
-                return;
-            }
-
-            if (change != SeatingChange.Added && _session.IsEverywhere)
-            {
-                return;
-            }
-
-            foreach (var card in arrivedCards)
-            {
-                card.View.RiseFromBelowScreen();
+                else if (!_session.IsEverywhere || change == SeatingChange.Added)
+                {
+                    card.View.RiseFromBelowScreen();
+                }
             }
         }
 

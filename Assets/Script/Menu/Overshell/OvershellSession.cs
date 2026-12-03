@@ -101,6 +101,7 @@ namespace YARG.Menu.Overshell
         }
 
         public event Action<SeatingChange> SeatingChanged;
+        public event Action BandStatusChanged;
         public event Action<CardModel> CardChanged;
 
         public void OpenForSong(List<SongEntry> songs, SongEntry currentSong, bool isCareer)
@@ -175,7 +176,11 @@ namespace YARG.Menu.Overshell
                 Unseat(card);
             }
 
-            SyncSeating(cancelled.Count > 0 ? SeatingChange.Left : SeatingChange.None);
+            if (cancelled.Count > 0)
+            {
+                SyncSeating(SeatingChange.Left);
+            }
+
             foreach (var card in collapsed)
             {
                 CardChanged?.Invoke(card);
@@ -202,7 +207,13 @@ namespace YARG.Menu.Overshell
                 mode: out mode);
         }
 
-        public void NotifySeatingChanged() => SyncSeating();
+        public void NotifyBandStatusChanged()
+        {
+            if (IsOpen)
+            {
+                BandStatusChanged?.Invoke();
+            }
+        }
 
         public bool PickInstrument(CardModel card, Instrument instrument)
         {
@@ -228,7 +239,7 @@ namespace YARG.Menu.Overshell
 
             CollectOptions(card);
             card.Reset(CardReadiness.Open, CardPhase.Playing);
-            SyncSeating();
+            NotifyBandStatusChanged();
             return true;
         }
 
@@ -260,7 +271,7 @@ namespace YARG.Menu.Overshell
             }
 
             card.Readiness = card.IsReady ? CardReadiness.Open : CardReadiness.Ready;
-            SyncSeating();
+            NotifyBandStatusChanged();
             return true;
         }
 
@@ -304,7 +315,7 @@ namespace YARG.Menu.Overshell
             }
 
             FocusedCard = card;
-            SyncSeating();
+            SeatingChanged?.Invoke(SeatingChange.None);
         }
 
         public void MoveFocus(int direction)
@@ -316,7 +327,7 @@ namespace YARG.Menu.Overshell
             }
 
             FocusedCard = next;
-            SyncSeating();
+            SeatingChanged?.Invoke(SeatingChange.None);
         }
 
         public bool CanMoveCard(CardModel card, int direction)
@@ -654,6 +665,7 @@ namespace YARG.Menu.Overshell
             }
 
             SeatingChanged?.Invoke(change);
+            BandStatusChanged?.Invoke();
         }
 
         private bool IsEmptySeat(int seatIndex) => seatIndex >= 0 && seatIndex < _seats.Count && _seats[seatIndex] == null;

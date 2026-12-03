@@ -48,7 +48,7 @@ namespace YARG.Menu.Overshell
     internal sealed class CardView : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
         public const float TWO_LINE_ROW_HEIGHT = 72f;
-        public static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
+        private static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
 
         private const float ROW_HEIGHT = 52f;
         private const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
@@ -318,6 +318,12 @@ namespace YARG.Menu.Overshell
         }
 
         public void MarkDefault(CardRow row) => _defaultRow = row;
+
+        public void MarkCurrent(CardRow row)
+        {
+            row.Item.SetTextColor(READY_COLOR);
+            MarkDefault(row);
+        }
 
         public void EndNewScreen(string focusKey)
         {
@@ -682,7 +688,9 @@ namespace YARG.Menu.Overshell
             float edge = AVATAR_EDGE * 2f * scale;
             float gap = AVATAR_MARGIN * scale;
             row.Item.FitAvatar(row.BaseHeight, size, edge);
-            row.AvatarLayout.padding = new RectOffset(Mathf.CeilToInt(edge + size + gap), Mathf.CeilToInt(edge), 0, 0);
+
+            int horizontalPadding = Mathf.CeilToInt(edge + size + gap);
+            row.AvatarLayout.padding = new RectOffset(horizontalPadding, horizontalPadding, 0, 0);
         }
 
         private void WrapLongRows()
