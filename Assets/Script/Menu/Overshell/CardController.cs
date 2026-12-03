@@ -86,10 +86,15 @@ namespace YARG.Menu.Overshell
             BuildScreen(screen);
             _builtScreen = screen;
 
-            View.EndContent(
-                resetScroll: !isSameScreen,
-                restoreIndex: isSameScreen ? selectedIndex : null,
-                restoreFocusKey: isSameScreen ? null : Model.RestoreFocusKey);
+            if (isSameScreen)
+            {
+                View.EndSameScreen(selectedIndex);
+            }
+            else
+            {
+                View.EndNewScreen(Model.RestoreFocusKey);
+            }
+
             FitRows();
         }
 

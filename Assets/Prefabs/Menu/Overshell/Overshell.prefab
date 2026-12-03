@@ -385,6 +385,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2656337464180784476}
+  - component: {fileID: 7221929563941788990}
   m_Layer: 0
   m_Name: Join Slot
   m_TagString: Untagged
@@ -412,6 +413,21 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &7221929563941788990
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4216424787609696041}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b18a894f1a592bd70addc50fc9f48128, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Overshell.JoinSlot
+  _card: {fileID: 5323238074735485331}
+  _label: {fileID: 6288861300091361182}
+  _button: {fileID: 2895053433687444400}
 --- !u!1 &4250776620819366315
 GameObject:
   m_ObjectHideFlags: 0
@@ -466,9 +482,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: adb229afd09e47c8b44d74735a7c9cea, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.DifficultySelect.BandSelectMenu
-  _overshellStrip: {fileID: 5165068450065891852}
-  _columnPrefab: {fileID: 6029383437272622616, guid: 1e4c33d8b951280c48ffbc9b7d8e513a, type: 3}
-  _joinCard: {fileID: 5323238074735485331}
+  _strip: {fileID: 6725992368772848475}
   _footer: {fileID: 3468149682906826047}
   _footerBackground: {fileID: 9087797301212353997}
 --- !u!223 &6933564683359000225
@@ -629,6 +643,7 @@ GameObject:
   - component: {fileID: 8090633194600290592}
   - component: {fileID: 6440657331135933990}
   - component: {fileID: 4284351989817058936}
+  - component: {fileID: 6725992368772848475}
   m_Layer: 0
   m_Name: OvershellStrip
   m_TagString: Untagged
@@ -710,6 +725,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RectMask2D
   m_Padding: {x: 0, y: 103, z: 0, w: 0}
   m_Softness: {x: 0, y: 0}
+--- !u!114 &6725992368772848475
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7787186865280392611}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cb58856586c7fce291b32b0bf2b92a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Overshell.OvershellStrip
+  _cardPrefab: {fileID: 6029383437272622616, guid: 1e4c33d8b951280c48ffbc9b7d8e513a, type: 3}
+  _joinSlotTemplate: {fileID: 7221929563941788990}
 --- !u!1 &8677831323169876247
 GameObject:
   m_ObjectHideFlags: 0

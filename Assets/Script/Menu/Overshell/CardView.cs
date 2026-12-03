@@ -139,7 +139,6 @@ namespace YARG.Menu.Overshell
         private bool _showHeaderImage;
         private YARGImage _headerAvatarSource;
         private Sprite _headerAvatarSprite;
-        private float _width;
         private Tween _collapse;
         private bool _isLeaving;
 
@@ -153,6 +152,7 @@ namespace YARG.Menu.Overshell
         public event Action<CardRow, bool> SelectionChanged;
 
         private RectTransform Rows => _scroll.content;
+        private float Width => ((RectTransform) transform).rect.width;
         private int CollapsedBottomPadding => _expandedBottomPadding - COLLAPSED_PADDING_TRIM;
         private float CollapsedHeight => _cardLayout.padding.top + CollapsedBottomPadding;
 
@@ -165,6 +165,24 @@ namespace YARG.Menu.Overshell
 
             _scroll.onValueChanged.AddListener(_ => UpdateScrollFade());
             _nav.SelectionChanged += OnNavSelectionChanged;
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (_playerHeader == null)
+            {
+                return;
+            }
+
+            foreach (var row in _rows)
+            {
+                if (row.AvatarLayout != null)
+                {
+                    FitAvatar(row);
+                }
+            }
+
+            FitHeader();
         }
 
         private void OnDestroy()
@@ -302,32 +320,34 @@ namespace YARG.Menu.Overshell
 
         public void MarkDefault(CardRow row) => _defaultRow = row;
 
-        public void EndContent(bool resetScroll, int? restoreIndex, string restoreFocusKey)
+        public void EndNewScreen(string focusKey)
         {
             SizeDividers();
-
-            var defaultRow = FindRow(restoreFocusKey) ?? _defaultRow;
             if (_nav.Count > 0)
             {
-                if (restoreIndex.HasValue)
+                SelectDefault(FindRow(focusKey) ?? _defaultRow);
+            }
+
+            UpdateDividers();
+            Rows.anchoredPosition = Vector2.zero;
+        }
+
+        public void EndSameScreen(int? previousIndex)
+        {
+            SizeDividers();
+            if (_nav.Count > 0)
+            {
+                if (previousIndex.HasValue)
                 {
-                    _nav.SelectAt(Mathf.Clamp(restoreIndex.Value, 0, _nav.Count - 1));
-                }
-                else if (defaultRow != null)
-                {
-                    Select(defaultRow);
+                    _nav.SelectAt(Mathf.Clamp(previousIndex.Value, 0, _nav.Count - 1));
                 }
                 else
                 {
-                    _nav.SelectFirst();
+                    SelectDefault(_defaultRow);
                 }
             }
 
             UpdateDividers();
-            if (resetScroll)
-            {
-                Rows.anchoredPosition = Vector2.zero;
-            }
         }
 
         public void Select(CardRow row)
@@ -386,7 +406,7 @@ namespace YARG.Menu.Overshell
             _viewportLayout.preferredHeight = Mathf.Min(contentHeight, maxHeight);
 
             var scrollbar = (RectTransform) _scroll.verticalScrollbar.transform;
-            float scrollbarWidth = Mathf.Min(SCROLLBAR_WIDTH, _width * SCROLLBAR_WIDTH_SHARE);
+            float scrollbarWidth = Mathf.Min(SCROLLBAR_WIDTH, Width * SCROLLBAR_WIDTH_SHARE);
             scrollbar.sizeDelta = new Vector2(scrollbarWidth, scrollbar.sizeDelta.y);
             _rowLayout.padding.right = contentHeight > maxHeight ? Mathf.CeilToInt(scrollbarWidth) : 0;
 
@@ -400,20 +420,6 @@ namespace YARG.Menu.Overshell
             _border.color = focused
                 ? _borderColor
                 : (_borderColor * UNFOCUSED_BORDER_BRIGHTNESS).WithAlpha(_borderColor.a);
-        }
-
-        public void SetWidth(float width)
-        {
-            _width = width;
-            foreach (var row in _rows)
-            {
-                if (row.AvatarLayout != null)
-                {
-                    FitAvatar(row);
-                }
-            }
-
-            FitHeader();
         }
 
         public void RiseFrom(float offset)
@@ -513,6 +519,18 @@ namespace YARG.Menu.Overshell
 
             Track(row, item.transform);
             return row;
+        }
+
+        private void SelectDefault(CardRow row)
+        {
+            if (row == null)
+            {
+                _nav.SelectFirst();
+            }
+            else
+            {
+                Select(row);
+            }
         }
 
         private void Track(CardRow row, Transform root)
@@ -651,9 +669,10 @@ namespace YARG.Menu.Overshell
 
         private void FitHeader()
         {
-            _icon.gameObject.SetActive(_showHeaderImage && _width >= ICON_MIN_CARD_WIDTH);
+            float width = Width;
+            _icon.gameObject.SetActive(_showHeaderImage && width >= ICON_MIN_CARD_WIDTH);
 
-            float iconScale = Mathf.Clamp01(_width * AVATAR_WIDTH_SHARE / ICON_SIZE);
+            float iconScale = Mathf.Clamp01(width * AVATAR_WIDTH_SHARE / ICON_SIZE);
             float iconSize = ICON_SIZE * iconScale;
             _iconLayout.minWidth = iconSize;
             _iconLayout.minHeight = iconSize;
@@ -663,13 +682,13 @@ namespace YARG.Menu.Overshell
 
             float spacingScale = iconScale * iconScale;
             _headerLayout.spacing = HEADER_SPACING * spacingScale;
-            _playerHeader.Fit(_width, HEADER_MARGIN * spacingScale);
+            _playerHeader.Fit(width, HEADER_MARGIN * spacingScale);
         }
 
         private void FitAvatar(CardRow row)
         {
             float fullSize = row.BaseHeight - AVATAR_EDGE * 2f;
-            float size = Mathf.Min(fullSize, _width * AVATAR_WIDTH_SHARE);
+            float size = Mathf.Min(fullSize, Width * AVATAR_WIDTH_SHARE);
             float scale = size / fullSize;
             float edge = AVATAR_EDGE * 2f * scale;
             float gap = AVATAR_MARGIN * scale;

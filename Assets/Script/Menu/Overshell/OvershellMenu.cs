@@ -24,11 +24,7 @@ namespace YARG.Menu.Overshell
 
         [Header("Band Strip")]
         [SerializeField]
-        private RectTransform _overshellStrip;
-        [SerializeField]
-        private CardView _columnPrefab;
-        [SerializeField]
-        private RectTransform _joinCard;
+        private OvershellStrip _strip;
 
         [Header("Footer")]
         [SerializeField]
@@ -38,7 +34,6 @@ namespace YARG.Menu.Overshell
 
         private readonly OvershellSession _session = new();
 
-        private OvershellStrip _strip;
         private Action _startSong;
         private Action _exitMenu;
         private IDisposable _startInputBlocker;
@@ -50,7 +45,7 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _strip = new OvershellStrip(_session, _overshellStrip, _columnPrefab, _joinCard);
+            _strip.Initialize(_session);
             _session.SeatingChanged += OnSeatingChanged;
         }
 
@@ -69,7 +64,6 @@ namespace YARG.Menu.Overshell
             }
 
             _session.StartPendingJoins();
-            _strip.Tick();
         }
 
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,

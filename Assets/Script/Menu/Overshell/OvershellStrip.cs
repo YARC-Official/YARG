@@ -1,7 +1,5 @@
-using System;
 using System.Collections.Generic;
 using DG.Tweening;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core.Game;
@@ -12,9 +10,10 @@ using YARG.Player;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Owns the band strip's card views, empty join slots, inline profile picker, and seat-shift animations.
+    /// Owns the band strip's card views, empty join slots, and seat-shift animations, and refits them when the
+    /// strip is resized.
     /// </summary>
-    internal sealed class OvershellStrip
+    internal sealed class OvershellStrip : MonoBehaviour
     {
         internal const float SLIDE_DISTANCE = 900f;
         internal const float SLIDE_SECONDS = 0.3f;
@@ -24,66 +23,63 @@ namespace YARG.Menu.Overshell
         private const int OPEN_CARD_SORTING_ORDER = 107;
         private const float SETTLE_TOLERANCE = 0.5f;
 
-        private sealed class JoinSlot
-        {
-            public readonly RectTransform Root;
-            public readonly RectTransform Card;
-            public readonly TextMeshProUGUI Label;
-            public int Seat;
+        [SerializeField]
+        private CardView _cardPrefab;
+        [SerializeField]
+        private JoinSlot _joinSlotTemplate;
 
-            public JoinSlot(RectTransform root, RectTransform card, TextMeshProUGUI label, int seat)
-            {
-                Root = root;
-                Card = card;
-                Label = label;
-                Seat = seat;
-            }
-        }
-
-        private readonly OvershellSession _session;
-        private readonly RectTransform _strip;
-        private readonly CardView _cardPrefab;
-        private readonly RectTransform _joinCard;
-        private readonly Canvas _canvas;
-        private readonly int _baseSortingOrder;
         private readonly Dictionary<CardModel, CardController> _cardsByModel = new();
         private readonly List<JoinSlot> _joinSlots = new();
         private readonly List<CardView> _dismissingViews = new();
 
+        private OvershellSession _session;
+        private Canvas _canvas;
+        private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
-        private float _fittedStripHeight;
-        private float _fittedStripWidth;
+        private bool _needsRefit;
 
         public bool HasCards => _cardsByModel.Count > 0;
-        private RectTransform JoinSlotTemplate => (RectTransform) _joinCard.parent;
 
         private float CardWidth
         {
             get
             {
                 int seatCount = _session.Seats.Count;
-                float available = _strip.rect.width - CARD_SPACING * (seatCount - 1);
+                float available = ((RectTransform) transform).rect.width - CARD_SPACING * (seatCount - 1);
                 return Mathf.Min(MAX_CARD_WIDTH, available / seatCount);
             }
         }
 
-        public OvershellStrip(OvershellSession session, RectTransform strip, CardView cardPrefab, RectTransform joinCard)
+        private void Awake()
         {
-            _session = session;
-            _strip = strip;
-            _cardPrefab = cardPrefab;
-            _joinCard = joinCard;
-            _canvas = strip.GetComponent<Canvas>();
+            _canvas = GetComponent<Canvas>();
             _baseSortingOrder = _canvas.sortingOrder;
         }
+
+        private void OnEnable() => _needsRefit = true;
+
+        private void OnRectTransformDimensionsChange() => _needsRefit = true;
+
+        private void Update()
+        {
+            if (_needsRefit)
+            {
+                _needsRefit = false;
+                Refit();
+            }
+
+            UpdateSortingOrder();
+        }
+
+        public void Initialize(OvershellSession session) => _session = session;
 
         public void Show(DifficultyRing ringTemplate)
         {
             _ringTemplate = ringTemplate;
-            _strip.gameObject.SetActive(true);
+            gameObject.SetActive(true);
         }
 
-        public void SetVisible(bool visible) => _strip.gameObject.SetActive(visible);
+        public void SetVisible(bool visible) => gameObject.SetActive(visible);
 
         public void Clear()
         {
@@ -94,11 +90,11 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in _cardsByModel.Values)
             {
-                UnityEngine.Object.Destroy(card.View.gameObject);
+                Destroy(card.View.gameObject);
             }
 
             _cardsByModel.Clear();
-            _strip.gameObject.SetActive(false);
+            gameObject.SetActive(false);
         }
 
         public CardController CardOf(CardModel model)
@@ -110,8 +106,7 @@ namespace YARG.Menu.Overshell
         {
             var arrivedCards = CreateMissingCards();
             var newSlots = AssignJoinSlots();
-            FitCardsToStrip();
-            UpdateJoinSlotLabels();
+            UpdateJoinSlotPrompts();
             UpdateCardFocus();
             bool removedAnyCard = RemoveUnseatedCards();
 
@@ -122,26 +117,6 @@ namespace YARG.Menu.Overshell
             }
 
             RaiseArrivedCards(arrivedCards, change);
-        }
-
-        public void Tick()
-        {
-            if (!Mathf.Approximately(_strip.rect.width, _fittedStripWidth))
-            {
-                SnapToSeats();
-            }
-
-            float stripHeight = _strip.rect.height;
-            if (!Mathf.Approximately(stripHeight, _fittedStripHeight))
-            {
-                _fittedStripHeight = stripHeight;
-                foreach (var card in _cardsByModel.Values)
-                {
-                    card.FitRows();
-                }
-            }
-
-            UpdateSortingOrder();
         }
 
         public void SlideOut()
@@ -173,7 +148,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var view = UnityEngine.Object.Instantiate(_cardPrefab, _strip);
+                var view = Instantiate(_cardPrefab, transform);
                 var root = (RectTransform) view.transform;
                 var replacedSlot = FindJoinSlot(i);
                 if (replacedSlot != null)
@@ -189,7 +164,6 @@ namespace YARG.Menu.Overshell
 
                 var card = new CardController(_session, model, view, _ringTemplate);
                 _cardsByModel[model] = card;
-                view.SetWidth(width);
                 card.Rebuild();
                 arrived.Add(card);
             }
@@ -231,17 +205,7 @@ namespace YARG.Menu.Overshell
             return newSlots;
         }
 
-        private void FitCardsToStrip()
-        {
-            _fittedStripWidth = _strip.rect.width;
-            float width = CardWidth;
-            foreach (var card in _cardsByModel.Values)
-            {
-                card.View.SetWidth(width);
-            }
-        }
-
-        private void UpdateJoinSlotLabels()
+        private void UpdateJoinSlotPrompts()
         {
             string joinText = _session.IsFull
                 ? Localize.KeyFormat("Menu.DifficultySelect.Band.Full", OvershellSession.MAX_PLAYERS)
@@ -249,7 +213,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var slot in _joinSlots)
             {
-                slot.Label.text = joinText;
+                slot.SetPrompt(joinText);
             }
         }
 
@@ -319,7 +283,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void SnapToSeats()
+        private void Refit()
         {
             float width = CardWidth;
             for (int i = 0; i < _session.Seats.Count; i++)
@@ -329,7 +293,10 @@ namespace YARG.Menu.Overshell
                 Place(root, i, width);
             }
 
-            FitCardsToStrip();
+            foreach (var card in _cardsByModel.Values)
+            {
+                card.FitRows();
+            }
         }
 
         private RectTransform SeatRoot(int seat)
@@ -392,7 +359,7 @@ namespace YARG.Menu.Overshell
                 foreach (var card in arrivedCards)
                 {
                     LayoutRebuilder.ForceRebuildLayoutImmediate(card.View.Card);
-                    card.View.RiseFrom(_joinCard.rect.height - card.View.Card.rect.height);
+                    card.View.RiseFrom(_joinSlotTemplate.Card.rect.height - card.View.Card.rect.height);
                 }
 
                 return;
@@ -411,11 +378,10 @@ namespace YARG.Menu.Overshell
 
         private JoinSlot CreateJoinSlot(int seat)
         {
-            var root = UnityEngine.Object.Instantiate(JoinSlotTemplate, _strip);
-            var card = (RectTransform) root.GetChild(0);
-            var slot = new JoinSlot(root, card, root.GetComponentInChildren<TextMeshProUGUI>(true), seat);
-            card.GetComponent<Button>().onClick.AddListener(() => _session.TryJoinWithoutDevice(slot.Seat));
-            root.gameObject.SetActive(true);
+            var slot = Instantiate(_joinSlotTemplate, transform);
+            slot.Seat = seat;
+            slot.Clicked += _session.TryJoinWithoutDevice;
+            slot.gameObject.SetActive(true);
             _joinSlots.Add(slot);
             return slot;
         }
@@ -423,7 +389,7 @@ namespace YARG.Menu.Overshell
         private void DestroyJoinSlot(JoinSlot slot)
         {
             _joinSlots.Remove(slot);
-            UnityEngine.Object.Destroy(slot.Root.gameObject);
+            Destroy(slot.gameObject);
         }
 
         private JoinSlot FindJoinSlot(int seat)
