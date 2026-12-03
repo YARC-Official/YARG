@@ -36,6 +36,8 @@ namespace YARG.Menu.Overshell
         private readonly CardContent _content = new();
         private readonly SettingsRows _settingsRows;
         private readonly List<GameMode> _activeModesBuffer = new();
+        private readonly Action<YargProfile> _chooseProfile;
+        private readonly Action _leave;
 
         private ColumnState _builtState;
         private CardMenuItem _editingItem;
@@ -55,26 +57,19 @@ namespace YARG.Menu.Overshell
         private bool IsReady => Model.IsReady;
 
         /// <summary>
-        /// Raised when the player leaves the band, cancels their join, or cancels the in-use profile picker.
+        /// Creates the card for a seated column. A card that is not seated, such as the in-use profile picker,
+        /// passes <paramref name="chooseProfile"/> and <paramref name="leave"/> to handle its profile rows and
+        /// cancel instead of the session.
         /// </summary>
-        public event Action<CardController> DisconnectRequested;
-
-        /// <summary>
-        /// Raised when a profile is picked on the profile picker.
-        /// </summary>
-        public event Action<CardController, YargProfile> ProfileChosen;
-
-        /// <summary>
-        /// Raised to move the card left or right. Returns true if it moved.
-        /// </summary>
-        public event Func<CardController, int, bool> MoveRequested;
-
         public CardController(OvershellSession session, OvershellColumnModel model, OvershellColumn view,
-            Func<float> getMaxCardHeight, DifficultyRing ringTemplate = null)
+            Func<float> getMaxCardHeight, DifficultyRing ringTemplate = null,
+            Action<YargProfile> chooseProfile = null, Action leave = null)
         {
             _session = session;
             _getMaxCardHeight = getMaxCardHeight;
             _ringTemplate = ringTemplate;
+            _chooseProfile = chooseProfile ?? ChooseProfile;
+            _leave = leave ?? Leave;
             Model = model;
             View = view;
 
@@ -115,10 +110,23 @@ namespace YARG.Menu.Overshell
             View.Fit(Model.IsCollapsed, _getMaxCardHeight());
         }
 
+        private void ChooseProfile(YargProfile profile)
+        {
+            if (_session.ChooseJoinProfile(Model, profile))
+            {
+                CompleteJoin();
+            }
+        }
+
+        private void Leave()
+        {
+            _session.Disconnect(Model);
+        }
+
         /// <summary>
-        /// Finishes a join once the player has a profile.
+        /// Shows the card once the player has a profile.
         /// </summary>
-        public void CompleteJoin()
+        private void CompleteJoin()
         {
             if (_session.IsEverywhere)
             {
@@ -223,7 +231,7 @@ namespace YARG.Menu.Overshell
                 (State == ColumnState.Instrument && Model.ViewStack.Depth == 0);
             if (isFirstScreen)
             {
-                DisconnectRequested?.Invoke(this);
+                _leave();
                 return;
             }
 
@@ -504,7 +512,7 @@ namespace YARG.Menu.Overshell
         {
             if (Model.IsJoining)
             {
-                DisconnectRequested?.Invoke(this);
+                _leave();
                 return;
             }
 
@@ -515,7 +523,7 @@ namespace YARG.Menu.Overshell
         {
             bool isCurrent = Player != null && profile == Player.Profile;
 
-            Action choose = () => ProfileChosen?.Invoke(this, profile);
+            Action choose = () => _chooseProfile(profile);
             var row = _content.Add(CardMenuItem.Button(profile.Name, choose));
             row.Style = CardRowStyle.Profile;
             row.Height = OvershellColumn.PROFILE_ROW_HEIGHT;
@@ -612,7 +620,7 @@ namespace YARG.Menu.Overshell
         private void AddDropOutRow()
         {
             var dropOut = _content.Add(CardMenuItem.Button(Localize.Key("Menu.DifficultySelect.Band.DropOut"),
-                () => DisconnectRequested?.Invoke(this)));
+                _leave));
             dropOut.Style = CardRowStyle.Small;
         }
 
@@ -650,7 +658,7 @@ namespace YARG.Menu.Overshell
 
         private void MoveColumn(int direction)
         {
-            if (MoveRequested?.Invoke(this, direction) != true)
+            if (!_session.MoveColumn(Model, direction))
             {
                 return;
             }

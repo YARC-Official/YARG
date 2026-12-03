@@ -575,11 +575,13 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public bool MoveColumn(OvershellColumnModel column, int direction)
         {
-            ColumnsChanging?.Invoke();
-            if (!_seating.Move(column, direction))
+            if (!_seating.CanMove(column, direction))
             {
                 return false;
             }
+
+            ColumnsChanging?.Invoke();
+            _seating.Move(column, direction);
 
             SyncColumnsAndSlots();
             _onSaveRequested?.Invoke(false);
