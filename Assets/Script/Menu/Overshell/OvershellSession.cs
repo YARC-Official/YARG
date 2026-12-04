@@ -190,24 +190,6 @@ namespace YARG.Menu.Overshell
 
         public bool CanPickInstrument(CardModel card, Instrument instrument, out GameMode mode)
         {
-            return PlayerSelectionRules.CanPickInstrument(
-                song: CurrentSong,
-                player: card.Player,
-                instrument: instrument,
-                otherChosenInstruments: GetOtherChosenInstruments(card),
-                mode: out mode);
-        }
-
-        public string GetNoPlayableInstrumentsText(CardModel card)
-        {
-            return PlayerSelectionRules.GetNoPlayableInstrumentsText(
-                song: CurrentSong,
-                player: card.Player,
-                otherChosenInstruments: GetOtherChosenInstruments(card));
-        }
-
-        private List<Instrument> GetOtherChosenInstruments(CardModel card)
-        {
             var otherInstruments = new List<Instrument>();
             foreach (var other in _seats)
             {
@@ -217,7 +199,12 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            return otherInstruments;
+            return PlayerSelectionRules.CanPickInstrument(
+                song: CurrentSong,
+                player: card.Player,
+                instrument: instrument,
+                otherChosenInstruments: otherInstruments,
+                mode: out mode);
         }
 
         public void NotifyBandStatusChanged()

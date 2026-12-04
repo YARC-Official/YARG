@@ -479,8 +479,7 @@ namespace YARG.Menu.DifficultySelect
             return player.DeviceInfo.HasControllerAssigned && player.DeviceInfo.HasGameplayBindingsForMode(mode);
         }
 
-        public static string GetNoPlayableInstrumentsText(SongEntry song, YargPlayer player,
-            IEnumerable<Instrument> otherChosenInstruments)
+        public static string GetNoPlayableInstrumentsText(YargPlayer player)
         {
             var profile = player.Profile;
             var deviceInfo = player.DeviceInfo;
@@ -503,25 +502,6 @@ namespace YARG.Menu.DifficultySelect
                     return Localize.KeyFormat(
                         "Menu.DifficultySelect.Band.NoBindingsForMode",
                         profile.GameMode.ToLocalizedName());
-                }
-            }
-
-            bool canUseVocals = profile.IsBot
-                ? profile.GameMode == GameMode.Vocals
-                : deviceInfo.HasMicrophoneAssigned;
-            if (canUseVocals && GameMode.Vocals.PossibleInstrumentsForSong(song).Any(IsVocalsInstrument))
-            {
-                foreach (var otherInstrument in otherChosenInstruments)
-                {
-                    if (otherInstrument == Instrument.Vocals)
-                    {
-                        return Localize.Key("Menu.DifficultySelect.Band.VocalsTaken");
-                    }
-
-                    if (otherInstrument == Instrument.Harmony)
-                    {
-                        return Localize.Key("Menu.DifficultySelect.Band.HarmonyTaken");
-                    }
                 }
             }
 

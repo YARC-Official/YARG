@@ -727,7 +727,7 @@ namespace YARG.Menu.Overshell
             }
 
             View.AddLabel(
-                text: _session.GetNoPlayableInstrumentsText(Model),
+                text: PlayerSelectionRules.GetNoPlayableInstrumentsText(Model.Player),
                 wrapText: true,
                 height: CardView.TWO_LINE_ROW_HEIGHT);
             if (isFirstScreen)
