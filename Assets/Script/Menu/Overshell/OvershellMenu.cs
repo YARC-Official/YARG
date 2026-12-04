@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Input;
 using YARG.Core.Song;
+using YARG.Helpers;
 using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
@@ -292,7 +293,12 @@ namespace YARG.Menu.Overshell
 
         private bool OnUnclaimedDevicePressed(InputDevice device)
         {
-            _session.QueuePendingJoin(device);
+            var joinableDevice = MidiPortHelper.GetJoinableDevice(device);
+            if (joinableDevice != null)
+            {
+                _session.QueuePendingJoin(joinableDevice);
+            }
+
             return false;
         }
 

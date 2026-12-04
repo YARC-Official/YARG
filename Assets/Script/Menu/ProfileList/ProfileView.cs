@@ -9,6 +9,7 @@ using UnityEngine.UI;
 using YARG.Core.Audio;
 using YARG.Core.Game;
 using YARG.Core.Logging;
+using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Input;
 using YARG.Localization;
@@ -274,6 +275,11 @@ namespace YARG.Menu.ProfileList
 
                 var existingUser = PlayerContainer.GetControllerUser(controller);
                 if (existingUser == player)
+                {
+                    continue;
+                }
+
+                if (existingUser is null && MidiPortHelper.IsRedundantAllChannels(controller))
                 {
                     continue;
                 }
