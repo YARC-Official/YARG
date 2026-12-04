@@ -55,6 +55,9 @@ namespace YARG.Menu.ScoreScreen
         private const float LEADERBOARD_SECTION_PADDING_TOP = 25f;
         private const float LEADERBOARD_HEADER_HEIGHT = 37f;
 
+        // The title doesn't scroll away with the rows: once they reach it, it stays this far from the top.
+        private const float LEADERBOARD_TITLE_PINNED_TOP = 8f;
+
         // Matches the card's other section headers ("PERFORMANCE", "NOTE OFFSETS").
         private const float SECTION_HEADER_FONT_SIZE = 20f;
         private static readonly Color SECTION_HEADER_COLOR = new Color(0.8509804f, 0.8509804f, 1f, 1f);
@@ -95,6 +98,7 @@ namespace YARG.Menu.ScoreScreen
         private readonly List<LeaderboardRowHandles> _leaderboardRowPool = new();
         private RectTransform _leaderboardOwnRow;
         private bool _leaderboardFocusPending;
+        private RectMask2D _statsViewportMask;
 
         /// <summary>
         /// Populates this card's embedded Leaderboard tab with every local score saved
@@ -124,6 +128,12 @@ namespace YARG.Menu.ScoreScreen
             if (_leaderboardSectionObject != null)
             {
                 _leaderboardSectionObject.SetActive(shown);
+                _leaderboardTitleLabel.gameObject.SetActive(shown);
+
+                if (!shown)
+                {
+                    SetLeaderboardClipTop(0f);
+                }
             }
 
             // The section's layout isn't computed until the frame after it's activated, so the
@@ -340,17 +350,23 @@ namespace YARG.Menu.ScoreScreen
             var layoutGroup = _leaderboardSectionObject.GetComponent<VerticalLayoutGroup>();
             layoutGroup.childAlignment = TextAnchor.UpperLeft;
             layoutGroup.spacing = LEADERBOARD_ROW_SPACING;
+            // The title isn't part of the section (see UpdateLeaderboardTitle), so the top padding
+            // also reserves its space and the gap below it.
             layoutGroup.padding = new RectOffset((int) LEADERBOARD_SECTION_PADDING_HORIZONTAL,
-                (int) LEADERBOARD_SECTION_PADDING_HORIZONTAL, (int) LEADERBOARD_SECTION_PADDING_TOP,
+                (int) LEADERBOARD_SECTION_PADDING_HORIZONTAL,
+                (int) (LEADERBOARD_SECTION_PADDING_TOP + LEADERBOARD_HEADER_HEIGHT + LEADERBOARD_ROW_SPACING),
                 (int) LEADERBOARD_HIGHLIGHT_VERTICAL_OUTSET);
             layoutGroup.childControlWidth = true;
             layoutGroup.childControlHeight = true;
             layoutGroup.childForceExpandWidth = true;
             layoutGroup.childForceExpandHeight = false;
 
-            _leaderboardTitleLabel = CreateSectionHeaderLabel(_leaderboardSectionRect, "Header",
+            // A sibling of the viewport, so it isn't scrolled or clipped with the section.
+            _leaderboardTitleLabel = CreateSectionHeaderLabel(_statsRect.transform, "Leaderboard Title",
                 LEADERBOARD_HEADER_HEIGHT);
             _leaderboardTitleLabel.text = Localize.Key("Menu.ScoreScreen.Leaderboard");
+            _leaderboardTitleLabel.gameObject.SetActive(false);
+            _statsRect.onValueChanged.AddListener(_ => UpdateLeaderboardTitle());
 
             _leaderboardEmptyLabel = CreateHistogramLabel(_leaderboardSectionRect, "Empty State",
                 TextAlignmentOptions.Left);
@@ -561,6 +577,52 @@ namespace YARG.Menu.ScoreScreen
             {
                 ScrollLeaderboardOwnRowIntoView();
             }
+
+            UpdateLeaderboardTitle();
+        }
+
+        // Pins the title while the rows scroll. It starts at the section's top padding, then stops
+        // LEADERBOARD_TITLE_PINNED_TOP from the top, and the viewport clips the rows right below it
+        // so they scroll out of sight under the title.
+        private void UpdateLeaderboardTitle()
+        {
+            if (_leaderboardSectionObject == null || !_leaderboardSectionObject.activeSelf)
+            {
+                return;
+            }
+
+            float scrolled = _leaderboardSectionRect.anchoredPosition.y;
+            float top = Mathf.Max(LEADERBOARD_SECTION_PADDING_TOP - scrolled, LEADERBOARD_TITLE_PINNED_TOP);
+            float bottom = top + LEADERBOARD_HEADER_HEIGHT;
+
+            // Copy the viewport's horizontal extent, which narrows to make room for the scrollbar.
+            var viewport = _statsRect.viewport;
+            var titleRect = _leaderboardTitleLabel.rectTransform;
+            titleRect.offsetMin = new Vector2(viewport.offsetMin.x, -bottom);
+            titleRect.offsetMax = new Vector2(viewport.offsetMax.x, -top);
+
+            SetLeaderboardClipTop(bottom);
+        }
+
+        // Clips everything in the viewport above this distance from its top.
+        private void SetLeaderboardClipTop(float top)
+        {
+            if (_statsViewportMask == null)
+            {
+                _statsViewportMask = _statsRect.viewport.GetComponent<RectMask2D>();
+                if (_statsViewportMask == null)
+                {
+                    return;
+                }
+            }
+
+            // The padding is (left, bottom, right, top).
+            var padding = _statsViewportMask.padding;
+            if (!Mathf.Approximately(padding.w, top))
+            {
+                padding.w = top;
+                _statsViewportMask.padding = padding;
+            }
         }
 
         /// <summary>
@@ -585,7 +647,10 @@ namespace YARG.Menu.ScoreScreen
             float rowCenterFromTop = _leaderboardSectionRect.rect.yMax - rowBounds.center.y;
 
             // The section is anchored to the top, so its position is how far it has scrolled down.
-            float targetOffset = Mathf.Clamp(rowCenterFromTop - viewportHeight / 2f, 0f, scrollableHeight);
+            // Rows scroll under the pinned title, so the visible area starts below it.
+            float pinnedTitleHeight = LEADERBOARD_TITLE_PINNED_TOP + LEADERBOARD_HEADER_HEIGHT;
+            float targetOffset = Mathf.Clamp(rowCenterFromTop - (viewportHeight + pinnedTitleHeight) / 2f,
+                0f, scrollableHeight);
             _statsRect.StopMovement();
             _leaderboardSectionRect.anchoredPosition = new Vector2(_leaderboardSectionRect.anchoredPosition.x, targetOffset);
         }
