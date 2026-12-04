@@ -406,7 +406,7 @@ namespace YARG.Menu.Overshell
             {
                 if (change == SeatingChange.Joined)
                 {
-                    card.View.RiseFromTopEdge(_joinSlotTemplate.Card.rect.height);
+                    card.View.AnimateFromTopEdge(_joinSlotTemplate.Card.rect.height);
                 }
                 else if (!_session.IsEverywhere || change == SeatingChange.Added)
                 {

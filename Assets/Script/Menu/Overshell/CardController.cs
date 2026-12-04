@@ -245,7 +245,7 @@ namespace YARG.Menu.Overshell
                 Model.Readiness = CardReadiness.Open;
             }
 
-            Rebuild();
+            RebuildFromCurrentTop();
             _session.NotifyBandStatusChanged();
         }
 
@@ -278,14 +278,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (_session.IsEverywhere)
-            {
-                RebuildFromCurrentTop();
-            }
-            else
-            {
-                Rebuild();
-            }
+            RebuildFromCurrentTop();
         }
 
         private void ToggleReady()
@@ -310,7 +303,7 @@ namespace YARG.Menu.Overshell
         {
             float topEdge = View.TopEdge;
             Rebuild();
-            View.RiseFromTopEdge(topEdge);
+            View.AnimateFromTopEdge(topEdge);
         }
 
         private bool StopEditing()
@@ -712,7 +705,7 @@ namespace YARG.Menu.Overshell
                     picked: () =>
                     {
                         _session.PickInstrument(Model, instrument);
-                        Rebuild();
+                        RebuildFromCurrentTop();
                     },
                     height: CardView.TWO_LINE_ROW_HEIGHT);
                 if (instrument == profile.CurrentInstrument && !isFirstScreen)
