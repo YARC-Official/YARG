@@ -196,6 +196,37 @@ namespace YARG.Menu.ScoreScreen
             Navigator.Instance.PopScheme();
         }
 
+        /// <summary>
+        /// Bot scores are never saved to the database, so when the user opts into bot scores, this
+        /// session's bot results are shown on the leaderboards as display-only entries.
+        /// </summary>
+        private static List<LeaderboardEntryRecord> CreateSessionBotEntries(ScoreScreenStats scoreScreenStats)
+        {
+            var entries = new List<LeaderboardEntryRecord>();
+
+            // Negative IDs can't collide with the database's auto-increment IDs.
+            int nextEntryId = -1;
+            foreach (var botScore in scoreScreenStats.PlayerScores.Where(score => score.Player.Profile.IsBot))
+            {
+                var profile = botScore.Player.Profile;
+                entries.Add(new LeaderboardEntryRecord
+                {
+                    Id = nextEntryId--,
+                    PlayerId = profile.Id,
+                    PlayerName = profile.Name,
+                    Instrument = profile.CurrentInstrument,
+                    Difficulty = profile.CurrentDifficulty,
+                    Score = botScore.Stats.TotalScore,
+                    NotesHit = botScore.Stats.NotesHit,
+                    NotesMissed = botScore.Stats.NotesMissed,
+                    IsFc = botScore.Stats.IsFullCombo,
+                    Percent = botScore.Stats.Percent,
+                });
+            }
+
+            return entries;
+        }
+
         private void CreateScoreCards(ScoreScreenStats scoreScreenStats)
         {
             int fcCount = 0;
@@ -206,12 +237,27 @@ namespace YARG.Menu.ScoreScreen
             var songHash = GlobalVariables.State.CurrentSong.Hash;
 
             Dictionary<Instrument, HashSet<Guid>> highlightedPlayersByInstrument = null;
+            List<LeaderboardEntryRecord> sessionBotEntries = null;
             if (_leaderboardAvailable)
             {
+                bool showBotScores = SettingsManager.Settings.SaveScoresWithBots.Value;
+
+                // Highlight only players whose run was actually saved (e.g. not when slowed down or
+                // with bots disabled); otherwise their newest saved entry is from an earlier play.
+                var songSpeed = GlobalVariables.State.SongSpeed;
+                bool bandScoreSaved = ScoreContainer.IsBandScoreValid(songSpeed,
+                    scoreScreenStats.PlayerScores.Select(score => score.Player));
+
                 highlightedPlayersByInstrument = scoreScreenStats.PlayerScores
-                    .Where(score => !score.Player.Profile.IsBot)
+                    .Where(score => score.Player.Profile.IsBot
+                        ? showBotScores
+                        : bandScoreSaved && ScoreContainer.IsSoloScoreValid(songSpeed, score.Player))
                     .GroupBy(score => score.Player.Profile.CurrentInstrument)
                     .ToDictionary(group => group.Key, group => group.Select(score => score.Player.Profile.Id).ToHashSet());
+
+                sessionBotEntries = showBotScores
+                    ? CreateSessionBotEntries(scoreScreenStats)
+                    : new List<LeaderboardEntryRecord>();
             }
 
             foreach (var score in scoreScreenStats.PlayerScores)
@@ -270,7 +316,7 @@ namespace YARG.Menu.ScoreScreen
                 {
                     var highlightedPlayerIds = highlightedPlayersByInstrument.TryGetValue(
                         score.Player.Profile.CurrentInstrument, out var ids) ? ids : new HashSet<Guid>();
-                    card.SetLeaderboardData(songHash, highlightedPlayerIds);
+                    card.SetLeaderboardData(songHash, highlightedPlayerIds, sessionBotEntries);
                 }
 
                 _scoreCards.Add(card);
