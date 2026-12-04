@@ -30,8 +30,12 @@ namespace YARG.Venue.Characters
         /// T-pose calibration, default controller, instrument mount, settled-pose reach scaling,
         /// and the single rig build. The venue slot itself is left untouched.
         /// </summary>
+        /// <param name="instrumentPrefabOverride">
+        /// Replaces the role's shipped Resources instrument - the authoring tool mounts an in-progress prefab this way.
+        /// </param>
         /// <returns>The live assembled instance, or null when the character is unusable for the slot.</returns>
-        public static VenueCharacter Assemble(GameObject characterPrefab, VenueCharacter slot)
+        public static VenueCharacter Assemble(GameObject characterPrefab, VenueCharacter slot,
+            GameObject instrumentPrefabOverride = null)
         {
             if (characterPrefab == null || slot == null)
             {
@@ -66,8 +70,7 @@ namespace YARG.Venue.Characters
             var vrmCharacter = character as VRMCharacter;
             if (vrmCharacter != null && vrmCharacter.UseCustomAnimations && vrmCharacter.Type != slot.Type)
             {
-                // Custom animations only describe the role they were authored for; on any other slot the character is
-                // role-agnostic. Clear it on the instance - the prefab asset is never touched.
+                // Clear custom animations when using non-native role
                 vrmCharacter.UseCustomAnimations = false;
                 YargLogger.LogDebug(
                     $"Demoting custom-animated character '{character.name}' from {character.Type} to the {slot.Type} slot");
@@ -75,7 +78,6 @@ namespace YARG.Venue.Characters
 
             if (UsesCustomAnimations(character, slot.Type))
             {
-                // Invariant: bespoke-animation characters keep their own controller, genre map and bones - no rig path
                 SetCustomGenreSpecificAnimator(vrmCharacter);
                 SetVenueLayer(character);
                 return character;
@@ -92,7 +94,7 @@ namespace YARG.Venue.Characters
 
             CharacterAnimationDefaults.Load(instance, CharacterAnimationDefaults.GENRE);
 
-            var mountedAnchors = MountInstrument(character, rig, slot.Type);
+            var mountedAnchors = MountInstrument(character, rig, slot.Type, instrumentPrefabOverride);
 
             // Animators evaluate after Update, so without posing here the first frame would show the bind pose
             PoseBody(character);
@@ -104,7 +106,6 @@ namespace YARG.Venue.Characters
                 // Only the settled animated pose is authoritative for reach: measuring the bind pose over-shrinks
                 ApplyReachScale(character, rig, mountedAnchors, slot.Type);
 
-                // Where venue-authored characters keep their instrument; the mount constraint must not undo it
                 rig.ReparentInstrumentToBone(mountedAnchors.transform, HumanBodyBones.Hips, rebuild: false);
             }
 
@@ -182,15 +183,15 @@ namespace YARG.Venue.Characters
         /// </summary>
         /// <returns>The anchors of the mounted instrument, or null when this role has no instrument attached.</returns>
         private static GuitarInstrumentAnchors MountInstrument(VenueCharacter character, CharacterRigController rig,
-            VenueCharacter.CharacterType slotType)
+            VenueCharacter.CharacterType slotType, GameObject instrumentPrefabOverride)
         {
             switch (slotType)
             {
                 case VenueCharacter.CharacterType.Guitar:
                 case VenueCharacter.CharacterType.Bass:
-                    return MountGuitar(character, rig, slotType);
+                    return MountGuitar(character, rig, slotType, instrumentPrefabOverride);
                 case VenueCharacter.CharacterType.Vocals:
-                    MountMicrophone(character, rig);
+                    MountMicrophone(character, rig, instrumentPrefabOverride);
                     return null;
                 default:
                     // No runtime consumer for this role yet, so the character still assembles - just without an
@@ -201,9 +202,11 @@ namespace YARG.Venue.Characters
         }
 
         private static GuitarInstrumentAnchors MountGuitar(VenueCharacter character, CharacterRigController rig,
-            VenueCharacter.CharacterType slotType)
+            VenueCharacter.CharacterType slotType, GameObject instrumentPrefabOverride)
         {
-            var prefab = Resources.Load<GameObject>(string.Format(INSTRUMENT_PREFAB_PATH, slotType));
+            var prefab = instrumentPrefabOverride != null
+                ? instrumentPrefabOverride
+                : Resources.Load<GameObject>(string.Format(INSTRUMENT_PREFAB_PATH, slotType));
             if (prefab == null)
             {
                 YargLogger.LogDebug($"No default instrument prefab exists for {slotType}; skipping IK setup");
@@ -347,9 +350,12 @@ namespace YARG.Venue.Characters
                 $"Shrinking instrument '{anchors.transform.name}' to {correctedScale:0.###} of its authored {authoredScale:0.###} scale for '{character.name}': shoulder to fret-1 wrist target was {distance:0.###} m, limit {limit:0.###} m");
         }
 
-        private static void MountMicrophone(VenueCharacter character, CharacterRigController rig)
+        private static void MountMicrophone(VenueCharacter character, CharacterRigController rig,
+            GameObject instrumentPrefabOverride)
         {
-            var micPrefab = Resources.Load<GameObject>(MICROPHONE_PREFAB_PATH);
+            var micPrefab = instrumentPrefabOverride != null
+                ? instrumentPrefabOverride
+                : Resources.Load<GameObject>(MICROPHONE_PREFAB_PATH);
             if (micPrefab == null)
             {
                 YargLogger.LogDebug($"No microphone prefab exists for '{character.name}'; skipping the microphone");

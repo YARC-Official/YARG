@@ -1069,13 +1069,13 @@ namespace YARG.Gameplay
             var locationHandle = Addressables.LoadResourceLocationsAsync(labelGroup, Addressables.MergeMode.Intersection);
             var characterKeys = await locationHandle.Task;
 
-            // Either no character of this gender exists, or the user hid every one of them; the caller falls back
+            // Either no character of this gender exists or the user hid every one of them
             var filteredKeys = RemoveHiddenCharacters(characterKeys);
             if (filteredKeys.Count == 0)
             {
                 if (characterKeys.Count > 0)
                 {
-                    YargLogger.LogWarning("No addressable characters with the specified gender exist!");
+                    YargLogger.LogDebug("No addressable characters with the specified gender exist!");
                 }
 
                 Addressables.Release(locationHandle);
@@ -1121,7 +1121,6 @@ namespace YARG.Gameplay
         private GameObject GetCustomCharacterFromBundle(string characterPath,
             Dictionary<string, GameObject> bundlePrefabCache)
         {
-            // Characters ship inside the venue bundle, and the editor-venue path loads a scene instead
             if (_bundleBackgroundManager == null)
             {
                 return null;
@@ -1130,7 +1129,6 @@ namespace YARG.Gameplay
             var result = CharacterPrefabLoader.Load(characterPath,
                 _bundleBackgroundManager.CharacterBundles, bundlePrefabCache);
 
-            // An empty path means "this slot has no custom character", which is not a failure worth reporting
             if (result.Error != null && !string.IsNullOrEmpty(characterPath))
             {
                 YargLogger.LogWarning(result.Error);
@@ -1184,8 +1182,6 @@ namespace YARG.Gameplay
             ResetUsedCharacters();
 
             var customSlots = new HashSet<VenueCharacter.CharacterType>();
-
-            // One song only ever needs a handful of characters, and a repeated path must not load twice in a frame
             var bundlePrefabCache = new Dictionary<string, GameObject>();
 
             // Snapshot before we start mutating the hierarchy
@@ -1196,7 +1192,6 @@ namespace YARG.Gameplay
             {
                 var slotType = slot.Type;
 
-                // CharacterManager supports one character per type, so only the first slot of a type is replaced
                 if (!handledTypes.Add(slotType))
                 {
                     continue;
@@ -1205,7 +1200,7 @@ namespace YARG.Gameplay
                 var (characterPrefab, characterInfo) = await ResolveCharacter(slotType, vocalHint, vocalGender,
                     bundlePrefabCache);
 
-                // Nothing to replace with, so the venue's own character stays
+                // Nothing to replace with
                 if (characterPrefab == null)
                 {
                     continue;
@@ -1227,14 +1222,9 @@ namespace YARG.Gameplay
             return customSlots;
         }
 
-        /// <summary>
-        /// Assembles <paramref name="characterPrefab"/> into the slot and tears the venue's own character down.
-        /// </summary>
-        /// <returns>The live custom character, or null when the assembler refused the prefab.</returns>
         private VenueCharacter LoadCharacterForSlot(GameObject venueRoot, VenueCharacter existingSlot,
             GameObject characterPrefab)
         {
-            // Assembling is the pipeline's job; the venue's references and its original character are ours
             var newCharacter = CharacterAssembler.Assemble(characterPrefab, existingSlot);
             if (newCharacter == null)
             {
@@ -1248,11 +1238,6 @@ namespace YARG.Gameplay
             return newCharacter;
         }
 
-        /// <summary>
-        /// Resolves the character for a slot, in order: the character pinned by a replay, the chart's vocal hint,
-        /// the player's own choice, the global band slot selection, and finally a character matching the singer's
-        /// gender.
-        /// </summary>
         private async UniTask<(GameObject Prefab, CustomCharacterInfo? Info)> ResolveCharacter(
             VenueCharacter.CharacterType slotType, string vocalHint, VocalGender vocalGender,
             Dictionary<string, GameObject> bundlePrefabCache)
@@ -1265,8 +1250,7 @@ namespace YARG.Gameplay
                     return (replayPrefab, replayCharacter);
                 }
 
-                // An unresolvable pin falls back to the normal chain, since venues may eventually ship without
-                // default characters of their own
+                // An unresolvable pin falls back to the normal chain
                 YargLogger.LogWarning($"Replay character {replayCharacter.Identifier} is unavailable; falling back");
             }
 

@@ -102,6 +102,19 @@ namespace YARG.Venue.Characters
 
         public IReadOnlyList<InstrumentAttachPoint> InstrumentAttachPoints => _instrumentAttachPoints;
 
+        /// <summary>
+        /// The attach-point slot an author starts with for a character type.
+        /// </summary>
+        public static InstrumentAttachSlot DefaultAttachSlotForCharacterType(CharacterType characterType) => characterType switch
+        {
+            CharacterType.Bass   => InstrumentAttachSlot.Bass,
+            CharacterType.Guitar => InstrumentAttachSlot.Guitar,
+            CharacterType.Drums  => InstrumentAttachSlot.DrumSeat,
+            CharacterType.Vocals => InstrumentAttachSlot.VocalsMic,
+            CharacterType.Keys   => InstrumentAttachSlot.Keys,
+            _                    => InstrumentAttachSlot.Guitar,
+        };
+
 #if UNITY_EDITOR
         [ContextMenu("Export Character")]
         public void ExportCharacterPackage()
@@ -1030,24 +1043,43 @@ namespace YARG.Venue.Characters
                 return;
             }
 
+            var (speed, clampedSpeed) =
+                ComputeSpeedAdjustments(_animationLength, _actionsPerAnimationCycle, secondsPerBeat);
+
+            SetFloat(_unclampedSpeedAdjustmentHash, speed);
+            _animationSpeed = clampedSpeed;
+            SetFloat(_speedAdjustmentHash, clampedSpeed);
+        }
+
+        /// <summary>
+        /// The animation speed multipliers for a clip length, action count and tempo: the raw beat-matched
+        /// speed and the octave-clamped one the runtime actually plays. Shared with the editor tooling so
+        /// its tempo preview cannot drift from gameplay.
+        /// </summary>
+        public static (float RawSpeed, float ClampedSpeed) ComputeSpeedAdjustments(
+            float animationLength, int actionsPerAnimationCycle, double secondsPerBeat)
+        {
+            if (actionsPerAnimationCycle <= 0 || secondsPerBeat <= 0)
+            {
+                return (1f, 1f);
+            }
+
             // We want one animation cycle per beat (as a multiplier, so if there are 17 actions and 0.4 seconds per beat, we want the animation to complete in 6.8 seconds)
-            var secondsPerAction = _animationLength / _actionsPerAnimationCycle;
+            var secondsPerAction = animationLength / actionsPerAnimationCycle;
             // We want secondsPerAction to match secondsPerBeat
             float speed = (float) (secondsPerAction / secondsPerBeat);
 
-            SetFloat(_unclampedSpeedAdjustmentHash, speed);
-
             // Not sure if this will work, but it's worth a try...
-            if (speed >= 1.5)
+            float clampedSpeed = speed;
+            if (clampedSpeed >= 1.5)
             {
-                speed /= 2;
-            } else if (speed <= 0.6)
+                clampedSpeed /= 2;
+            } else if (clampedSpeed <= 0.6)
             {
-                speed *= 2;
+                clampedSpeed *= 2;
             }
 
-            _animationSpeed = speed;
-            SetFloat(_speedAdjustmentHash, speed);
+            return (speed, clampedSpeed);
         }
 
         private void OnAnimatorIK()
