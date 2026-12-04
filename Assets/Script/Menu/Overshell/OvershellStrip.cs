@@ -23,7 +23,7 @@ namespace YARG.Menu.Overshell
         private const float SETTLE_TOLERANCE = 0.5f;
 
         [SerializeField]
-        private GameObject _cardPrefab;
+        private CardView _cardPrefab;
         [SerializeField]
         private JoinSlot _joinSlotTemplate;
 
@@ -32,7 +32,6 @@ namespace YARG.Menu.Overshell
         private readonly List<CardView> _dismissingViews = new();
 
         private OvershellSession _session;
-        private CardView _cardTemplate;
         private Canvas _canvas;
         private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
@@ -58,11 +57,6 @@ namespace YARG.Menu.Overshell
 
         private void OnDestroy()
         {
-            if (_session == null)
-            {
-                return;
-            }
-
             _session.CardChanged -= OnCardChanged;
             _session.SeatingChanged -= Sync;
         }
@@ -85,12 +79,6 @@ namespace YARG.Menu.Overshell
         public void Initialize(OvershellSession session)
         {
             _session = session;
-            if (_cardPrefab == null || !_cardPrefab.TryGetComponent(out _cardTemplate))
-            {
-                Debug.LogError("The Overshell card prefab must have a CardView on its root.", this);
-                return;
-            }
-
             _session.CardChanged += OnCardChanged;
             _session.SeatingChanged += Sync;
         }
@@ -173,7 +161,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var view = Instantiate(_cardTemplate, transform);
+                var view = Instantiate(_cardPrefab, transform);
                 var root = (RectTransform) view.transform;
                 var replacedSlot = FindJoinSlot(i);
                 if (replacedSlot != null)
@@ -317,11 +305,6 @@ namespace YARG.Menu.Overshell
 
         private void Refit()
         {
-            if (_cardTemplate == null)
-            {
-                return;
-            }
-
             float width = CardWidth;
             for (int i = 0; i < _session.Seats.Count; i++)
             {

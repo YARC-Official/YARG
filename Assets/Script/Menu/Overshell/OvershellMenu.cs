@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using DG.Tweening;
-using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Input;
@@ -29,8 +28,6 @@ namespace YARG.Menu.Overshell
 
         [Header("Footer")]
         [SerializeField]
-        private TextMeshProUGUI _footer;
-        [SerializeField]
         private RectTransform _footerBackground;
 
         private readonly OvershellSession _session = new();
@@ -46,7 +43,6 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _footer.gameObject.SetActive(false);
             _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
             _strip.Initialize(_session);
             _session.BandStatusChanged += OnBandStatusChanged;
