@@ -485,19 +485,20 @@ namespace YARG.Menu.DifficultySelect
             var profile = player.Profile;
             var deviceInfo = player.DeviceInfo;
 
-            if (!profile.IsBot && profile.GameMode == GameMode.Vocals && !deviceInfo.HasMicrophoneAssigned)
+            if (!profile.IsBot)
             {
-                return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
-            }
-
-            if (!profile.IsBot && profile.GameMode != GameMode.Vocals)
-            {
-                if (!deviceInfo.HasControllerAssigned)
+                if (profile.GameMode == GameMode.Vocals)
+                {
+                    if (!deviceInfo.HasMicrophoneAssigned)
+                    {
+                        return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+                    }
+                }
+                else if (!deviceInfo.HasControllerAssigned)
                 {
                     return Localize.Key("Menu.DifficultySelect.Band.NoController");
                 }
-
-                if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
+                else if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
                 {
                     return Localize.KeyFormat(
                         "Menu.DifficultySelect.Band.NoBindingsForMode",
@@ -508,42 +509,25 @@ namespace YARG.Menu.DifficultySelect
             bool canUseVocals = profile.IsBot
                 ? profile.GameMode == GameMode.Vocals
                 : deviceInfo.HasMicrophoneAssigned;
-            if (canUseVocals && TryGetVocalsConflictKey(song, otherChosenInstruments, out string vocalsKey))
+            if (canUseVocals && GameMode.Vocals.PossibleInstrumentsForSong(song).Any(IsVocalsInstrument))
             {
-                return Localize.Key("Menu.DifficultySelect.Band", vocalsKey);
+                foreach (var otherInstrument in otherChosenInstruments)
+                {
+                    if (otherInstrument == Instrument.Vocals)
+                    {
+                        return Localize.Key("Menu.DifficultySelect.Band.VocalsTaken");
+                    }
+
+                    if (otherInstrument == Instrument.Harmony)
+                    {
+                        return Localize.Key("Menu.DifficultySelect.Band.HarmonyTaken");
+                    }
+                }
             }
 
             return Localize.KeyFormat(
                 "Menu.DifficultySelect.Band.NoModeParts",
                 profile.GameMode.ToLocalizedName());
-        }
-
-        private static bool TryGetVocalsConflictKey(SongEntry song,
-            IEnumerable<Instrument> otherChosenInstruments, out string key)
-        {
-            if (!GameMode.Vocals.PossibleInstrumentsForSong(song).Any(IsVocalsInstrument))
-            {
-                key = null;
-                return false;
-            }
-
-            foreach (var otherInstrument in otherChosenInstruments)
-            {
-                if (otherInstrument == Instrument.Vocals)
-                {
-                    key = "VocalsTaken";
-                    return true;
-                }
-
-                if (otherInstrument == Instrument.Harmony)
-                {
-                    key = "HarmonyTaken";
-                    return true;
-                }
-            }
-
-            key = null;
-            return false;
         }
 
         /// <summary>
