@@ -727,94 +727,13 @@ namespace YARG.Menu.Overshell
             }
 
             View.AddLabel(
-                text: GetNoPlayableInstrumentsMessage(),
+                text: _session.GetNoPlayableInstrumentsText(Model),
                 wrapText: true,
                 height: CardView.TWO_LINE_ROW_HEIGHT);
             if (isFirstScreen)
             {
                 AddBandRows();
             }
-        }
-
-        private string GetNoPlayableInstrumentsMessage()
-        {
-            var profile = Model.Player.Profile;
-            var deviceInfo = Model.Player.DeviceInfo;
-
-            if (!profile.IsBot)
-            {
-                if (profile.GameMode == GameMode.Vocals && !deviceInfo.HasMicrophoneAssigned)
-                {
-                    return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
-                }
-
-                if (profile.GameMode != GameMode.Vocals)
-                {
-                    if (!deviceInfo.HasControllerAssigned)
-                    {
-                        return Localize.Key("Menu.DifficultySelect.Band.NoController");
-                    }
-
-                    if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
-                    {
-                        return Localize.KeyFormat(
-                            "Menu.DifficultySelect.Band.NoBindingsForMode",
-                            profile.GameMode.ToLocalizedName());
-                    }
-                }
-            }
-
-            bool canUseVocals = profile.IsBot
-                ? profile.GameMode == GameMode.Vocals
-                : deviceInfo.HasMicrophoneAssigned;
-            if (canUseVocals && TryGetVocalsConflictKey(out string vocalsKey))
-            {
-                return Localize.Key("Menu.DifficultySelect.Band", vocalsKey);
-            }
-
-            return Localize.KeyFormat(
-                "Menu.DifficultySelect.Band.NoModeParts",
-                profile.GameMode.ToLocalizedName());
-        }
-
-        private bool TryGetVocalsConflictKey(out string key)
-        {
-            bool songHasVocals = false;
-            foreach (var instrument in _session.Instruments)
-            {
-                if (PlayerSelectionRules.IsVocalsInstrument(instrument))
-                {
-                    songHasVocals = true;
-                    break;
-                }
-            }
-
-            if (songHasVocals)
-            {
-                foreach (var seat in _session.Seats)
-                {
-                    if (seat == null || seat == Model || !seat.HasChosenInstrument)
-                    {
-                        continue;
-                    }
-
-                    var otherInstrument = seat.Player.Profile.CurrentInstrument;
-                    if (otherInstrument == Instrument.Vocals)
-                    {
-                        key = "VocalsTaken";
-                        return true;
-                    }
-
-                    if (otherInstrument == Instrument.Harmony)
-                    {
-                        key = "HarmonyTaken";
-                        return true;
-                    }
-                }
-            }
-
-            key = null;
-            return false;
         }
 
         private void BuildAdjustments()

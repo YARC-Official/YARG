@@ -479,6 +479,73 @@ namespace YARG.Menu.DifficultySelect
             return player.DeviceInfo.HasControllerAssigned && player.DeviceInfo.HasGameplayBindingsForMode(mode);
         }
 
+        public static string GetNoPlayableInstrumentsText(SongEntry song, YargPlayer player,
+            IEnumerable<Instrument> otherChosenInstruments)
+        {
+            var profile = player.Profile;
+            var deviceInfo = player.DeviceInfo;
+
+            if (!profile.IsBot && profile.GameMode == GameMode.Vocals && !deviceInfo.HasMicrophoneAssigned)
+            {
+                return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+            }
+
+            if (!profile.IsBot && profile.GameMode != GameMode.Vocals)
+            {
+                if (!deviceInfo.HasControllerAssigned)
+                {
+                    return Localize.Key("Menu.DifficultySelect.Band.NoController");
+                }
+
+                if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
+                {
+                    return Localize.KeyFormat(
+                        "Menu.DifficultySelect.Band.NoBindingsForMode",
+                        profile.GameMode.ToLocalizedName());
+                }
+            }
+
+            bool canUseVocals = profile.IsBot
+                ? profile.GameMode == GameMode.Vocals
+                : deviceInfo.HasMicrophoneAssigned;
+            if (canUseVocals && TryGetVocalsConflictKey(song, otherChosenInstruments, out string vocalsKey))
+            {
+                return Localize.Key("Menu.DifficultySelect.Band", vocalsKey);
+            }
+
+            return Localize.KeyFormat(
+                "Menu.DifficultySelect.Band.NoModeParts",
+                profile.GameMode.ToLocalizedName());
+        }
+
+        private static bool TryGetVocalsConflictKey(SongEntry song,
+            IEnumerable<Instrument> otherChosenInstruments, out string key)
+        {
+            if (!GameMode.Vocals.PossibleInstrumentsForSong(song).Any(IsVocalsInstrument))
+            {
+                key = null;
+                return false;
+            }
+
+            foreach (var otherInstrument in otherChosenInstruments)
+            {
+                if (otherInstrument == Instrument.Vocals)
+                {
+                    key = "VocalsTaken";
+                    return true;
+                }
+
+                if (otherInstrument == Instrument.Harmony)
+                {
+                    key = "HarmonyTaken";
+                    return true;
+                }
+            }
+
+            key = null;
+            return false;
+        }
+
         /// <summary>
         /// Returns true if <paramref name="player"/> can currently play <paramref name="mode"/> with their assigned
         /// hardware/bindings (or bot configuration).
