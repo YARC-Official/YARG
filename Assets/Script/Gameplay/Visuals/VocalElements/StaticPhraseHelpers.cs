@@ -21,7 +21,7 @@ namespace YARG.Gameplay.Visuals
 
         public static double GetTimeBetweenLyrics(VocalsPhrase next, VocalsPhrase curr)
         {
-            return next.Lyrics[0].Time - Math.Min(curr.Lyrics[^1].TimeEnd, curr.TimeEnd);
+            return next.Lyrics[0].Time - curr.Lyrics[^1].TimeEnd;
         }
         public readonly struct StaticLyricSyllable
         {

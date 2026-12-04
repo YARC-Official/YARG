@@ -10,6 +10,7 @@ using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Menu.ProfileList;
 using YARG.Song;
+using YARG.Venue.Characters;
 
 namespace YARG.Localization
 {
@@ -145,6 +146,11 @@ namespace YARG.Localization
             return Key(selection == VocalChartSelection.Solo
                 ? "Menu.DifficultySelect.ChartSolo"
                 : "Menu.DifficultySelect.ChartHarmonies");
+        }
+
+        public static string ToLocalizedName(this VenueCharacter.CharacterType characterType)
+        {
+            return Key("Enum.CharacterType", characterType);
         }
 
         public static string ToLocalizedName(this Modifier modifier)

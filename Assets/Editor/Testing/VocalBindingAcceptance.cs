@@ -48,6 +48,7 @@ namespace YARG.Editor
                 gamepad = InputSystem.AddDevice<Gamepad>();
                 Directory.CreateDirectory(PlayerContainer.ProfilesDirectory);
                 CheckMigration(gamepad, checkpoint);
+                CheckVocalProfileDefaults();
                 CheckMicrophoneOwners();
                 CheckMicrophoneSlots();
                 CheckEndpointSlots();
@@ -295,6 +296,21 @@ namespace YARG.Editor
                 _interruptPath = null;
                 throw new IOException("Intentional vocal binding acceptance interruption.");
             }
+        }
+
+        private static void CheckVocalProfileDefaults()
+        {
+            var profile = new YargProfile { GameMode = GameMode.FiveFretGuitar, EnginePreset = EnginePreset.SoloTaps.Id };
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, GameMode.Vocals);
+            Check(profile.GameMode == GameMode.Vocals && profile.CurrentInstrument == Instrument.PartyVocals &&
+                profile.PartyVocalsChartPreference == PartyVocalsChartPreference.Harmony &&
+                profile.EnginePreset == EnginePreset.Default.Id && profile.CanControlMenus,
+                "Switching to vocals must select multi-mic Harmonies and validate the engine preset.");
+            profile.PartyVocalsChartPreference = PartyVocalsChartPreference.Solo;
+            profile.CanControlMenus = false;
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, GameMode.Vocals);
+            Check(profile.PartyVocalsChartPreference == PartyVocalsChartPreference.Solo && !profile.CanControlMenus,
+                "Reapplying vocal defaults changed the existing chart or menu permission.");
         }
 
         private static void CheckMicrophoneOwners()

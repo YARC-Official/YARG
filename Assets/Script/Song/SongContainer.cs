@@ -67,7 +67,8 @@ namespace YARG.Song
         Vocals,
         Harmony,
         Band,
-        FreeHarmony
+        FreeHarmony,
+        SixLaneKeys // this sucks, but to preserve saved filters it needs to go at the end
     }
 
     public readonly struct SongCategory
@@ -329,6 +330,7 @@ namespace YARG.Song
                     SortAttribute.SixFretBass    => _sortInstruments[Instrument.SixFretBass],
                     SortAttribute.SixFretRhythm  => _sortInstruments[Instrument.SixFretRhythm],
                     SortAttribute.SixFretCoop    => _sortInstruments[Instrument.SixFretCoopGuitar],
+                    SortAttribute.SixLaneKeys    => _sortInstruments[Instrument.SixLaneKeys],
                     SortAttribute.FourLaneDrums  => _sortInstruments[Instrument.FourLaneDrums],
                     SortAttribute.ProDrums       => _sortInstruments[Instrument.ProDrums],
                     SortAttribute.FiveLaneDrums  => _sortInstruments[Instrument.FiveLaneDrums],

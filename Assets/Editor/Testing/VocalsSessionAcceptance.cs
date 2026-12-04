@@ -20,6 +20,7 @@ namespace YARG.Editor
             try
             {
                 RunScoreCategoryChecks();
+                RunReplayCacheChecks();
                 VocalBindingAcceptance.RunChecks();
                 Debug.Log("Vocals session score and binding checks passed.");
                 EditorApplication.Exit(0);

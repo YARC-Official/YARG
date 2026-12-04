@@ -103,11 +103,11 @@ namespace YARG.Menu.Content.VenueSelect
             _spritePreviewImage.gameObject.SetActive(false);
             _texturePreviewImage.gameObject.SetActive(false);
 
-            // The placeholder stays visible until a sibling image has actually been decoded
+            // The placeholder stays visible until a preview image has actually been decoded
             _placeholderText.text = venue.Info.Identifier;
             _placeholderContainer.SetActive(true);
 
-            if (!string.IsNullOrEmpty(venue.PreviewImagePath))
+            if (venue.HasEmbeddedPreview || !string.IsNullOrEmpty(venue.PreviewImagePath))
             {
                 StartPreviewLoad(venue);
             }
@@ -132,8 +132,20 @@ namespace YARG.Menu.Content.VenueSelect
                     return;
                 }
 
-                var texture = await LocalVenueMetadataReader.LoadPreviewTextureAsync(venue.PreviewImagePath,
-                    cancellationToken);
+                Texture2D texture;
+                bool flipRows;
+                if (venue.HasEmbeddedPreview)
+                {
+                    flipRows = true;
+                    texture = await LocalVenueMetadataReader.LoadEmbeddedPreviewTextureAsync(venue.FilePath,
+                        cancellationToken);
+                }
+                else
+                {
+                    flipRows = false;
+                    texture = await LocalVenueMetadataReader.LoadPreviewTextureAsync(venue.PreviewImagePath,
+                        cancellationToken);
+                }
 
                 if (cancellationToken.IsCancellationRequested || !ReferenceEquals(_venue, venue))
                 {
@@ -154,6 +166,11 @@ namespace YARG.Menu.Content.VenueSelect
 
                 _previewTexture = texture;
                 _texturePreviewImage.texture = texture;
+
+                // flip the YARGImage
+                _texturePreviewImage.uvRect = flipRows
+                    ? new Rect(0f, 0f, 1f, -1f)
+                    : new Rect(0f, 0f, 1f, 1f);
 
                 // Local thumbnails are not guaranteed to be 16:9, so the frame follows the image
                 var fitter = _texturePreviewImage.GetComponent<AspectRatioFitter>();

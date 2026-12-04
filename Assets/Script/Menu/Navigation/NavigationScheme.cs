@@ -117,10 +117,25 @@ namespace YARG.Menu.Navigation
         public bool SuppressHelpBar;
 
         /// <summary>
+        /// Whether players whose profile can't control menus may still send input to this scheme.
+        /// Set this for schemes that route each player's input to their own UI, like the band overshell.
+        /// </summary>
+        public bool AllowsRestrictedPlayers;
+
+        /// <summary>
         /// When set, the help bar displays its combined directional icon vertically while this
         /// action is held. This is useful for modifier chords that remap up/down navigation.
         /// </summary>
         public MenuAction? VerticalDirectionsModifier;
+
+        private readonly HashSet<MenuAction> _disabledActions = new();
+
+        public bool IsActionDisabled(MenuAction action) => _disabledActions.Contains(action);
+
+        public bool SetActionDisabled(MenuAction action, bool disabled)
+        {
+            return disabled ? _disabledActions.Add(action) : _disabledActions.Remove(action);
+        }
 
         public NavigationScheme(List<Entry> entries, bool? allowsMusicPlayer, Action popCallback = null)
         {
@@ -141,25 +156,47 @@ namespace YARG.Menu.Navigation
 
         public void InvokeFuncs(NavigationContext context)
         {
-            foreach (var entry in _entries.Where(i => i.Action == context.Action))
+            // Index loops, because handlers can call ReplaceEntry, which would invalidate a foreach enumerator.
+            for (int i = 0; i < _entries.Count; i++)
             {
-                entry.Invoke(context);
+                var entry = _entries[i];
+                if (entry.Action == context.Action)
+                {
+                    entry.Invoke(context);
+                }
             }
         }
 
         public void InvokeHoldOffFuncs(NavigationContext context)
         {
-            foreach (var entry in _entries.Where(i => i.Action == context.Action))
+            for (int i = 0; i < _entries.Count; i++)
             {
-                entry.InvokeHoldOffHandler(context);
+                var entry = _entries[i];
+                if (entry.Action == context.Action)
+                {
+                    entry.InvokeHoldOffHandler(context);
+                }
             }
         }
 
         public void InvokeHoldFuncs(NavigationContext context)
         {
-            foreach (var entry in _entries.Where(i => i.Action == context.Action && i.HasHoldHandler))
+            for (int i = 0; i < _entries.Count; i++)
             {
-                entry.InvokeHoldHandler(context);
+                var entry = _entries[i];
+                if (entry.Action == context.Action && entry.HasHoldHandler)
+                {
+                    entry.InvokeHoldHandler(context);
+                }
+            }
+        }
+
+        public void ReplaceEntry(Entry entry)
+        {
+            int index = _entries.FindIndex(e => e.Action == entry.Action);
+            if (index >= 0)
+            {
+                _entries[index] = entry;
             }
         }
 
