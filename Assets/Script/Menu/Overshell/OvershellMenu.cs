@@ -45,6 +45,7 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
+            _footer.gameObject.SetActive(false);
             _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
             _strip.Initialize(_session);
             _session.BandStatusChanged += OnBandStatusChanged;
@@ -80,7 +81,6 @@ namespace YARG.Menu.Overshell
 
             _strip.Show(ringTemplate);
             SetHelpBarOffset(true);
-            ShowFooter();
             _session.OpenForSong(songs, currentSong, isCareer);
             Subscribe();
         }
@@ -89,7 +89,6 @@ namespace YARG.Menu.Overshell
         {
             _strip.Show(ringTemplate: null);
             SetHelpBarOffset(true);
-            HideFooter();
             _session.OpenEverywhere();
             Subscribe();
         }
@@ -116,7 +115,6 @@ namespace YARG.Menu.Overshell
             _session.Close();
             _strip.Clear();
             SetHelpBarOffset(false);
-            HideFooter();
 
             if (_scheme != null)
             {
@@ -132,16 +130,6 @@ namespace YARG.Menu.Overshell
             {
                 HelpBar.Instance.SetBottomOffset(stripVisible ? JOIN_STRIP_HEIGHT : 0f);
             }
-        }
-
-        private void ShowFooter()
-        {
-            _footer.gameObject.SetActive(true);
-        }
-
-        private void HideFooter()
-        {
-            _footer.gameObject.SetActive(false);
         }
 
         private void Subscribe()
@@ -177,9 +165,6 @@ namespace YARG.Menu.Overshell
             }
 
             var status = _session.GetStatus();
-            _footer.text = status.IsNobodyPlaying
-                ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
-                : string.Empty;
 
             bool greenChanged = _scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
             if (greenChanged && HelpBar.Instance != null)

@@ -399,8 +399,7 @@
                 "TrackSettingsHint": "Applies to highway instruments only",
                 "MoveLeft": "Move Left",
                 "MoveRight": "Move Right",
-                "Part": "Part {0}",
-                "NobodyPlaying": "Everyone is sitting out"
+                "Part": "Part {0}"
             }
         },
         "GameModes": {

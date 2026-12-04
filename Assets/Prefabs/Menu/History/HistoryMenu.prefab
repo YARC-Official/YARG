@@ -267,6 +267,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   <Menu>k__BackingField: 7
   <HideBelow>k__BackingField: 1
+  <SupportsOvershell>k__BackingField: 1
 --- !u!114 &2297200881685797724
 MonoBehaviour:
   m_ObjectHideFlags: 0

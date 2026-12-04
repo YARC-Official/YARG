@@ -26,18 +26,16 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// Whether the band can start the song, and what the footer and Confirm prompt show.
+    /// Whether the band can start the song, and what the Confirm prompt shows.
     /// </summary>
     internal readonly struct BandStatus
     {
         public readonly bool IsEveryoneReady;
-        public readonly bool IsNobodyPlaying;
         public readonly bool IsGreenDisabled;
 
-        public BandStatus(bool isEveryoneReady, bool isNobodyPlaying, bool isGreenDisabled)
+        public BandStatus(bool isEveryoneReady, bool isGreenDisabled)
         {
             IsEveryoneReady = isEveryoneReady;
-            IsNobodyPlaying = isNobodyPlaying;
             IsGreenDisabled = isGreenDisabled;
         }
     }
@@ -543,7 +541,6 @@ namespace YARG.Menu.Overshell
 
             return new BandStatus(
                 isEveryoneReady: allDecided && anyReady,
-                isNobodyPlaying: allDecided && !anyReady,
                 isGreenDisabled: !anyConfirmable);
         }
 
