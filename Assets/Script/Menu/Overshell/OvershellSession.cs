@@ -777,14 +777,7 @@ namespace YARG.Menu.Overshell
                     FocusedCard = NearestCard(index + 1, 1) ?? NearestCard(index - 1, -1);
                 }
 
-                if (OccupiedCount - 1 < MIN_SEATS)
-                {
-                    _seats[index] = null;
-                }
-                else
-                {
-                    _seats.RemoveAt(index);
-                }
+                _seats[index] = null;
             }
         }
 
