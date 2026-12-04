@@ -130,7 +130,7 @@ namespace YARG.Menu.Overshell
         private void Sync(SeatingChange change)
         {
             var arrivedCards = CreateMissingCards();
-            var newSlots = AssignJoinSlots();
+            var newSlots = AssignJoinSlots(change);
             UpdateJoinSlotPrompts();
             UpdateCardFocus();
             bool removedAnyCard = RemoveUnseatedCards();
@@ -138,7 +138,6 @@ namespace YARG.Menu.Overshell
             if (change != SeatingChange.None || removedAnyCard)
             {
                 ShiftToSeats(change, removedAnyCard, newSlots);
-                RefreshProfilePickers();
             }
 
             RaiseArrivedCards(arrivedCards, change);
@@ -198,7 +197,7 @@ namespace YARG.Menu.Overshell
             return arrived;
         }
 
-        private List<JoinSlot> AssignJoinSlots()
+        private List<JoinSlot> AssignJoinSlots(SeatingChange change)
         {
             var seats = _session.Seats;
             var displaced = new Queue<JoinSlot>(
@@ -213,7 +212,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                if (displaced.Count > 0)
+                if (change == SeatingChange.Moved && displaced.Count > 0)
                 {
                     displaced.Dequeue().Seat = i;
                     continue;
@@ -226,7 +225,7 @@ namespace YARG.Menu.Overshell
 
             while (displaced.Count > 0)
             {
-                DestroyJoinSlot(displaced.Dequeue());
+                DismissJoinSlot(displaced.Dequeue());
             }
 
             return newSlots;
@@ -389,17 +388,6 @@ namespace YARG.Menu.Overshell
 
         private void OnCardRebuilt() => UpdateSortingOrder();
 
-        private void RefreshProfilePickers()
-        {
-            foreach (var card in _cardsByModel.Values)
-            {
-                if (card.Model.IsJoining)
-                {
-                    card.Rebuild();
-                }
-            }
-        }
-
         private void RaiseArrivedCards(List<CardController> arrivedCards, SeatingChange change)
         {
             foreach (var card in arrivedCards)
@@ -429,6 +417,18 @@ namespace YARG.Menu.Overshell
         {
             _joinSlots.Remove(slot);
             Destroy(slot.gameObject);
+        }
+
+        private void DismissJoinSlot(JoinSlot slot)
+        {
+            _joinSlots.Remove(slot);
+            slot.Clicked -= _session.JoinAtSeat;
+            slot.Card.DOKill();
+            slot.Card.DOAnchorPosY(-SLIDE_DISTANCE, SLIDE_SECONDS)
+                .SetEase(Ease.InCubic)
+                .SetUpdate(true)
+                .SetLink(slot.gameObject)
+                .OnComplete(() => Destroy(slot.gameObject));
         }
 
         private JoinSlot FindJoinSlot(int seat)
