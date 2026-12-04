@@ -42,7 +42,7 @@ namespace YARG.Venue.Characters
                 return null;
             }
 
-            var prefabCharacter = characterPrefab.GetComponent<VenueCharacter>();
+            var prefabCharacter = FindCharacter(characterPrefab);
             if (prefabCharacter == null)
             {
                 YargLogger.LogError($"Custom character {characterPrefab.name} has no VenueCharacter component");
@@ -61,11 +61,15 @@ namespace YARG.Venue.Characters
 
             var instance = InstantiateIntoSlot(characterPrefab, slot);
 
-            var character = instance.GetComponent<VenueCharacter>();
+            var character = FindCharacter(instance);
             if (character == null)
             {
                 return DestroyInstance(instance);
             }
+
+            // Wrapper prefabs (e.g. Tetofab) keep the actual character one level deep: promote it to the
+            // slot parent and drop the empty wrapper before anything looks at the instance root.
+            instance = UnpackWrapperInstance(instance, character);
 
             var vrmCharacter = character as VRMCharacter;
             if (vrmCharacter != null && vrmCharacter.UseCustomAnimations && vrmCharacter.Type != slot.Type)
@@ -118,6 +122,60 @@ namespace YARG.Venue.Characters
 
         private static bool UsesCustomAnimations(VenueCharacter character, VenueCharacter.CharacterType slotType) =>
             character is VRMCharacter { UseCustomAnimations: true } && character.Type == slotType;
+
+        /// <summary>
+        /// Finds the character component on a prefab or live instance: on the root first, then on the shallowest
+        /// child. Wrapper prefabs keep the actual character one level deep, and their root has no character.
+        /// </summary>
+        public static VenueCharacter FindCharacter(GameObject root)
+        {
+            var onRoot = root != null ? root.GetComponent<VenueCharacter>() : null;
+            if (onRoot != null)
+            {
+                return onRoot;
+            }
+
+            if (root == null)
+            {
+                return null;
+            }
+
+            VenueCharacter best = null;
+            int bestDepth = int.MaxValue;
+            foreach (var candidate in root.GetComponentsInChildren<VenueCharacter>(true))
+            {
+                int depth = 0;
+                for (var parent = candidate.transform.parent; parent != null; parent = parent.parent)
+                {
+                    depth++;
+                }
+
+                if (depth < bestDepth)
+                {
+                    bestDepth = depth;
+                    best = candidate;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Promotes a nested character out of its wrapper instance: the character moves up to the wrapper's parent
+        /// with its world pose (the wrapper's lossyScale bakes into its localScale), and the empty wrapper is
+        /// dropped. A root-level character is returned unchanged.
+        /// </summary>
+        private static GameObject UnpackWrapperInstance(GameObject instance, VenueCharacter character)
+        {
+            if (character.gameObject == instance)
+            {
+                return instance;
+            }
+
+            character.transform.SetParent(instance.transform.parent, worldPositionStays: true);
+            Object.Destroy(instance);
+            return character.gameObject;
+        }
 
         private static GameObject InstantiateIntoSlot(GameObject characterPrefab, VenueCharacter slot)
         {

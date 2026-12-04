@@ -969,13 +969,16 @@ namespace YARG.Editor.InstrumentAnchors
                 return;
             }
 
-            if (candidate.GetComponent<VenueCharacter>() == null)
+            // Wrapper prefabs (e.g. Tetofab) keep the character one level deep, so search the whole prefab
+            var character = CharacterAssembler.FindCharacter(candidate);
+            if (character == null)
             {
                 RefuseCharacter(candidate, "it has no VenueCharacter component");
                 return;
             }
 
-            var animator = candidate.GetComponent<Animator>();
+            // The includeInactive walk matters on prefab assets, where the plain overload finds nothing
+            var animator = character.GetComponentInParent<Animator>(true);
             if (animator == null || !animator.isHuman)
             {
                 RefuseCharacter(candidate, "it has no humanoid Animator");
