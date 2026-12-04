@@ -2454,6 +2454,7 @@
             "Judgement": {
                 "Name": "Enable Judgement Display",
                 "Description": "Displays the judgement during gameplay."
+            },
             "ShowOvershell": {
                 "Name": "Show Overshell",
                 "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
