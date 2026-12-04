@@ -2451,9 +2451,14 @@
                 "Name": "Enable Streak Counter",
                 "Description": "Displays the current streak count during gameplay."
             },
-            "Judgement": {
-                "Name": "Enable Judgement Display",
-                "Description": "Displays the judgement during gameplay."
+            "ShowPlayerGameplayDisplay": {
+                "Name": "Enable Gameplay Display?",
+                "Description": "Displays something during gameplay. I need to think of the proper description...",
+                "Dropdown": {
+                    "Judgement": "Judgement",
+                    "PlayerName": "Player Name",
+                    "Off": "Off"
+                }
             },
             "ShowOvershell": {
                 "Name": "Show Overshell",

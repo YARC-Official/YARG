@@ -36,11 +36,13 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private Color _FcColor;
 
-        [Header("ComboNumber")]
+        [Header("ExtensionWing")]
         [SerializeField]
         private MeshRenderer _judgeWing;
         [SerializeField]
         private TextMeshPro _accuracy;
+        [SerializeField]
+        private TextMeshPro _neckPlayerName;
 
         [Header("Preset Colors")]
         [SerializeField]
@@ -53,13 +55,16 @@ namespace YARG.Gameplay.Visuals
         private TextMeshPro[] _textCache;
 
         private static bool StreakCounterEnabled => SettingsManager.Settings.StreakCounter.Value;
-        private static bool Judgement => SettingsManager.Settings.Judgement.Value;
+        private static ShowDisplay GameplayPlayerDisplay => SettingsManager.Settings.ShowPlayerGameplayDisplay.Value;
 
         public void Initialize(EnginePreset preset, int maxMultiplier, bool isMultiplayer)
         {
             _multiplierText.enabled = false;
             _multiplierText.text = string.Empty;
+            _judgeWing.enabled = false;
+            _accuracy.enabled = false;
             _accuracy.text = string.Empty;
+            _neckPlayerName.text = string.Empty;
             _textCache = MultiplierTextHelper.CreateMultiplierTextCache(maxMultiplier, _multiplierText, isMultiplayer);
 
             Color color;
@@ -90,16 +95,22 @@ namespace YARG.Gameplay.Visuals
                 _comboWing.enabled = false;
             }
 
-            // Set the judgement text and wing visibility based on the Judgement setting
-            if (Judgement)
+            // Set the "whatever" text and wing visibility based on the "whatever" setting
+            switch (GameplayPlayerDisplay)
             {
-                _accuracy.enabled = true;
-                _judgeWing.enabled = true;
-            }
-            else
-            {
-                _accuracy.enabled = false;
-                _judgeWing.enabled = false;
+                case ShowDisplay.Judgement:
+                    _judgeWing.enabled = true;
+                    _accuracy.enabled = true;
+                    break;
+                case ShowDisplay.PlayerName:
+                    _judgeWing.enabled = true;
+                    _neckPlayerName.enabled = true;
+                    _neckPlayerName.SetText("Player Name Here");
+                    break;
+                case ShowDisplay.Off:
+                    _neckPlayerName.enabled = false;
+                    _judgeWing.enabled = false;
+                    break;
             }
 
             _comboText.color = _FcColor;
