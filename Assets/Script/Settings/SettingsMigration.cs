@@ -7,7 +7,7 @@ namespace YARG.Settings
 {
     internal static class SettingsMigration
     {
-        internal const int CURRENT_SETTINGS_SCHEMA_VERSION = 2;
+        internal const int CURRENT_SETTINGS_SCHEMA_VERSION = 5;
 
         private const string SETTINGS_SCHEMA_VERSION_PROPERTY = "SettingsSchemaVersion";
         private const string LEGACY_CROWD_FX_SETTING = "UseCrowdFx";
@@ -59,6 +59,16 @@ namespace YARG.Settings
                         MigrateHighScoreDisplay(settings);
                         MigrateHighScoreHistory(settings);
                         version = 2;
+                        break;
+                    // Schema versions 2 through 4 were used by prerelease builds of the
+                    // score-context changes. Re-run the idempotent migration so settings
+                    // from any of those builds remain writable after updating.
+                    case 2:
+                    case 3:
+                    case 4:
+                        MigrateHighScoreDisplay(settings);
+                        MigrateHighScoreHistory(settings);
+                        version++;
                         break;
                     default:
                         canSave = false;
