@@ -5,6 +5,7 @@ using UnityEngine;
 using YARG.Core.Game;
 using YARG.Helpers.UI;
 using YARG.Settings;
+using YARG.Player;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -64,7 +65,6 @@ namespace YARG.Gameplay.Visuals
             _judgeWing.enabled = false;
             _accuracy.enabled = false;
             _accuracy.text = string.Empty;
-            _neckPlayerName.text = string.Empty;
             _textCache = MultiplierTextHelper.CreateMultiplierTextCache(maxMultiplier, _multiplierText, isMultiplayer);
 
             Color color;
@@ -105,7 +105,6 @@ namespace YARG.Gameplay.Visuals
                 case ShowDisplay.PlayerName:
                     _judgeWing.enabled = true;
                     _neckPlayerName.enabled = true;
-                    _neckPlayerName.SetText("Player Name Here");
                     break;
                 case ShowDisplay.Off:
                     _neckPlayerName.enabled = false;
@@ -115,6 +114,12 @@ namespace YARG.Gameplay.Visuals
 
             _comboText.color = _FcColor;
             _comboMesh.material.SetColor(_multiplierColorProperty, color);
+        }
+
+        public void PlayerNameCheck(YargPlayer player)
+        {
+            var profile = player.Profile;
+            _neckPlayerName.SetText(profile.Name);
         }
 
         public void SetCombo(int multiplier, int displayMultiplier, int maxMultiplier, int combo, bool codaStarted)
