@@ -21,7 +21,8 @@ namespace YARG.Editor.InstrumentAnchors
     {
         private const string PREVIEW_ROOT_NAME = "[AnchorAuthoring] Preview";
         private const string PREVIEW_SLOT_NAME = "[AnchorAuthoring] Slot";
-        private const string ANCHORS_NODE_NAME = "Anchors";
+        private const string GHOST_NAME         = "[AnchorAuthoring] Instrument Ghost";
+        private const string ANCHORS_NODE_NAME  = "Anchors";
 
         private const float FRET_MIN     = 1f;
         private const float FRET_MAX     = 20f;
@@ -83,6 +84,23 @@ namespace YARG.Editor.InstrumentAnchors
         private string _previewStateKey;
         private bool   _previewHideFlagsPending;
 
+        // Edit Mode scratch instance of the instrument prefab: the mesh to place markers against. The gizmo overlay
+        // (AnchorAuthoringGizmos) draws on it, the markers are dragged with Unity's own tools, and bake writes the
+        // poses back to the prefab. Tracked by the prefab it was spawned from so a prefab change rebuilds it.
+        private GameObject                 _editGhost;
+        private GameObject                 _editGhostPrefab;
+        private string                     _editGhostName;
+        private InstrumentAnchorsComponent _editGhostAnchors;
+        private bool                       _showGhost = true;
+
+        // The reference body the ghost hangs on, so markers are placed against an actual hang position instead
+        // of a floating mesh. Stringed instruments end up riding the Hips at runtime, and the body labels say so.
+        private GameObject _ghostBody;
+        private Transform  _ghostMountAnchor;
+        private Transform  _ghostWristAnchor;
+        private Vector3    _ghostBaseScale = Vector3.one;
+        private bool       _showBody = true;
+
         /// <summary>
         /// Snapshot of the live rig readouts; every value comes from the posed Play Mode preview. See
         /// <see cref="TryMeasure"/> for how each one is derived.
@@ -138,21 +156,21 @@ namespace YARG.Editor.InstrumentAnchors
         {
             EditorApplication.update += OnEditorUpdate;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-            AssemblyReloadEvents.beforeAssemblyReload += DestroyPreview;
+            AssemblyReloadEvents.beforeAssemblyReload += DestroyAll;
         }
 
         private void OnDisable()
         {
             EditorApplication.update -= OnEditorUpdate;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
-            AssemblyReloadEvents.beforeAssemblyReload -= DestroyPreview;
-            DestroyPreview();
+            AssemblyReloadEvents.beforeAssemblyReload -= DestroyAll;
+            DestroyAll();
         }
 
         private void OnPlayModeStateChanged(PlayModeStateChange change)
         {
-            // Nothing of ours may survive a play session - the whole preview root is generated dirt
-            DestroyPreview();
+            // Nothing of ours may survive a mode change - both roots are generated dirt
+            DestroyAll();
             Repaint();
         }
 
@@ -160,6 +178,8 @@ namespace YARG.Editor.InstrumentAnchors
         {
             if (!EditorApplication.isPlaying)
             {
+                // Idempotent re-hang: dragging MountPoint slides the instrument around the body live
+                HangGhostIfPossible();
                 return;
             }
 
@@ -307,13 +327,20 @@ namespace YARG.Editor.InstrumentAnchors
                 }
                 else
                 {
+                    // Positions are neutral guesses; rotations come from the approved reference prefab, whose
+                    // marker frames are the canonical hand poses (see TryGetReferenceMarkerRotations)
+                    TryGetReferenceMarkerRotations(out var mountRot, out var fretRot, out var strumRot);
+
                     var guitarAnchors = contents.AddComponent<GuitarInstrumentAnchors>();
                     guitarAnchors.Role = _role;
                     guitarAnchors.MountKind = InstrumentMountKind.HandheldTorso;
-                    guitarAnchors.MountPoint = CreateMarker(anchorsNode.transform, "MountPoint", MOUNT_POINT_POSITION);
-                    guitarAnchors.Fret1 = CreateMarker(anchorsNode.transform, "Fret1", FRET_ONE_POSITION);
-                    guitarAnchors.Fret20 = CreateMarker(anchorsNode.transform, "Fret20", FRET_TWENTY_POSITION);
-                    guitarAnchors.StrumTarget = CreateMarker(anchorsNode.transform, "StrumTarget", STRUM_TARGET_POSITION);
+                    guitarAnchors.MountPoint =
+                        CreateMarker(anchorsNode.transform, "MountPoint", MOUNT_POINT_POSITION, mountRot);
+                    guitarAnchors.Fret1 = CreateMarker(anchorsNode.transform, "Fret1", FRET_ONE_POSITION, fretRot);
+                    guitarAnchors.Fret20 =
+                        CreateMarker(anchorsNode.transform, "Fret20", FRET_TWENTY_POSITION, fretRot);
+                    guitarAnchors.StrumTarget =
+                        CreateMarker(anchorsNode.transform, "StrumTarget", STRUM_TARGET_POSITION, strumRot);
                     guitarAnchors.LeftElbowHint = CreateMarker(anchorsNode.transform, "LeftElbowHint", LEFT_ELBOW_POSITION);
                     guitarAnchors.RightElbowHint =
                         CreateMarker(anchorsNode.transform, "RightElbowHint", RIGHT_ELBOW_POSITION);
@@ -330,20 +357,18 @@ namespace YARG.Editor.InstrumentAnchors
         }
 
         /// <summary>
-        /// Writes the preview's marker poses back to the instrument prefab. The live preview is the source of truth, so
-        /// this only works in Play Mode; the console gets a before/after table of what changed.
+        /// Writes the marker poses back to the instrument prefab, from the live Play Mode preview when there is one
+        /// and otherwise from the Edit Mode ghost. The console gets a before/after table of what changed.
         /// </summary>
         public void BakeToPrefab()
         {
-            if (!EditorApplication.isPlaying)
-            {
-                Debug.LogWarning("Anchor Authoring: bake reads the live preview, so enter Play Mode first.");
-                return;
-            }
+            var sourceAnchors = EditorApplication.isPlaying ? _previewAnchors : _editGhostAnchors;
 
-            if (_previewAnchors == null)
+            if (sourceAnchors == null)
             {
-                Debug.LogWarning("Anchor Authoring: no preview instrument is mounted; rebuild the preview before baking.");
+                Debug.LogWarning(EditorApplication.isPlaying
+                    ? "Anchor Authoring: no preview instrument is mounted; rebuild the preview before baking."
+                    : "Anchor Authoring: no Edit Mode ghost is in the scene; show it before baking.");
                 return;
             }
 
@@ -361,7 +386,7 @@ namespace YARG.Editor.InstrumentAnchors
             }
 
             var previewMarkers = new List<AnchorMarker>();
-            CollectMarkers(_previewAnchors, previewMarkers);
+            CollectMarkers(sourceAnchors, previewMarkers);
 
             var contents = PrefabUtility.LoadPrefabContents(path);
             try
@@ -377,7 +402,7 @@ namespace YARG.Editor.InstrumentAnchors
                 CollectMarkers(prefabAnchors, prefabMarkers);
 
                 var table = new StringBuilder();
-                table.AppendLine($"Anchor Authoring: marker poses baked from the live preview into '{path}'");
+                table.AppendLine($"Anchor Authoring: marker poses baked into '{path}'");
 
                 int written = 0;
                 foreach (var previewMarker in previewMarkers)
@@ -544,9 +569,7 @@ namespace YARG.Editor.InstrumentAnchors
 
             if (!EditorApplication.isPlaying)
             {
-                EditorGUILayout.HelpBox("Enter Play Mode for the live rig preview: RigBuilder only solves in the " +
-                    "player loop, so the body cannot be posed in Edit Mode. Scaffold and bake stay available.",
-                    MessageType.Info);
+                DrawEditGhostSection();
                 return;
             }
 
@@ -593,6 +616,234 @@ namespace YARG.Editor.InstrumentAnchors
                 MessageType.None);
         }
 
+        /// <summary>
+        /// Edit Mode half of the preview: the instrument mesh at the origin with the gizmo overlay and no body. The
+        /// author drags the marker transforms with Unity's own tools and bakes; the numbers that need a posed rig
+        /// (reach, wrist bend) stay Play Mode-only.
+        /// </summary>
+        private void DrawEditGhostSection()
+        {
+            EditorGUI.BeginChangeCheck();
+            _showGhost = EditorGUILayout.Toggle("Show in Scene", _showGhost);
+            if (EditorGUI.EndChangeCheck())
+            {
+                if (_showGhost)
+                {
+                    EnsureGhost();
+                }
+                else
+                {
+                    DestroyGhost();
+                }
+            }
+
+            if (!_showGhost)
+            {
+                EditorGUILayout.HelpBox("Enter Play Mode for the live rig preview: RigBuilder only solves in the " +
+                    "player loop, so the body cannot be posed in Edit Mode. Scaffold and bake stay available.",
+                    MessageType.Info);
+                return;
+            }
+
+            EditorGUI.BeginChangeCheck();
+            _showBody = EditorGUILayout.Toggle("Show Ghost Body", _showBody);
+            if (EditorGUI.EndChangeCheck())
+            {
+                EnsureBody();
+                HangGhostIfPossible();
+                SceneView.RepaintAll();
+            }
+
+            EnsureGhost();
+
+            if (_editGhost == null)
+            {
+                EditorGUILayout.HelpBox(_instrumentPrefab == null
+                    ? "Assign the instrument prefab to show it here with its markers."
+                    : "'" + _instrumentPrefab.name + "' has no InstrumentAnchors component yet - scaffold one first.",
+                    MessageType.Info);
+                return;
+            }
+
+            // Cached at spawn: the prefab asset can be deleted mid-session, and asking a dead object for its name
+            // throws while the ghost instance itself lives one more frame
+            EditorGUILayout.HelpBox("Ghost of '" + _editGhostName + "' hung on the reference body " +
+                (_showBody ? "at its default mount (stringed instruments ride the Hips at runtime)" :
+                    "at the origin") + ": drag the Anchors markers with Unity's move/rotate tools. The hand proxies " +
+                "(palm slab + fingers) and the fret ladder show what each rotation means; moving MountPoint slides " +
+                "the instrument around the body. Bake writes the poses back to the prefab. Reach, wrist bend and " +
+                "scale need the Play Mode preview.",
+                MessageType.None);
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Focus Ghost"))
+            {
+                Selection.activeObject = _editGhost;
+                SceneView.RepaintAll();
+            }
+
+            if (GUILayout.Button("Focus Body") && _ghostBody != null)
+            {
+                Selection.activeObject = _ghostBody;
+                SceneView.RepaintAll();
+            }
+
+            if (GUILayout.Button("Reset Ghost from Prefab"))
+            {
+                _editGhostPrefab = null;
+                EnsureGhost();
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+
+        /// <summary>
+        /// Keeps a scratch scene instance of the current instrument prefab alive while the window shows it. Plain
+        /// <see cref="Object.Instantiate"/> on purpose: marker drags must not record prefab-asset overrides, because
+        /// bake is the single write path to the asset.
+        /// </summary>
+        private void EnsureGhost()
+        {
+            if (_editGhostPrefab == _instrumentPrefab && _editGhost != null)
+            {
+                EnsureBody();
+                return;
+            }
+
+            DestroyGhost();
+
+            if (_instrumentPrefab == null || _instrumentPrefab.GetComponent<InstrumentAnchorsComponent>() == null)
+            {
+                _editGhostAnchors = null;
+                return;
+            }
+
+            GameObject ghost;
+            try
+            {
+                // The prefab can be deleted or moved between GUI frames; a stale reference throws here
+                ghost = Object.Instantiate(_instrumentPrefab);
+            }
+            catch (MissingReferenceException)
+            {
+                _instrumentPrefab = null;
+                return;
+            }
+
+            if (ghost == null)
+            {
+                return;
+            }
+
+            _editGhost = ghost;
+            _editGhost.name = GHOST_NAME;
+            _editGhostPrefab = _instrumentPrefab;
+            _editGhostName = _instrumentPrefab.name;
+            _editGhostAnchors = ghost.GetComponent<InstrumentAnchorsComponent>();
+            _ghostBaseScale = ghost.transform.localScale;
+            SetDontSaveRecursive(ghost);
+
+            EnsureBody();
+            HangGhostIfPossible();
+        }
+
+        /// <summary>Keeps the ghost body in step with its toggle, and points its labels at the current instrument.</summary>
+        private void EnsureBody()
+        {
+            if (!_showBody && _ghostBody == null)
+            {
+                return;
+            }
+
+            if (_showBody && _ghostBody == null)
+            {
+                _ghostBody = AnchorAuthoringBody.Spawn(out _ghostMountAnchor, out _ghostWristAnchor);
+            }
+
+            if (_ghostBody != null)
+            {
+                _ghostBody.GetComponent<AnchorAuthoringBodyLabels>().InstrumentRoot =
+                    _editGhost != null ? _editGhost.transform : null;
+            }
+
+            if (!_showBody && _ghostBody != null)
+            {
+                DestroyGenerated(ref _ghostBody, immediate: false);
+                _ghostMountAnchor = null;
+                _ghostWristAnchor = null;
+            }
+        }
+
+        /// <summary>
+        /// Snaps the ghost instrument's MountPoint onto the body's mount anchor - the same static alignment the
+        /// runtime mount and the attach-point preview use - so the author places markers against a real hang. A
+        /// microphone hangs at the right hand instead, which is where the runtime grip heuristic puts it.
+        /// </summary>
+        private void HangGhostIfPossible()
+        {
+            if (_editGhost == null || _editGhostAnchors == null || _ghostBody == null)
+            {
+                return;
+            }
+
+            var anchor = _role == VenueCharacter.CharacterType.Vocals ? _ghostWristAnchor : _ghostMountAnchor;
+            if (anchor == null)
+            {
+                return;
+            }
+
+            CharacterRigController.AlignInstrumentToTarget(
+                _editGhost.transform,
+                _editGhostAnchors.MountPoint,
+                anchor,
+                Vector3.zero,
+                Vector3.zero,
+                _ghostBaseScale,
+                1f);
+        }
+
+        private static void DestroyGenerated(ref GameObject obj, bool immediate)
+        {
+            var go = obj;
+            obj = null;
+            if (go == null)
+            {
+                return;
+            }
+
+            if (immediate)
+            {
+                Object.DestroyImmediate(go);
+                return;
+            }
+
+            // GUI callbacks cannot DestroyImmediate; defer like AttachPointPreviewSession does
+            EditorApplication.delayCall += () =>
+            {
+                if (go != null)
+                {
+                    Object.DestroyImmediate(go);
+                }
+            };
+        }
+
+        private void DestroyGhost(bool immediate = false)
+        {
+            _editGhostAnchors = null;
+            _editGhostPrefab = null;
+
+            DestroyGenerated(ref _editGhost, immediate);
+            _ghostMountAnchor = null;
+            _ghostWristAnchor = null;
+            DestroyGenerated(ref _ghostBody, immediate);
+        }
+
+        /// <summary>Both generated roots at once, for mode changes and teardown hooks.</summary>
+        private void DestroyAll()
+        {
+            DestroyPreview();
+            DestroyGhost(immediate: true);
+        }
+
         private void DrawPrefabActions()
         {
             EditorGUILayout.LabelField("Prefab", EditorStyles.boldLabel);
@@ -602,10 +853,17 @@ namespace YARG.Editor.InstrumentAnchors
                 if (GUILayout.Button("Scaffold Anchors", GUILayout.Height(24f)))
                 {
                     ScaffoldAnchors();
+                    // The prefab just gained markers, so the ghost can now show them
+                    if (!EditorApplication.isPlaying && _showGhost)
+                    {
+                        _editGhostPrefab = null;
+                        EnsureGhost();
+                    }
                 }
             }
 
-            using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying || _previewAnchors == null))
+            bool canBake = EditorApplication.isPlaying ? _previewAnchors != null : _editGhostAnchors != null;
+            using (new EditorGUI.DisabledScope(!canBake))
             {
                 if (GUILayout.Button("Bake to Prefab", GUILayout.Height(24f)))
                 {
@@ -613,9 +871,11 @@ namespace YARG.Editor.InstrumentAnchors
                 }
             }
 
-            if (EditorApplication.isPlaying && _previewAnchors == null)
+            if (!canBake)
             {
-                EditorGUILayout.HelpBox("Nothing is mounted yet: rebuild the preview before baking marker poses.",
+                EditorGUILayout.HelpBox(EditorApplication.isPlaying
+                    ? "Nothing is mounted yet: rebuild the preview before baking marker poses."
+                    : "Show the ghost in the scene before baking marker poses.",
                     MessageType.Info);
             }
         }
@@ -805,14 +1065,45 @@ namespace YARG.Editor.InstrumentAnchors
             return false;
         }
 
-        private static Transform CreateMarker(Transform parent, string name, Vector3 localPosition)
+        private static Transform CreateMarker(Transform parent, string name, Vector3 localPosition,
+            Quaternion localRotation = default)
         {
             var marker = new GameObject(name);
             marker.transform.SetParent(parent, false);
             marker.transform.localPosition = localPosition;
-            marker.transform.localRotation = Quaternion.identity;
+            marker.transform.localRotation = localRotation == default ? Quaternion.identity : localRotation;
             marker.transform.localScale = Vector3.one;
             return marker.transform;
+        }
+
+        /// <summary>
+        /// The marker rotations to seed a new scaffold with. Marker rotations are canonical hand frames, so the
+        /// owner-approved reference prefab's baked rotations transfer to any instrument laid out like it
+        /// (+Z neck, +Y string face); anything else gets rotated by eye against the hand-proxy gizmos.
+        /// Positions deliberately do NOT transfer - those are per-model and dragged into place.
+        /// </summary>
+        private bool TryGetReferenceMarkerRotations(out Quaternion mount, out Quaternion fret,
+            out Quaternion strum)
+        {
+            mount = Quaternion.identity;
+            fret = Quaternion.identity;
+            strum = Quaternion.identity;
+
+            var referencePath = _role == VenueCharacter.CharacterType.Bass
+                ? "Assets/Resources/Instruments/Bass/DefaultBass.prefab"
+                : "Assets/Resources/Instruments/Guitar/DefaultGuitar.prefab";
+
+            var reference = AssetDatabase.LoadAssetAtPath<GameObject>(referencePath);
+            var anchors = reference != null ? reference.GetComponent<GuitarInstrumentAnchors>() : null;
+            if (anchors == null || anchors.MountPoint == null || anchors.Fret1 == null || anchors.StrumTarget == null)
+            {
+                return false;
+            }
+
+            mount = anchors.MountPoint.localRotation;
+            fret = anchors.Fret1.localRotation;
+            strum = anchors.StrumTarget.localRotation;
+            return true;
         }
 
         private static void SetDontSaveRecursive(GameObject root)
