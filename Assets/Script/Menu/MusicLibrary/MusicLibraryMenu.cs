@@ -146,8 +146,6 @@ namespace YARG.Menu.MusicLibrary
         private MusicLibraryPopupMenu _popupMenu;
         [SerializeField]
         private LayoutElement _helpBarSpacer;
-        [SerializeField]
-        private VerticalLayoutGroup _sidebarLayout;
 
         private bool _isOvershellLayoutActive;
 
@@ -190,8 +188,6 @@ namespace YARG.Menu.MusicLibrary
         private static bool _needsReload                  = false;
         protected      bool _needsNavigationSchemeRefresh = false;
         private        bool _setlistHadSongs;
-        private NavigationScheme _navigationScheme;
-        private string _greenLabelKey;
 
         protected virtual bool SearchAllowed => true;
 
@@ -525,66 +521,22 @@ namespace YARG.Menu.MusicLibrary
                 scheme.VerticalDirectionsModifier = MenuAction.Orange;
             }
 
-            _navigationScheme = scheme;
             _ = Navigator.Instance.PushScheme(scheme);
         }
 
         private NavigationScheme.Entry CreateGreenEntry()
         {
-            _greenLabelKey = GetGreenLabelKey();
-            bool hideHint = !MenuManager.IsOvershellEverywhere;
-            return new NavigationScheme.Entry(MenuAction.Green, _greenLabelKey, OnGreenTap,
-                holdSeconds: GREEN_HOLD_SECONDS, onHoldHandler: OnGreenHold, hide: hideHint);
-        }
-
-        private string GetGreenLabelKey()
-        {
-            bool setListNotEmpty = ShowPlaylist.Count > 0;
-
-            if (CurrentSelection is SortHeaderViewType sortHeader)
-            {
-                if (setListNotEmpty)
-                {
-                    return sortHeader.Collapsed
-                        ? "Menu.MusicLibrary.ExpandHeaderHoldStartSet"
-                        : "Menu.MusicLibrary.CollapseHeaderHoldStartSet";
-                }
-
-                return sortHeader.Collapsed
-                    ? "Menu.MusicLibrary.ExpandHeaderHoldAddToSet"
-                    : "Menu.MusicLibrary.CollapseHeaderHoldAddToSet";
-            }
-
-            return setListNotEmpty
+            string key = ShowPlaylist.Count > 0
                 ? "Menu.MusicLibrary.AddHoldStartSet"
                 : "Menu.MusicLibrary.PlayHoldAddToSet";
-        }
-
-        public void RefreshGreenHint()
-        {
-            bool showsGreenHint = MenuManager.IsOvershellEverywhere && MenuState != MenuState.PlaylistSelect;
-            if (!showsGreenHint || _navigationScheme is null || HelpBar.Instance == null)
-            {
-                return;
-            }
-
-            if (GetGreenLabelKey() == _greenLabelKey)
-            {
-                return;
-            }
-
-            var entry = CreateGreenEntry();
-            _navigationScheme.ReplaceEntry(entry);
-            HelpBar.Instance.RefreshEntry(_navigationScheme, entry);
+            return new NavigationScheme.Entry(MenuAction.Green, key, OnGreenTap,
+                holdSeconds: GREEN_HOLD_SECONDS, onHoldHandler: OnGreenHold, hide: true);
         }
 
         private void SetOvershellLayout(bool visible)
         {
-            _sidebar.SetCompact(visible);
-            _sidebarLayout.padding.bottom = visible
-                ? Mathf.RoundToInt(_helpBarSpacer.preferredHeight + OvershellMenu.JOIN_STRIP_HEIGHT)
-                : 0;
-            LayoutRebuilder.MarkLayoutForRebuild((RectTransform) _sidebarLayout.transform);
+            float helpBarHeight = ((RectTransform) HelpBar.Instance.transform).rect.height;
+            _helpBarSpacer.preferredHeight = helpBarHeight + (visible ? OvershellMenu.JOIN_STRIP_HEIGHT : 0f);
         }
 
         protected override void OnSelectedIndexChanged()

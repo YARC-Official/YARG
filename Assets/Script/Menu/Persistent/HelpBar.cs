@@ -56,6 +56,14 @@ namespace YARG.Menu.Persistent
             }
         }
 
+        public void SetBottomOffset(float offset)
+        {
+            var rect = (RectTransform) transform;
+            var position = rect.anchoredPosition;
+            position.y = offset;
+            rect.anchoredPosition = position;
+        }
+
         public void Reset()
         {
             ResetHelpBar();

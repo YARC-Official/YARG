@@ -66,7 +66,7 @@ namespace YARG.Menu.Overshell
         private const float ICON_MIN_CARD_WIDTH = 110f;
         private const float SCROLLBAR_WIDTH = 15f;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
-        private const int COLLAPSED_PADDING_TRIM = 19;
+        private const int COLLAPSED_BOTTOM_PADDING_TRIM = 18;
         private const float SCROLL_EDGE_TOLERANCE = 0.5f;
 
         [Header("Card")]
@@ -152,7 +152,8 @@ namespace YARG.Menu.Overshell
 
         private RectTransform Rows => _scroll.content;
         private float Width => ((RectTransform) transform).rect.width;
-        private int CollapsedBottomPadding => _expandedBottomPadding - COLLAPSED_PADDING_TRIM;
+        private int CollapsedBottomPadding =>
+            _expandedBottomPadding - COLLAPSED_BOTTOM_PADDING_TRIM;
         private float CollapsedHeight => _cardLayout.padding.top + CollapsedBottomPadding;
 
         private void Awake()
