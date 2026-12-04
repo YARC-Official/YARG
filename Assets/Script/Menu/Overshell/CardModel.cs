@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Game;
 using YARG.Player;
@@ -49,6 +50,22 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// The device a joining player arrived with and any profile created just for the join, which is removed again
+    /// if the join is cancelled.
+    /// </summary>
+    internal readonly struct PendingJoin
+    {
+        public readonly InputDevice Device;
+        public readonly YargProfile CreatedProfile;
+
+        public PendingJoin(InputDevice device, YargProfile createdProfile)
+        {
+            Device = device;
+            CreatedProfile = createdProfile;
+        }
+    }
+
+    /// <summary>
     /// Per-card state: the player's phase in joining the band, readiness, the screens opened on top of the
     /// phase's home screen, and song option caches.
     /// </summary>
@@ -69,7 +86,8 @@ namespace YARG.Menu.Overshell
         private readonly Stack<ScreenEntry> _history = new();
         private ScreenEntry _current;
 
-        public YargPlayer Player { get; set; }
+        public YargPlayer Player { get; private set; }
+        public PendingJoin Join { get; private set; }
         public CardPhase Phase { get; private set; }
         public CardReadiness Readiness { get; set; }
         public MissingDevice MissingDevice { get; set; }
@@ -94,10 +112,25 @@ namespace YARG.Menu.Overshell
             _                 => true,
         };
 
-        public CardModel(YargPlayer player, CardPhase phase)
+        public CardModel(YargPlayer player)
         {
             Player = player;
-            Phase = phase;
+            Phase = CardPhase.Playing;
+            ReturnHome();
+        }
+
+        public CardModel(YargPlayer player, PendingJoin join)
+        {
+            BeginJoin(player, join);
+        }
+
+        public void BeginJoin(YargPlayer player, PendingJoin join)
+        {
+            Player = player;
+            Join = join;
+            Readiness = CardReadiness.Open;
+            MissingDevice = MissingDevice.None;
+            Phase = CardPhase.Joining;
             ReturnHome();
         }
 
@@ -106,6 +139,7 @@ namespace YARG.Menu.Overshell
             Readiness = readiness;
             MissingDevice = MissingDevice.None;
             Phase = phase;
+            Join = default;
             ReturnHome();
         }
 

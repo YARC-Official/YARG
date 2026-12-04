@@ -41,6 +41,7 @@ namespace YARG.Input
 
         private readonly List<SerializedInputDevice> _unresolvedControllers = new();
         private readonly List<InputDevice> _controllers = new();
+        private readonly HashSet<InputDevice> _sessionControllers = new();
         private readonly Dictionary<InputDevice, ReusableBindingSet> _selectedGameplayBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeGameplayRuntimeBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeMenuRuntimeBindings = new();
@@ -146,7 +147,10 @@ namespace YARG.Input
 
             foreach (var device in _controllers)
             {
-                serialized.Controllers.Add(device.Serialize());
+                if (!_sessionControllers.Contains(device))
+                {
+                    serialized.Controllers.Add(device.Serialize());
+                }
             }
 
             foreach (var device in _unresolvedControllers)
@@ -321,12 +325,22 @@ namespace YARG.Input
             return true;
         }
 
+        public bool AddSessionController(InputDevice controller)
+        {
+            if (!AddController(controller))
+                return false;
+
+            _sessionControllers.Add(controller);
+            return true;
+        }
+
         public bool RemoveController(InputDevice controller)
         {
             // Remove without serializing
             if (!_controllers.Remove(controller))
                 return false;
 
+            _sessionControllers.Remove(controller);
             _selectedGameplayBindings.Remove(controller);
 
             NotifyControllerRemoved(controller);
@@ -537,7 +551,9 @@ namespace YARG.Input
                 return;
 
             _controllers.Remove(controller);
-            _unresolvedControllers.Add(controller.Serialize());
+            if (!_sessionControllers.Remove(controller))
+                _unresolvedControllers.Add(controller.Serialize());
+
             NotifyControllerRemoved(controller);
         }
 
@@ -882,7 +898,26 @@ namespace YARG.Input
             }
             _activeMenuRuntimeBindings.Clear();
 
+            ReleaseControllers();
             ReleaseMicrophones();
+        }
+
+        private void ReleaseControllers()
+        {
+            foreach (var controller in _controllers)
+            {
+                if (_sessionControllers.Contains(controller))
+                {
+                    _selectedGameplayBindings.Remove(controller);
+                }
+                else if (FindSerializedIndex(controller) < 0)
+                {
+                    _unresolvedControllers.Add(controller.Serialize());
+                }
+            }
+
+            _controllers.Clear();
+            _sessionControllers.Clear();
         }
 
 #nullable enable

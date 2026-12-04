@@ -479,6 +479,37 @@ namespace YARG.Menu.DifficultySelect
             return player.DeviceInfo.HasControllerAssigned && player.DeviceInfo.HasGameplayBindingsForMode(mode);
         }
 
+        public static string GetNoPlayableInstrumentsText(YargPlayer player)
+        {
+            var profile = player.Profile;
+            var deviceInfo = player.DeviceInfo;
+
+            if (!profile.IsBot)
+            {
+                if (profile.GameMode == GameMode.Vocals)
+                {
+                    if (!deviceInfo.HasMicrophoneAssigned)
+                    {
+                        return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+                    }
+                }
+                else if (!deviceInfo.HasControllerAssigned)
+                {
+                    return Localize.Key("Menu.DifficultySelect.Band.NoController");
+                }
+                else if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
+                {
+                    return Localize.KeyFormat(
+                        "Menu.DifficultySelect.Band.NoBindingsForMode",
+                        profile.GameMode.ToLocalizedName());
+                }
+            }
+
+            return Localize.KeyFormat(
+                "Menu.DifficultySelect.Band.NoModeParts",
+                profile.GameMode.ToLocalizedName());
+        }
+
         /// <summary>
         /// Returns true if <paramref name="player"/> can currently play <paramref name="mode"/> with their assigned
         /// hardware/bindings (or bot configuration).
