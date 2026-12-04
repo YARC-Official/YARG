@@ -37,6 +37,8 @@ namespace YARG.Gameplay.HUD
         private TextMeshProUGUI _microphoneWarning;
         private bool _hasMissingMicrophones;
 
+        internal bool ShowsVocalNeedles => _needleTextures.Count > 0;
+
         public float DisplayTime = 3.0f;
         public float FadeDuration = 0.5f;
 

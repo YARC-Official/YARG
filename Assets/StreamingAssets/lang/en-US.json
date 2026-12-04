@@ -443,6 +443,7 @@
                 "19-7": "Nightly b4409-Current",
                 "20-7": "Development (Party Vocals)",
                 "21-8": "Development (Vocals)",
+                "21-9": "Development (Vocals, scheduled phrase ends)",
                 "Unknown": "Unknown version",
                 "Current": "Current version"
             },
