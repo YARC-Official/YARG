@@ -11,7 +11,6 @@ namespace YARG.Input.Bindings
         private DebounceTimer<float> _debounceTimer;
         public bool IsPressed => State >= PressPoint;
         public bool JustPressed { get; private set; }
-        public float PreviousState { get; private set; }
 
         private float _invertSign => Inverted ? -1 : 1;
 
@@ -36,37 +35,34 @@ namespace YARG.Input.Bindings
 
         public void UpdateDebounce(double time)
         {
-            if (!_debounceTimer.IsRunning || !_debounceTimer.HasElapsed(time))
+            if (!_debounceTimer.IsRunning)
             {
                 JustPressed = false;
                 return;
             }
 
-            float nextState = _debounceTimer.Stop();
-            CommitDebouncedState(time, nextState);
+            ResolveDebounce(time);
         }
 
         public override void UpdateState(double time, float value)
         {
             _debounceTimer.UpdateValue(value * _invertSign);
+            ResolveDebounce(time);
+        }
 
+        private void ResolveDebounce(double time)
+        {
             if (!_debounceTimer.HasElapsed(time))
             {
                 JustPressed = false;
                 return;
             }
 
-            float nextState = _debounceTimer.Stop();
-            CommitDebouncedState(time, nextState);
-        }
-
-        private void CommitDebouncedState(double time, float newState)
-        {
             bool wasPressed = IsPressed;
-            SetState(newState);
+            State = _debounceTimer.Stop();
+            JustPressed = !wasPressed && IsPressed;
+            InvokeStateChanged(State);
 
-            // Only arm the debounce timer for a real pressed-state transition, so a held
-            // control cannot keep re-arming the window and swallow subsequent presses.
             if (ShouldArmDebounce(wasPressed))
             {
                 _debounceTimer.Start(time);
@@ -87,17 +83,6 @@ namespace YARG.Input.Bindings
                 DebounceMode.PressAndRelease => true,
                 _ => false,
             };
-        }
-
-        private void SetState(float newState)
-        {
-            bool wasPressed = IsPressed;
-
-            State = newState;
-
-            JustPressed = !wasPressed && IsPressed;
-
-            InvokeStateChanged(State);
         }
     }
 }
