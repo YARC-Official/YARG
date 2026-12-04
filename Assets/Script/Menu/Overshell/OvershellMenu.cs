@@ -20,7 +20,7 @@ namespace YARG.Menu.Overshell
     /// </summary>
     public sealed class OvershellMenu : MonoBehaviour
     {
-        internal const float JOIN_STRIP_HEIGHT = 72f;
+        internal const float JOIN_STRIP_HEIGHT = 54f;
 
         [Header("Band Strip")]
         [SerializeField]
@@ -45,12 +45,14 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
+            _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
             _strip.Initialize(_session);
             _session.BandStatusChanged += OnBandStatusChanged;
         }
 
         private void OnDestroy()
         {
+            SetHelpBarOffset(false);
             _session.BandStatusChanged -= OnBandStatusChanged;
             ClearSongStart();
             Unsubscribe();
@@ -77,6 +79,7 @@ namespace YARG.Menu.Overshell
             _ = Navigator.Instance.PushScheme(_scheme);
 
             _strip.Show(ringTemplate);
+            SetHelpBarOffset(true);
             ShowFooter();
             _session.OpenForSong(songs, currentSong, isCareer);
             Subscribe();
@@ -85,6 +88,7 @@ namespace YARG.Menu.Overshell
         public void OpenEverywhere()
         {
             _strip.Show(ringTemplate: null);
+            SetHelpBarOffset(true);
             HideFooter();
             _session.OpenEverywhere();
             Subscribe();
@@ -95,6 +99,7 @@ namespace YARG.Menu.Overshell
             if (_session.SetHidden(hidden))
             {
                 _strip.SetVisible(!hidden);
+                SetHelpBarOffset(!hidden);
             }
         }
 
@@ -110,6 +115,7 @@ namespace YARG.Menu.Overshell
 
             _session.Close();
             _strip.Clear();
+            SetHelpBarOffset(false);
             HideFooter();
 
             if (_scheme != null)
@@ -119,21 +125,23 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void SetHelpBarOffset(bool stripVisible)
+        {
+            _footerBackground.gameObject.SetActive(stripVisible);
+            if (HelpBar.Instance != null)
+            {
+                HelpBar.Instance.SetBottomOffset(stripVisible ? JOIN_STRIP_HEIGHT : 0f);
+            }
+        }
+
         private void ShowFooter()
         {
             _footer.gameObject.SetActive(true);
-            _footerBackground.gameObject.SetActive(true);
-            if (HelpBar.Instance != null)
-            {
-                var helpBar = (RectTransform) HelpBar.Instance.transform;
-                _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, helpBar.rect.height);
-            }
         }
 
         private void HideFooter()
         {
             _footer.gameObject.SetActive(false);
-            _footerBackground.gameObject.SetActive(false);
         }
 
         private void Subscribe()

@@ -449,7 +449,10 @@ namespace YARG.Menu.Overshell
 
         private void BuildProfilePicker()
         {
-            foreach (var profile in _session.ChoosableProfiles.Where(profile => !profile.IsBot))
+            foreach (var profile in _session.ChoosableProfiles
+                .Where(profile => !profile.IsBot)
+                .OrderByDescending(profile => profile.LastUsed)
+                .ThenBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 AddProfileRow(profile);
             }
@@ -472,7 +475,9 @@ namespace YARG.Menu.Overshell
 
         private void BuildBotPicker()
         {
-            foreach (var profile in _session.ChoosableProfiles.Where(profile => profile.IsBot))
+            foreach (var profile in _session.ChoosableProfiles
+                .Where(profile => profile.IsBot)
+                .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 AddProfileRow(profile);
             }
@@ -523,23 +528,15 @@ namespace YARG.Menu.Overshell
                 enabled: Model.IsReady || _session.CanReadyVocals(Model),
                 style: CardRowStyle.Ready,
                 focusKey: READY_KEY);
-            if (Model.IsReady)
-            {
-                View.MarkDefault(readyRow);
-            }
+            View.MarkDefault(readyRow);
 
             AddInstrumentRow(profile);
 
-            bool canPickDifficulty = !Model.IsReady && Model.Difficulties.Count > 0;
-            var diffRow = AddScreenRow(
+            AddScreenRow(
                 header: Localize.Key("Menu.DifficultySelect.Difficulty"),
                 body: profile.CurrentDifficulty.ToLocalizedName(),
                 screen: CardScreen.Difficulty,
-                enabled: canPickDifficulty);
-            if (canPickDifficulty)
-            {
-                View.MarkDefault(diffRow);
-            }
+                enabled: !Model.IsReady && Model.Difficulties.Count > 0);
 
             string adjustments = PlayerSelectionRules.BuildAdjustmentsSummary(
                 profile: profile,

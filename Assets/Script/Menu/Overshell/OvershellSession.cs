@@ -438,6 +438,11 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
+            if (!profile.IsBot)
+            {
+                profile.ClaimProfile();
+            }
+
             SyncGameModeToController(card.Player);
             InitializeCardForMode(card);
             SyncSeating(SeatingChange.ProfileChanged);
