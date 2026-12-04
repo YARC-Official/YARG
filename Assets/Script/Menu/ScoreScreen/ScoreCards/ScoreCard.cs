@@ -215,6 +215,10 @@ namespace YARG.Menu.ScoreScreen
             string timeInStarPower = TimeSpan.FromSeconds(Stats.TimeInStarPower).ToString(@"m\:ss");
             _timeInStarPower.text = ColorizePrimary(timeInStarPower);
             BuildOffsetHistogram();
+            if (!HasOffsetStats)
+            {
+                ShowNoOffsetStatsNote();
+            }
 
             // Set engine preset tag
             var enginePresetId = Player.EnginePreset.Id;
@@ -278,6 +282,30 @@ namespace YARG.Menu.ScoreScreen
             _modifiersUsedTag.gameObject.SetActive(nonEngineModifiersUsed);
             _modifiersUsedContainer.gameObject.SetActive(anyModifiersUsed);
             _modifiersUsedSeparator.gameObject.SetActive(anyModifiersUsed);
+        }
+
+        // Cards without note offsets (vocals) override this to false.
+        protected virtual bool HasOffsetStats => true;
+
+        // Reuses the "Average" row of the Offsets section, so the note matches the other stat rows.
+        // The vocals prefab hides that section's header and row, so they are turned back on here.
+        private void ShowNoOffsetStatsNote()
+        {
+            var row = _averageOffset.transform.parent;
+            foreach (Transform child in row.parent)
+            {
+                child.gameObject.SetActive(true);
+            }
+
+            foreach (var label in row.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (label != _averageOffset)
+                {
+                    label.text = Localize.Key("Menu.ScoreScreen.NoOffsetStats");
+                }
+            }
+
+            _averageOffset.gameObject.SetActive(false);
         }
 
         private void BuildOffsetHistogram()

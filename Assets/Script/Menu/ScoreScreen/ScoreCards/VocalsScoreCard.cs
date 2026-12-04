@@ -11,15 +11,6 @@ namespace YARG.Menu.ScoreScreen
                 .LoadAssetAsync<Sprite>($"InstrumentIcons[{Player.Profile.CurrentInstrument.ToResourceName()}]")
                 .WaitForCompletion();
 
-        // Vocals has no advanced stats
-        public override void SetStatsView(ScoreCardStatsView view)
-        {
-            if (view == ScoreCardStatsView.Advanced)
-            {
-                return;
-            }
-
-            base.SetStatsView(view);
-        }
+        protected override bool HasOffsetStats => false;
     }
 }

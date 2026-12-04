@@ -1253,6 +1253,7 @@
             "ShowLeaderboard": "Show Leaderboard",
             "Leaderboard": "Leaderboard",
             "NoLeaderboardScores": "No scores yet!",
+            "NoOffsetStats": "Not applicable to vocals",
             "EndSetlistEarly": "End Setlist",
             "AddSongOffset": "(Hold) Save song offset",
             "RemoveSongOffset": "(Hold) Undo offset save",
