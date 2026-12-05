@@ -61,6 +61,15 @@ namespace YARG.Audio.BASS
             return microphone;
         }
 
+        public static bool IsSoundServerInput(InputDeviceInfo device)
+        {
+#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
+            return Bass.RecordGetDeviceInfo(device.DeviceId, out var info) && IsLinuxSoundServerDevice(info);
+#else
+            return false;
+#endif
+        }
+
         public List<InputDeviceInfo> GetAllDevices()
         {
             var devices = FindUsableDevices();

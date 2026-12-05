@@ -69,6 +69,7 @@ namespace YARG.Input
 
         public bool HasControllerAssigned => _controllers.Count > 0;
         public bool HasMicrophoneAssigned => _microphones.Count > 0;
+        public int MicrophoneCount => _microphones.Count + _unresolvedMics.Count;
         public bool HasNoDevices => !HasControllerAssigned && !HasMicrophoneAssigned;
 
         public event Action<InputDevice> ControllerAdded;

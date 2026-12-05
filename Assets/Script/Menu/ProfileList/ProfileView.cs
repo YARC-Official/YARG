@@ -366,41 +366,19 @@ namespace YARG.Menu.ProfileList
 
             bool TryAssignMicrophone(InputDeviceInfo device, bool matchSavedBinding)
             {
-                var claimant = PlayerContainer.GetMicrophoneUser(device, matchSavedBinding, out var claimedMic);
-                if (claimant == player)
+                switch (MicrophoneClaim.TryClaim(player, device, matchSavedBinding))
                 {
-                    return false;
+                    case MicrophoneClaimResult.Claimed:
+                        return true;
+                    case MicrophoneClaimResult.LimitReached:
+                        ShowMicrophoneLimitMessage();
+                        return false;
+                    case MicrophoneClaimResult.Failed:
+                        ShowMicrophoneErrorMessage(device);
+                        return false;
+                    default:
+                        return false;
                 }
-
-                if (PlayerDeviceInfo.UsesIndependentMicrophones(player.Profile) &&
-                    player.DeviceInfo.Microphones.Count + player.DeviceInfo.UnresolvedMicrophones.Count >= VocalsEngineParameters.MAX_PARTY_MIC_COUNT &&
-                    !player.DeviceInfo.HasSavedMicrophone(device.Id))
-                {
-                    DialogManager.Instance.ShowMessage(GameMode.Vocals.ToLocalizedName(),
-                        Localize.Key("Menu.DifficultySelect.PartyMicLimit"));
-                    return false;
-                }
-                if (claimedMic != null)
-                {
-                    return claimant.DeviceInfo.TransferMicrophoneTo(claimedMic, player.DeviceInfo, matchSavedBinding);
-                }
-
-                var created = GlobalAudioHandler.CreateInputDevice(device);
-                if (created is null)
-                {
-                    YargLogger.LogFormatWarning("Failed to initialize microphone `{0}`.", device.DisplayName);
-                    DialogManager.Instance.ShowMessage("Microphone Error",
-                        $"Failed to initialize microphone:\n\n{device.DisplayName}\n\nPlease try again or choose a different microphone.");
-                    return false;
-                }
-
-                if (claimant != null)
-                {
-                    var savedBinding = claimant.DeviceInfo.UnresolvedMicrophones.First(saved => saved.Id == device.Id);
-                    claimant.DeviceInfo.RemoveMicrophone(savedBinding);
-                }
-                player.DeviceInfo.AddMicrophone(created, matchSavedBinding);
-                return true;
             }
 
             PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
@@ -411,6 +389,18 @@ namespace YARG.Menu.ProfileList
             StatsManager.Instance.UpdateActivePlayers();
 
             return selectedMicrophone;
+        }
+
+        private static void ShowMicrophoneLimitMessage()
+        {
+            DialogManager.Instance.ShowMessage(GameMode.Vocals.ToLocalizedName(),
+                Localize.Key("Menu.DifficultySelect.PartyMicLimit"));
+        }
+
+        private static void ShowMicrophoneErrorMessage(InputDeviceInfo device)
+        {
+            DialogManager.Instance.ShowMessage("Microphone Error",
+                $"Failed to initialize microphone:\n\n{device.DisplayName}\n\nPlease try again or choose a different microphone.");
         }
 
         private static async UniTask PopulateMicsAsync(

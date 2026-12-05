@@ -20,6 +20,7 @@ namespace YARG.Menu.Overshell
         Small,
         Ready,
         Instrument,
+        Meter,
     }
 
     /// <summary>
@@ -118,6 +119,8 @@ namespace YARG.Menu.Overshell
         private DifficultyItem _instrumentPrefab;
         [SerializeField]
         private DifficultyItem _stepperPrefab;
+        [SerializeField]
+        private DifficultyItem _meterPrefab;
         [SerializeField]
         private ModifierItem _modifierPrefab;
 
@@ -268,6 +271,7 @@ namespace YARG.Menu.Overshell
                 CardRowStyle.Small      => _smallPrefab,
                 CardRowStyle.Ready      => _readyPrefab,
                 CardRowStyle.Instrument => _instrumentPrefab,
+                CardRowStyle.Meter      => _meterPrefab,
                 _                       => _itemPrefab,
             };
 

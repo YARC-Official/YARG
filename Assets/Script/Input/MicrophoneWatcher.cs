@@ -14,7 +14,10 @@ namespace YARG.Input
         private const int POLL_INTERVAL_MS = 2000;
 
         private static HashSet<MicId> _previous = new();
+        private static List<InputDeviceInfo> _connected = new();
         private static bool _running;
+
+        public static IReadOnlyList<InputDeviceInfo> Connected => _connected;
 
         public static event Action<MicId> MicrophoneAdded;
         public static event Action<MicId> MicrophoneRemoved;
@@ -76,15 +79,16 @@ namespace YARG.Input
             finally
             {
                 _previous.Clear();
+                _connected = new List<InputDeviceInfo>();
                 _running = false;
             }
         }
 
-        private static HashSet<MicId> GetConnectedMicrophones()
+        private static List<InputDeviceInfo> GetConnectedMicrophones()
         {
             try
             {
-                return GlobalAudioHandler.GetAllInputDevices().Select(device => device.Id).ToHashSet();
+                return GlobalAudioHandler.GetAllInputDevices();
             }
             catch (Exception ex)
             {
@@ -93,8 +97,10 @@ namespace YARG.Input
             }
         }
 
-        private static void ApplyChanges(HashSet<MicId> current)
+        private static void ApplyChanges(List<InputDeviceInfo> devices)
         {
+            _connected = devices;
+            var current = devices.Select(device => device.Id).ToHashSet();
             var removed = _previous.Except(current).ToList();
             var added = current.Except(_previous).ToList();
             _previous = current;
