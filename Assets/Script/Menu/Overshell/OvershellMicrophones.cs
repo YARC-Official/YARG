@@ -11,7 +11,7 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// One microphone input being metered: either a free input opened just for metering, or a mic a player holds.
-    /// Tracks its smoothed level and whether it is currently loud or was just tapped.
+    /// Tracks its smoothed level, whether it is currently loud, and whether it was just tapped once or twice in a row.
     /// </summary>
     internal sealed class MicLevel
     {
@@ -21,8 +21,11 @@ namespace YARG.Menu.Overshell
         private const float LOUD_ABOVE_NOISE_DB = 15f;
         private const float NOISE_FLOOR_RISE_PER_SECOND = 3f;
         private const float RECENT_PEAK_FALL_PER_SECOND = 60f;
+        private const float DOUBLE_TAP_MIN_SECONDS = 0.1f;
+        private const float DOUBLE_TAP_MAX_SECONDS = 1f;
 
         private float? _noiseFloor;
+        private float _secondsSinceLoudTap = float.PositiveInfinity;
 
         public InputDeviceInfo? FreeInput { get; private set; }
         public BassMicDevice Device { get; private set; }
@@ -30,7 +33,8 @@ namespace YARG.Menu.Overshell
         public float Decibels { get; private set; } = float.NegativeInfinity;
         public float RecentPeak { get; private set; } = float.NegativeInfinity;
         public bool IsLoud { get; private set; }
-        public bool WasTapped { get; private set; }
+        public bool IsLoudTap { get; private set; }
+        public bool IsDoubleTap { get; private set; }
 
         public bool IsFree => FreeInput.HasValue;
 
@@ -48,9 +52,15 @@ namespace YARG.Menu.Overshell
 
         public void Update(float sensitivity, float deltaTime)
         {
-            WasTapped = DrainTaps();
+            bool tapped = DrainTaps();
             Decibels = Device.TakePeakDecibels();
             RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
+            UpdateLevel(sensitivity, deltaTime);
+            UpdateTaps(tapped && IsLoud, deltaTime);
+        }
+
+        private void UpdateLevel(float sensitivity, float deltaTime)
+        {
             if (Decibels <= SILENT_DB)
             {
                 Level = Mathf.Max(0f, Level - METER_FALL_PER_SECOND * deltaTime);
@@ -62,6 +72,19 @@ namespace YARG.Menu.Overshell
             float target = Mathf.Clamp01(aboveNoise / METER_RANGE_DB);
             Level = Mathf.Max(target, Level - METER_FALL_PER_SECOND * deltaTime);
             IsLoud = Decibels >= sensitivity && aboveNoise >= LOUD_ABOVE_NOISE_DB;
+        }
+
+        private void UpdateTaps(bool isLoudTap, float deltaTime)
+        {
+            _secondsSinceLoudTap += deltaTime;
+            IsLoudTap = isLoudTap;
+            IsDoubleTap = isLoudTap &&
+                _secondsSinceLoudTap >= DOUBLE_TAP_MIN_SECONDS &&
+                _secondsSinceLoudTap <= DOUBLE_TAP_MAX_SECONDS;
+            if (isLoudTap)
+            {
+                _secondsSinceLoudTap = 0f;
+            }
         }
 
         private bool DrainTaps()
@@ -88,23 +111,33 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// Meters microphones for cards showing their Microphones screen: the mics each of those players holds, plus
     /// every free connected mic. When exactly one card is listening, every free mic that gets tapped is added to that
-    /// card's player, so a group can tap their mics at once and all of them get added; tapping a mic another player
-    /// holds takes it from them. A mic that only hears a tap on another mic, or that is another channel of a mic
-    /// already held, is never added (channels of one device within 6 dB or with no signal yet count as the same mic).
+    /// card's player, so a group can tap their mics at once and all of them get added; double-tapping a mic another
+    /// player holds takes it from them, unless that player is ready. A mic that only hears a tap on another mic, or
+    /// that is another channel of a mic already held, is never added (channels of one device within 6 dB or with no
+    /// signal yet count as the same mic).
     /// </summary>
     internal sealed class OvershellMicrophones
     {
         private const float SAME_MIC_DB = 6f;
         private const float BLEED_BELOW_LOUDEST_DB = 15f;
 
+        private readonly IReadOnlyList<CardModel> _seats;
         private readonly List<CardModel> _listeningCards = new();
         private readonly List<MicLevel> _levels = new();
 
+        public OvershellMicrophones(IReadOnlyList<CardModel> seats)
+        {
+            _seats = seats;
+        }
+
+        public bool IsSharingTaps => _listeningCards.Count > 1;
+        public bool HasFreeMicrophones => _levels.Any(level => level.IsFree);
+
         public static bool IsSameDevice(MicId a, MicId b) => (a.EndpointId ?? a.BaseName) == (b.EndpointId ?? b.BaseName);
 
-        public bool HasClaimableMicrophones(YargPlayer player)
+        public bool HasTakeableMicrophones(YargPlayer player)
         {
-            return _levels.Any(level => level.IsFree || !IsHeldBy(player, level.Device));
+            return _levels.Any(level => !level.IsFree && !IsHeldBy(player, level.Device) && !IsHeldByReadyPlayer(level.Device));
         }
 
         public MicLevel LevelOf(MicDevice device)
@@ -120,46 +153,27 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        public void StartListening(CardModel card)
+        public bool StartListening(CardModel card)
         {
             if (_listeningCards.Contains(card))
             {
-                return;
-            }
-
-            if (_listeningCards.Count == 0)
-            {
-                MicrophoneWatcher.MicrophonesChanged += Sync;
+                return false;
             }
 
             _listeningCards.Add(card);
             Sync();
+            return true;
         }
 
-        public void StopListening(CardModel card)
+        public bool StopListening(CardModel card)
         {
             if (!_listeningCards.Remove(card))
             {
-                return;
-            }
-
-            if (_listeningCards.Count == 0)
-            {
-                MicrophoneWatcher.MicrophonesChanged -= Sync;
+                return false;
             }
 
             Sync();
-        }
-
-        public void StopAll()
-        {
-            if (_listeningCards.Count > 0)
-            {
-                MicrophoneWatcher.MicrophonesChanged -= Sync;
-            }
-
-            _listeningCards.Clear();
-            Sync();
+            return true;
         }
 
         public void Remove(YargPlayer player, MicDevice device)
@@ -174,138 +188,7 @@ namespace YARG.Menu.Overshell
             Sync();
         }
 
-        public CardModel Tick()
-        {
-            if (_listeningCards.Count == 0)
-            {
-                return null;
-            }
-
-            float sensitivity = SettingsManager.Settings.MicrophoneSensitivity.Value;
-            float deltaTime = Time.unscaledDeltaTime;
-            float loudest = MicLevel.SILENT_DB;
-            foreach (var level in _levels)
-            {
-                level.Update(sensitivity, deltaTime);
-                if (level.IsLoud)
-                {
-                    loudest = Mathf.Max(loudest, level.Decibels);
-                }
-            }
-
-            return _listeningCards.Count == 1 ? AddTappedMic(loudest) : null;
-        }
-
-        private CardModel AddTappedMic(float loudest)
-        {
-            var card = _listeningCards[0];
-            var player = card.Player;
-            foreach (var level in _levels)
-            {
-                if (IsHeldBy(player, level.Device) || !IsOwnTap(level, loudest, player))
-                {
-                    continue;
-                }
-
-                bool added = level.IsFree ? Claim(player, level) : TakeFromOwner(player, level);
-                return added ? card : null;
-            }
-
-            return null;
-        }
-
-        private bool IsOwnTap(MicLevel tapped, float loudest, YargPlayer listener)
-        {
-            bool isLoudTap = tapped.WasTapped && tapped.IsLoud;
-            if (!isLoudTap || tapped.Decibels < loudest - BLEED_BELOW_LOUDEST_DB)
-            {
-                return false;
-            }
-
-            foreach (var other in _levels)
-            {
-                if (other != tapped && Outranks(other, tapped, listener) && AreSameMic(tapped, other))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        private static bool AreSameMic(MicLevel a, MicLevel b)
-        {
-            if (!IsSameDevice(a.Device.Id, b.Device.Id))
-            {
-                return false;
-            }
-
-            bool eitherSilent = a.Decibels <= MicLevel.SILENT_DB || b.Decibels <= MicLevel.SILENT_DB;
-            return eitherSilent || Mathf.Abs(a.RecentPeak - b.RecentPeak) <= SAME_MIC_DB;
-        }
-
-        private static bool Outranks(MicLevel other, MicLevel tapped, YargPlayer listener)
-        {
-            bool isLoudLowerChannel = other.IsLoud && other.Device.Id.Channel < tapped.Device.Id.Channel;
-            if (other.IsFree)
-            {
-                return isLoudLowerChannel;
-            }
-
-            return tapped.IsFree || IsHeldBy(listener, other.Device) || isLoudLowerChannel;
-        }
-
-        private bool TakeFromOwner(YargPlayer player, MicLevel tapped)
-        {
-            var owner = PlayerContainer.Players.FirstOrDefault(other =>
-                !other.IsReplay && IsHeldBy(other, tapped.Device));
-            if (owner == null)
-            {
-                return false;
-            }
-
-            bool unique = MicrophoneClaim.IsUniqueAmongConnected(tapped.Device.Id, MicrophoneWatcher.Connected);
-            if (!owner.DeviceInfo.TransferMicrophoneTo(tapped.Device, player.DeviceInfo, unique))
-            {
-                return false;
-            }
-
-            Sync();
-            return true;
-        }
-
-        private static bool IsHeldBy(YargPlayer player, MicDevice device) => player.DeviceInfo.Microphones.Contains(device);
-
-        private bool Claim(YargPlayer player, MicLevel tapped)
-        {
-            var input = tapped.FreeInput.Value;
-            tapped.Device.Dispose();
-            var result = MicrophoneClaim.TryClaim(
-                player: player,
-                device: input,
-                matchSavedBinding: MicrophoneClaim.IsUniqueAmongConnected(input.Id, MicrophoneWatcher.Connected));
-            if (result != MicrophoneClaimResult.Claimed)
-            {
-                _levels.Remove(tapped);
-                Sync();
-                return false;
-            }
-
-            if (player.DeviceInfo.Microphones.Find(mic => mic.MatchesInputDevice(input)) is BassMicDevice held)
-            {
-                tapped.HandTo(held);
-                StartRecording(held);
-            }
-            else
-            {
-                _levels.Remove(tapped);
-            }
-
-            Sync();
-            return true;
-        }
-
-        private void Sync()
+        public void Sync()
         {
             if (_listeningCards.Count == 0)
             {
@@ -346,6 +229,159 @@ namespace YARG.Menu.Overshell
                     Open(new MicLevel(freeInput: info, device: device));
                 }
             }
+        }
+
+        public bool Tick()
+        {
+            if (_listeningCards.Count == 0)
+            {
+                return false;
+            }
+
+            float sensitivity = SettingsManager.Settings.MicrophoneSensitivity.Value;
+            float deltaTime = Time.unscaledDeltaTime;
+            float loudest = MicLevel.SILENT_DB;
+            foreach (var level in _levels)
+            {
+                level.Update(sensitivity, deltaTime);
+                if (level.IsLoud)
+                {
+                    loudest = Mathf.Max(loudest, level.Decibels);
+                }
+            }
+
+            return _listeningCards.Count == 1 && AddTappedMic(loudest);
+        }
+
+        private bool AddTappedMic(float loudest)
+        {
+            var player = _listeningCards[0].Player;
+            foreach (var level in _levels)
+            {
+                if (IsHeldBy(player, level.Device) || !IsOwnTap(level, loudest, player))
+                {
+                    continue;
+                }
+
+                if (level.IsFree)
+                {
+                    return Claim(player, level);
+                }
+
+                if (level.IsDoubleTap && TakeFromOwner(player, level))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool IsOwnTap(MicLevel tapped, float loudest, YargPlayer listener)
+        {
+            if (!tapped.IsLoudTap || tapped.Decibels < loudest - BLEED_BELOW_LOUDEST_DB)
+            {
+                return false;
+            }
+
+            foreach (var other in _levels)
+            {
+                if (other != tapped && Outranks(other, tapped, listener) && AreSameMic(tapped, other))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool AreSameMic(MicLevel a, MicLevel b)
+        {
+            if (!IsSameDevice(a.Device.Id, b.Device.Id))
+            {
+                return false;
+            }
+
+            bool eitherSilent = a.Decibels <= MicLevel.SILENT_DB || b.Decibels <= MicLevel.SILENT_DB;
+            return eitherSilent || Mathf.Abs(a.RecentPeak - b.RecentPeak) <= SAME_MIC_DB;
+        }
+
+        private static bool Outranks(MicLevel other, MicLevel tapped, YargPlayer listener)
+        {
+            bool isLoudLowerChannel = other.IsLoud && other.Device.Id.Channel < tapped.Device.Id.Channel;
+            if (other.IsFree)
+            {
+                return isLoudLowerChannel;
+            }
+
+            return tapped.IsFree || IsHeldBy(listener, other.Device) || isLoudLowerChannel;
+        }
+
+        private bool TakeFromOwner(YargPlayer player, MicLevel tapped)
+        {
+            if (IsHeldByReadyPlayer(tapped.Device) || MicrophoneClaim.IsAtLimit(player, tapped.Device.Id))
+            {
+                return false;
+            }
+
+            var owner = PlayerContainer.Players.FirstOrDefault(other =>
+                !other.IsReplay && IsHeldBy(other, tapped.Device));
+            if (owner == null)
+            {
+                return false;
+            }
+
+            bool unique = IsUniqueConnected(tapped.Device.Id);
+            if (!owner.DeviceInfo.TransferMicrophoneTo(tapped.Device, player.DeviceInfo, unique))
+            {
+                return false;
+            }
+
+            Sync();
+            return true;
+        }
+
+        private static bool IsHeldBy(YargPlayer player, MicDevice device) => player.DeviceInfo.Microphones.Contains(device);
+
+        private bool IsHeldByReadyPlayer(MicDevice device)
+        {
+            return _seats.Any(seat => seat != null && seat.IsReady && IsHeldBy(seat.Player, device));
+        }
+
+        private static bool IsUniqueConnected(MicId id) => MicrophoneWatcher.Connected.Count(other => other.Id == id) == 1;
+
+        private bool Claim(YargPlayer player, MicLevel tapped)
+        {
+            var input = tapped.FreeInput.Value;
+            if (MicrophoneClaim.IsAtLimit(player, input.Id))
+            {
+                return false;
+            }
+
+            tapped.Device.Dispose();
+            var result = MicrophoneClaim.TryClaim(
+                player: player,
+                device: input,
+                matchSavedBinding: IsUniqueConnected(input.Id));
+            if (result != MicrophoneClaimResult.Claimed)
+            {
+                _levels.Remove(tapped);
+                Sync();
+                return false;
+            }
+
+            if (player.DeviceInfo.Microphones.Find(mic => mic.MatchesInputDevice(input)) is BassMicDevice held)
+            {
+                tapped.HandTo(held);
+                StartRecording(held);
+            }
+            else
+            {
+                _levels.Remove(tapped);
+            }
+
+            Sync();
+            return true;
         }
 
         private static HashSet<BassMicDevice> FindHeldDevices()

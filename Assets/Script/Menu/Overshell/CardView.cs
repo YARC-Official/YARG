@@ -39,7 +39,6 @@ namespace YARG.Menu.Overshell
         public bool WrapIfLong;
         public float BaseHeight;
         public VerticalLayoutGroup AvatarLayout;
-        public LevelFill Meter;
 
         public bool IsStepper => Stepped != null;
     }
@@ -279,7 +278,6 @@ namespace YARG.Menu.Overshell
             var row = AddItem(prefab, header, body, picked, enabled, height);
             row.WrapIfLong = wrapIfLong;
             row.FocusKey = focusKey;
-            row.Meter = row.Item.GetComponent<LevelFill>();
             return row;
         }
 

@@ -59,6 +59,10 @@ namespace YARG.Menu.Overshell
         {
             _session.CardChanged -= OnCardChanged;
             _session.SeatingChanged -= Sync;
+            foreach (var card in _cardsByModel.Values)
+            {
+                card.StopMicrophoneListening();
+            }
         }
 
         private void OnEnable() => _needsRefit = true;
@@ -101,7 +105,7 @@ namespace YARG.Menu.Overshell
             foreach (var card in _cardsByModel.Values)
             {
                 card.Rebuilt -= OnCardRebuilt;
-                card.Release();
+                card.StopMicrophoneListening();
                 Destroy(card.View.gameObject);
             }
 
@@ -265,7 +269,7 @@ namespace YARG.Menu.Overshell
             {
                 _cardsByModel.Remove(card.Model);
                 card.Rebuilt -= OnCardRebuilt;
-                card.Release();
+                card.StopMicrophoneListening();
                 card.View.transform.DOKill();
                 var view = card.View;
                 _dismissingViews.Add(view);

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using YARG.Core.Audio;
 using YARG.Core.Engine.Vocals;
@@ -29,7 +28,7 @@ namespace YARG.Input
                 return MicrophoneClaimResult.AlreadyHeld;
             }
 
-            if (IsAtLimit(player, device))
+            if (IsAtLimit(player, device.Id))
             {
                 return MicrophoneClaimResult.LimitReached;
             }
@@ -58,17 +57,12 @@ namespace YARG.Input
             return MicrophoneClaimResult.Claimed;
         }
 
-        public static bool IsUniqueAmongConnected(MicId id, IEnumerable<InputDeviceInfo> connected)
-        {
-            return connected.Count(other => other.Id == id) == 1;
-        }
-
-        private static bool IsAtLimit(YargPlayer player, InputDeviceInfo device)
+        public static bool IsAtLimit(YargPlayer player, MicId id)
         {
             var deviceInfo = player.DeviceInfo;
             return PlayerDeviceInfo.UsesIndependentMicrophones(player.Profile) &&
                 deviceInfo.MicrophoneCount >= VocalsEngineParameters.MAX_PARTY_MIC_COUNT &&
-                !deviceInfo.HasSavedMicrophone(device.Id);
+                !deviceInfo.HasSavedMicrophone(id);
         }
     }
 }

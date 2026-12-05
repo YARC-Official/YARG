@@ -36,13 +36,6 @@ namespace YARG.Menu.Overshell
         Playing,
     }
 
-    internal enum MissingDevice
-    {
-        None,
-        Microphone,
-        Controller,
-    }
-
     internal enum CardReadiness
     {
         Open,
@@ -106,7 +99,7 @@ namespace YARG.Menu.Overshell
         public PendingJoin Join { get; private set; }
         public CardPhase Phase { get; private set; }
         public CardReadiness Readiness { get; set; }
-        public MissingDevice MissingDevice { get; set; }
+        public bool IsWarningNoController { get; set; }
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
@@ -146,7 +139,7 @@ namespace YARG.Menu.Overshell
             Player = player;
             Join = join;
             Readiness = CardReadiness.Open;
-            MissingDevice = MissingDevice.None;
+            IsWarningNoController = false;
             Phase = CardPhase.Joining;
             ReturnHome();
         }
@@ -154,7 +147,7 @@ namespace YARG.Menu.Overshell
         public void Reset(CardReadiness readiness, CardPhase phase)
         {
             Readiness = readiness;
-            MissingDevice = MissingDevice.None;
+            IsWarningNoController = false;
             Phase = phase;
             Join = default;
             ReturnHome();

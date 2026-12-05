@@ -98,14 +98,31 @@ namespace YARG.Menu.Overshell
                 return Localize.Key(KEY_PREFIX, "NoMicrophonesConnected");
             }
 
-            bool canTap = _session.Microphones.HasClaimableMicrophones(Player);
-            bool canRemove = Player.DeviceInfo.MicrophoneCount > 0;
-            if (canTap)
+            var microphones = _session.Microphones;
+            var lines = new List<string>();
+            if (microphones.IsSharingTaps)
             {
-                return Localize.Key(KEY_PREFIX, canRemove ? "TapOrSelectMicrophone" : "TapMicrophone");
+                lines.Add(Localize.Key(KEY_PREFIX, "OtherPlayerAddingMicrophones"));
+            }
+            else
+            {
+                if (microphones.HasFreeMicrophones)
+                {
+                    lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
+                }
+
+                if (microphones.HasTakeableMicrophones(Player))
+                {
+                    lines.Add(Localize.Key(KEY_PREFIX, "DoubleTapMicrophone"));
+                }
             }
 
-            return canRemove ? Localize.Key(KEY_PREFIX, "SelectMicrophone") : null;
+            if (Player.DeviceInfo.MicrophoneCount > 0)
+            {
+                lines.Add(Localize.Key(KEY_PREFIX, "SelectMicrophone"));
+            }
+
+            return lines.Count > 0 ? string.Join("\n", lines) : null;
         }
 
         private void AddHeldRow(MicDevice device)
@@ -115,8 +132,9 @@ namespace YARG.Menu.Overshell
                 picked: () => _session.RemoveMicrophone(_model, device),
                 style: CardRowStyle.Meter,
                 wrapIfLong: true);
-            _heldMeters[row.Meter] = device;
-            row.Meter.SetLevel(_session.Microphones.LevelOf(device)?.Level ?? 0f);
+            var meter = row.Item.GetComponent<LevelFill>();
+            _heldMeters[meter] = device;
+            meter.SetLevel(_session.Microphones.LevelOf(device)?.Level ?? 0f);
         }
 
         private void AddMissingRow(SerializedMic saved)

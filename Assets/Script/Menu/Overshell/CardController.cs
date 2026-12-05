@@ -104,17 +104,17 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void Release() => _session.Microphones.StopListening(Model);
+        public void StopMicrophoneListening() => _session.StopMicrophoneListening(Model);
 
         private void UpdateMicrophoneListening(CardScreen screen)
         {
             if (screen == CardScreen.Microphones)
             {
-                _session.Microphones.StartListening(Model);
+                _session.StartMicrophoneListening(Model);
             }
             else
             {
-                _session.Microphones.StopListening(Model);
+                _session.StopMicrophoneListening(Model);
             }
         }
 
@@ -438,7 +438,7 @@ namespace YARG.Menu.Overshell
                     BuildSettings();
                     break;
                 case CardScreen.Microphones:
-                    BuildMicrophones();
+                    _microphones.Build(done: LeaveMicrophones);
                     break;
                 case CardScreen.InputMode:
                 case CardScreen.EnginePreset:
@@ -525,10 +525,13 @@ namespace YARG.Menu.Overshell
         private void AddSongRows()
         {
             var profile = Model.Player.Profile;
-            if (Model.MissingDevice != MissingDevice.None)
+            if (Model.Player.IsMissingMicrophone)
             {
-                string warningKey = Model.MissingDevice == MissingDevice.Microphone ? "NoMicrophone" : "NoController";
-                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band", warningKey), textColor: WARNING_COLOR);
+                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoMicrophone"), textColor: WARNING_COLOR);
+            }
+            else if (Model.IsWarningNoController)
+            {
+                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoController"), textColor: WARNING_COLOR);
             }
 
             if (profile.GameMode == GameMode.Vocals)
@@ -550,7 +553,7 @@ namespace YARG.Menu.Overshell
             var readyRow = View.AddButton(
                 body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
                 picked: ToggleReady,
-                enabled: Model.IsReady || _session.CanReadyVocals(Model),
+                enabled: Model.IsReady || _session.CanReady(Model),
                 style: CardRowStyle.Ready,
                 focusKey: READY_KEY);
             View.MarkDefault(readyRow);
@@ -826,16 +829,15 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            AddScreenRow(
+            var row = AddScreenRow(
                 header: Localize.Key("Menu.DifficultySelect.Band.Microphones"),
                 body: MicrophonesScreen.Summarize(player),
                 screen: CardScreen.Microphones,
                 enabled: !Model.IsReady);
-        }
-
-        private void BuildMicrophones()
-        {
-            _microphones.Build(done: LeaveMicrophones);
+            if (player.IsMissingMicrophone)
+            {
+                View.MarkDefault(row);
+            }
         }
 
         private void LeaveMicrophones()

@@ -61,7 +61,7 @@ namespace YARG.Menu.Overshell
         private static readonly Dictionary<YargPlayer, int> _savedSeats = new();
 
         private readonly PlayerJoiner _joiner = new();
-        private readonly OvershellMicrophones _microphones = new();
+        private readonly OvershellMicrophones _microphones;
         private readonly List<CardModel> _seats = new();
         private readonly List<InputDevice> _pendingJoins = new();
         private readonly List<Instrument> _instruments = new();
@@ -69,6 +69,11 @@ namespace YARG.Menu.Overshell
         private SessionMode _mode;
         private IReadOnlyList<SongEntry> _songs;
         private bool _isCareer;
+
+        public OvershellSession()
+        {
+            _microphones = new OvershellMicrophones(_seats);
+        }
 
         public IReadOnlyList<CardModel> Seats => _seats;
         public IReadOnlyList<Instrument> Instruments => _instruments;
@@ -132,7 +137,6 @@ namespace YARG.Menu.Overshell
 
             _mode = SessionMode.Closed;
             _pendingJoins.Clear();
-            _microphones.StopAll();
             foreach (var card in _seats)
             {
                 if (card != null && card.IsJoining)
@@ -344,32 +348,53 @@ namespace YARG.Menu.Overshell
         public void RemoveMicrophone(CardModel card, MicDevice device)
         {
             _microphones.Remove(card.Player, device);
-            OnMicrophonesChanged(card);
+            SaveMicrophoneChange();
         }
 
         public void RemoveMissingMicrophone(CardModel card, SerializedMic saved)
         {
             card.Player.DeviceInfo.RemoveMicrophone(saved);
-            OnMicrophonesChanged(card);
+            SaveMicrophoneChange();
         }
 
         public void TickMicrophones()
         {
-            var cardWithNewMic = _microphones.Tick();
-            if (cardWithNewMic != null)
+            if (_microphones.Tick())
             {
-                OnMicrophonesChanged(cardWithNewMic);
+                SaveMicrophoneChange();
             }
         }
 
-        private void OnMicrophonesChanged(CardModel card)
+        public void StartMicrophoneListening(CardModel card)
         {
-            if (card.MissingDevice == MissingDevice.Microphone && card.Player.DeviceInfo.HasMicrophoneAssigned)
+            if (_microphones.StartListening(card))
             {
-                card.MissingDevice = MissingDevice.None;
+                RefreshOtherMicrophoneScreens(card);
             }
+        }
 
+        public void StopMicrophoneListening(CardModel card)
+        {
+            if (_microphones.StopListening(card))
+            {
+                RefreshOtherMicrophoneScreens(card);
+            }
+        }
+
+        public void OnConnectedMicrophonesChanged()
+        {
+            _microphones.Sync();
+            RefreshMicrophoneCards();
+        }
+
+        private void SaveMicrophoneChange()
+        {
             BindingsContainer.SaveBindings();
+            RefreshMicrophoneCards();
+        }
+
+        private void RefreshMicrophoneCards()
+        {
             foreach (var seat in _seats)
             {
                 if (seat == null)
@@ -377,19 +402,30 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool isOtherVocalist = seat != card && seat.Player.Profile.GameMode == GameMode.Vocals;
-                if (isOtherVocalist && seat.IsReady && seat.Player.IsMissingMicrophone)
+                bool isVocalist = seat.Player.Profile.GameMode == GameMode.Vocals;
+                if (isVocalist && seat.IsReady && seat.Player.IsMissingMicrophone)
                 {
                     seat.Readiness = CardReadiness.Open;
                 }
 
-                if (seat == card || seat.Screen == CardScreen.Microphones || isOtherVocalist)
+                if (isVocalist || seat.Screen == CardScreen.Microphones)
                 {
                     CardChanged?.Invoke(seat);
                 }
             }
 
             NotifyBandStatusChanged();
+        }
+
+        private void RefreshOtherMicrophoneScreens(CardModel card)
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat != card && seat.Screen == CardScreen.Microphones)
+                {
+                    CardChanged?.Invoke(seat);
+                }
+            }
         }
 
         private static void RememberModeBeforeVocals(CardModel card, GameMode mode)
@@ -440,10 +476,12 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        public bool CanReady(CardModel card) => !card.Player.IsMissingMicrophone && CanReadyVocals(card);
+
         public bool ToggleReady(CardModel card)
         {
-            card.MissingDevice = card.IsReady ? MissingDevice.None : FindMissingDevice(card.Player);
-            if (card.MissingDevice != MissingDevice.None || (!card.IsReady && !CanReadyVocals(card)))
+            card.IsWarningNoController = !card.IsReady && card.Player.IsMissingController;
+            if (card.IsWarningNoController || (!card.IsReady && !CanReady(card)))
             {
                 return false;
             }
@@ -950,7 +988,6 @@ namespace YARG.Menu.Overshell
 
         private void Unseat(CardModel card)
         {
-            _microphones.StopListening(card);
             int index = _seats.IndexOf(card);
             if (index >= 0)
             {
@@ -996,16 +1033,6 @@ namespace YARG.Menu.Overshell
             }
 
             return false;
-        }
-
-        private static MissingDevice FindMissingDevice(YargPlayer player)
-        {
-            if (player.IsMissingMicrophone)
-            {
-                return MissingDevice.Microphone;
-            }
-
-            return player.IsMissingController ? MissingDevice.Controller : MissingDevice.None;
         }
 
         private static void SyncGameModeToController(YargPlayer player)

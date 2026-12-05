@@ -136,6 +136,7 @@ namespace YARG.Menu.Overshell
             InputManager.AddUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
             PlayerContainer.PlayerAdded += _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _session.RemoveExternalPlayer;
+            MicrophoneWatcher.MicrophonesChanged += _session.OnConnectedMicrophonesChanged;
 
             if (_session.IsEverywhere)
             {
@@ -148,6 +149,7 @@ namespace YARG.Menu.Overshell
             InputManager.RemoveUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
             PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
+            MicrophoneWatcher.MicrophonesChanged -= _session.OnConnectedMicrophonesChanged;
 
             var navigator = Navigator.Instance;
             if (navigator != null)
