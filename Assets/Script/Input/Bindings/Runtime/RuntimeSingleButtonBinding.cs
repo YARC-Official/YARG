@@ -11,7 +11,6 @@ namespace YARG.Input.Bindings
         private DebounceTimer<float> _debounceTimer;
         public bool IsPressed => State >= PressPoint;
         public bool JustPressed { get; private set; }
-        public float PreviousState { get; private set; }
 
         private float _invertSign => Inverted ? -1 : 1;
 
@@ -36,19 +35,23 @@ namespace YARG.Input.Bindings
 
         public void UpdateDebounce(double time)
         {
-            if (!_debounceTimer.IsRunning || !_debounceTimer.HasElapsed(time))
+            if (!_debounceTimer.IsRunning)
             {
                 JustPressed = false;
                 return;
             }
 
-            SetState(_debounceTimer.Stop());
+            ResolveDebounce(time);
         }
 
         public override void UpdateState(double time, float value)
         {
             _debounceTimer.UpdateValue(value * _invertSign);
+            ResolveDebounce(time);
+        }
 
+        private void ResolveDebounce(double time)
+        {
             if (!_debounceTimer.HasElapsed(time))
             {
                 JustPressed = false;
@@ -56,28 +59,30 @@ namespace YARG.Input.Bindings
             }
 
             bool wasPressed = IsPressed;
-            SetState(_debounceTimer.Stop());
+            State = _debounceTimer.Stop();
+            JustPressed = !wasPressed && IsPressed;
+            InvokeStateChanged(State);
 
-            // Only arm the debounce timer for a real pressed-state transition, so a held
-            // control cannot keep re-arming the window and swallow subsequent presses.
-            if (IsPressed != wasPressed &&
-                (DebounceMode == DebounceMode.PressAndRelease ||
-                 (IsPressed && DebounceMode == DebounceMode.Press) ||
-                 (!IsPressed && DebounceMode == DebounceMode.Release)))
+            if (ShouldArmDebounce(wasPressed))
             {
                 _debounceTimer.Start(time);
             }
         }
 
-        private void SetState(float newState)
+        private bool ShouldArmDebounce(bool wasPressed)
         {
-            bool wasPressed = IsPressed;
+            if (IsPressed == wasPressed)
+            {
+                return false;
+            }
 
-            State = newState;
-
-            JustPressed = !wasPressed && IsPressed;
-
-            InvokeStateChanged(State);
+            return DebounceMode switch
+            {
+                DebounceMode.Press => IsPressed,
+                DebounceMode.Release => !IsPressed,
+                DebounceMode.PressAndRelease => true,
+                _ => false,
+            };
         }
     }
 }
