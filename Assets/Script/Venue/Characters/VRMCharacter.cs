@@ -40,6 +40,9 @@ namespace YARG.Venue.Characters
         [Tooltip("Set to true if you want to use custom animations instead of the default ones.")]
         public bool UseCustomAnimations;
         [SerializeField]
+        [Tooltip("Set to true if you want animations to be retriggered on camera cuts.\nUseful if you have a tree of random animations.")]
+        private bool _retriggerAnimationOnCameraCut;
+        [SerializeField]
         [Tooltip("Genre-specific custom animations")]
         private GenreAnimationMap _genreSpecificAnimations;
 
@@ -233,13 +236,6 @@ namespace YARG.Venue.Characters
 
         private void OnCameraCut()
         {
-            // Only for vocals for now
-            // TODO: Remove the _isCustomCharacter check once the venues are updated
-            if (Type != CharacterType.Vocals || !_isCustomCharacter)
-            {
-                return;
-            }
-
             // keep spring bones from flailing when we move the character
             SetSpringPause(true);
 
@@ -251,7 +247,10 @@ namespace YARG.Venue.Characters
             transform.rotation = _initialRotation;
 
             // Retrigger current animation state
-            SetTrigger(CurrentGenericState);
+            if (_retriggerAnimationOnCameraCut)
+            {
+                SetTrigger(CurrentGenericState);
+            }
 
             SetSpringPause(false);
         }
