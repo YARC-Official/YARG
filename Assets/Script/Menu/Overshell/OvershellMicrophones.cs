@@ -35,6 +35,8 @@ namespace YARG.Menu.Overshell
         public bool IsLoud { get; private set; }
         public bool IsLoudTap { get; private set; }
         public bool IsDoubleTap { get; private set; }
+        public bool HasPendingTap { get; private set; }
+        public float PendingTapAge { get; private set; }
 
         public bool IsFree => FreeInput.HasValue;
 
@@ -48,6 +50,19 @@ namespace YARG.Menu.Overshell
         {
             FreeInput = null;
             Device = heldDevice;
+            ClearPendingTap();
+        }
+
+        public void StartPendingTap()
+        {
+            HasPendingTap = true;
+            PendingTapAge = 0f;
+        }
+
+        public void ClearPendingTap()
+        {
+            HasPendingTap = false;
+            PendingTapAge = 0f;
         }
 
         public void Update(float sensitivity, float deltaTime)
@@ -57,6 +72,10 @@ namespace YARG.Menu.Overshell
             RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
             UpdateLevel(sensitivity, deltaTime);
             UpdateTaps(tapped && IsLoud, deltaTime);
+            if (HasPendingTap)
+            {
+                PendingTapAge += deltaTime;
+            }
         }
 
         private void UpdateLevel(float sensitivity, float deltaTime)
@@ -118,8 +137,9 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class OvershellMicrophones
     {
-        private const float SAME_MIC_DB = 6f;
+        private const float SAME_MIC_DB = 15f;
         private const float BLEED_BELOW_LOUDEST_DB = 15f;
+        private const float SIBLING_CONFIRM_SECONDS = 0.05f;
 
         private readonly IReadOnlyList<CardModel> _seats;
         private readonly List<CardModel> _listeningCards = new();
@@ -258,17 +278,22 @@ namespace YARG.Menu.Overshell
             var player = _listeningCards[0].Player;
             foreach (var level in _levels)
             {
-                if (IsHeldBy(player, level.Device) || !IsOwnTap(level, loudest, player))
+                if (IsHeldBy(player, level.Device))
                 {
                     continue;
                 }
 
                 if (level.IsFree)
                 {
-                    return Claim(player, level);
+                    if (TryClaimFree(player, level, loudest))
+                    {
+                        return true;
+                    }
+
+                    continue;
                 }
 
-                if (level.IsDoubleTap && TakeFromOwner(player, level))
+                if (IsLoudEnough(level, loudest) && level.IsDoubleTap && !IsSuppressedBySibling(level, player) && TakeFromOwner(player, level))
                 {
                     return true;
                 }
@@ -277,22 +302,70 @@ namespace YARG.Menu.Overshell
             return false;
         }
 
-        private bool IsOwnTap(MicLevel tapped, float loudest, YargPlayer listener)
+        private bool TryClaimFree(YargPlayer player, MicLevel level, float loudest)
         {
-            if (!tapped.IsLoudTap || tapped.Decibels < loudest - BLEED_BELOW_LOUDEST_DB)
+            if (IsLoudEnough(level, loudest))
+            {
+                if (!HasSiblingOnSameDevice(level))
+                {
+                    return Claim(player, level);
+                }
+
+                if (!level.HasPendingTap)
+                {
+                    level.StartPendingTap();
+                }
+            }
+
+            if (!level.HasPendingTap)
             {
                 return false;
             }
 
+            if (IsSuppressedBySibling(level, player))
+            {
+                level.ClearPendingTap();
+                return false;
+            }
+
+            if (level.PendingTapAge < SIBLING_CONFIRM_SECONDS)
+            {
+                return false;
+            }
+
+            level.ClearPendingTap();
+            return Claim(player, level);
+        }
+
+        private static bool IsLoudEnough(MicLevel level, float loudest)
+        {
+            return level.IsLoudTap && level.Decibels >= loudest - BLEED_BELOW_LOUDEST_DB;
+        }
+
+        private bool HasSiblingOnSameDevice(MicLevel target)
+        {
+            foreach (var other in _levels)
+            {
+                if (other != target && IsSameDevice(other.Device.Id, target.Device.Id))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool IsSuppressedBySibling(MicLevel tapped, YargPlayer listener)
+        {
             foreach (var other in _levels)
             {
                 if (other != tapped && Outranks(other, tapped, listener) && AreSameMic(tapped, other))
                 {
-                    return false;
+                    return true;
                 }
             }
 
-            return true;
+            return false;
         }
 
         private static bool AreSameMic(MicLevel a, MicLevel b)

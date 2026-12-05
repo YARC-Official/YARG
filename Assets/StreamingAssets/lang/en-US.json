@@ -401,7 +401,6 @@
                 "MissingMicrophone": "Missing",
                 "TapMicrophone": "Tap on mics to add them",
                 "DoubleTapMicrophone": "Double-tap a mic another player is using to take it",
-                "OtherPlayerAddingMicrophones": "Another player is also adding mics. Only one player can tap to add at a time",
                 "SelectMicrophone": "Select a mic to remove it",
                 "NoMicrophonesConnected": "No microphones connected",
                 "NoController": "No controller assigned",

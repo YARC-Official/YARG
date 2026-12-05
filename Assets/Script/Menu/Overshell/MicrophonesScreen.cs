@@ -100,11 +100,7 @@ namespace YARG.Menu.Overshell
 
             var microphones = _session.Microphones;
             var lines = new List<string>();
-            if (microphones.IsSharingTaps)
-            {
-                lines.Add(Localize.Key(KEY_PREFIX, "OtherPlayerAddingMicrophones"));
-            }
-            else
+            if (!microphones.IsSharingTaps)
             {
                 if (microphones.HasFreeMicrophones)
                 {
