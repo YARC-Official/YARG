@@ -17,6 +17,7 @@ namespace YARG.Input
     /// The input system describes a controller by name and version only, so it can't say which of two of
     /// the same model is which. A controller is matched to its joystick node in sysfs when there is only
     /// one it can be, and otherwise by a button press: the node that reported one at that moment.
+    /// Until then the controller is awaiting a press, and its hash is not to be relied on.
     /// </remarks>
     public static class LinuxDeviceIdentifier
     {
@@ -57,6 +58,9 @@ namespace YARG.Input
         private static readonly List<InputDevice> _sameVersion = new();
         private static readonly List<Node> _free = new();
 
+        private static readonly HashSet<InputDevice> _awaitingPress = new();
+        private static readonly List<InputDevice> _wasAwaitingPress = new();
+
         private static bool _started;
         private static bool _rescan = true;
         private static float _nextScanTime;
@@ -72,6 +76,9 @@ namespace YARG.Input
             _started = true;
             _rescan = true;
             InputSystem.onDeviceChange += OnDeviceChange;
+
+            // The controllers that are already connected, before anything asks for their hashes
+            Update();
         }
 
         public static void Stop()
@@ -92,6 +99,42 @@ namespace YARG.Input
             _nodes.Clear();
             _wasPressed.Clear();
             _versions.Clear();
+            _awaitingPress.Clear();
+        }
+
+        /// <summary>
+        /// Whether a button press can still tell which USB device the controller is, and with that
+        /// change its hash.
+        /// </summary>
+        public static bool IsAwaitingPress(InputDevice device)
+        {
+            return _awaitingPress.Contains(device) && !DeviceIdentity.HasUsbIdentity(device);
+        }
+
+        /// <summary>
+        /// Call when a button was pressed on a controller no player has, before acting on the press.
+        /// </summary>
+        /// <returns>
+        /// False if the press should be ignored: another controller of the same model was pressed at the
+        /// same moment, so this press does not tell which of them the controller is. The next one will.
+        /// </returns>
+        public static bool OnUnclaimedPress(InputDevice device)
+        {
+            if (!IsAwaitingPress(device))
+            {
+                return true;
+            }
+
+            var node = FindPressedNode(GetVersion(device), out bool ambiguous);
+            if (node is not null)
+            {
+                Bind(device, node);
+
+                // This may leave only one node for another controller of the same model
+                Update();
+            }
+
+            return !ambiguous;
         }
 
         private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
@@ -100,7 +143,7 @@ namespace YARG.Input
             {
                 case InputDeviceChange.Added:
                     // The input system reuses a device object when a controller of the same model is plugged in
-                    DeviceIdentity.ClearUsbName(device);
+                    DeviceIdentity.ClearUsbIdentity(device);
                     _rescan = true;
                     Update();
                     break;
@@ -116,6 +159,7 @@ namespace YARG.Input
 
                     _wasPressed.Remove(device);
                     _versions.Remove(device);
+                    _awaitingPress.Remove(device);
                     _rescan = true;
                     break;
             }
@@ -134,17 +178,33 @@ namespace YARG.Input
             _unidentified.Clear();
             foreach (var device in InputSystem.devices)
             {
-                if (!DeviceIdentity.HasUsbName(device) && GetVersion(device) is not null)
+                if (!DeviceIdentity.HasUsbIdentity(device) && GetVersion(device) is not null)
                 {
                     _unidentified.Add(device);
                 }
             }
 
-            if (_unidentified.Count == 0)
+            _wasAwaitingPress.Clear();
+            _wasAwaitingPress.AddRange(_awaitingPress);
+            _awaitingPress.Clear();
+
+            if (_unidentified.Count > 0)
             {
-                return;
+                Identify();
             }
 
+            // A press can no longer tell which USB device these are (their node could not be read, or went away)
+            foreach (var device in _wasAwaitingPress)
+            {
+                if (device.added && !_awaitingPress.Contains(device) && !DeviceIdentity.HasUsbIdentity(device))
+                {
+                    DeviceIdentity.NotifyIdentified(device);
+                }
+            }
+        }
+
+        private static void Identify()
+        {
             if (_rescan || Time.unscaledTime >= _nextScanTime)
             {
                 _rescan = false;
@@ -161,7 +221,6 @@ namespace YARG.Input
             }
 
             // The controllers that only just had a button pressed
-            long now = Stopwatch.GetTimestamp();
             InputDevice pressed = null;
             int pressedCount = 0;
             foreach (var device in _unidentified)
@@ -208,28 +267,44 @@ namespace YARG.Input
                 }
 
                 // One press, on one controller and on one node. Two at once say nothing; the next will.
-                if (pressedCount != 1 || !_sameVersion.Contains(pressed))
+                if (pressedCount == 1 && _sameVersion.Contains(pressed) &&
+                    FindPressedNode(version, out _) is { } match)
+                {
+                    Bind(pressed, match);
+                    _sameVersion.Remove(pressed);
+                    _free.Remove(match);
+                }
+
+                // Which of the rest is which only matters if it would change a hash
+                if (_free.Exists(node => node.Serial is not null && !node.Unreadable))
+                {
+                    _awaitingPress.UnionWith(_sameVersion);
+                }
+            }
+        }
+
+        // The one free node of this version that reported a press just now
+        private static Node FindPressedNode(string version, out bool ambiguous)
+        {
+            long now = Stopwatch.GetTimestamp();
+            Node match = null;
+            ambiguous = false;
+            foreach (var node in _nodes.Values)
+            {
+                if (node.Owner is not null || node.Gone || node.Version != version)
                 {
                     continue;
                 }
 
-                Node match = null;
-                int matches = 0;
-                foreach (var node in _free)
+                long last = Interlocked.Read(ref node.LastPressTimestamp);
+                if (last != 0 && (now - last) / (double) Stopwatch.Frequency <= PRESS_WINDOW_SECONDS)
                 {
-                    long last = Interlocked.Read(ref node.LastPressTimestamp);
-                    if (last != 0 && (now - last) / (double) Stopwatch.Frequency <= PRESS_WINDOW_SECONDS)
-                    {
-                        match = node;
-                        matches++;
-                    }
-                }
-
-                if (matches == 1)
-                {
-                    Bind(pressed, match);
+                    ambiguous = match is not null;
+                    match = node;
                 }
             }
+
+            return ambiguous ? null : match;
         }
 
         private static void Bind(InputDevice device, Node node)
@@ -240,7 +315,7 @@ namespace YARG.Input
             YargLogger.LogInfo($"Controller {device.displayName} is USB device {node.Product} " +
                 $"(serial {node.Serial ?? "none"})");
 
-            DeviceIdentity.SetUsbName(device, node.Product, node.Serial);
+            DeviceIdentity.SetUsbIdentity(device, node.Product, node.Serial);
         }
 
         // The input system gives a controller's USB version number (bcdDevice) in decimal;

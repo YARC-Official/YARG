@@ -11,22 +11,55 @@ namespace YARG.Input
     public static class DeviceIdentity
     {
         // Controllers known to be a particular USB device (see LinuxDeviceIdentifier)
-        private static readonly Dictionary<InputDevice, string> _usbNames = new();
-
-        public static bool HasUsbName(InputDevice device) => _usbNames.ContainsKey(device);
-
-        public static void ClearUsbName(InputDevice device) => _usbNames.Remove(device);
+        private static readonly Dictionary<InputDevice, (string Name, string Serial)> _usbIdentities = new();
 
         /// <summary>
-        /// Names a controller after the USB device it is, with the end of the serial number so that two of
-        /// the same model read differently, and the same way every session.
+        /// It is settled which USB device a controller is, and with that its name and its hash.
         /// </summary>
-        public static void SetUsbName(InputDevice device, string product, string serial)
+        public static event Action<InputDevice> Identified;
+
+        public static bool HasUsbIdentity(InputDevice device) => _usbIdentities.ContainsKey(device);
+
+        public static void ClearUsbIdentity(InputDevice device) => _usbIdentities.Remove(device);
+
+        /// <summary>
+        /// The serial number of the USB device a controller is. Null when that isn't known or it has none.
+        /// </summary>
+        public static string GetUsbSerial(InputDevice device)
+        {
+            return _usbIdentities.TryGetValue(device, out var usb) ? usb.Serial : null;
+        }
+
+        /// <summary>
+        /// Whether a button press has yet to tell which USB device a controller is. Until then its hash
+        /// may change, so nothing should be decided by it.
+        /// </summary>
+        public static bool IsAwaitingIdentity(InputDevice device)
+        {
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            return LinuxDeviceIdentifier.IsAwaitingPress(device);
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>
+        /// Says which USB device a controller is. It is named after that device, with the end of the serial
+        /// number so that two of the same model read differently, and the same way every session.
+        /// </summary>
+        public static void SetUsbIdentity(InputDevice device, string product, string serial)
         {
             string name = device.displayName;
 
             // A wireless receiver's name and serial number are its own, not those of the controllers on it
-            if (!string.IsNullOrEmpty(product) && !product.Contains("Receiver", StringComparison.OrdinalIgnoreCase))
+            bool receiver = string.IsNullOrEmpty(product) ||
+                product.Contains("Receiver", StringComparison.OrdinalIgnoreCase);
+            if (receiver || string.IsNullOrEmpty(serial))
+            {
+                serial = null;
+            }
+
+            if (!receiver)
             {
                 // Many XInput devices call themselves just "Controller"; the input system's name says more
                 if (!product.Equals("Controller", StringComparison.OrdinalIgnoreCase))
@@ -34,13 +67,22 @@ namespace YARG.Input
                     name = product;
                 }
 
-                if (!string.IsNullOrEmpty(serial))
+                if (serial is not null)
                 {
                     name += $" (\u2026{serial[Math.Max(0, serial.Length - 4)..]})";
                 }
             }
 
-            _usbNames[device] = name;
+            _usbIdentities[device] = (name, serial);
+            NotifyIdentified(device);
+        }
+
+        /// <summary>
+        /// Call when a controller's identity is settled without one having been found.
+        /// </summary>
+        public static void NotifyIdentified(InputDevice device)
+        {
+            Identified?.Invoke(device);
         }
 
         /// <summary>
@@ -72,7 +114,7 @@ namespace YARG.Input
 
         private static string GetBaseName(InputDevice device)
         {
-            return _usbNames.TryGetValue(device, out string name) ? name : device.displayName;
+            return _usbIdentities.TryGetValue(device, out var usb) ? usb.Name : device.displayName;
         }
 
         /// <summary>

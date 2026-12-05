@@ -91,6 +91,7 @@ namespace YARG.Player
 
             InputManager.DeviceAdded += OnDeviceAdded;
             InputManager.DeviceRemoved += OnDeviceRemoved;
+            DeviceIdentity.Identified += OnDeviceIdentified;
             MicrophoneWatcher.MicrophoneAdded += OnMicrophoneAdded;
             MicrophoneWatcher.MicrophoneRemoved += OnMicrophoneRemoved;
         }
@@ -365,6 +366,41 @@ namespace YARG.Player
             {
                 player.DeviceInfo.OnControllerRemoved(device);
             }
+        }
+
+        // The controller's hash is settled only now: a player that remembers it can have it
+        private static void OnDeviceIdentified(InputDevice device)
+        {
+            if (!device.added || !device.enabled)
+            {
+                return;
+            }
+
+            foreach (var player in _players)
+            {
+                if (IsControllerTaken(device))
+                {
+                    return;
+                }
+
+                player.DeviceInfo.OnControllerAdded(device);
+            }
+        }
+
+        /// <summary>
+        /// Whether some profile has a saved entry for this very controller, not just for one of its model.
+        /// </summary>
+        public static bool IsControllerRemembered(InputDevice device)
+        {
+            foreach (var profile in _profiles)
+            {
+                if (BindingsContainer.GetDeviceInfoForProfile(profile).RemembersController(device))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void OnMicrophoneAdded(MicId id)

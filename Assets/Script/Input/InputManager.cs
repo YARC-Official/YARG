@@ -325,6 +325,16 @@ namespace YARG.Input
 
                 if (controlChanged)
                 {
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+                    // Which profile remembers the controller depends on which USB device it is, which this press
+                    // may tell. If it does, a player that remembers the controller takes it right away.
+                    if (buttonPressed &&
+                        (!LinuxDeviceIdentifier.OnUnclaimedPress(device) || _registeredDevices.Contains(device)))
+                    {
+                        return;
+                    }
+#endif
+
                     bool hasUnclaimedDeviceHandler = _unclaimedDeviceHandlers.Count > 0;
                     if (!hasUnclaimedDeviceHandler)
                     {

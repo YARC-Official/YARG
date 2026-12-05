@@ -109,6 +109,15 @@ namespace YARG.Input.Serialization
         {
             return Layout == device.layout && Hash == device.GetHash();
         }
+
+        /// <summary>
+        /// Whether this was saved for a device with the same description, before the device was known by
+        /// its serial number as well.
+        /// </summary>
+        public bool MatchesDescription(InputDevice device)
+        {
+            return Layout == device.layout && Hash == device.GetDescriptionHash();
+        }
     }
 
     public class SerializedSingleBinding
@@ -136,13 +145,34 @@ namespace YARG.Input.Serialization
         private static readonly Regex _xinputUserIndexRegex = new(@"\\""userIndex\\"":\s*\d,");
 
         private static readonly Dictionary<InputDevice, string> _hashCache = new();
+        private static readonly Dictionary<InputDevice, (string Serial, string Hash)> _serialHashCache = new();
 
         public static SerializedInputDevice Serialize(this InputDevice device)
         {
             return new(device);
         }
 
+        /// <summary>
+        /// Identifies a device across sessions: by its description and, for a controller known to be a
+        /// particular USB device, its serial number, which tells apart two of the same model.
+        /// </summary>
         public static string GetHash(this InputDevice device)
+        {
+            string descriptionHash = device.GetDescriptionHash();
+            string? serial = DeviceIdentity.GetUsbSerial(device);
+            if (serial is null)
+                return descriptionHash;
+
+            if (!_serialHashCache.TryGetValue(device, out var cached) || cached.Serial != serial)
+            {
+                cached = (serial, ComputeHash(descriptionHash + serial));
+                _serialHashCache[device] = cached;
+            }
+
+            return cached.Hash;
+        }
+
+        public static string GetDescriptionHash(this InputDevice device)
         {
             // Check if we have a calculated hash cached already
             if (_hashCache.TryGetValue(device, out string hash))
@@ -154,15 +184,18 @@ namespace YARG.Input.Serialization
             if (description.interfaceName == "XInput")
                 descriptionJson = _xinputUserIndexRegex.Replace(descriptionJson, "");
 
-            // Calculate the hash
-            var descriptionBytes = Encoding.Default.GetBytes(descriptionJson);
-            var hashBytes = _hashAlgorithm.ComputeHash(descriptionBytes);
-            hash = BitConverter.ToString(hashBytes).Replace("-", "");
+            hash = ComputeHash(descriptionJson);
 
             // Cache the calculated hash
             _hashCache.Add(device, hash);
 
             return hash;
+        }
+
+        private static string ComputeHash(string text)
+        {
+            var hashBytes = _hashAlgorithm.ComputeHash(Encoding.Default.GetBytes(text));
+            return BitConverter.ToString(hashBytes).Replace("-", "");
         }
 
         public static void SerializeBindings(SerializedBindings bindings, string bindingsPath)

@@ -464,10 +464,31 @@ namespace YARG.Input
 
         private int FindSerializedIndex(InputDevice controller)
         {
-            return _unresolvedControllers.FindIndex((dev) => dev.MatchesDevice(controller));
+            if (DeviceIdentity.IsAwaitingIdentity(controller))
+                return -1;
+
+            int index = _unresolvedControllers.FindIndex((dev) => dev.MatchesDevice(controller));
+
+            // An entry saved before the controller was known by its serial number is for any controller of
+            // that model, so it is this one's only while no profile remembers this very controller
+            if (index < 0 && DeviceIdentity.GetUsbSerial(controller) is not null &&
+                !PlayerContainer.IsControllerRemembered(controller))
+            {
+                index = _unresolvedControllers.FindIndex((dev) => dev.MatchesDescription(controller));
+            }
+
+            return index;
         }
 
         public bool MatchesController(InputDevice controller)
+        {
+            return FindSerializedIndex(controller) >= 0;
+        }
+
+        /// <summary>
+        /// Whether there is a saved entry for this very controller, not just for one of its model.
+        /// </summary>
+        public bool RemembersController(InputDevice controller)
         {
             return _unresolvedControllers.Any(dev => dev.MatchesDevice(controller));
         }
@@ -546,8 +567,7 @@ namespace YARG.Input
                 return;
 
             // Ensure devices aren't serialized twice
-            int serializedIndex = FindSerializedIndex(controller);
-            if (serializedIndex >= 0)
+            if (RemembersController(controller))
                 return;
 
             _controllers.Remove(controller);
@@ -910,7 +930,7 @@ namespace YARG.Input
                 {
                     _selectedGameplayBindings.Remove(controller);
                 }
-                else if (FindSerializedIndex(controller) < 0)
+                else if (!RemembersController(controller))
                 {
                     _unresolvedControllers.Add(controller.Serialize());
                 }
