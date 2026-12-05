@@ -432,6 +432,11 @@ namespace YARG.Editor.InstrumentAnchors
                     return;
                 }
 
+                // ReferencePalmLength is deliberately NOT recorded here. It describes the hand proxy the markers were
+                // dragged against (AnchorAuthoringGizmos.PROXY_PALM_LENGTH), not the avatar: the knuckle line lands at
+                // Fret1 + ReferencePalmLength, so writing this avatar's palm into it would move the knuckles forward by
+                // (palm - proxy) and the correction would cancel itself out.
+
                 PrefabUtility.SaveAsPrefabAsset(contents, path);
                 Debug.Log(table.ToString());
             }
@@ -529,7 +534,7 @@ namespace YARG.Editor.InstrumentAnchors
             measurements.StrumPalmDotFace = Vector3.Dot(-guitar.StrumTarget.up, faceNormal);
 
             // Plan 06 step 4 decision data: these two numbers are what a canonical value would be picked from
-            measurements.ReferenceTorsoHeight = guitar.ReferenceTorsoHeight;
+            measurements.ReferenceTorsoHeight = guitar.EffectiveReferenceTorsoHeight;
             measurements.MountToFretOneDistance = guitar.MountPoint != null
                 ? Vector3.Distance(guitar.MountPoint.position, guitar.Fret1.position)
                 : 0f;

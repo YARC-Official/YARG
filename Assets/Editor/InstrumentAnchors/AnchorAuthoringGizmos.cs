@@ -20,8 +20,10 @@ namespace YARG.Editor.InstrumentAnchors
         private const int   FRET_COUNT       = 20;
 
         // Hand proxy: a palm slab plus finger stubs drawn in the marker's canonical frame, so a rotation is
-        // judged by looking at it (fingers crossing the board, palm onto the strings) instead of reading dots
-        private const float PROXY_PALM_LENGTH = 0.10f;
+        // judged by looking at it (fingers crossing the board, palm onto the strings) instead of reading dots.
+        // The slab's far edge IS the knuckle line: the driver puts the wrist so that the knuckles land at
+        // anchor + ReferencePalmLength, so the slab is always drawn at the anchors' own reference. Never at a
+        // separate constant - a longer slab than the reference makes the author place the markers too far back.
         private const float PROXY_PALM_WIDTH  = 0.08f;
         private const float PROXY_FINGER_LENGTH = 0.06f;
 
@@ -75,9 +77,10 @@ namespace YARG.Editor.InstrumentAnchors
             DrawFrame(anchors.Fret20, "Fret20");
             DrawFrame(anchors.StrumTarget, "Strum");
 
-            DrawHandProxy(anchors.Fret1);
-            DrawHandProxy(anchors.Fret20);
-            DrawHandProxy(anchors.StrumTarget);
+            float palmLength = anchors.EffectiveReferencePalmLength;
+            DrawHandProxy(anchors.Fret1, palmLength);
+            DrawHandProxy(anchors.Fret20, palmLength);
+            DrawHandProxy(anchors.StrumTarget, palmLength);
         }
 
         /// <summary>
@@ -85,7 +88,7 @@ namespace YARG.Editor.InstrumentAnchors
         /// This is what "correct rotation" looks like: the slab should wrap the neck and the stubs should run
         /// across the frets (or along the strings at the strum target).
         /// </summary>
-        private static void DrawHandProxy(Transform marker)
+        private static void DrawHandProxy(Transform marker, float palmLength)
         {
             if (marker == null)
             {
@@ -98,15 +101,15 @@ namespace YARG.Editor.InstrumentAnchors
 
             // Palm slab sits just behind the knuckle line, on the palm side (-Y) of the wrist origin
             Gizmos.DrawWireCube(
-                new Vector3(0f, -0.010f, PROXY_PALM_LENGTH * 0.5f),
-                new Vector3(PROXY_PALM_WIDTH, 0.025f, PROXY_PALM_LENGTH));
+                new Vector3(0f, -0.010f, palmLength * 0.5f),
+                new Vector3(PROXY_PALM_WIDTH, 0.025f, palmLength));
 
             for (int finger = 0; finger < 4; finger++)
             {
                 float x = -PROXY_PALM_WIDTH * 0.375f + finger * PROXY_PALM_WIDTH * 0.25f;
                 Gizmos.DrawLine(
-                    new Vector3(x, -0.005f, PROXY_PALM_LENGTH),
-                    new Vector3(x, -0.005f, PROXY_PALM_LENGTH + PROXY_FINGER_LENGTH));
+                    new Vector3(x, -0.005f, palmLength),
+                    new Vector3(x, -0.005f, palmLength + PROXY_FINGER_LENGTH));
             }
 
             // Thumb stub, off the near side of the palm

@@ -20,9 +20,23 @@ namespace YARG.Venue.Instruments
         public Transform RightElbowHint;
 
         [Header("Torso Scaling Reference")]
-        public float ReferenceTorsoHeight = 0.35f;
+        [Tooltip("Hip-to-upper-chest height of the avatar these anchors were authored against, in meters. " +
+                 "Leave at 0 to use the shipped reference height.")]
+        public float ReferenceTorsoHeight;
 
-        private const float DefaultReferencePalmLength = 0.085f;
+        public const float DefaultReferenceTorsoHeight = 0.35f;
+
+        /// <summary>
+        /// <see cref="ReferenceTorsoHeight"/>, falling back to the shipped reference height when it is unset (0).
+        /// </summary>
+        public float EffectiveReferenceTorsoHeight =>
+            ReferenceTorsoHeight > 0f ? ReferenceTorsoHeight : DefaultReferenceTorsoHeight;
+
+        /// <summary>
+        /// Wrist-to-middle-knuckle distance of the avatar the shipped anchors were authored against, in meters.
+        /// Public so the authoring gizmos can draw their hand proxy at the same length the runtime corrects against.
+        /// </summary>
+        public const float DefaultReferencePalmLength = 0.085f;
 
         /// <summary>Bounds on <see cref="ComputeTorsoScaleRatio"/>.</summary>
         private const float MinTorsoScaleRatio = 0.65f;
@@ -31,9 +45,11 @@ namespace YARG.Venue.Instruments
         public static readonly Vector3 DefaultChestToMountOffset = new Vector3(0.09f, -0.36f, 0.225f);
 
         [Header("Hand Palm Reference")]
-        [Tooltip("Wrist-to-middle-knuckle distance of the avatar these anchors were authored against, in meters. " +
+        [Tooltip("Wrist-to-middle-knuckle distance the anchor markers were placed against, in meters. " +
                  "The fret/strum anchors pin the hand bone (the wrist), so an avatar with a longer or shorter palm gets " +
-                 "its hand target shifted back along the palm until the knuckle line lands where this reference one does.")]
+                 "its hand target shifted back along the palm until the knuckle line lands where this reference one does. " +
+                 "This is the authoring proxy's slab length, NOT the avatar's palm: the knuckle line lands at the anchor " +
+                 "plus this distance, so a value larger than the proxy pushes the fingers past the fretboard.")]
         public float ReferencePalmLength = DefaultReferencePalmLength;
 
         /// <summary>

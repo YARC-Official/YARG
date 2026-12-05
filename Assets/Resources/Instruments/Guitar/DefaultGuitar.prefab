@@ -25,7 +25,7 @@ Transform:
   m_GameObject: {fileID: 21351334996865683}
   serializedVersion: 2
   m_LocalRotation: {x: -0.000000056515127, y: 0.9063078, z: -0.0000000022020898, w: -0.42261833}
-  m_LocalPosition: {x: 0.039, y: 0.096, z: 0.033}
+  m_LocalPosition: {x: 0.039, y: 0.067, z: 0.033}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -155,7 +155,7 @@ Transform:
   m_GameObject: {fileID: 5571280384989887574}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.273, y: -0.105, z: 0.173}
+  m_LocalPosition: {x: 0.273, y: -0.073, z: 0.173}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -289,7 +289,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 5287b2ff14e01b541a404d33e014983c, type: 3}
       propertyPath: m_Name
-      value: electric_guitar
+      value: DefaultGuitar
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

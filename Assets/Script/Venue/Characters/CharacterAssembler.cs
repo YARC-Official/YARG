@@ -25,6 +25,11 @@ namespace YARG.Venue.Characters
         /// </summary>
         private const float MIN_REACH_SHRINK = 0.75f;
 
+        private const string VENUE_LAYER_NAME = "Venue";
+
+        /// <summary>The layer the menu camera leaves out, so only a preview camera draws a preview assembly.</summary>
+        public const string PREVIEW_LAYER_NAME = "Settings Preview";
+
         /// <summary>
         /// Assembles a custom character prefab into a venue band slot: instantiate, role assignment,
         /// T-pose calibration, default controller, instrument mount, settled-pose reach scaling,
@@ -60,7 +65,45 @@ namespace YARG.Venue.Characters
             }
 
             var instance = InstantiateIntoSlot(characterPrefab, slot);
+            return AssembleInstance(instance, slot.Type, instrumentPrefabOverride, forceDefaultAnimations: false,
+                layerName: VENUE_LAYER_NAME);
+        }
 
+        /// <summary>
+        /// Assembles a character for a menu preview: no venue slot, the character is parented as-is and always runs on
+        /// the default controller so it can hold the instrument. The caller owns the returned instance.
+        /// </summary>
+        /// <returns>The live assembled instance, or null when the character is unusable.</returns>
+        public static VenueCharacter AssembleForPreview(GameObject characterPrefab, Transform parent,
+            VenueCharacter.CharacterType role, GameObject instrumentPrefabOverride = null)
+        {
+            if (characterPrefab == null || parent == null)
+            {
+                return null;
+            }
+
+            var prefabCharacter = FindCharacter(characterPrefab);
+            if (prefabCharacter == null)
+            {
+                YargLogger.LogError($"Custom character {characterPrefab.name} has no VenueCharacter component");
+                return null;
+            }
+
+            if (CharacterAnimationDefaults.LoadController(role, CharacterAnimationDefaults.GENRE, out _) == null)
+            {
+                YargLogger.LogDebug($"No default animation controller exists for {role}");
+                return null;
+            }
+
+            var instance = Object.Instantiate(characterPrefab, parent);
+            instance.SetActive(true);
+            return AssembleInstance(instance, role, instrumentPrefabOverride, forceDefaultAnimations: true,
+                layerName: PREVIEW_LAYER_NAME);
+        }
+
+        private static VenueCharacter AssembleInstance(GameObject instance, VenueCharacter.CharacterType type,
+            GameObject instrumentPrefabOverride, bool forceDefaultAnimations, string layerName)
+        {
             var character = FindCharacter(instance);
             if (character == null)
             {
@@ -72,33 +115,37 @@ namespace YARG.Venue.Characters
             instance = UnpackWrapperInstance(instance, character);
 
             var vrmCharacter = character as VRMCharacter;
-            if (vrmCharacter != null && vrmCharacter.UseCustomAnimations && vrmCharacter.Type != slot.Type)
+            if (vrmCharacter != null && vrmCharacter.UseCustomAnimations &&
+                (forceDefaultAnimations || vrmCharacter.Type != type))
             {
-                // Clear custom animations when using non-native role
+                // Clear custom animations when using a non-native role, or when the preview must mount an instrument
                 vrmCharacter.UseCustomAnimations = false;
                 YargLogger.LogDebug(
-                    $"Demoting custom-animated character '{character.name}' from {character.Type} to the {slot.Type} slot");
+                    $"Demoting custom-animated character '{character.name}' from {character.Type} to the {type} slot");
             }
 
-            if (UsesCustomAnimations(character, slot.Type))
+            if (!forceDefaultAnimations && UsesCustomAnimations(character, type))
             {
                 SetCustomGenreSpecificAnimator(vrmCharacter);
-                SetVenueLayer(character);
+                SetLayer(character, layerName);
                 return character;
             }
 
-            character.Type = slot.Type;
+            character.Type = type;
 
             // T-pose calibration has to be captured before the controller swap starts playing anything
             var rig = AttachRigController(character);
-            if (rig == null)
+            if (rig == null && !forceDefaultAnimations)
             {
                 return DestroyInstance(instance);
             }
 
-            CharacterAnimationDefaults.Load(instance, CharacterAnimationDefaults.GENRE);
+            if (rig != null)
+            {
+                CharacterAnimationDefaults.Load(instance, CharacterAnimationDefaults.GENRE);
+            }
 
-            var mountedAnchors = MountInstrument(character, rig, slot.Type, instrumentPrefabOverride);
+            var mountedAnchors = rig != null ? MountInstrument(character, rig, type, instrumentPrefabOverride) : null;
 
             // Animators evaluate after Update, so without posing here the first frame would show the bind pose
             PoseBody(character);
@@ -108,15 +155,15 @@ namespace YARG.Venue.Characters
                 rig.RealignMountedInstruments();
 
                 // Only the settled animated pose is authoritative for reach: measuring the bind pose over-shrinks
-                ApplyReachScale(character, rig, mountedAnchors, slot.Type);
+                ApplyReachScale(character, rig, mountedAnchors, type);
 
                 rig.ReparentInstrumentToBone(mountedAnchors.transform, HumanBodyBones.Hips, rebuild: false);
             }
 
             // The one and only graph bind, now that every transform the rig records is in its final parent
-            rig.BuildRig();
+            rig?.BuildRig();
 
-            SetVenueLayer(character);
+            SetLayer(character, layerName);
             return character;
         }
 
@@ -219,9 +266,9 @@ namespace YARG.Venue.Characters
         private static CharacterRigController AttachRigController(VenueCharacter character)
         {
             var animator = character.GetComponent<Animator>();
-            if (animator == null)
+            if (animator == null || !animator.isHuman)
             {
-                YargLogger.LogError($"Custom character '{character.name}' has no Animator; cannot build its rig");
+                YargLogger.LogError($"Custom character '{character.name}' has no humanoid Animator; cannot build its rig");
                 return null;
             }
 
@@ -309,7 +356,7 @@ namespace YARG.Venue.Characters
             }
 
             var animator = character.GetComponent<Animator>();
-            if (GuitarInstrumentAnchors.TryComputeDefaultMount(animator, anchors.ReferenceTorsoHeight,
+            if (GuitarInstrumentAnchors.TryComputeDefaultMount(animator, anchors.EffectiveReferenceTorsoHeight,
                     out var mountBone, out _, out var localPosOffset, out var localEulerOffset))
             {
                 rig.MountInstrumentToBone(anchors.transform, anchors.MountPoint, mountBone, localPosOffset,
@@ -558,9 +605,9 @@ namespace YARG.Venue.Characters
             return true;
         }
 
-        private static void SetVenueLayer(VenueCharacter character)
+        private static void SetLayer(VenueCharacter character, string layerName)
         {
-            int layer = LayerMask.NameToLayer("Venue");
+            int layer = LayerMask.NameToLayer(layerName);
             if (layer < 0)
             {
                 return;

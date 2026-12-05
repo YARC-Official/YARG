@@ -19,6 +19,7 @@ using YARG.Helpers.Extensions;
 using YARG.Settings;
 using YARG.Venue;
 using YARG.Venue.Characters;
+using YARG.Venue.Instruments;
 using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Player;
@@ -79,6 +80,9 @@ namespace YARG.Gameplay
         private AssetBundle _characterBundle;
 
         private BundleBackgroundManager _bundleBackgroundManager;
+
+        // Null until the venue's BundleBackgroundManager exists: custom instruments register their bundles with it
+        private CustomInstrumentResolver _customInstrumentResolver;
 
 #if UNITY_EDITOR
         private          bool             _usingEditorVenue;
@@ -630,6 +634,10 @@ namespace YARG.Gameplay
             bundleBackgroundManager.LimitVenueLights(bgInstance);
 
             _bundleBackgroundManager = bundleBackgroundManager;
+            _customInstrumentResolver = new CustomInstrumentResolver(
+                bundleBackgroundManager.InstrumentBundles,
+                bundleBackgroundManager.ShaderBundles,
+                _handles);
 
             // Position venue as close to origin as conveniently possible
             SetYargroundOrigin(bgInstance);
@@ -1178,8 +1186,9 @@ namespace YARG.Gameplay
         private async UniTask<HashSet<VenueCharacter.CharacterType>> LoadCharacters(GameObject venueRoot,
             string vocalHint, VocalGender vocalGender)
         {
-            // Don't let a previous song's character leak into this song's replay
+            // Don't let a previous song's character or instrument leak into this song's replay
             ResetUsedCharacters();
+            ResetUsedInstruments();
 
             var customSlots = new HashSet<VenueCharacter.CharacterType>();
             var bundlePrefabCache = new Dictionary<string, GameObject>();
@@ -1206,7 +1215,11 @@ namespace YARG.Gameplay
                     continue;
                 }
 
-                if (LoadCharacterForSlot(venueRoot, slot, characterPrefab) == null)
+                var prefabCharacter = CharacterAssembler.FindCharacter(characterPrefab);
+                var (instrumentPrefab, instrumentInfo) = await ResolveInstrument(slotType, prefabCharacter);
+
+                var newCharacter = LoadCharacterForSlot(venueRoot, slot, characterPrefab, instrumentPrefab);
+                if (newCharacter == null)
                 {
                     continue;
                 }
@@ -1217,15 +1230,60 @@ namespace YARG.Gameplay
                 {
                     RecordUsedCharacter(slotType, characterInfo);
                 }
+
+                // Only a custom instrument that actually mounted belongs in the replay record
+                if (instrumentInfo != null &&
+                    newCharacter.GetComponentsInChildren<InstrumentAnchors>(true).Length > 0)
+                {
+                    RecordUsedInstrument(slotType, instrumentInfo.Value);
+                }
             }
 
             return customSlots;
         }
 
-        private VenueCharacter LoadCharacterForSlot(GameObject venueRoot, VenueCharacter existingSlot,
-            GameObject characterPrefab)
+        /// <summary>
+        /// The instrument a slot should mount: the custom one that applies, else the remote default, else the shipped
+        /// Resources prefab (null, which makes the assembler load it itself).
+        /// </summary>
+        private async UniTask<(GameObject Prefab, CustomInstrumentInfo? Info)> ResolveInstrument(
+            VenueCharacter.CharacterType slotType, VenueCharacter characterPrefab)
         {
-            var newCharacter = CharacterAssembler.Assemble(characterPrefab, existingSlot);
+            if (slotType is not (VenueCharacter.CharacterType.Guitar or VenueCharacter.CharacterType.Bass
+                or VenueCharacter.CharacterType.Vocals))
+            {
+                return (null, null);
+            }
+
+            // A custom-animated character keeps its own clips and never mounts an instrument
+            if (characterPrefab is VRMCharacter { UseCustomAnimations: true } vrm && vrm.Type == slotType)
+            {
+                return (null, null);
+            }
+
+            if (_customInstrumentResolver != null &&
+                await _customInstrumentResolver.ResolveAsync(slotType, characterPrefab) is { } resolution)
+            {
+                return (resolution.Prefab, resolution.Info);
+            }
+
+            return (await GetDefaultInstrumentPrefabAsync(slotType), null);
+        }
+
+        /// <summary>
+        /// The instrument a slot falls back to when nothing custom applies: the remote default first, then the shipped
+        /// Resources prefab.
+        /// </summary>
+        private async UniTask<GameObject> GetDefaultInstrumentPrefabAsync(VenueCharacter.CharacterType role)
+        {
+            var remote = await InstrumentRegistry.GetRemoteDefaultPrefabAsync(role, _handles);
+            return remote != null ? remote : InstrumentRegistry.GetShippedDefaultPrefab(role);
+        }
+
+        private VenueCharacter LoadCharacterForSlot(GameObject venueRoot, VenueCharacter existingSlot,
+            GameObject characterPrefab, GameObject instrumentPrefab)
+        {
+            var newCharacter = CharacterAssembler.Assemble(characterPrefab, existingSlot, instrumentPrefab);
             if (newCharacter == null)
             {
                 return null;
@@ -1283,6 +1341,19 @@ namespace YARG.Gameplay
                 : (null, null);
         }
 
+        private void ResetUsedInstruments()
+        {
+            foreach (var player in GameManager.YargPlayers)
+            {
+                if (player.IsReplay)
+                {
+                    continue;
+                }
+
+                ProfileCustomization.SetUsedInstrument(player.Profile, null);
+            }
+        }
+
         private void ResetUsedCharacters()
         {
             foreach (var player in GameManager.YargPlayers)
@@ -1309,6 +1380,22 @@ namespace YARG.Gameplay
                 if (ProfileCustomization.GetSlotForInstrument(player.Profile.CurrentInstrument) == slotType)
                 {
                     ProfileCustomization.SetUsedCharacter(player.Profile, characterInfo);
+                }
+            }
+        }
+
+        private void RecordUsedInstrument(VenueCharacter.CharacterType slotType, CustomInstrumentInfo instrumentInfo)
+        {
+            foreach (var player in ProfileCustomization.GetAssignablePlayers(GameManager.YargPlayers))
+            {
+                if (player.IsReplay)
+                {
+                    continue;
+                }
+
+                if (ProfileCustomization.GetSlotForInstrument(player.Profile.CurrentInstrument) == slotType)
+                {
+                    ProfileCustomization.SetUsedInstrument(player.Profile, instrumentInfo);
                 }
             }
         }

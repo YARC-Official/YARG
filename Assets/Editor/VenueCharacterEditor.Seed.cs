@@ -139,13 +139,13 @@ namespace YARG.Editor
                 case InstrumentAttachSlot.Guitar:
                 case InstrumentAttachSlot.Bass:
                 {
-                    float referenceTorsoHeight = 0.35f;
+                    float referenceTorsoHeight = GuitarInstrumentAnchors.DefaultReferenceTorsoHeight;
                     if (AttachPointPreviewSession.TryResolvePreviewPrefab(slot, out var prefab))
                     {
                         var guitarAnchors = prefab.GetComponent<GuitarInstrumentAnchors>();
-                        if (guitarAnchors != null && guitarAnchors.ReferenceTorsoHeight > 0f)
+                        if (guitarAnchors != null)
                         {
-                            referenceTorsoHeight = guitarAnchors.ReferenceTorsoHeight;
+                            referenceTorsoHeight = guitarAnchors.EffectiveReferenceTorsoHeight;
                         }
                     }
 
