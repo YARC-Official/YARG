@@ -1,6 +1,7 @@
 using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UniRx;
 using YARG.Core;
 using YARG.Core.Chart;
@@ -503,15 +504,18 @@ namespace YARG.Song
                 return _sortTitles;
             }
 
-            var player = GetFirstNonBotPlayer();
+            var profiles = PlayerContainer.Players
+                .Where(player => !player.Profile.IsBot)
+                .Select(player => player.Profile)
+                .ToArray();
 
-            if (player == null)
+            if (profiles.Length == 0)
             {
                 // This case should have been caught above, but just in case
                 return _sortTitles;
             }
 
-            YargProfile profile = player.Profile;
+            YargProfile profile = profiles[0];
             Instrument instrument = profile.CurrentInstrument;
             var drumInstruments = MidiDrumkitHelper.GetInstruments(profile.GameMode);
             var vocalPreference = ScoreContainer.GetRequestedVocalChartSelection();
@@ -519,7 +523,7 @@ namespace YARG.Song
                 ? new AggregateDrumsIntensityComparer(drumInstruments)
                 : GetSortIntensityComparer(instrument, vocalPreference);
 
-            var counts = ScoreContainer.GetPlayedSongsForUserByPlaycount(player.Profile, SortOrdering.Descending);
+            var counts = ScoreContainer.GetPlayedSongsForUsersByPlaycount(profiles, SortOrdering.Descending);
             var categorySongs = new SortedDictionary<int, List<SongEntry>>(
                 Comparer<int>.Create((left, right) => right.CompareTo(left)));
             foreach ((SongEntry song, int count) in counts)

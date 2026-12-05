@@ -779,30 +779,36 @@ namespace YARG.Scores
             }
         }
 
-        // this is the same as GetMostPlayedSongs, but is limited to the one profile and returns the entire list
-        public static Dictionary<SongEntry,int> GetPlayedSongsForUserByPlaycount(YargProfile profile, SortOrdering ordering)
+        // This is the same as GetMostPlayedSongs, but is limited to the given profiles and returns the entire list.
+        public static Dictionary<SongEntry,int> GetPlayedSongsForUsersByPlaycount(
+            IReadOnlyList<YargProfile> profiles, SortOrdering ordering)
         {
             try
             {
                 var songPlays = new Dictionary<SongEntry, int>();
 
-                var mostPlayed = _db.QueryPlayerMostPlayedSongs(profile, ordering);
-                bool isCooperativeVocal = profile.CurrentInstrument == Instrument.PartyVocals;
                 var vocalPreference = GetRequestedVocalChartSelection();
-                foreach (var record in mostPlayed)
+                bool hasPartyVocals = profiles.Any(profile => profile.CurrentInstrument == Instrument.PartyVocals);
+                var selections = hasPartyVocals
+                    ? new[] { VocalChartSelection.Solo, VocalChartSelection.Harmonies }
+                    : new[] { vocalPreference };
+                foreach (var selection in selections)
                 {
-                    var hash = HashWrapper.Create(record.SongChecksum);
-                    if (SongContainer.SongsByHash.TryGetValue(hash, out var list))
+                    var mostPlayed = _db.QueryPlayersMostPlayedSongs(profiles, ordering, selection);
+                    foreach (var record in mostPlayed)
                     {
-                        var plays = record.Count;
-                        foreach (var song in list)
+                        var hash = HashWrapper.Create(record.SongChecksum);
+                        if (!SongContainer.SongsByHash.TryGetValue(hash, out var songs))
+                            continue;
+
+                        foreach (var song in songs)
                         {
-                            if (isCooperativeVocal &&
-                                (!VocalChartSelector.TryResolve(song, vocalPreference, out var selected) ||
-                                 record.VocalChartSelection != selected))
+                            var effectiveSelection = VocalChartSelector.TryResolve(song, vocalPreference, out var selected)
+                                ? selected : vocalPreference;
+                            if (hasPartyVocals && selection != effectiveSelection)
                                 continue;
 
-                            songPlays[song] = plays;
+                            songPlays[song] = record.Count;
                         }
                     }
                 }
