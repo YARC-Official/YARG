@@ -1,12 +1,13 @@
 using System;
 using Newtonsoft.Json.Linq;
 using YARG.Core.Logging;
+using YARG.Scores;
 
 namespace YARG.Settings
 {
     internal static class SettingsMigration
     {
-        internal const int CURRENT_SETTINGS_SCHEMA_VERSION = 1;
+        internal const int CURRENT_SETTINGS_SCHEMA_VERSION = 5;
 
         private const string SETTINGS_SCHEMA_VERSION_PROPERTY = "SettingsSchemaVersion";
         private const string LEGACY_CROWD_FX_SETTING = "UseCrowdFx";
@@ -54,6 +55,21 @@ namespace YARG.Settings
                         MigrateSettingsV0ToV1(settings);
                         version = 1;
                         break;
+                    case 1:
+                        MigrateHighScoreDisplay(settings);
+                        MigrateHighScoreHistory(settings);
+                        version = 2;
+                        break;
+                    // Schema versions 2 through 4 were used by prerelease builds of the
+                    // score-context changes. Re-run the idempotent migration so settings
+                    // from any of those builds remain writable after updating.
+                    case 2:
+                    case 3:
+                    case 4:
+                        MigrateHighScoreDisplay(settings);
+                        MigrateHighScoreHistory(settings);
+                        version++;
+                        break;
                     default:
                         canSave = false;
                         YargLogger.LogFormatWarning(
@@ -94,6 +110,48 @@ namespace YARG.Settings
         private static void MigrateSettingsV0ToV1(JObject settings)
         {
             MigrateLegacyCrowdSettings(settings);
+        }
+
+        private static void MigrateHighScoreDisplay(JObject settings)
+        {
+            const string legacySetting = "HighScoreInfo";
+            if (settings.TryGetValue(legacySetting, out var token) &&
+                (token.Type is JTokenType.Integer or JTokenType.String) &&
+                Enum.TryParse<LegacyHighScoreDisplay>(token.ToString(), true, out var mode) &&
+                Enum.IsDefined(typeof(LegacyHighScoreDisplay), mode))
+            {
+                SetIfMissing(settings, nameof(SettingsManager.SettingContainer.ShowHighScorePercent), true);
+                SetIfMissing(settings, nameof(SettingsManager.SettingContainer.ShowHighScore), mode == LegacyHighScoreDisplay.Score);
+                SetIfMissing(settings, nameof(SettingsManager.SettingContainer.ShowHighScoreStars), mode == LegacyHighScoreDisplay.Stars);
+            }
+
+            settings.Remove(legacySetting);
+        }
+
+        private static void MigrateHighScoreHistory(JObject settings)
+        {
+            const string legacySetting = "HighScoreHistory";
+            if (settings.TryGetValue(legacySetting, out var token) &&
+                (token.Type is JTokenType.Integer or JTokenType.String) &&
+                Enum.TryParse<HighScoreHistoryMode>(token.ToString(), true, out var mode) &&
+                Enum.IsDefined(typeof(HighScoreHistoryMode), mode))
+            {
+                const string criteria = nameof(SettingsManager.SettingContainer.BestPlayBy);
+                const string searchArea = nameof(SettingsManager.SettingContainer.BestPlayFrom);
+                if (!settings.ContainsKey(criteria))
+                    settings[criteria] = (int) mode / 3;
+                if (!settings.ContainsKey(searchArea))
+                    settings[searchArea] = (int) mode % 3;
+            }
+
+            settings.Remove(legacySetting);
+        }
+
+        private enum LegacyHighScoreDisplay
+        {
+            Stars = 0,
+            Score = 1,
+            Off = 2,
         }
 
         private static void MigrateLegacyCrowdSettings(JObject settings)
