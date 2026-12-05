@@ -82,6 +82,7 @@ namespace YARG.Settings
                 nameof(Settings.ShowHighScoreStars),
                 nameof(Settings.BestPlayBy),
                 nameof(Settings.BestPlayFrom),
+                nameof(Settings.PerEngineHighScores),
                 nameof(Settings.ShowPercentDecimals),
                 new HeaderMetadata("SortingAndFiltering"),
                 nameof(Settings.MaxSongRating),
