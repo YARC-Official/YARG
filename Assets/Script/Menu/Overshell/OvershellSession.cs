@@ -27,18 +27,16 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// Whether the band can start the song, and what the footer and Confirm prompt show.
+    /// Whether the band can start the song, and what the Confirm prompt shows.
     /// </summary>
     internal readonly struct BandStatus
     {
         public readonly bool IsEveryoneReady;
-        public readonly bool IsNobodyPlaying;
         public readonly bool IsGreenDisabled;
 
-        public BandStatus(bool isEveryoneReady, bool isNobodyPlaying, bool isGreenDisabled)
+        public BandStatus(bool isEveryoneReady, bool isGreenDisabled)
         {
             IsEveryoneReady = isEveryoneReady;
-            IsNobodyPlaying = isNobodyPlaying;
             IsGreenDisabled = isGreenDisabled;
         }
     }
@@ -130,7 +128,14 @@ namespace YARG.Menu.Overshell
 
             _mode = SessionMode.Closed;
             _pendingJoins.Clear();
-            _joiner.CancelAll();
+            foreach (var card in _seats)
+            {
+                if (card != null && card.IsJoining)
+                {
+                    _joiner.CancelJoin(card);
+                }
+            }
+
             _seats.Clear();
             FocusedCard = null;
         }
@@ -171,7 +176,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in cancelled)
             {
-                _joiner.CancelJoin(card.Player);
+                _joiner.CancelJoin(card);
                 Unseat(card);
             }
 
@@ -330,9 +335,15 @@ namespace YARG.Menu.Overshell
                     break;
                 }
 
-                if (!PlayerContainer.IsControllerTaken(device) && _joiner.TryJoinWithDevice(device, out var player))
+                if (PlayerContainer.IsControllerTaken(device))
                 {
-                    AddSeat(new CardModel(player, CardPhase.Joining));
+                    continue;
+                }
+
+                var card = _joiner.JoinWithDevice(device);
+                if (card != null)
+                {
+                    AddSeat(card);
                     anyJoined = true;
                 }
             }
@@ -410,30 +421,25 @@ namespace YARG.Menu.Overshell
                 .ThenByDescending(p => p.LastUsed)
                 .FirstOrDefault();
 
-            bool joined = freeProfile == null
-                ? _joiner.TryJoinTemporary(device: null, out var player)
-                : _joiner.TryJoinWithoutDevice(freeProfile, out player);
-            if (!joined)
+            var card = freeProfile == null
+                ? _joiner.JoinWithNewProfile()
+                : _joiner.JoinWithoutDevice(freeProfile);
+            if (card == null)
             {
                 return;
             }
 
-            var card = new CardModel(player, CardPhase.Joining);
             FocusedCard ??= card;
             _seats[seatIndex] = card;
             SyncSeating(SeatingChange.Joined);
         }
 
         public IEnumerable<YargProfile> ChoosableProfiles =>
-            PlayerContainer.Profiles.Where(profile => !_joiner.IsTemporaryProfile(profile));
+            PlayerContainer.Profiles.Where(profile => !_seats.Exists(card => card?.Join.CreatedProfile == profile));
 
         public bool ChooseProfile(CardModel card, YargProfile profile)
         {
-            if (profile == card.Player.Profile)
-            {
-                _joiner.ForgetJoin(card.Player);
-            }
-            else if (!TrySwapProfile(card, profile))
+            if (profile != card.Player.Profile && !TrySwapProfile(card, profile))
             {
                 return false;
             }
@@ -465,7 +471,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = new CardModel(player, CardPhase.Playing);
+            var card = new CardModel(player);
             InitializeCardForMode(card);
             AddSeat(card);
             SyncSeating(SeatingChange.Added);
@@ -580,7 +586,6 @@ namespace YARG.Menu.Overshell
 
             return new BandStatus(
                 isEveryoneReady: allDecided && anyReady,
-                isNobodyPlaying: allDecided && !anyReady,
                 isGreenDisabled: !anyConfirmable);
         }
 
@@ -594,7 +599,7 @@ namespace YARG.Menu.Overshell
             var cards = new List<CardModel>(PlayerContainer.Players.Count);
             foreach (var player in PlayerContainer.Players)
             {
-                cards.Add(new CardModel(player, CardPhase.Playing));
+                cards.Add(new CardModel(player));
             }
 
             _seats.Clear();
@@ -630,9 +635,8 @@ namespace YARG.Menu.Overshell
                 VacateCard(holder);
             }
 
-            if (_joiner.TrySwapJoiningProfile(card.Player, profile, out var player))
+            if (_joiner.TrySwapProfile(card, profile))
             {
-                card.Player = player;
                 return true;
             }
 
@@ -648,10 +652,8 @@ namespace YARG.Menu.Overshell
             var device = controllers.Count > 0 ? controllers[0] : null;
             ReleasePlayer(card);
 
-            if (!isBot && _joiner.TryJoinTemporary(device, out var tempPlayer))
+            if (!isBot && _joiner.TryRejoinWithNewProfile(card, device))
             {
-                card.Player = tempPlayer;
-                card.Reset(CardReadiness.Open, CardPhase.Joining);
                 CardChanged?.Invoke(card);
                 return;
             }
@@ -663,7 +665,7 @@ namespace YARG.Menu.Overshell
         {
             if (card.IsJoining)
             {
-                _joiner.CancelJoin(card.Player);
+                _joiner.CancelJoin(card);
             }
             else
             {
@@ -816,17 +818,8 @@ namespace YARG.Menu.Overshell
                     FocusedCard = NearestCard(index + 1, 1) ?? NearestCard(index - 1, -1);
                 }
 
-                if (OccupiedCount - 1 < MIN_SEATS)
-                {
-                    _seats[index] = null;
-                }
-                else
-                {
-                    _seats.RemoveAt(index);
-                }
+                _seats[index] = null;
             }
-
-            _joiner.ForgetJoin(card.Player);
         }
 
         private void CollectOptions(CardModel card)

@@ -16,9 +16,9 @@ namespace YARG.ContentBrowser.CharacterSelect
         // as we do not yet have necessary animations or instruments for other types.
         private static readonly VenueCharacter.CharacterType[] Slots =
         {
-            // VenueCharacter.CharacterType.Guitar,
+            VenueCharacter.CharacterType.Guitar,
             VenueCharacter.CharacterType.Vocals,
-            // VenueCharacter.CharacterType.Bass,
+            VenueCharacter.CharacterType.Bass,
         };
 
         [SerializeField]

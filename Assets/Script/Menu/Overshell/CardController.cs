@@ -246,7 +246,7 @@ namespace YARG.Menu.Overshell
                 Model.Readiness = CardReadiness.Open;
             }
 
-            Rebuild();
+            RebuildFromCurrentTop();
             _session.NotifyBandStatusChanged();
         }
 
@@ -272,14 +272,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (_session.IsEverywhere)
-            {
-                RebuildFromCurrentTop();
-            }
-            else
-            {
-                Rebuild();
-            }
+            RebuildFromCurrentTop();
         }
 
         private void ToggleReady()
@@ -304,7 +297,7 @@ namespace YARG.Menu.Overshell
         {
             float topEdge = View.TopEdge;
             Rebuild();
-            View.RiseFromTopEdge(topEdge);
+            View.AnimateFromTopEdge(topEdge);
         }
 
         private bool StopEditing()
@@ -734,7 +727,7 @@ namespace YARG.Menu.Overshell
                     picked: () =>
                     {
                         _session.PickInstrument(Model, instrument);
-                        Rebuild();
+                        RebuildFromCurrentTop();
                     },
                     height: CardView.TWO_LINE_ROW_HEIGHT);
                 if (instrument == profile.CurrentInstrument && !isFirstScreen)
@@ -749,7 +742,7 @@ namespace YARG.Menu.Overshell
             }
 
             View.AddLabel(
-                text: Localize.Key("Menu.DifficultySelect.Band.NoPlayableInstruments"),
+                text: PlayerSelectionRules.GetNoPlayableInstrumentsText(Model.Player),
                 wrapText: true,
                 height: CardView.TWO_LINE_ROW_HEIGHT);
             if (isFirstScreen)
@@ -894,7 +887,6 @@ namespace YARG.Menu.Overshell
         private void BuildSettings()
         {
             var profile = Model.Player.Profile;
-            AddSettingRow(CardScreen.InputMode);
 
             if (profile.GameMode != GameMode.Vocals)
             {
@@ -914,35 +906,40 @@ namespace YARG.Menu.Overshell
                     max: ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX);
             }
 
-            var seen = new HashSet<string>();
+            var available = new HashSet<string>();
             foreach (var mode in new[] { GameMode.Vocals, profile.GameMode })
             {
                 foreach (var (setting, _) in mode.PossibleProfileSettings(new()))
                 {
                     bool irrelevantForBot = profile.IsBot && ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(setting);
-                    if (!seen.Add(setting) || irrelevantForBot)
+                    if (!irrelevantForBot)
                     {
-                        continue;
-                    }
-
-                    switch (setting)
-                    {
-                        case ProfileSettingStrings.ENGINE_PRESET:
-                            AddSettingRow(CardScreen.EnginePreset);
-                            break;
-                        case ProfileSettingStrings.THEME_SELECT:
-                            AddSettingRow(CardScreen.NoteTheme);
-                            break;
-                        case ProfileSettingStrings.HIGHWAY_PRESET:
-                            AddSettingRow(CardScreen.HighwayPreset);
-                            break;
-                        case ProfileSettingStrings.MENU_CONTROL:
-                            AddMenuControlToggle(profile);
-                            break;
+                        available.Add(setting);
                     }
                 }
             }
 
+            if (available.Contains(ProfileSettingStrings.ENGINE_PRESET))
+            {
+                AddSettingRow(CardScreen.EnginePreset);
+            }
+
+            if (available.Contains(ProfileSettingStrings.HIGHWAY_PRESET))
+            {
+                AddSettingRow(CardScreen.HighwayPreset);
+            }
+
+            if (available.Contains(ProfileSettingStrings.THEME_SELECT))
+            {
+                AddSettingRow(CardScreen.NoteTheme);
+            }
+
+            if (available.Contains(ProfileSettingStrings.MENU_CONTROL))
+            {
+                AddMenuControlToggle(profile);
+            }
+
+            AddSettingRow(CardScreen.InputMode);
             AddDoneRow();
         }
 

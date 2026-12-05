@@ -509,6 +509,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.MenuObject
   <Menu>k__BackingField: 9
   <HideBelow>k__BackingField: 1
+  <SupportsOvershell>k__BackingField: 1
 --- !u!223 &6917271421644407112
 Canvas:
   m_ObjectHideFlags: 0

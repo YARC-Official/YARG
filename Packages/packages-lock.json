@@ -394,7 +394,7 @@
       "dependencies": {
         "com.unity.inputsystem": "1.0.1"
       },
-      "hash": "3608bb1e7477188320aa43921cc33e365c6018f4"
+      "hash": "d2feae1e2c7a2664c516c259f0f07323f9a0168c"
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",

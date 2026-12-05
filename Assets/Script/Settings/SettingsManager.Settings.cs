@@ -116,6 +116,17 @@ namespace YARG.Settings
         Addressable
     }
 
+    public enum CustomInstrumentSource
+    {
+        // None means "the user did not specify a custom instrument"
+        None,
+        // Downloaded by the launcher, under the launcher's downloaded instruments folder
+        LauncherFile,
+        // A package chosen by the user from disk
+        LocalFile,
+        Addressable
+    }
+
     public enum ReverbMode
     {
         Performance = 0,
@@ -162,6 +173,39 @@ namespace YARG.Settings
         }
 
         public static bool operator != (CustomCharacterInfo left, CustomCharacterInfo right)
+        {
+            return !left.Equals(right);
+        }
+    }
+
+    public struct CustomInstrumentInfo : IEquatable<CustomInstrumentInfo>
+    {
+        public CustomInstrumentSource Source;
+        public string                 Identifier;
+
+        public bool Equals(CustomInstrumentInfo other)
+        {
+            return Source == other.Source && Identifier == other.Identifier;
+        }
+
+#nullable enable
+        public override bool Equals(object? obj)
+#nullable disable
+        {
+            return obj is CustomInstrumentInfo other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Source, Identifier);
+        }
+
+        public static bool operator == (CustomInstrumentInfo left, CustomInstrumentInfo right)
+        {
+            return left.Equals(right);
+        }
+
+        public static bool operator != (CustomInstrumentInfo left, CustomInstrumentInfo right)
         {
             return !left.Equals(right);
         }
@@ -254,6 +298,8 @@ namespace YARG.Settings
             // and we want to enforce the constraint that kind be unique
             public Dictionary<CharacterType,CustomCharacterInfo> CustomCharacters = new();
             public List<CustomCharacterInfo> HiddenCharacters = new();
+
+            public Dictionary<CharacterType,CustomInstrumentInfo> CustomInstruments = new();
 
             public VenueSelectionInfo PinnedVenue;
             public List<VenueSelectionInfo> HiddenVenues = new();

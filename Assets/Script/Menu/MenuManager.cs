@@ -28,6 +28,7 @@ namespace YARG.Menu
             Career,
             GameModes,
             VenueSelect,
+            InstrumentSelect,
         }
 
         /// <summary>
@@ -41,6 +42,7 @@ namespace YARG.Menu
             Menu.Content,
             Menu.Career,
             Menu.VenueSelect,
+            Menu.InstrumentSelect,
         };
 
         /// <summary>

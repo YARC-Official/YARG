@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.IO;
 using YARG.Gameplay;
+using YARG.Venue.Instruments;
 using YARG.Venue.VenueCamera;
 
 #if UNITY_EDITOR
@@ -26,6 +27,7 @@ namespace YARG.Venue
         public AssetBundle       Bundle        { get; set; }
         public List<AssetBundle> ShaderBundles { get; set; } = new();
         public List<AssetBundle> CharacterBundles { get; set; } = new();
+        public List<InstrumentBundle> InstrumentBundles { get; set; } = new();
 
         // A packaged venue's bundle reads out of this buffer, so the buffer has to outlive the unload
         public FixedArray<byte> BundleSection { get; set; }
@@ -97,6 +99,16 @@ namespace YARG.Venue
                 }
 
                 CharacterBundles.Clear();
+            }
+
+            if (InstrumentBundles.Count > 0)
+            {
+                foreach (var bundle in InstrumentBundles)
+                {
+                    bundle?.Dispose();
+                }
+
+                InstrumentBundles.Clear();
             }
         }
 

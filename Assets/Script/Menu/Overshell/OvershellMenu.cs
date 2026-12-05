@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using DG.Tweening;
-using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Input;
 using YARG.Core.Song;
+using YARG.Helpers;
 using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
@@ -27,8 +27,6 @@ namespace YARG.Menu.Overshell
         private OvershellStrip _strip;
 
         [Header("Footer")]
-        [SerializeField]
-        private TextMeshProUGUI _footer;
         [SerializeField]
         private RectTransform _footerBackground;
 
@@ -80,7 +78,6 @@ namespace YARG.Menu.Overshell
 
             _strip.Show(ringTemplate);
             SetHelpBarOffset(true);
-            ShowFooter();
             _session.OpenForSong(songs, currentSong, isCareer);
             Subscribe();
         }
@@ -89,7 +86,6 @@ namespace YARG.Menu.Overshell
         {
             _strip.Show(ringTemplate: null);
             SetHelpBarOffset(true);
-            HideFooter();
             _session.OpenEverywhere();
             Subscribe();
         }
@@ -116,7 +112,6 @@ namespace YARG.Menu.Overshell
             _session.Close();
             _strip.Clear();
             SetHelpBarOffset(false);
-            HideFooter();
 
             if (_scheme != null)
             {
@@ -132,16 +127,6 @@ namespace YARG.Menu.Overshell
             {
                 HelpBar.Instance.SetBottomOffset(stripVisible ? JOIN_STRIP_HEIGHT : 0f);
             }
-        }
-
-        private void ShowFooter()
-        {
-            _footer.gameObject.SetActive(true);
-        }
-
-        private void HideFooter()
-        {
-            _footer.gameObject.SetActive(false);
         }
 
         private void Subscribe()
@@ -177,9 +162,6 @@ namespace YARG.Menu.Overshell
             }
 
             var status = _session.GetStatus();
-            _footer.text = status.IsNobodyPlaying
-                ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
-                : string.Empty;
 
             bool greenChanged = _scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
             if (greenChanged && HelpBar.Instance != null)
@@ -307,7 +289,12 @@ namespace YARG.Menu.Overshell
 
         private bool OnUnclaimedDevicePressed(InputDevice device)
         {
-            _session.QueuePendingJoin(device);
+            var joinableDevice = MidiPortHelper.GetJoinableDevice(device);
+            if (joinableDevice != null)
+            {
+                _session.QueuePendingJoin(joinableDevice);
+            }
+
             return false;
         }
 

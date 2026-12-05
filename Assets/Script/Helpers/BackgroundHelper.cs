@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using YARG.Venue;
 using YARG.Venue.Characters;
+using YARG.Venue.Instruments;
 
 #if UNITY_EDITOR || UNITY_STANDALONE_OSX
 using System;
@@ -27,6 +28,7 @@ namespace YARG.Helpers
         public const string BACKGROUND_PREFAB_PATH = "Assets/_Background.prefab";
         public const string GENERIC_PREFAB_PATH = "Assets/_Bundled.prefab";
         public const string CHARACTER_PREFAB_PATH = "Assets/_Character.prefab";
+        public const string INSTRUMENT_PREFAB_PATH = "Assets/_Instrument.prefab";
         public const string BACKGROUND_SHADER_BUNDLE_NAME = "_metal_shaders.bytes";
         public const string CHARACTER_SHADER_BUNDLE_NAME = "_character_metal_shaders.bytes";
         public const string BACKGOUND_OSX_MATERIAL_PREFIX = "_metal_";
@@ -49,6 +51,7 @@ namespace YARG.Helpers
                 ExportType.Character  => "Assets/" + BackgroundHelper.CHARACTER_SHADER_BUNDLE_NAME,
                 ExportType.Background => "Assets/" + BackgroundHelper.BACKGROUND_SHADER_BUNDLE_NAME,
                 ExportType.Generic    => bundle.name + BackgroundHelper.BUNDLE_OSX_SUFFIX,
+                ExportType.Instrument => bundle.name + BackgroundHelper.BUNDLE_OSX_SUFFIX,
                 _                     => throw new ArgumentOutOfRangeException(nameof(type), type, null)
             };
 
@@ -115,6 +118,7 @@ namespace YARG.Helpers
         public enum ExportType
         {
             Character,
+            Instrument,
             Background,
             Generic
         }
@@ -128,6 +132,11 @@ namespace YARG.Helpers
         {
             public byte[] MetadataJson;
             public byte[] PreviewBytes;
+
+            /// <summary>
+            /// Set only when the packaged root was promoted out of a wrapper, which loses its ancestor scale.
+            /// </summary>
+            public Vector3? RootLocalScale;
         }
 
         /// <summary>
@@ -156,6 +165,30 @@ namespace YARG.Helpers
         public static bool TryResolveCharacterRoot(GameObject candidate, out GameObject characterRoot, out string error)
         {
             return TryResolveContentRoot<VenueCharacter>(candidate, "character", out characterRoot, out error);
+        }
+
+        /// <summary>
+        /// Resolves and validates the object an instrument export packages. A candidate whose root carries
+        /// <see cref="InstrumentAnchors"/> is used as-is; otherwise its single <see cref="InstrumentAnchors"/> child is
+        /// promoted. The result is always part of a saved prefab asset, and its anchors are validated with the same
+        /// rules the runtime applies.
+        /// </summary>
+        public static bool TryResolveInstrumentRoot(GameObject candidate, out GameObject instrumentRoot,
+            out string error)
+        {
+            if (!TryResolveContentRoot<InstrumentAnchors>(candidate, "instrument", out instrumentRoot, out error))
+            {
+                return false;
+            }
+
+            var anchors = instrumentRoot.GetComponent<InstrumentAnchors>();
+            if (!InstrumentAnchorValidation.TryValidate(instrumentRoot, anchors.Role, out error))
+            {
+                error = "'" + instrumentRoot.name + "' cannot be exported: " + error;
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -338,6 +371,40 @@ namespace YARG.Helpers
             Export(characterRoot, ExportType.Character, Array.Empty<string>(), path, contentContext);
         }
 
+        /// <summary>
+        /// Validates an instrument prefab and exports it as a .yarginst container.
+        /// </summary>
+        public static void ExportInstrument(GameObject root, string path, string name, string author,
+            string description)
+        {
+            if (!TryResolveInstrumentRoot(root, out var instrumentRoot, out var error))
+            {
+                EditorUtility.DisplayDialog("Export Unsuccessful", error, "OK");
+                return;
+            }
+
+            var anchors = instrumentRoot.GetComponent<InstrumentAnchors>();
+
+            // The container's JSON entry is read without loading the bundle, so the metadata lives here rather than in
+            // the prefab. Keys are the documented lowercase wire format.
+            string json = JsonConvert.SerializeObject(new
+            {
+                format = 1,
+                name = name ?? string.Empty,
+                author = author ?? string.Empty,
+                description = description ?? string.Empty,
+                role = anchors.Role.ToString()
+            });
+
+            var contentContext = new ContentExportContext
+            {
+                MetadataJson = new UTF8Encoding(false).GetBytes(json),
+                RootLocalScale = instrumentRoot.transform.lossyScale
+            };
+
+            Export(instrumentRoot, ExportType.Instrument, Array.Empty<string>(), path, contentContext);
+        }
+
         public static void ExportBackground(GameObject root, string path, string name, string author,
             string description, byte[] previewBytes, bool legacyRawBundle)
         {
@@ -375,9 +442,24 @@ namespace YARG.Helpers
 
         public static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets)
         {
-            string defaultName = type == BackgroundHelper.ExportType.Character ? "character" : "bg";
-            string extension = type == BackgroundHelper.ExportType.Character ? "yargchar" : "yarground";
-            string title = type == BackgroundHelper.ExportType.Character ? "Export Character" : "Export Background";
+            string defaultName = type switch
+            {
+                BackgroundHelper.ExportType.Character  => "character",
+                BackgroundHelper.ExportType.Instrument => "instrument",
+                _                                      => "bg"
+            };
+            string extension = type switch
+            {
+                BackgroundHelper.ExportType.Character  => "yargchar",
+                BackgroundHelper.ExportType.Instrument => "yarginst",
+                _                                      => "yarground"
+            };
+            string title = type switch
+            {
+                BackgroundHelper.ExportType.Character  => "Export Character",
+                BackgroundHelper.ExportType.Instrument => "Export Instrument",
+                _                                      => "Export Background"
+            };
             string path = EditorUtility.SaveFilePanel(title, string.Empty, defaultName, extension);
             Export(root, type, additionalAssets, path);
         }
@@ -441,9 +523,9 @@ namespace YARG.Helpers
                 var shaderAssets = EditorUtility.CollectDependencies(new[] { root })
                     .OfType<Shader>().Select(AssetDatabase.GetAssetPath);
 
-                // Characters must not collide in Unity's loaded-bundle registry when two exports share a destination
-                // filename; backgrounds and generic bundles keep the filename for compatibility.
-                bool uniqueBundleName = type == ExportType.Character;
+                // Characters and instruments must not collide in Unity's loaded-bundle registry when two exports
+                // share a destination filename; backgrounds and generic bundles keep the filename for compatibility.
+                bool uniqueBundleName = type is ExportType.Character or ExportType.Instrument;
                 var bundleName = uniqueBundleName ? MakeBundleName(Path.GetFileNameWithoutExtension(path)) : fileName;
                 var metalAssetBundleName = bundleName + BUNDLE_OSX_SUFFIX;
 
@@ -484,9 +566,17 @@ namespace YARG.Helpers
 
                 clonedObject = UnityEngine.Object.Instantiate(root.gameObject);
 
+                if (contentContext?.RootLocalScale is { } promotedScale)
+                {
+                    // A promoted child loses its ancestors, so bake its world scale into the packaged root. The mount
+                    // pivots on MountPoint, so position and rotation need no adjustment.
+                    clonedObject.transform.localScale = promotedScale;
+                }
+
                 var objectPath = type switch
                 {
                     BackgroundHelper.ExportType.Character => CHARACTER_PREFAB_PATH,
+                    BackgroundHelper.ExportType.Instrument => INSTRUMENT_PREFAB_PATH,
                     BackgroundHelper.ExportType.Background => BACKGROUND_PREFAB_PATH,
                     _ => GENERIC_PREFAB_PATH
                 };

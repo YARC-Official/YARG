@@ -15,11 +15,13 @@ namespace YARG.Player
     {
         private const string FILE_SLUG = "file";
         private const string ADDRESSABLE_SLUG = "addressable";
+        private const string LOCAL_SLUG = "local";
+        private const string LAUNCHER_SLUG = "launcher";
 
         /// <summary>
         /// Whether the assign popups offer per-player targets in addition to the global one.
         /// </summary>
-        public static bool EnablePerProfileContent => false;
+        public static bool EnablePerProfileContent => true;
 
         /// <summary>
         /// The custom character this profile prefers.
@@ -96,6 +98,114 @@ namespace YARG.Player
             }
 
             return new CustomCharacterInfo
+            {
+                Source = source,
+                Identifier = identifier,
+            };
+        }
+
+        /// <summary>
+        /// The custom instrument this profile prefers for the given slot.
+        /// </summary>
+        public static CustomInstrumentInfo? GetInstrument(YargProfile profile, VenueCharacter.CharacterType slot)
+        {
+            if (profile is null)
+            {
+                return null;
+            }
+
+            if (profile.CustomInstruments is null)
+            {
+                profile.CustomInstruments = new Dictionary<string, string>();
+            }
+
+            return profile.CustomInstruments.TryGetValue(slot.ToString(), out string instrument)
+                ? DecodeInstrument(instrument)
+                : null;
+        }
+
+        public static void SetInstrument(YargProfile profile, VenueCharacter.CharacterType slot,
+            CustomInstrumentInfo? instrument)
+        {
+            if (profile is null)
+            {
+                return;
+            }
+
+            if (profile.CustomInstruments is null)
+            {
+                profile.CustomInstruments = new Dictionary<string, string>();
+            }
+
+            if (EncodeInstrument(instrument) is { Length: > 0 } encoded)
+            {
+                profile.CustomInstruments[slot.ToString()] = encoded;
+            }
+            else
+            {
+                profile.CustomInstruments.Remove(slot.ToString());
+            }
+        }
+
+        /// <summary>
+        /// The instrument this player actually used for the current song, as recorded into replays.
+        /// </summary>
+        public static CustomInstrumentInfo? GetUsedInstrument(YargProfile profile)
+        {
+            return profile is null ? null : DecodeInstrument(profile.VenueInstrument);
+        }
+
+        public static void SetUsedInstrument(YargProfile profile, CustomInstrumentInfo? instrument)
+        {
+            if (profile is null)
+            {
+                return;
+            }
+
+            profile.VenueInstrument = EncodeInstrument(instrument);
+        }
+
+        /// <summary>
+        /// Encodes an instrument as <c>&lt;source&gt;:&lt;identifier&gt;</c>, or an empty string for none.
+        /// </summary>
+        public static string EncodeInstrument(CustomInstrumentInfo? instrument)
+        {
+            if (instrument is not { } info || info.Source == CustomInstrumentSource.None)
+            {
+                return string.Empty;
+            }
+
+            string source = info.Source switch
+            {
+                CustomInstrumentSource.Addressable  => ADDRESSABLE_SLUG,
+                CustomInstrumentSource.LauncherFile => LAUNCHER_SLUG,
+                _                                   => LOCAL_SLUG,
+            };
+
+            return EncodeSlug(source, info.Identifier);
+        }
+
+        public static CustomInstrumentInfo? DecodeInstrument(string instrument)
+        {
+            if (!TryDecodeSlug(instrument, out string sourceSlug, out string identifier))
+            {
+                return null;
+            }
+
+            var source = sourceSlug switch
+            {
+                LOCAL_SLUG       => CustomInstrumentSource.LocalFile,
+                LAUNCHER_SLUG    => CustomInstrumentSource.LauncherFile,
+                ADDRESSABLE_SLUG => CustomInstrumentSource.Addressable,
+                _                => CustomInstrumentSource.None,
+            };
+
+            if (source == CustomInstrumentSource.None)
+            {
+                return null;
+            }
+
+            return new CustomInstrumentInfo
             {
                 Source = source,
                 Identifier = identifier,
@@ -223,6 +333,18 @@ namespace YARG.Player
         {
             var player = GetPlayerForSlot(players, slot);
             return player is null ? null : GetCharacter(player.Profile);
+        }
+
+        public static CustomInstrumentInfo? GetInstrumentForSlot(VenueCharacter.CharacterType slot)
+        {
+            return GetInstrumentForSlot(PlayerContainer.Players, slot);
+        }
+
+        public static CustomInstrumentInfo? GetInstrumentForSlot(IReadOnlyList<YargPlayer> players,
+            VenueCharacter.CharacterType slot)
+        {
+            var player = GetPlayerForSlot(players, slot);
+            return player is null ? null : GetInstrument(player.Profile, slot);
         }
     }
 }
