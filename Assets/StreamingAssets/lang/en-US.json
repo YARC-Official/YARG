@@ -387,6 +387,8 @@
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
                 "NoController": "No controller assigned",
+                "NoBindingsForMode": "No bindings for {0}",
+                "NoModeParts": "No {0} parts",
                 "Ready": "Ready",
                 "Unready": "Unready",
                 "SitOut": "Skip This Song",
@@ -397,8 +399,7 @@
                 "TrackSettingsHint": "Applies to highway instruments only",
                 "MoveLeft": "Move Left",
                 "MoveRight": "Move Right",
-                "Part": "Part {0}",
-                "NobodyPlaying": "Everyone is sitting out"
+                "Part": "Part {0}"
             }
         },
         "GameModes": {
@@ -1381,6 +1382,43 @@
                     "GlobalDisabled": "Global backgrounds are disabled in Settings — pinned and random venues will not be used during gameplay",
                     "RemoteDisabled": "Remote venues are hidden because Allow Remote Content is disabled or you are offline",
                     "EmptyPool": "No venues are enabled for random rotation — gameplay will fall back to the default venue"
+                }
+            },
+            "InstrumentSelect": {
+                "Title": "Instruments",
+                "NoInstruments": "No instruments available",
+                "NoInstrumentsSubtext": "Enable remote content, or drop .yarginst files into the instrument folder",
+                "UnspecifiedAuthor": "Unspecified Author",
+                "Summary": "{0} available",
+                "Filters": {
+                    "All": "All",
+                    "Remote": "Remote",
+                    "Local": "Local"
+                },
+                "Sources": {
+                    "Remote": "Remote",
+                    "Launcher": "Launcher",
+                    "Local": "Local"
+                },
+                "Actions": {
+                    "Assign": "Assign",
+                    "Unset": "Unset",
+                    "OpenFolder": "Open Instrument Folder",
+                    "Filter": "Filter"
+                },
+                "Banners": {
+                    "RemoteDisabled": "Remote instruments are hidden because Allow Remote Content is disabled or you are offline"
+                },
+                "Popup": {
+                    "Header": {
+                        "ChooseTarget": "Assign To",
+                        "ChooseTargetUnset": "Unset...",
+                        "ChoosePlayerUnset": "Unset Player"
+                    },
+                    "Item": {
+                        "Global": "Global",
+                        "PlayerPreference": "Player"
+                    }
                 }
             },
             "MessageOfTheDay": "Here you can set your content preferences and preview certain available custom content. You can select your vocal character, and choose which venues appear during gameplay.\n\nAs always, feedback is welcome and appreciated!"

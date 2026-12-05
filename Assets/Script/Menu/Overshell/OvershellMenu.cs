@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using DG.Tweening;
-using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Input;
 using YARG.Core.Song;
+using YARG.Helpers;
 using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
@@ -20,15 +20,13 @@ namespace YARG.Menu.Overshell
     /// </summary>
     public sealed class OvershellMenu : MonoBehaviour
     {
-        internal const float JOIN_STRIP_HEIGHT = 72f;
+        internal const float JOIN_STRIP_HEIGHT = 54f;
 
         [Header("Band Strip")]
         [SerializeField]
         private OvershellStrip _strip;
 
         [Header("Footer")]
-        [SerializeField]
-        private TextMeshProUGUI _footer;
         [SerializeField]
         private RectTransform _footerBackground;
 
@@ -45,12 +43,14 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
+            _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
             _strip.Initialize(_session);
             _session.BandStatusChanged += OnBandStatusChanged;
         }
 
         private void OnDestroy()
         {
+            SetHelpBarOffset(false);
             _session.BandStatusChanged -= OnBandStatusChanged;
             ClearSongStart();
             Unsubscribe();
@@ -77,7 +77,7 @@ namespace YARG.Menu.Overshell
             _ = Navigator.Instance.PushScheme(_scheme);
 
             _strip.Show(ringTemplate);
-            ShowFooter();
+            SetHelpBarOffset(true);
             _session.OpenForSong(songs, currentSong, isCareer);
             Subscribe();
         }
@@ -85,7 +85,7 @@ namespace YARG.Menu.Overshell
         public void OpenEverywhere()
         {
             _strip.Show(ringTemplate: null);
-            HideFooter();
+            SetHelpBarOffset(true);
             _session.OpenEverywhere();
             Subscribe();
         }
@@ -95,6 +95,7 @@ namespace YARG.Menu.Overshell
             if (_session.SetHidden(hidden))
             {
                 _strip.SetVisible(!hidden);
+                SetHelpBarOffset(!hidden);
             }
         }
 
@@ -110,7 +111,7 @@ namespace YARG.Menu.Overshell
 
             _session.Close();
             _strip.Clear();
-            HideFooter();
+            SetHelpBarOffset(false);
 
             if (_scheme != null)
             {
@@ -119,21 +120,13 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void ShowFooter()
+        private void SetHelpBarOffset(bool stripVisible)
         {
-            _footer.gameObject.SetActive(true);
-            _footerBackground.gameObject.SetActive(true);
+            _footerBackground.gameObject.SetActive(stripVisible);
             if (HelpBar.Instance != null)
             {
-                var helpBar = (RectTransform) HelpBar.Instance.transform;
-                _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, helpBar.rect.height);
+                HelpBar.Instance.SetBottomOffset(stripVisible ? JOIN_STRIP_HEIGHT : 0f);
             }
-        }
-
-        private void HideFooter()
-        {
-            _footer.gameObject.SetActive(false);
-            _footerBackground.gameObject.SetActive(false);
         }
 
         private void Subscribe()
@@ -169,9 +162,6 @@ namespace YARG.Menu.Overshell
             }
 
             var status = _session.GetStatus();
-            _footer.text = status.IsNobodyPlaying
-                ? Localize.Key("Menu.DifficultySelect.Band.NobodyPlaying")
-                : string.Empty;
 
             bool greenChanged = _scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
             if (greenChanged && HelpBar.Instance != null)
@@ -299,7 +289,12 @@ namespace YARG.Menu.Overshell
 
         private bool OnUnclaimedDevicePressed(InputDevice device)
         {
-            _session.QueuePendingJoin(device);
+            var joinableDevice = MidiPortHelper.GetJoinableDevice(device);
+            if (joinableDevice != null)
+            {
+                _session.QueuePendingJoin(joinableDevice);
+            }
+
             return false;
         }
 

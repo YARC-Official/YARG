@@ -22,12 +22,6 @@ namespace YARG.Menu.MusicLibrary
 {
     public class Sidebar : MonoBehaviour
     {
-        private const float ALBUM_COVER_HEIGHT = 500f;
-        private const float COMPACT_ALBUM_COVER_HEIGHT = 431f;
-        private const float SOURCE_ROW_HEIGHT = 45f;
-        private const float COMPACT_SOURCE_ROW_HEIGHT = 38f;
-        private const float SOURCE_ROWS_HEIGHT = 105f;
-        private const float SOURCE_ROWS_SPACING = 15f;
 
         [SerializeField]
         private Transform _difficultyRingsTopContainer;
@@ -54,6 +48,8 @@ namespace YARG.Menu.MusicLibrary
         private RawImage _albumCoverSmall;
         [SerializeField]
         private Image _sourceBackground;
+        [SerializeField]
+        private Image _charterBackground;
         [SerializeField]
         private HelpBarButton _playButton;
 
@@ -191,7 +187,6 @@ namespace YARG.Menu.MusicLibrary
             }
 
             UpdatePlayButtonLabel(_musicLibraryMenu.ShowPlaylist.Count > 0);
-            _musicLibraryMenu.RefreshGreenHint();
             RefreshFavoriteState();
         }
 
@@ -219,6 +214,7 @@ namespace YARG.Menu.MusicLibrary
             _album.text = string.Empty;
 
             _sourceBackground.enabled = false;
+            _charterBackground.enabled = false;
 
             _difficultiesDisplay.SetActive(false);
             _playButton.DisableButton();
@@ -289,6 +285,8 @@ namespace YARG.Menu.MusicLibrary
             {
                 _sourceBackground.enabled = true;
                 _sourceBackground.sprite = icon;
+                _charterBackground.enabled = true;
+                _charterBackground.sprite = icon;
             }
 
             _playButton.EnableButton();
@@ -536,44 +534,8 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
-        public void SetCompact(bool compact)
-        {
-            var albumContainer = _albumCover.transform.parent;
-            albumContainer.GetComponent<LayoutElement>().preferredHeight =
-                compact ? COMPACT_ALBUM_COVER_HEIGHT : ALBUM_COVER_HEIGHT;
-            if (albumContainer.TryGetComponent<LayoutElementFitParent>(out var fitParent))
-            {
-                fitParent.AspectRatio = compact ? ALBUM_COVER_HEIGHT / COMPACT_ALBUM_COVER_HEIGHT : 1f;
-            }
-
-            float rowHeight = compact ? COMPACT_SOURCE_ROW_HEIGHT : SOURCE_ROW_HEIGHT;
-            foreach (var row in new[] { _sourceContainer, _charterContainer })
-            {
-                row.GetComponent<LayoutElement>().preferredHeight = rowHeight;
-                var rect = (RectTransform) row.transform;
-                rect.sizeDelta = new Vector2(rect.sizeDelta.x, rowHeight);
-            }
-
-            var sourceRows = _sourceContainer.transform.parent;
-            var sourceRowsElement = sourceRows.GetComponent<LayoutElement>();
-            sourceRowsElement.preferredHeight = compact ? -1f : SOURCE_ROWS_HEIGHT;
-            sourceRowsElement.minHeight = compact ? -1f : SOURCE_ROWS_HEIGHT;
-
-            var sourceRowsLayout = sourceRows.GetComponent<VerticalLayoutGroup>();
-            sourceRowsLayout.spacing = compact ? 0f : SOURCE_ROWS_SPACING;
-            sourceRowsLayout.childControlHeight = compact;
-            sourceRowsLayout.childForceExpandHeight = !compact;
-        }
-
         public void UpdatePlayButtonLabel(bool setListNotEmpty)
         {
-            bool visible = !MenuManager.IsOvershellEverywhere;
-            _playButton.transform.parent.gameObject.SetActive(visible);
-            if (!visible)
-            {
-                return;
-            }
-
             string key;
             bool enableButton;
             Action<NavigationContext> holdHandler = null;

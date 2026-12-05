@@ -66,7 +66,7 @@ namespace YARG.Menu.Overshell
         private const float ICON_MIN_CARD_WIDTH = 110f;
         private const float SCROLLBAR_WIDTH = 15f;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
-        private const int COLLAPSED_PADDING_TRIM = 19;
+        private const int COLLAPSED_BOTTOM_PADDING_TRIM = 18;
         private const float SCROLL_EDGE_TOLERANCE = 0.5f;
 
         [Header("Card")]
@@ -152,7 +152,8 @@ namespace YARG.Menu.Overshell
 
         private RectTransform Rows => _scroll.content;
         private float Width => ((RectTransform) transform).rect.width;
-        private int CollapsedBottomPadding => _expandedBottomPadding - COLLAPSED_PADDING_TRIM;
+        private int CollapsedBottomPadding =>
+            _expandedBottomPadding - COLLAPSED_BOTTOM_PADDING_TRIM;
         private float CollapsedHeight => _cardLayout.padding.top + CollapsedBottomPadding;
 
         private void Awake()
@@ -397,10 +398,23 @@ namespace YARG.Menu.Overshell
                 : (_borderColor * UNFOCUSED_BORDER_BRIGHTNESS).WithAlpha(_borderColor.a);
         }
 
-        public void RiseFromTopEdge(float topEdge)
+        public void AnimateFromTopEdge(float topEdge)
         {
+            if (_isLeaving)
+            {
+                return;
+            }
+
             LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
-            RiseFrom(topEdge - _card.rect.height);
+            float offset = topEdge - _card.rect.height;
+            if (offset <= 0f)
+            {
+                RiseFrom(offset);
+            }
+            else
+            {
+                FallFrom(offset);
+            }
         }
 
         public void RiseFromBelowScreen() => RiseFrom(-OvershellStrip.SLIDE_DISTANCE);
@@ -569,6 +583,30 @@ namespace YARG.Menu.Overshell
             _card.DOAnchorPosY(0f, OvershellStrip.SLIDE_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true);
+        }
+
+        private void FallFrom(float offset)
+        {
+            if (_isLeaving)
+            {
+                return;
+            }
+
+            _card.DOKill();
+            _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, 0f);
+            float targetHeight = _viewportLayout.preferredHeight;
+            _viewportLayout.preferredHeight = targetHeight + offset;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+            DOTween.To(() => _viewportLayout.preferredHeight, height =>
+                {
+                    _viewportLayout.preferredHeight = height;
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+                    UpdateScrollFade();
+                }, targetHeight, OvershellStrip.SLIDE_SECONDS)
+                .SetTarget(_card)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .OnComplete(ScrollToSelection);
         }
 
         private Tween SlideOffScreen()

@@ -139,7 +139,6 @@ namespace YARG.Menu.DifficultySelect
             _classicHeaderText ??= _headerText.text;
             _headerText.text = useBand ? LocalizeHeader("Band.Title") : _classicHeaderText;
             classicMenuPanel.SetActive(useClassicMenu);
-            _loadingPhrase.gameObject.SetActive(useClassicMenu);
 
             if (useBand)
             {
@@ -874,6 +873,7 @@ namespace YARG.Menu.DifficultySelect
             _sourceIcon.sprite = SongSources.SourceToIcon(song.Source);
             bool hasSourceIcon = _sourceIcon.sprite != null;
             _sourceIcon.gameObject.SetActive(hasSourceIcon);
+            _loadingPhrase.text = RichTextUtils.StripRichTextTags(song.LoadingPhrase, RichTextTags.BadTags);
             ShowWarning(null);
 
             if (_difficultyRing != null)
