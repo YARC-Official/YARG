@@ -504,6 +504,7 @@ MonoBehaviour:
   _coloredItemPrefab: {fileID: 4916285037412960123, guid: f2a9c4e6b8d04642a8c0e2d4f6b8a3d5, type: 3}
   _ringsItemPrefab: {fileID: 6038417295061472385, guid: d3f5a7c9e1b34642a8c0e2d4f6b8a6e8, type: 3}
   _modifierItemPrefab: {fileID: 3419815060514877507, guid: 6c928df38839ed24eaa659f76c62da6b, type: 3}
+  _highScoreBadgePrefab: {fileID: 4906556586326073703, guid: 2757d4382315f8a46a8a0c2e76c0f881, type: 3}
   _headerText: {fileID: 2556417247703624372}
 --- !u!1 &2177612344681018170
 GameObject:

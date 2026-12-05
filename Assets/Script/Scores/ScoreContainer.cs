@@ -402,6 +402,28 @@ namespace YARG.Scores
             return GetHighScoreFromDatabase(songChecksum, playerId, instrument, selection);
         }
 
+        public static PlayerScoreRecord GetPreferredHighScoreForDifficulty(
+            HashWrapper songChecksum,
+            Guid playerId,
+            Instrument instrument,
+            Difficulty difficulty)
+        {
+            try
+            {
+                var selection = ResolveScoreSelection(songChecksum, playerId, instrument);
+                return UseHighestScore
+                    ? _db.QueryPlayerSongHighScoreForSelection(
+                        songChecksum, playerId, instrument, false, true, difficulty, selection)
+                    : _db.QueryPlayerSongHighestPercentageForSelection(
+                        songChecksum, playerId, instrument, false, true, difficulty, selection);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, $"Failed to load high score from database for player with ID {playerId}.");
+                return null;
+            }
+        }
+
         public static GameRecord GetBandHighScore(HashWrapper songChecksum)
         {
             return BandHighScores.GetValueOrDefault(songChecksum);
