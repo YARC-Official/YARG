@@ -480,13 +480,22 @@ namespace YARG.Menu.Overshell
 
         public bool ToggleReady(CardModel card)
         {
-            card.IsWarningNoController = !card.IsReady && card.Player.IsMissingController;
-            if (card.IsWarningNoController || (!card.IsReady && !CanReady(card)))
+            if (card.IsReady)
             {
-                return false;
+                card.ShowsNoControllerWarning = false;
+                card.Readiness = CardReadiness.Open;
+            }
+            else
+            {
+                card.ShowsNoControllerWarning = card.Player.IsMissingController;
+                if (card.ShowsNoControllerWarning || !CanReady(card))
+                {
+                    return false;
+                }
+
+                card.Readiness = CardReadiness.Ready;
             }
 
-            card.Readiness = card.IsReady ? CardReadiness.Open : CardReadiness.Ready;
             NotifyBandStatusChanged();
             return true;
         }

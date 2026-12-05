@@ -104,8 +104,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void StopMicrophoneListening() => _session.StopMicrophoneListening(Model);
-
         private void UpdateMicrophoneListening(CardScreen screen)
         {
             if (screen == CardScreen.Microphones)
@@ -529,7 +527,7 @@ namespace YARG.Menu.Overshell
             {
                 View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoMicrophone"), textColor: WARNING_COLOR);
             }
-            else if (Model.IsWarningNoController)
+            else if (Model.ShowsNoControllerWarning)
             {
                 View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoController"), textColor: WARNING_COLOR);
             }
