@@ -180,10 +180,17 @@ namespace YARG.Menu.Overshell
                 Name = PlayerContainer.GetUniqueProfileName(NEW_PROFILE_NAME),
                 NoteSpeed = NEW_PROFILE_NOTE_SPEED,
                 HighwayLength = NEW_PROFILE_HIGHWAY_LENGTH,
-                GameMode = mode,
-                CurrentInstrument = instrument,
-                PreferredInstrument = instrument,
             };
+            if (mode == GameMode.Vocals)
+            {
+                VocalProfileMigration.SelectVocals(profile);
+            }
+            else
+            {
+                profile.GameMode = mode;
+                profile.CurrentInstrument = instrument;
+                profile.PreferredInstrument = instrument;
+            }
 
             PlayerContainer.AddProfile(profile);
             return profile;

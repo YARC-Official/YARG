@@ -3,6 +3,7 @@ using System.IO;
 using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Engine;
+using YARG.Core.Engine.Vocals;
 using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Core.IO;
@@ -48,6 +49,8 @@ namespace YARG.Player
 
         public bool IsReplay { get; private set; }
         public int ReplayIndex = -1;
+        public ReplayFrame RecordedFrame { get; }
+        public VocalSessionDefinition VocalSession { get; internal set; }
 
         /// <summary>
         /// Overrides the engine parameters in the gameplay player.
@@ -55,8 +58,8 @@ namespace YARG.Player
         /// </summary>
         public BaseEngineParameters EngineParameterOverride { get; set; }
 
-        public bool IsMissingMicrophone => !IsReplay && Profile.GameMode is GameMode.Vocals && !DeviceInfo.HasMicrophoneAssigned && !Profile.IsBot;
-        public bool IsMissingController => !IsReplay && Profile.GameMode is not GameMode.Vocals && !DeviceInfo.HasControllerAssigned && !Profile.IsBot;
+        public bool IsMissingMicrophone => !IsReplay && Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals) && !DeviceInfo.HasMicrophoneAssigned && !Profile.IsBot;
+        public bool IsMissingController => !IsReplay && Profile.GameMode is not (GameMode.Vocals or GameMode.PartyVocals) && !DeviceInfo.HasControllerAssigned && !Profile.IsBot;
 
         public YargPlayer(YargProfile profile, PlayerDeviceInfo bindings)
         {
@@ -68,7 +71,8 @@ namespace YARG.Player
 
         public YargPlayer(ReplayFrame frame, ReplayData replay)
         {
-            Profile = frame.Profile;
+            RecordedFrame = frame;
+            Profile = frame.Profile.CloneForPlayback();
             DeviceInfo = null;
             EngineParameterOverride = frame.EngineParameters;
             IsReplay = true;

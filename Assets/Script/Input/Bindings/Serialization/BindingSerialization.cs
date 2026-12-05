@@ -39,6 +39,7 @@ namespace YARG.Input.Serialization
     {
         public Dictionary<Guid, SerializedPlayerDeviceInfo> Profiles = new();
         public Dictionary<Guid, SerializedReusableBindingSet> ReusableBindingSets = new();
+        internal VocalBindingSetMigration VocalSets = new();
     }
 
     public class SerializedPlayerDeviceInfo
@@ -50,6 +51,7 @@ namespace YARG.Input.Serialization
         public SerializedMic? Microphone;
 
         public Dictionary<GameMode, SerializedModeMappingCollection> ModeMappings = new();
+        internal VocalBindingMigrationState? VocalBindings;
     }
 
     public class SerializedModeMappingCollection
@@ -128,7 +130,8 @@ namespace YARG.Input.Serialization
 
     public static partial class BindingSerialization
     {
-        public const int CURRENT_VERSION = 4;
+        public const int CURRENT_VERSION = 5;
+        public const int STANDALONE_SET_VERSION = SerializedBindingsV4.VERSION;
 
         public const string REPORT_ID_SUFFIX = "_ReportId";
 
@@ -165,17 +168,23 @@ namespace YARG.Input.Serialization
             return hash;
         }
 
-        public static void SerializeBindings(SerializedBindings bindings, string bindingsPath)
+        public static bool SerializeBindings(SerializedBindings bindings, string bindingsPath, string? backupPath = null,
+            Func<string, bool>? validateBackupSource = null)
         {
             try
             {
-                var serialized = SerializeBindingsV4(bindings);
+                var serialized = new SerializedBindingsV5(bindings);
                 string bindingsJson = JsonConvert.SerializeObject(serialized, Formatting.Indented);
-                File.WriteAllText(bindingsPath, bindingsJson);
+                return AtomicProfileDataFile.TryWrite(bindingsPath, bindingsJson,
+                    path => DeserializeBindings(path) is { } written &&
+                        written.Profiles.Count == bindings.Profiles.Count &&
+                        written.ReusableBindingSets.Count == bindings.ReusableBindingSets.Count, backupPath,
+                    validateBackupSource ?? (path => DeserializeBindings(path) is not null));
             }
             catch (Exception ex)
             {
                 YargLogger.LogException(ex, "Error while saving bindings!");
+                return false;
             }
         }
 
@@ -205,6 +214,7 @@ namespace YARG.Input.Serialization
                     2 => DeserializeBindingsV2(jObject),
                     3 => DeserializeBindingsV3(jObject),
                     4 => DeserializeBindingsV4(jObject),
+                    5 => DeserializeBindingsV5(jObject),
                     _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
                 };
 
@@ -242,7 +252,7 @@ namespace YARG.Input.Serialization
                 };
 
                 var deserialized = version switch {
-                    4 => DeserializeBindingSetV4(jObject),
+                    STANDALONE_SET_VERSION => DeserializeBindingSetV4(jObject),
                     _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
                 };
 

@@ -26,6 +26,11 @@ namespace YARG.Input.Bindings
 
         private static readonly Dictionary<Guid, PlayerDeviceInfo> _profileDeviceInfo = new(); // GUID is YargProfile GUID
 
+        // A recovered profiles file can predate newer binding records. Keep those
+        // records serialized until a load can match them with their profile again.
+        private static readonly Dictionary<Guid, SerializedPlayerDeviceInfo> _unmatchedBindings = new();
+        private static VocalBindingSetMigration _vocalSets = new();
+
         private static Dictionary<Guid, ReusableBindingSet> _allReusableBindingSetsByGuid; // GUID is ReusableBindingSet GUID
         public static IEnumerable<PlayerDeviceInfo> AllPlayerDeviceInfo => _profileDeviceInfo.Values;
 
@@ -70,6 +75,12 @@ namespace YARG.Input.Bindings
         {
             if (_reusableBindingSetsByControllerFamily.TryGetValue(controllerFamily, out var familySets))
             {
+                if (mode == GameMode.PartyVocals)
+                {
+                    var sets = new List<ReusableBindingSet>(familySets.GetValueOrDefault(mode, new()));
+                    sets.AddRange(familySets.GetValueOrDefault(GameMode.Vocals, new()));
+                    return sets;
+                }
                 return familySets.GetValueOrDefault(mode, new());
             }
 
@@ -90,28 +101,31 @@ namespace YARG.Input.Bindings
 
         public static void LoadBindings()
         {
-            bool usedBackup = false;
-
-            _profileDeviceInfo.Clear();
-
-            string bindingsPath = BindingsPath;
-            if (!File.Exists(bindingsPath))
-                return;
-
-            var bindings = BindingSerialization.DeserializeBindings(bindingsPath);
-            if (bindings is null)
+            foreach (var deviceInfo in _profileDeviceInfo.Values)
             {
-                YargLogger.LogWarning("Failed to load bindings! Attempting to load backup.");
-
-                bindings = BindingSerialization.DeserializeBindings(BindingsBackupPath);
-                if (bindings is null)
-                {
-                    YargLogger.LogWarning("Failed to load bindings from backup!");
-                    return;
-                }
-                usedBackup = true;
+                deviceInfo.Dispose();
+            }
+            _profileDeviceInfo.Clear();
+            _unmatchedBindings.Clear();
+            foreach (var set in _allReusableBindingSetsByGuid.Values.Where(set => !set.IsHardcoded).ToArray())
+            {
+                DeleteBindingSet(set);
             }
 
+            var bindings = ReadBindingsForProfiles(BindingsPath);
+            bool usedBackup = false;
+            if (bindings is null)
+            {
+                bindings = ReadBindingsForProfiles(BindingsBackupPath);
+                usedBackup = bindings is not null;
+            }
+            if (bindings is null)
+            {
+                _vocalSets = new();
+                return;
+            }
+
+            _vocalSets = bindings.VocalSets;
             foreach (var (guid, serializedReusableBindingSet) in bindings.ReusableBindingSets)
             {
                 var bindingSet = new ReusableBindingSet(serializedReusableBindingSet);
@@ -123,7 +137,11 @@ namespace YARG.Input.Bindings
                 var profile = PlayerContainer.GetProfileById(id);
                 if (profile is null)
                 {
-                    YargLogger.LogFormatWarning("Bindings exist for profile ID {0}, but the corresponding profile was not found! Bindings will be discarded.", id);
+                    if (serialized.Microphones.Count == 0 && serialized.Microphone is { } legacyMicrophone)
+                    {
+                        serialized.Microphones.Add(legacyMicrophone);
+                    }
+                    _unmatchedBindings.Add(id, serialized);
                     continue;
                 }
 
@@ -146,11 +164,33 @@ namespace YARG.Input.Bindings
             }
         }
 
+        private static SerializedBindings ReadBindingsForProfiles(string path)
+        {
+            try
+            {
+                var bindings = BindingSerialization.DeserializeBindings(path);
+                bindings?.VocalSets.Project(bindings, PlayerContainer.GetProfileById, FindHardcodedBinding);
+                return bindings;
+            }
+            catch (Exception exception)
+            {
+                YargLogger.LogException(exception, "Failed to restore vocal binding preferences.");
+                return null;
+            }
+        }
+
+        private static ReusableBindingSet FindHardcodedBinding(Guid id) =>
+            TryGetBindingSetById(id, out var binding) && binding.IsHardcoded ? binding : null;
+
         public static int SaveBindings(string path = null)
         {
             path ??= BindingsPath;
 
-            var serialized = new SerializedBindings();
+            var serialized = new SerializedBindings
+            {
+                Profiles = new(_unmatchedBindings),
+                VocalSets = _vocalSets,
+            };
             foreach (var (profileId, deviceInfo) in _profileDeviceInfo)
             {
                 var profile = PlayerContainer.GetProfileById(profileId);
@@ -162,14 +202,15 @@ namespace YARG.Input.Bindings
 
             foreach (var bindingSet in _allReusableBindingSetsByGuid.Values)
             {
-                if (!bindingSet.IsHardcoded)
+                if (!bindingSet.IsHardcoded && bindingSet.Serialize() is { } set)
                 {
-                    serialized.ReusableBindingSets[bindingSet.Guid] = bindingSet.Serialize();
+                    serialized.ReusableBindingSets[bindingSet.Guid] = set;
                 }
             }
 
-            BindingSerialization.SerializeBindings(serialized, path);
-            return _profileDeviceInfo.Count;
+            string backupPath = path == BindingsPath ? BindingsBackupPath : null;
+            return BindingSerialization.SerializeBindings(serialized, path, backupPath,
+                path => ReadBindingsForProfiles(path) is not null) ? serialized.Profiles.Count : -1;
         }
 
         public static void AddBindingSet(ReusableBindingSet newSet)
@@ -217,6 +258,17 @@ namespace YARG.Input.Bindings
             {
                 deviceInfo.OnBindingSetDeleted(bindingSet);
             }
+        }
+
+        public static bool RefreshMicrophones()
+        {
+            bool changed = false;
+            // Release every failed channel before reopening any shared capture.
+            foreach (var player in PlayerContainer.Players)
+                if (!player.IsReplay) changed |= player.DeviceInfo.DisconnectUnavailableMicrophones();
+            foreach (var player in PlayerContainer.Players)
+                if (!player.IsReplay) changed |= player.DeviceInfo.ResolveMicrophones();
+            return changed;
         }
 
         public static void ReleaseMicrophones()
