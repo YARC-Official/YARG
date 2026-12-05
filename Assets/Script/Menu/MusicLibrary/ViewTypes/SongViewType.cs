@@ -138,6 +138,7 @@ namespace YARG.Menu.MusicLibrary
                 Difficulty = playerScoreRecord.Difficulty,
                 Percent = playerScoreRecord.GetPercent(),
                 Instrument = playerScoreRecord.Instrument,
+                EnginePresetId = playerScoreRecord.EnginePresetId,
                 IsFc = playerScoreRecord.IsFc,
             };
         }
