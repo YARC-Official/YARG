@@ -14,6 +14,7 @@ using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Player;
+using YARG.Scores;
 
 namespace YARG.Menu.Overshell
 {
@@ -109,6 +110,8 @@ namespace YARG.Menu.Overshell
         private DifficultyItem _meterPrefab;
         [SerializeField]
         private ModifierItem _modifierPrefab;
+        [SerializeField]
+        private InstrumentDifficultyView _highScoreBadgePrefab;
 
         [Header("Profile Avatars")]
         [SerializeField]
@@ -209,6 +212,7 @@ namespace YARG.Menu.Overshell
         {
             foreach (var row in _rows)
             {
+                FitHighScoreBadge(row);
                 if (row.AvatarLayout != null)
                 {
                     FitAvatar(row, Width);
@@ -567,6 +571,11 @@ namespace YARG.Menu.Overshell
                     RenderRings(row, shown);
                 }
 
+                if (shown.Pick?.Kind == RowPickKind.Difficulty && row.Item != null)
+                {
+                    RenderHighScoreBadge(row, shown.Pick);
+                }
+
                 if (shown.Kind == RowKind.Meter && shown.Pick.Mic is MicDevice micDevice)
                 {
                     _meterFills[row] = micDevice;
@@ -725,6 +734,11 @@ namespace YARG.Menu.Overshell
             _viewportLayout.preferredHeight = targetHeight;
             FitScrollbar(contentHeight, maxHeight);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+            foreach (var row in _rows)
+            {
+                FitHighScoreBadge(row);
+            }
+
             bool keepsFalling = wasFalling && shownHeight > targetHeight;
             if (keepsFalling)
             {
@@ -997,6 +1011,60 @@ namespace YARG.Menu.Overshell
             return row;
         }
 
+        private void RenderHighScoreBadge(RowView row, RowPick pick)
+        {
+            row.OriginalRightMargin = row.Item.BodyRightMargin;
+            row.HighScoreBadgeWidth = InstrumentDifficultyView.GetDisplayWidth(true);
+            var song = _cardModel.Band.Songs.CurrentSong;
+            if (song == null)
+            {
+                return;
+            }
+
+            var profile = _cardModel.Player.Profile;
+            var highScore = ScoreContainer.GetPreferredHighScoreForDifficulty(
+                song.Hash, profile.Id, profile.CurrentInstrument, pick.Difficulty);
+            if (highScore == null)
+            {
+                return;
+            }
+
+            var badge = Instantiate(_highScoreBadgePrefab, row.Item.transform);
+            badge.SetInfo(new ViewType.ScoreInfo(highScore));
+            badge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            // Badge graphics should not intercept clicks on the difficulty button.
+            foreach (var graphic in badge.GetComponentsInChildren<Graphic>())
+            {
+                graphic.raycastTarget = false;
+            }
+
+            var rect = (RectTransform) badge.transform;
+            rect.anchorMin = new Vector2(1f, 0.5f);
+            rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = new Vector2(-8f, 0f);
+            row.HighScoreBadge = badge;
+
+            FitHighScoreBadge(row);
+        }
+
+        private static void FitHighScoreBadge(RowView row)
+        {
+            if (row.HighScoreBadgeWidth <= 0f)
+            {
+                return;
+            }
+
+            var width = ((RectTransform) row.Item.transform).rect.width;
+            float badgeWidth = Mathf.Min(row.HighScoreBadgeWidth, Mathf.Max(0f, width - 16f) * 0.45f);
+            row.Item.BodyRightMargin = badgeWidth + 16f;
+            if (row.HighScoreBadge != null)
+            {
+                float scale = badgeWidth / row.HighScoreBadgeWidth;
+                row.HighScoreBadge.transform.localScale = new Vector3(scale, scale, 1f);
+            }
+        }
+
         private void ReturnAllRows()
         {
             foreach (var row in _rows)
@@ -1004,6 +1072,17 @@ namespace YARG.Menu.Overshell
                 row.Picked -= OnRowPicked;
                 row.Stepped -= OnRowStepped;
                 row.HoverEntered -= OnRowHoverEntered;
+                if (row.HighScoreBadgeWidth > 0f)
+                {
+                    row.Item.BodyRightMargin = row.OriginalRightMargin;
+                    row.HighScoreBadgeWidth = 0f;
+                    if (row.HighScoreBadge != null)
+                    {
+                        row.HighScoreBadge.gameObject.SetActive(false);
+                        Destroy(row.HighScoreBadge.gameObject);
+                        row.HighScoreBadge = null;
+                    }
+                }
                 row.ReturnToPool(_pools);
             }
 

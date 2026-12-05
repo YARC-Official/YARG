@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Menu.DifficultySelect;
+using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 
 namespace YARG.Menu.Overshell
@@ -40,6 +41,10 @@ namespace YARG.Menu.Overshell
         public float BaseHeight { get; private set; }
         public bool WrapIfLong { get; private set; }
         public VerticalLayoutGroup AvatarLayout { get; internal set; }
+
+        public InstrumentDifficultyView HighScoreBadge;
+        public float HighScoreBadgeWidth;
+        public float OriginalRightMargin;
 
         public NavigatableBehaviour Navigatable =>
             Toggle != null
