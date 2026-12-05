@@ -255,6 +255,11 @@ namespace YARG.Gameplay.HUD
                 return;
             }
 
+            if (_failMeterDraggable != null)
+            {
+                _failMeterDraggable.SetDefaultPosition(GetFailMeterDefaultPosition());
+            }
+
             if (!_failMeter.gameObject.activeInHierarchy)
             {
                 _failMeterEditContainer.position = _hiddenPosition;
@@ -268,15 +273,21 @@ namespace YARG.Gameplay.HUD
             // Size the edit box to the meter bounds in canvas units (the meter
             // itself is scaled uniformly by HUD edit mode).
             var size = _failMeter.SizeWorld * _failMeter.transform.localScale.x;
-            float width = size.x / HighwayCameraRendering.STATIC_REGION_SIZE.x * Screen.width / _failMeterEditCanvas.scaleFactor;
-            float height = size.y / HighwayCameraRendering.STATIC_REGION_SIZE.y * Screen.height / _failMeterEditCanvas.scaleFactor;
-            _failMeterEditContainer.sizeDelta = new Vector2(width, height);
+            float scaleFactor = Mathf.Max(_failMeterEditCanvas.scaleFactor, 0.0001f);
+            _failMeterEditContainer.sizeDelta = size * (HighwayCameraRendering.StaticPixelsPerWorldUnit / scaleFactor);
         }
 
         private void OnFailMeterDraggablePositionChanged(Vector2 position)
         {
             if (_failMeter == null)
             {
+                return;
+            }
+
+            if (!_failMeterDraggable.HasCustomPosition &&
+                (!_defaultsInitialized || !_failMeter.gameObject.activeInHierarchy))
+            {
+                _failMeter.SetOffset(Vector2.zero);
                 return;
             }
 
@@ -290,16 +301,14 @@ namespace YARG.Gameplay.HUD
             }
 
             var offsetLocal = position - defaultLocal.Value;
-            var worldOffset = new Vector2(
-                offsetLocal.x * _failMeterEditCanvas.scaleFactor / Screen.width * HighwayCameraRendering.STATIC_REGION_SIZE.x,
-                offsetLocal.y * _failMeterEditCanvas.scaleFactor / Screen.height * HighwayCameraRendering.STATIC_REGION_SIZE.y);
-
-            _failMeter.SetOffset(worldOffset);
+            float pxPerUnit = Mathf.Max(HighwayCameraRendering.StaticPixelsPerWorldUnit, 0.0001f);
+            _failMeter.SetOffset(offsetLocal * (_failMeterEditCanvas.scaleFactor / pxPerUnit));
         }
 
         private void OnFailMeterDraggableScaleChanged(float scale)
         {
             _failMeter?.SetScale(scale);
+            UpdateFailMeterEditTarget();
         }
 
         private void OnHighwayDraggablePositionChanged(Vector2 position)

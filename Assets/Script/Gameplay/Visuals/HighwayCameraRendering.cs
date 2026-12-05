@@ -29,25 +29,35 @@ namespace YARG.Gameplay.Visuals
         //In single player, allow more height
         private const float MAX_LANE_HEIGHT_SP = 0.72f;
 
-        // Static elements are authored around world x = STATIC_REGION_X and use a
-        // hardcoded static orthographic camera in highways.hlsl. They must still
-        // fall inside the highway render camera's frustum so they are not culled
-        // before the shader runs; this x-region is added to the culling bounds in
-        // RecalculateCameraBounds. Statics share the highway y-plane, so the depth
-        // slab (near/far along the camera's downward Y axis) already covers them.
-        // Keep in sync with YARG_STATIC_* in highways.hlsl.
+        // Static elements are authored around world x = STATIC_REGION_X (with the
+        // left edge at STATIC_REGION_LEFT = -116, matching the 16:9 preview camera
+        // at (-100, 100, -20) with ortho size 9). HighwayCameraRendering uploads
+        // the static camera's view and left-aligned orthographic projection
+        // matrices to highways.hlsl so 1 world unit stays square on screen at any
+        // aspect ratio and left-edge elements stay anchored without moving in
+        // world space. This x-region is added to the culling bounds in
+        // RecalculateCameraBounds so statics survive frustum culling.
         public const float STATIC_REGION_X = -100f;
         public const float STATIC_REGION_HALF_WIDTH = 16f;
+        public const float STATIC_REGION_LEFT = STATIC_REGION_X - STATIC_REGION_HALF_WIDTH;
         public const float STATIC_REGION_Y = 100f;
         public const float STATIC_REGION_HALF_HEIGHT = 9f;
+        public const float STATIC_REGION_HEIGHT = STATIC_REGION_HALF_HEIGHT * 2f;
+        public const float STATIC_REGION_BOTTOM = STATIC_REGION_Y - STATIC_REGION_HALF_HEIGHT;
+
+        private static readonly Vector3 STATIC_CAMERA_POS = new(STATIC_REGION_X, STATIC_REGION_Y, -20f);
+        private const float STATIC_CAMERA_NEAR = 0.3f;
+        private const float STATIC_CAMERA_FAR = 100f;
+
+        private static readonly Matrix4x4 StaticViewMatrix =
+            Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * Matrix4x4.Translate(-STATIC_CAMERA_POS);
+        private static readonly Matrix4x4 StaticInvViewMatrix = StaticViewMatrix.inverse;
 
         /// <summary>
-        /// Full world size of the static region. The static orthographic
-        /// camera (see highways.hlsl) maps this region onto the entire
-        /// highway output.
+        /// Screen pixels per world unit in the static region (identical on X and Y
+        /// because the static ortho projection matches the output aspect ratio).
         /// </summary>
-        public static readonly Vector2 STATIC_REGION_SIZE = new(
-            STATIC_REGION_HALF_WIDTH * 2f, STATIC_REGION_HALF_HEIGHT * 2f);
+        public static float StaticPixelsPerWorldUnit => Screen.height / STATIC_REGION_HEIGHT;
 
         //This controls padding between lanes for multiple lanes by shrinking each lane from its full width
         //1.0f = no padding (full width), 0.9f means 90% of full width
@@ -81,6 +91,7 @@ namespace YARG.Gameplay.Visuals
         private readonly Matrix4x4[] _camInvViewMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly Matrix4x4[] _camProjMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly float[] _laneScales = new float[MAX_MATRICES];
+        private Matrix4x4 _staticProjMatrix;
 
         public static readonly int YargHighwaysNumberID = Shader.PropertyToID("_YargHighwaysN");
         public static readonly int YargHighwayCamViewMatricesID = Shader.PropertyToID("_YargCamViewMatrices");
@@ -88,6 +99,9 @@ namespace YARG.Gameplay.Visuals
         public static readonly int YargHighwayCamProjMatricesID = Shader.PropertyToID("_YargCamProjMatrices");
         public static readonly int YargCurveFactorsID = Shader.PropertyToID("_YargCurveFactors");
         public static readonly int YargFadeParamsID = Shader.PropertyToID("_YargFadeParams");
+        public static readonly int YargStaticViewMatrixID = Shader.PropertyToID("_YargStaticViewMatrix");
+        public static readonly int YargStaticInvViewMatrixID = Shader.PropertyToID("_YargStaticInvViewMatrix");
+        public static readonly int YargStaticProjMatrixID = Shader.PropertyToID("_YargStaticProjMatrix");
 
         private void OnEnable()
         {
@@ -98,6 +112,7 @@ namespace YARG.Gameplay.Visuals
             _scaleMultiplier = 1f;
 
             RecreateHighwayOutputTexture();
+            UpdateStaticProjectionMatrix();
             Shader.SetGlobalInteger(YargHighwaysNumberID, 0);
             RenderPipelineManager.beginCameraRendering += OnPreCameraRender;
             RenderPipelineManager.endCameraRendering += OnEndCameraRender;
@@ -185,8 +200,10 @@ namespace YARG.Gameplay.Visuals
             // them through the static ortho camera. Highway visuals are driven by
             // the shader's own matrices, so enlarging the culling bounds here does
             // not change how the highways themselves look.
-            minWorld = Math.Min(minWorld, STATIC_REGION_X - STATIC_REGION_HALF_WIDTH);
-            maxWorld = Math.Max(maxWorld, STATIC_REGION_X + STATIC_REGION_HALF_WIDTH);
+            float staticWidth = STATIC_REGION_HEIGHT * Mathf.Max(_renderCamera.pixelWidth, 1f) /
+                                Mathf.Max(_renderCamera.pixelHeight, 1f);
+            minWorld = Math.Min(minWorld, STATIC_REGION_LEFT);
+            maxWorld = Math.Max(maxWorld, STATIC_REGION_LEFT + staticWidth);
 
             _renderCamera.transform.position = _renderCamera.transform.position.WithX((minWorld + maxWorld) / 2);
             float safeAspect = Mathf.Max(_renderCamera.aspect, 0.001f);
@@ -411,6 +428,9 @@ namespace YARG.Gameplay.Visuals
 
             Shader.SetGlobalMatrixArray(YargHighwayCamViewMatricesID, _camViewMatrices);
             Shader.SetGlobalMatrixArray(YargHighwayCamInvViewMatricesID, _camInvViewMatrices);
+            Shader.SetGlobalMatrix(YargStaticViewMatrixID, StaticViewMatrix);
+            Shader.SetGlobalMatrix(YargStaticInvViewMatrixID, StaticInvViewMatrix);
+            Shader.SetGlobalMatrix(YargStaticProjMatrixID, _staticProjMatrix);
             Shader.SetGlobalInteger(YargHighwaysNumberID, _cameras.Count);
             var renderer = _renderCamera.GetUniversalAdditionalCameraData().scriptableRenderer;
             renderer.EnqueuePass(_fadeCalcPass);
@@ -425,12 +445,26 @@ namespace YARG.Gameplay.Visuals
             if (ScreenSizeDetector.HasScreenSizeChanged || _needsInitialization)
             {
                 RecreateHighwayOutputTexture();
+                UpdateStaticProjectionMatrix();
                 _needsInitialization = false;
             }
         }
 
+        private void UpdateStaticProjectionMatrix()
+        {
+            float width = _renderCamera != null ? _renderCamera.pixelWidth : Screen.width;
+            float height = _renderCamera != null ? _renderCamera.pixelHeight : Screen.height;
+            float staticWidth = STATIC_REGION_HEIGHT * Mathf.Max(width, 1f) / Mathf.Max(height, 1f);
+            var proj = Matrix4x4.Ortho(
+                -STATIC_REGION_HALF_WIDTH, -STATIC_REGION_HALF_WIDTH + staticWidth,
+                -STATIC_REGION_HALF_HEIGHT, STATIC_REGION_HALF_HEIGHT,
+                STATIC_CAMERA_NEAR, STATIC_CAMERA_FAR);
+            _staticProjMatrix = GL.GetGPUProjectionMatrix(proj, SystemInfo.graphicsUVStartsAtTop);
+        }
+
         public void UpdateCameraProjectionMatrices()
         {
+            UpdateStaticProjectionMatrix();
             int highwayIndex = 0;
             for (int i = 0; i < _cameras.Count; ++i)
             {
@@ -890,9 +924,10 @@ namespace YARG.Gameplay.Visuals
         /// </summary>
         public static Vector2 StaticWorldToScreenPoint(Vector2 worldPos)
         {
-            var u = (worldPos.x - (STATIC_REGION_X - STATIC_REGION_HALF_WIDTH)) / STATIC_REGION_SIZE.x;
-            var v = (worldPos.y - (STATIC_REGION_Y - STATIC_REGION_HALF_HEIGHT)) / STATIC_REGION_SIZE.y;
-            return new Vector2(u * Screen.width, v * Screen.height);
+            float pxPerUnit = StaticPixelsPerWorldUnit;
+            return new Vector2(
+                (worldPos.x - STATIC_REGION_LEFT) * pxPerUnit,
+                (worldPos.y - STATIC_REGION_BOTTOM) * pxPerUnit);
         }
 
         /// <summary>
@@ -900,11 +935,10 @@ namespace YARG.Gameplay.Visuals
         /// </summary>
         public static Vector2 StaticScreenPointToWorld(Vector2 screenPoint)
         {
-            var u = screenPoint.x / Screen.width;
-            var v = screenPoint.y / Screen.height;
+            float pxPerUnit = Mathf.Max(StaticPixelsPerWorldUnit, 0.0001f);
             return new Vector2(
-                (STATIC_REGION_X - STATIC_REGION_HALF_WIDTH) + u * STATIC_REGION_SIZE.x,
-                (STATIC_REGION_Y - STATIC_REGION_HALF_HEIGHT) + v * STATIC_REGION_SIZE.y);
+                STATIC_REGION_LEFT + screenPoint.x / pxPerUnit,
+                STATIC_REGION_BOTTOM + screenPoint.y / pxPerUnit);
         }
 
         /// <summary>

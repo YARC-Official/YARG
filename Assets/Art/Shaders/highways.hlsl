@@ -7,6 +7,9 @@ uniform float4x4 _YargCamInvViewMatrices[MAX_MATRICES];
 uniform float4x4 _YargCamProjMatrices[MAX_MATRICES];
 uniform float _YargCurveFactors[MAX_MATRICES];
 uniform float _YargFadeParams[MAX_MATRICES * 2];
+uniform float4x4 _YargStaticViewMatrix;
+uniform float4x4 _YargStaticInvViewMatrix;
+uniform float4x4 _YargStaticProjMatrix;
 
 // World position to highway index
 inline int WorldPosToIndex(float3 positionWS)
@@ -20,83 +23,26 @@ inline int WorldPosToIndex(float3 positionWS)
 // Static highway-space elements
 // ---------------------------------------------------------------------------
 // Static elements are authored inside a reserved region around world x = -100
-// (the static region spans x in [-116, -84], see STATIC_REGION_* in
+// (starting at left edge x = -116, see STATIC_REGION_* in
 // HighwayCameraRendering.cs) to keep them clearly separate from the highways
 // (which live at x = index * 100, i.e. 0, 100, ...).
-// They are rendered in the context of the highway camera but through a fixed
-// orthographic camera whose matrices are hardcoded below. This keeps them in
-// the same output texture as the highways while giving them a static,
-// per-screen framing (no per-highway tilt, curve or NDC tiling).
+// They are rendered in the context of the highway camera through an
+// orthographic static camera whose view/projection matrices are computed and
+// uploaded by HighwayCameraRendering to match the highway output aspect ratio.
+// This keeps them in the same output texture as the highways with per-screen
+// framing (no per-highway tilt, curve, NDC tiling, or aspect stretching).
 //
 // Statics share the highway plane (world y = 100) and differ only in x. This is
 // required: the Highway Renderer looks straight down -Y and only frustum-culls
 // content whose y falls in its depth slab (y in ~[72.66, 112.65]). Authoring
 // statics at the highway plane keeps them inside that slab so they survive
 // culling. Their z should stay within the highway depth range too.
-//
-// The hardcoded matrices mirror the "... Preview Camera (DO NOT MODIFY ...)"
-// GameObject in the Gameplay scene: position (-100, 100, -20), rotation
-// identity, orthographic half-height 9 / half-width 16 (16:9), near 0.3, far 100.
-// The framing is a fixed 16:9 mapping onto the entire highway output, so on
-// other aspect ratios the statics stretch horizontally with it (C# side
-// matches, see HighwayCameraRendering.StaticWorldToScreenPoint).
-//
-// Do NOT move that camera or change its settings without updating these
-// constants; the preview camera and these matrices must stay in lockstep.
 #define YARG_STATIC_X_THRESHOLD (-50.0)
-#define YARG_STATIC_ORTHO_HALF_HEIGHT (9.0)
-#define YARG_STATIC_ORTHO_HALF_WIDTH (16.0)
-#define YARG_STATIC_NEAR (0.3)
-#define YARG_STATIC_FAR (100.0)
-
-// World-space position of the static orthographic camera (its forward is +Z).
-static const float3 YargStaticCameraPos = float3(-100.0, 100.0, -20.0);
 
 // True when positionWS belongs to a static element rather than a highway.
 inline bool YargIsStaticPos(float3 positionWS)
 {
     return positionWS.x < YARG_STATIC_X_THRESHOLD;
-}
-
-// Fixed world -> camera matrix (camera.worldToCameraMatrix equivalent) for the
-// static camera at (-100, 100, -20) with identity rotation.
-inline float4x4 YargStaticViewMatrix()
-{
-    return float4x4(
-        1.0,  0.0,  0.0,  100.0,
-        0.0,  1.0,  0.0, -100.0,
-        0.0,  0.0, -1.0,  -20.0,
-        0.0,  0.0,  0.0,    1.0);
-}
-
-// Fixed orthographic projection (Matrix4x4.Ortho symmetric) transformed through
-// the same platform clip-space convention that GL.GetGPUProjectionMatrix applies
-// to the highway projection matrices:
-//   - Y is negated when the render target's UV origin is at the top (we render
-//     into a render texture on D3D/Metal/Vulkan), and
-//   - Z is remapped to the reversed-Z [0,1] range when UNITY_REVERSED_Z is
-//     defined. Otherwise (OpenGL/GLES) the clip-space z stays in [-1,1], which
-//     is exactly the unmodified Matrix4x4.Ortho (m22/m23) base value below.
-inline float4x4 YargStaticProjMatrix()
-{
-    float m11 = 1.0 / YARG_STATIC_ORTHO_HALF_HEIGHT;
-#if defined(UNITY_UV_STARTS_AT_TOP)
-    m11 = -m11;
-#endif
-
-    float m22 = -2.0 / (YARG_STATIC_FAR - YARG_STATIC_NEAR);
-    float m23 = -(YARG_STATIC_FAR + YARG_STATIC_NEAR) / (YARG_STATIC_FAR - YARG_STATIC_NEAR);
-#if defined(UNITY_REVERSED_Z)
-    // Remap GL [-1,1] to the platform's reversed-Z [0,1]: z' = (1 - z) / 2.
-    m22 = -0.5 * m22;
-    m23 = 0.5 * (1.0 - m23);
-#endif
-
-    return float4x4(
-        1.0 / YARG_STATIC_ORTHO_HALF_WIDTH, 0.0, 0.0, 0.0,
-        0.0, m11, 0.0, 0.0,
-        0.0, 0.0, m22, m23,
-        0.0, 0.0, 0.0, 1.0);
 }
 
 // Default transform
@@ -109,7 +55,7 @@ inline float3 YargWorldSpaceCameraPos(float3 positionWS) {
     if (_YargHighwaysN < 1)
         return _WorldSpaceCameraPos;
     if (YargIsStaticPos(positionWS))
-        return YargStaticCameraPos;
+        return _YargStaticInvViewMatrix._m03_m13_m23;
     else {
         int index = WorldPosToIndex(positionWS);
         // Camera world position is the translation column of inverse view matrix
@@ -122,7 +68,7 @@ inline float4x4 YargCamProjMatrix(float3 positionWS)
     if (_YargHighwaysN > 0)
     {
         if (YargIsStaticPos(positionWS))
-            return YargStaticProjMatrix();
+            return _YargStaticProjMatrix;
         int index = WorldPosToIndex(positionWS);
         return _YargCamProjMatrices[index];
     } else {
@@ -135,7 +81,7 @@ inline float4x4 YargViewMatrix(float3 positionWS)
     if (_YargHighwaysN > 0)
     {
         if (YargIsStaticPos(positionWS))
-            return YargStaticViewMatrix();
+            return _YargStaticViewMatrix;
         int index = WorldPosToIndex(positionWS);
         return _YargCamViewMatrices[index];
     } else {
@@ -172,10 +118,10 @@ inline float4 YargTransformWorldToHClip(float3 positionWS)
 
     if (YargIsStaticPos(positionWS))
     {
-        // Static element: project through the fixed ortho camera. No highway
+        // Static element: project through the static ortho camera. No highway
         // curve, tiling or per-index depth separation is applied.
-        float4 staticView = mul(YargStaticViewMatrix(), float4(positionWS, 1.0));
-        float4 staticClip = mul(YargStaticProjMatrix(), staticView);
+        float4 staticView = mul(_YargStaticViewMatrix, float4(positionWS, 1.0));
+        float4 staticClip = mul(_YargStaticProjMatrix, staticView);
 
 #ifdef _RAISE_Z
     #ifdef UNITY_REVERSED_Z
