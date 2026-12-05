@@ -468,6 +468,7 @@
                 "21-9": "Nightly b4435-b4522",
                 "21-10": "Nightly b4553-b4557",
                 "21-11": "v0.16.0",
+                "22-12": "Nightly (Tournament Engine)",
                 "Unknown": "Unknown version",
                 "Current": "Current version"
             },
@@ -3523,6 +3524,7 @@
                     "DefaultEngine": "Default Engine",
                     "CasualEngine": "Casual Engine",
                     "PrecisionEngine": "Precision Engine",
+                    "TournamentEngine": "Tournament Engine",
                     "SoloTapsEngine": "Solo Taps Engine",
                     "CustomEnginePreset": "Custom Engine Preset"
                 },
