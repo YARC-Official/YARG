@@ -82,6 +82,10 @@ namespace YARG.Input
 
             _gameFocused = Application.isFocused;
             Application.focusChanged += OnFocusChange;
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            // Listens for new devices before we do, so a new controller's toast has its USB name
+            LinuxDeviceIdentifier.Start();
+#endif
             InputSystem.onDeviceChange += OnDeviceChange;
 
             _defaultKeyboardMenuBindings = new DefaultKeyboardMenuBindings();
@@ -121,6 +125,9 @@ namespace YARG.Input
             InputSystem.onAfterUpdate -= OnAfterUpdate;
 
             InputSystem.onDeviceChange -= OnDeviceChange;
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            LinuxDeviceIdentifier.Stop();
+#endif
         }
 
         /// <summary>
@@ -229,6 +236,10 @@ namespace YARG.Input
                 player.DeviceInfo?.UpdateBindingsForFrame(InputUpdateTime);
             }
             _playersToUpdate.Clear();
+
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            LinuxDeviceIdentifier.Update();
+#endif
 
             // Remove any devices that happened to be actually disabled
             // right as the game focus changed

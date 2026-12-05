@@ -1,4 +1,6 @@
-﻿using UnityEngine.InputSystem;
+﻿using System;
+using System.Collections.Generic;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
 namespace YARG.Input
@@ -8,19 +10,52 @@ namespace YARG.Input
     /// </summary>
     public static class DeviceIdentity
     {
+        // Controllers known to be a particular USB device (see LinuxDeviceIdentifier)
+        private static readonly Dictionary<InputDevice, string> _usbNames = new();
+
+        public static bool HasUsbName(InputDevice device) => _usbNames.ContainsKey(device);
+
+        public static void ClearUsbName(InputDevice device) => _usbNames.Remove(device);
+
         /// <summary>
-        /// The name to show for a device: its own name, numbered in the order the devices were connected
-        /// when several connected devices share it.
+        /// Names a controller after the USB device it is, with the end of the serial number so that two of
+        /// the same model read differently, and the same way every session.
+        /// </summary>
+        public static void SetUsbName(InputDevice device, string product, string serial)
+        {
+            string name = device.displayName;
+
+            // A wireless receiver's name and serial number are its own, not those of the controllers on it
+            if (!string.IsNullOrEmpty(product) && !product.Contains("Receiver", StringComparison.OrdinalIgnoreCase))
+            {
+                // Many XInput devices call themselves just "Controller"; the input system's name says more
+                if (!product.Equals("Controller", StringComparison.OrdinalIgnoreCase))
+                {
+                    name = product;
+                }
+
+                if (!string.IsNullOrEmpty(serial))
+                {
+                    name += $" (\u2026{serial[Math.Max(0, serial.Length - 4)..]})";
+                }
+            }
+
+            _usbNames[device] = name;
+        }
+
+        /// <summary>
+        /// The name to show for a device: that of the USB device it is where that is known and otherwise
+        /// its own, numbered in the order the devices were connected when several connected devices share it.
         /// </summary>
         public static string GetName(InputDevice device)
         {
-            string name = device.displayName;
+            string name = GetBaseName(device);
 
             int index = 0;
             int count = 0;
             foreach (var other in InputSystem.devices)
             {
-                if (other.displayName != name)
+                if (GetBaseName(other) != name)
                 {
                     continue;
                 }
@@ -33,6 +68,11 @@ namespace YARG.Input
             }
 
             return count > 1 && index > 0 ? $"{name} (#{index})" : name;
+        }
+
+        private static string GetBaseName(InputDevice device)
+        {
+            return _usbNames.TryGetValue(device, out string name) ? name : device.displayName;
         }
 
         /// <summary>
