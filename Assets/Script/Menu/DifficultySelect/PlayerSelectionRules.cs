@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using YARG.Core;
+using YARG.Core.Chart;
+using YARG.Core.Engine.Vocals;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Core.Song;
@@ -34,15 +36,10 @@ namespace YARG.Menu.DifficultySelect
         /// preference was playable on this chart.
         /// </summary>
         public static void PickInstrument(YargProfile profile, Instrument instrument,
-            IReadOnlyCollection<Instrument> availableInstruments, int maxHarmonyIndex)
+            IReadOnlyCollection<Instrument> availableInstruments)
         {
             var preferredInstrument = profile.PreferredInstrument;
             profile.CurrentInstrument = instrument;
-
-            // Re-resolve after an instrument switch in case the raw harmony index is out
-            // of range for this song (ChangePlayer's check can be masked by the
-            // HarmonyIndex getter returning 0 when not on Harmony).
-            profile.ResolveHarmonyIndex(maxHarmonyIndex);
 
             // What we are doing here is resetting preferred instrument only if the current preferred instrument
             // was an option for this chart. This ensures that preferred instrument does not change when the
@@ -67,7 +64,7 @@ namespace YARG.Menu.DifficultySelect
                     continue;
                 }
 
-                if (player.Profile.GameMode == GameMode.Vocals)
+                if (player.Profile.GameMode is GameMode.Vocals or GameMode.PartyVocals)
                 {
                     player.Profile.ApplySessionModifiers(leader.Profile);
                 }
@@ -216,6 +213,9 @@ namespace YARG.Menu.DifficultySelect
         /// </summary>
         public static bool SongHasInstrument(SongEntry entry, Instrument instrument)
         {
+            if (instrument == Instrument.PartyVocals)
+                return VocalChartSelector.TryResolve(entry, VocalChartSelection.Harmonies, out _);
+
             return entry.HasInstrument(instrument) || instrument switch
             {
                 // Allow 5 -> 4-lane conversions to be played on 4-lane
@@ -392,26 +392,20 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        /// <summary>
-        /// Returns the smallest vocal part count across the current song and the setlist.
-        /// </summary>
-        public static int GetMaxHarmonyPartCount(SongEntry currentSong, IReadOnlyList<SongEntry> songs)
+        public static bool CanPlayVocalChart(IReadOnlyList<SongEntry> songs, VocalChartSelection chart)
+            => songs.All(song => VocalChartSelector.TryResolve(song, chart, out _));
+
+        public static bool ExceedsVocalMicLimit(YargPlayer player)
+            => !player.Profile.IsBot && !player.IsReplay &&
+                player.DeviceInfo.Microphones.Count + player.DeviceInfo.UnresolvedMicrophones.Count >
+                VocalsEngineParameters.MAX_PARTY_MIC_COUNT;
+
+        public static string GetVocalChartLabel(SongEntry song, VocalChartSelection chart, bool available)
         {
-            int max = currentSong.VocalsCount;
-            if (songs == null)
-            {
-                return max;
-            }
-
-            foreach (var song in songs)
-            {
-                if (song.VocalsCount < max)
-                {
-                    max = song.VocalsCount;
-                }
-            }
-
-            return max;
+            string tier = available && VocalChartSelector.TryResolve(song, chart, out var effective)
+                ? GetTierLabel(GetTierValues(song, effective.ToSourceInstrument()))
+                : LocalizeHeader("ChartUnavailable");
+            return chart.ToLocalizedName() + $"\n<size={TIER_LINE_FONT_SIZE}><color={TIER_LINE_COLOR}>{tier}</color></size>";
         }
 
         /// <summary>
@@ -431,7 +425,8 @@ namespace YARG.Menu.DifficultySelect
 
                 foreach (var instrument in mode.PossibleInstrumentsForSong(currentSong))
                 {
-                    instruments.Add(instrument);
+                    if (instrument is not (Instrument.Harmony or Instrument.Vocals))
+                        instruments.Add(instrument);
                 }
             }
 
@@ -450,7 +445,7 @@ namespace YARG.Menu.DifficultySelect
         /// use for it.
         /// </summary>
         public static bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument,
-            IEnumerable<Instrument> otherChosenInstruments, out GameMode mode)
+            out GameMode mode)
         {
             var profile = player.Profile;
             mode = profile.GameMode;
@@ -463,7 +458,7 @@ namespace YARG.Menu.DifficultySelect
                 }
 
                 mode = GameMode.Vocals;
-                return CanPickVocals(player, instrument, otherChosenInstruments);
+                return instrument == Instrument.PartyVocals && (profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned);
             }
 
             if (!mode.PossibleInstrumentsForSong(song).Contains(instrument))
@@ -608,20 +603,6 @@ namespace YARG.Menu.DifficultySelect
                 HIGH_TIER_INTENSITY   => $"<color={HIGH_TIER_COLOR}>{text}</color>",
                 _                     => text,
             };
-        }
-
-        private static bool CanPickVocals(YargPlayer player, Instrument instrument,
-            IEnumerable<Instrument> otherChosenInstruments)
-        {
-            foreach (var otherInstrument in otherChosenInstruments)
-            {
-                if (IsVocalsInstrument(otherInstrument) && otherInstrument != instrument)
-                {
-                    return false;
-                }
-            }
-
-            return player.Profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned;
         }
 
         private static string LocalizeHeader(string key)

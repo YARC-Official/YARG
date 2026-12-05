@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using Cysharp.Text;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Menu.ProfileList;
@@ -97,12 +98,12 @@ namespace YARG.Localization
 
         public static string ToLocalizedName(this GameMode gameMode)
         {
-            return Key("Enum.GameMode", gameMode);
+            return Key("Enum.GameMode", gameMode == GameMode.PartyVocals ? GameMode.Vocals : gameMode);
         }
 
         public static string ToLocalizedNameShort(this GameMode gameMode)
         {
-            return Key("Enum.GameMode.Short", gameMode);
+            return Key("Enum.GameMode.Short", gameMode == GameMode.PartyVocals ? GameMode.Vocals : gameMode);
         }
 
         public static string ToLocalizedName(this OpenLaneDisplayType openLaneDisplayType)
@@ -137,7 +138,14 @@ namespace YARG.Localization
 
         public static string ToLocalizedName(this Instrument instrument)
         {
-            return Key("Enum.Instrument", instrument);
+            return Key("Enum.Instrument", instrument == Instrument.PartyVocals ? Instrument.Vocals : instrument);
+        }
+
+        public static string ToLocalizedName(this VocalChartSelection selection)
+        {
+            return Key(selection == VocalChartSelection.Solo
+                ? "Menu.DifficultySelect.ChartSolo"
+                : "Menu.DifficultySelect.ChartHarmonies");
         }
 
         public static string ToLocalizedName(this VenueCharacter.CharacterType characterType)

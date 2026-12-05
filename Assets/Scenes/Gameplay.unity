@@ -416,6 +416,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _canvasGroup: {fileID: 103030105}
   _text: {fileID: 103030102}
+  _vocalHudParent: {fileID: 1338572397}
 --- !u!225 &103030105
 CanvasGroup:
   m_ObjectHideFlags: 0

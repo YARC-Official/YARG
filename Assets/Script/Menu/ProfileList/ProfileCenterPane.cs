@@ -285,7 +285,7 @@ namespace YARG.Menu.ProfileList
             _deleteButton.SetActive(!profile.IsBot && Profile.Avatar != null);
             _editButton.SetActive(!profile.IsBot);
             _controllersList.SetActive(!profile.IsBot);
-            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is GameMode.Vocals);
+            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals));
 
             EnableSettingsForGameMode();
         }
@@ -440,7 +440,14 @@ namespace YARG.Menu.ProfileList
                 entry.Initialize(Profile, _profileView, this, microphone);
             }
 
-            _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count is 0);
+            foreach (var microphone in player.DeviceInfo.UnresolvedMicrophones)
+            {
+                var entry = Instantiate(_microphoneEntryViewPrefab, _microphonesList.transform);
+                entry.Initialize(Profile, _profileView, this, microphone);
+            }
+
+            _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count +
+                player.DeviceInfo.UnresolvedMicrophones.Count is 0);
         }
 
         public void ChangeGameMode()

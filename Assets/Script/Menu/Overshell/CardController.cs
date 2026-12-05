@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEngine;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Helpers.Extensions;
@@ -264,13 +265,6 @@ namespace YARG.Menu.Overshell
             PushScreen(CardScreen.Instrument, nameof(CardScreen.Instrument));
         }
 
-        private void CycleHarmonyPart()
-        {
-            var profile = Model.Player.Profile;
-            profile.HarmonyIndex = (byte) ((profile.HarmonyIndex + 1) % _session.MaxHarmonyPartCount);
-            Rebuild();
-        }
-
         private void ChooseProfile(YargProfile profile)
         {
             if (!_session.ChooseProfile(Model, profile))
@@ -505,10 +499,26 @@ namespace YARG.Menu.Overshell
                 View.AddLabel(Localize.Key("Menu.DifficultySelect.Band", warningKey), textColor: WARNING_COLOR);
             }
 
+            if (profile.GameMode == GameMode.Vocals)
+            {
+                if (PlayerSelectionRules.ExceedsVocalMicLimit(Model.Player))
+                    View.AddLabel(Localize.Key("Menu.DifficultySelect.PartyMicLimit"), textColor: WARNING_COLOR);
+                else if (!_session.CanReadyVocals(Model))
+                    View.AddLabel(Localize.Key("Menu.DifficultySelect.ChartUnavailable"), textColor: WARNING_COLOR);
+                else if (!profile.IsBot && !Model.Player.IsReplay && Model.Player.DeviceInfo.UnresolvedMicrophones.Count > 0)
+                {
+                    var devices = Model.Player.DeviceInfo;
+                    View.AddLabel(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
+                        devices.Microphones.Count, devices.Microphones.Count + devices.UnresolvedMicrophones.Count,
+                        string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name))), textColor: WARNING_COLOR);
+                }
+            }
+
             string readyKey = Model.IsReady ? "Unready" : "Ready";
             var readyRow = View.AddButton(
                 body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
                 picked: ToggleReady,
+                enabled: Model.IsReady || _session.CanReadyVocals(Model),
                 style: CardRowStyle.Ready,
                 focusKey: READY_KEY);
             View.MarkDefault(readyRow);
@@ -520,15 +530,6 @@ namespace YARG.Menu.Overshell
                 body: profile.CurrentDifficulty.ToLocalizedName(),
                 screen: CardScreen.Difficulty,
                 enabled: !Model.IsReady && Model.Difficulties.Count > 0);
-
-            if (profile.CurrentInstrument == Instrument.Harmony && _session.MaxHarmonyPartCount > 1)
-            {
-                string label = Localize.KeyFormat("Menu.DifficultySelect.Band.Part", profile.HarmonyIndex + 1);
-                View.AddButton(
-                    body: label,
-                    picked: CycleHarmonyPart,
-                    enabled: !Model.IsReady);
-            }
 
             string adjustments = PlayerSelectionRules.BuildAdjustmentsSummary(
                 profile: profile,
@@ -599,7 +600,22 @@ namespace YARG.Menu.Overshell
                 height += DifficultyItemRings.RingRowHeight(DifficultyItemRings.INSTRUMENT_RING_SIZE, instruments.Count);
             }
 
-            string displayName = PlayerSelectionRules.GetInstrumentDisplayName(profile.CurrentInstrument, profile.GameMode);
+            var selected = profile.CurrentInstrument;
+            string displayName = PlayerSelectionRules.GetInstrumentDisplayName(selected, profile.GameMode);
+            if (selected == Instrument.PartyVocals)
+            {
+                var leader = _session.VocalChartLeader(Model);
+                var requested = VocalChartSelector.ForPreference(leader.Player.Profile.PartyVocalsChartPreference);
+                var resolved = VocalChartSelector.TryResolve(_session.CurrentSong, requested, out var effective);
+                selected = (resolved ? effective : requested).ToSourceInstrument();
+                int index = instruments.IndexOf(Instrument.PartyVocals);
+                if (index >= 0) instruments[index] = selected;
+                displayName = (resolved ? effective : requested).ToLocalizedName();
+                if (resolved && effective != requested)
+                    displayName += " " + Localize.Key("Menu.DifficultySelect.ChartFallback");
+                if (leader != Model)
+                    displayName += " " + Localize.KeyFormat("Menu.DifficultySelect.ChartFollowing", leader.Player.Profile.Name);
+            }
             var row = View.AddButton(
                 body: displayName,
                 picked: OpenInstrumentPicker,
@@ -610,7 +626,7 @@ namespace YARG.Menu.Overshell
             if (showRings)
             {
                 row.Item.GetComponent<DifficultyItemRings>()
-                    .ShowInstrumentTiers(_ringTemplate, instruments, profile.CurrentInstrument, _session.CurrentSong);
+                    .ShowInstrumentTiers(_ringTemplate, instruments, selected, _session.CurrentSong);
             }
         }
 
@@ -700,6 +716,12 @@ namespace YARG.Menu.Overshell
                 }
 
                 anyPlayable = true;
+                if (instrument == Instrument.PartyVocals)
+                {
+                    AddVocalChartChoices(isFirstScreen);
+                    continue;
+                }
+
                 var row = View.AddButton(
                     body: PlayerSelectionRules.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, mode),
                     picked: () =>
@@ -726,6 +748,29 @@ namespace YARG.Menu.Overshell
             if (isFirstScreen)
             {
                 AddBandRows();
+            }
+        }
+
+        private void AddVocalChartChoices(bool isFirstScreen)
+        {
+            var leader = _session.VocalChartLeader(Model);
+            foreach (var preference in new[] { PartyVocalsChartPreference.Harmony, PartyVocalsChartPreference.Solo })
+            {
+                bool selected = preference == leader.Player.Profile.PartyVocalsChartPreference;
+                if (leader != Model && !selected) continue;
+                bool available = _session.CanPlayVocalChart(preference);
+                var requested = VocalChartSelector.ForPreference(preference);
+                var row = View.AddButton(
+                    body: PlayerSelectionRules.GetVocalChartLabel(_session.CurrentSong, requested, available),
+                    picked: () =>
+                    {
+                        _session.PickInstrument(Model, Instrument.PartyVocals, preference);
+                        Rebuild();
+                    },
+                    enabled: available,
+                    height: CardView.TWO_LINE_ROW_HEIGHT);
+                if (selected && Model.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen)
+                    View.MarkDefault(row);
             }
         }
 
