@@ -107,6 +107,7 @@ namespace YARG.Settings
                 nameof(Settings.NavigationJumpDistance),
                 nameof(Settings.HighScoreInfo),
                 nameof(Settings.HighScoreHistory),
+                nameof(Settings.PerEngineHighScores),
                 nameof(Settings.ShowPercentDecimals),
                 new HeaderMetadata("SortingAndFiltering"),
                 nameof(Settings.MaxSongRating),
