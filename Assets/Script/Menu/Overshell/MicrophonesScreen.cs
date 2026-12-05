@@ -99,8 +99,9 @@ namespace YARG.Menu.Overshell
             }
 
             var microphones = _session.Microphones;
+            bool isTapOwner = microphones.IsTapOwner(_model);
             var lines = new List<string>();
-            if (!microphones.IsSharingTaps && microphones.HasFreeMicrophones)
+            if (isTapOwner && microphones.HasFreeMicrophones)
             {
                 lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
             }
@@ -116,7 +117,7 @@ namespace YARG.Menu.Overshell
             }
 
             bool hasMissingMics = Player.DeviceInfo.UnresolvedMicrophones.Count > 0;
-            return microphones.IsSharingTaps && !hasMissingMics
+            return !isTapOwner && !hasMissingMics
                 ? Localize.Key(KEY_PREFIX, "OtherPlayerAddingMicrophones")
                 : null;
         }

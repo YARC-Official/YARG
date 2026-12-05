@@ -129,11 +129,11 @@ namespace YARG.Menu.Overshell
 
     /// <summary>
     /// Meters microphones for cards showing their Microphones screen: the mics each of those players holds, plus
-    /// every free connected mic. When exactly one card is listening, every free mic that gets tapped is added to that
-    /// card's player, so a group can tap their mics at once and all of them get added; double-tapping a mic another
-    /// player holds takes it from them, unless that player is ready. A mic that only hears a tap on another mic, or
-    /// that is another channel of a mic already held, is never added (channels of one device within 6 dB or with no
-    /// signal yet count as the same mic).
+    /// every free connected mic. When at least one card is listening, every free mic that gets tapped is added to the
+    /// first listening card's player, so a group can tap their mics at once and all of them get added; double-tapping a
+    /// mic another player holds takes it from them, unless that player is ready. A mic that only hears a tap on
+    /// another mic, or that is another channel of a mic already held, is never added (channels of one device within
+    /// 15 dB or with no signal yet count as the same mic).
     /// </summary>
     internal sealed class OvershellMicrophones
     {
@@ -150,8 +150,9 @@ namespace YARG.Menu.Overshell
             _seats = seats;
         }
 
-        public bool IsSharingTaps => _listeningCards.Count > 1;
         public bool HasFreeMicrophones => _levels.Any(level => level.IsFree);
+
+        public bool IsTapOwner(CardModel card) => _listeningCards.Count > 0 && _listeningCards[0] == card;
 
         public static bool IsSameDevice(MicId a, MicId b) => (a.EndpointId ?? a.BaseName) == (b.EndpointId ?? b.BaseName);
 
@@ -265,7 +266,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            return _listeningCards.Count == 1 && AddTappedMic(loudest);
+            return _listeningCards.Count > 0 && AddTappedMic(loudest);
         }
 
         private bool AddTappedMic(float loudest)
