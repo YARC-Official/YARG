@@ -153,7 +153,11 @@ namespace YARG.Venue.Instruments
 
             // Drop, lateral shift and forward clearance all scale with the torso, so a broad chest gets a guitar that
             // sits further out and a small avatar one that sits closer in, with the body against the torso either way.
-            localPosOffset = DefaultChestToMountOffset * torsoScaleRatio;
+            // The offset is authored in the character's frame: the chest bone's axes only match it on a rig whose
+            // bones happen to be axis-aligned, and several VRM rigs lean the chest ~27 deg back, which turned the
+            // 16 cm forward standoff into 23 cm.
+            var characterOffset = animator.transform.rotation * (DefaultChestToMountOffset * torsoScaleRatio);
+            localPosOffset = Quaternion.Inverse(mountBoneTransform.rotation) * characterOffset;
             return true;
         }
 
