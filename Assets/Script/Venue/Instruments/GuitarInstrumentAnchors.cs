@@ -28,18 +28,7 @@ namespace YARG.Venue.Instruments
         private const float MinTorsoScaleRatio = 0.65f;
         private const float MaxTorsoScaleRatio = 1.35f;
 
-        /// <summary>
-        /// Offset from <see cref="HumanBodyBones.UpperChest"/> to the point on the front of the torso where a guitar's
-        /// back surface rests, at <c>ReferenceTorsoHeight</c> (0.35 m) torso scale. In the mount bone's own frame:
-        /// <c>+X</c> is the character's right, <c>+Y</c> up and <c>+Z</c> forward.
-        /// <para>
-        /// An instrument's <c>MountPoint</c> now sits on the physical back surface of its body, so mounting it needs
-        /// this drop/lateral/forward offset to put the body against the torso instead of inside it. The values are the
-        /// measured offset of <c>DefaultGuitar.prefab</c>'s back-surface contact point from the chest bone, which keeps
-        /// every prefab authored against that convention in the pose it had when <c>MountPoint</c> sat on the chest.
-        /// </para>
-        /// </summary>
-        public static readonly Vector3 DefaultChestToMountOffset = new Vector3(0.09f, -0.36f, 0.16f);
+        public static readonly Vector3 DefaultChestToMountOffset = new Vector3(0.09f, -0.36f, 0.225f);
 
         [Header("Hand Palm Reference")]
         [Tooltip("Wrist-to-middle-knuckle distance of the avatar these anchors were authored against, in meters. " +

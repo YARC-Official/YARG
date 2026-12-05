@@ -43,7 +43,7 @@ namespace YARG.Editor.InstrumentAnchors
         {
             "Assets/Resources/Instruments/Guitar/DefaultGuitar.prefab",
             "Assets/Resources/Instruments/Bass/DefaultBass.prefab",
-            "Assets/Resources/Instruments/Guitar/JohnnysAxe.prefab",
+            "Assets/Authoring/Instruments/JohnnysAxe/JohnnysAxe.prefab",
         };
 
         // Only the roles CharacterAssembler has a runtime instrument consumer for
