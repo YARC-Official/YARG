@@ -20,6 +20,7 @@ namespace YARG.Menu.Overshell
         Small,
         Ready,
         Instrument,
+        Meter,
     }
 
     /// <summary>
@@ -38,6 +39,7 @@ namespace YARG.Menu.Overshell
         public bool WrapIfLong;
         public float BaseHeight;
         public VerticalLayoutGroup AvatarLayout;
+        public LevelFill Meter;
 
         public bool IsStepper => Stepped != null;
     }
@@ -118,6 +120,8 @@ namespace YARG.Menu.Overshell
         private DifficultyItem _instrumentPrefab;
         [SerializeField]
         private DifficultyItem _stepperPrefab;
+        [SerializeField]
+        private DifficultyItem _meterPrefab;
         [SerializeField]
         private ModifierItem _modifierPrefab;
 
@@ -268,12 +272,14 @@ namespace YARG.Menu.Overshell
                 CardRowStyle.Small      => _smallPrefab,
                 CardRowStyle.Ready      => _readyPrefab,
                 CardRowStyle.Instrument => _instrumentPrefab,
+                CardRowStyle.Meter      => _meterPrefab,
                 _                       => _itemPrefab,
             };
 
             var row = AddItem(prefab, header, body, picked, enabled, height);
             row.WrapIfLong = wrapIfLong;
             row.FocusKey = focusKey;
+            row.Meter = row.Item.GetComponent<LevelFill>();
             return row;
         }
 

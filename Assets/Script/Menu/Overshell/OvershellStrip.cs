@@ -101,6 +101,7 @@ namespace YARG.Menu.Overshell
             foreach (var card in _cardsByModel.Values)
             {
                 card.Rebuilt -= OnCardRebuilt;
+                card.Release();
                 Destroy(card.View.gameObject);
             }
 
@@ -108,6 +109,14 @@ namespace YARG.Menu.Overshell
             _dismissingViews.Clear();
             _canvas.sortingOrder = _baseSortingOrder;
             gameObject.SetActive(false);
+        }
+
+        public void TickMicrophones()
+        {
+            foreach (var card in _cardsByModel.Values)
+            {
+                card.TickMicrophones();
+            }
         }
 
         public CardController CardOf(CardModel model)
@@ -256,6 +265,7 @@ namespace YARG.Menu.Overshell
             {
                 _cardsByModel.Remove(card.Model);
                 card.Rebuilt -= OnCardRebuilt;
+                card.Release();
                 card.View.transform.DOKill();
                 var view = card.View;
                 _dismissingViews.Add(view);

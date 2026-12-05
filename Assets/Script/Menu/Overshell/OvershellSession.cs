@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine.InputSystem;
 using YARG.Core;
+using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Gameplay.Visuals;
+using YARG.Input;
 using YARG.Input.Bindings;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.Filters;
@@ -59,6 +61,7 @@ namespace YARG.Menu.Overshell
         private static readonly Dictionary<YargPlayer, int> _savedSeats = new();
 
         private readonly PlayerJoiner _joiner = new();
+        private readonly OvershellMicrophones _microphones = new();
         private readonly List<CardModel> _seats = new();
         private readonly List<InputDevice> _pendingJoins = new();
         private readonly List<Instrument> _instruments = new();
@@ -69,6 +72,7 @@ namespace YARG.Menu.Overshell
 
         public IReadOnlyList<CardModel> Seats => _seats;
         public IReadOnlyList<Instrument> Instruments => _instruments;
+        public OvershellMicrophones Microphones => _microphones;
         public SongEntry CurrentSong { get; private set; }
         public CardModel FocusedCard { get; private set; }
         public bool IsStartingSong { get; private set; }
@@ -128,6 +132,7 @@ namespace YARG.Menu.Overshell
 
             _mode = SessionMode.Closed;
             _pendingJoins.Clear();
+            _microphones.StopAll();
             foreach (var card in _seats)
             {
                 if (card != null && card.IsJoining)
@@ -194,7 +199,26 @@ namespace YARG.Menu.Overshell
 
         public bool CanPickInstrument(CardModel card, Instrument instrument, out GameMode mode)
         {
-            return PlayerSelectionRules.CanPickInstrument(CurrentSong, card.Player, instrument, out mode);
+            return CanPickInstrument(
+                card: card,
+                instrument: instrument,
+                canGetMicrophone: CanGetMicrophone(card),
+                mode: out mode);
+        }
+
+        private bool CanPickInstrument(CardModel card, Instrument instrument, bool canGetMicrophone, out GameMode mode)
+        {
+            return PlayerSelectionRules.CanPickInstrument(
+                song: CurrentSong,
+                player: card.Player,
+                instrument: instrument,
+                canGetMicrophone: canGetMicrophone,
+                mode: out mode);
+        }
+
+        public bool CanGetMicrophone(CardModel card)
+        {
+            return !card.Player.Profile.IsBot && !card.Player.IsReplay && MicrophoneWatcher.Connected.Count > 0;
         }
 
         // A card choosing vocals takes its place in seat order. Later singers follow the first singer's
@@ -244,6 +268,7 @@ namespace YARG.Menu.Overshell
 
             var profile = card.Player.Profile;
             bool sameMode = profile.GameMode == mode;
+            RememberModeBeforeVocals(card, mode);
             SetGameMode(card.Player, mode);
             if (!ProfileSettingsCatalog.IsEngineAllowed(mode, profile.EnginePreset))
             {
@@ -280,8 +305,10 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            RememberModeBeforeVocals(card, mode);
             SetGameMode(card.Player, mode);
             ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
+
             if (!IsEverywhere)
             {
                 TryAutoSelectInstrument(card);
@@ -290,6 +317,115 @@ namespace YARG.Menu.Overshell
 
             FiltersMenu.ResetIntensityFiltersForProfile(profile);
             if (!IsEverywhere) RefreshVocalCards(card);
+        }
+
+        public void FinishMicrophoneSetup(CardModel card)
+        {
+            var fallback = card.ModeBeforeVocals;
+            card.ModeBeforeVocals = null;
+            if (card.Player.Profile.GameMode != GameMode.Vocals)
+            {
+                return;
+            }
+
+            if (!card.Player.DeviceInfo.HasMicrophoneAssigned && fallback.HasValue)
+            {
+                ReturnFromVocals(card, fallback.Value);
+            }
+            else if (!IsEverywhere && TryAutoSelectInstrument(card))
+            {
+                CollectOptions(card);
+            }
+
+            if (!IsEverywhere) RefreshVocalCards(card);
+            NotifyBandStatusChanged();
+        }
+
+        public void RemoveMicrophone(CardModel card, MicDevice device)
+        {
+            _microphones.Remove(card.Player, device);
+            OnMicrophonesChanged(card);
+        }
+
+        public void RemoveMissingMicrophone(CardModel card, SerializedMic saved)
+        {
+            card.Player.DeviceInfo.RemoveMicrophone(saved);
+            OnMicrophonesChanged(card);
+        }
+
+        public void TickMicrophones()
+        {
+            var cardWithNewMic = _microphones.Tick();
+            if (cardWithNewMic != null)
+            {
+                OnMicrophonesChanged(cardWithNewMic);
+            }
+        }
+
+        private void OnMicrophonesChanged(CardModel card)
+        {
+            if (card.MissingDevice == MissingDevice.Microphone && card.Player.DeviceInfo.HasMicrophoneAssigned)
+            {
+                card.MissingDevice = MissingDevice.None;
+            }
+
+            BindingsContainer.SaveBindings();
+            foreach (var seat in _seats)
+            {
+                if (seat == null)
+                {
+                    continue;
+                }
+
+                bool isOtherVocalist = seat != card && seat.Player.Profile.GameMode == GameMode.Vocals;
+                if (isOtherVocalist && seat.IsReady && seat.Player.IsMissingMicrophone)
+                {
+                    seat.Readiness = CardReadiness.Open;
+                }
+
+                if (seat == card || seat.Screen == CardScreen.Microphones || isOtherVocalist)
+                {
+                    CardChanged?.Invoke(seat);
+                }
+            }
+
+            NotifyBandStatusChanged();
+        }
+
+        private static void RememberModeBeforeVocals(CardModel card, GameMode mode)
+        {
+            var profile = card.Player.Profile;
+            if (mode == GameMode.Vocals && profile.GameMode != GameMode.Vocals)
+            {
+                card.ModeBeforeVocals = new VocalsFallback(profile.GameMode, profile.CurrentInstrument);
+            }
+            else if (mode != GameMode.Vocals)
+            {
+                card.ModeBeforeVocals = null;
+            }
+        }
+
+        private void ReturnFromVocals(CardModel card, VocalsFallback fallback)
+        {
+            var profile = card.Player.Profile;
+            SetGameMode(card.Player, fallback.Mode);
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, fallback.Mode);
+            profile.CurrentInstrument = fallback.Instrument;
+            FiltersMenu.ResetIntensityFiltersForProfile(profile);
+            if (IsEverywhere)
+            {
+                return;
+            }
+
+            if (TryAutoSelectInstrument(card))
+            {
+                CollectOptions(card);
+                card.Reset(CardReadiness.Open, CardPhase.Playing);
+            }
+            else
+            {
+                card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
+            }
         }
 
         private void RefreshVocalCards(CardModel changed)
@@ -774,7 +910,11 @@ namespace YARG.Menu.Overshell
         {
             foreach (var instrument in _instruments)
             {
-                if (CanPickInstrument(card, instrument, out _))
+                if (CanPickInstrument(
+                        card: card,
+                        instrument: instrument,
+                        canGetMicrophone: false,
+                        mode: out _))
                 {
                     return true;
                 }
@@ -810,6 +950,7 @@ namespace YARG.Menu.Overshell
 
         private void Unseat(CardModel card)
         {
+            _microphones.StopListening(card);
             int index = _seats.IndexOf(card);
             if (index >= 0)
             {
@@ -834,7 +975,11 @@ namespace YARG.Menu.Overshell
             var profile = card.Player.Profile;
             foreach (var candidate in new[] { profile.PreferredInstrument, profile.CurrentInstrument })
             {
-                if (!_instruments.Contains(candidate) || !CanPickInstrument(card, candidate, out var mode))
+                if (!_instruments.Contains(candidate) || !CanPickInstrument(
+                        card: card,
+                        instrument: candidate,
+                        canGetMicrophone: false,
+                        mode: out var mode))
                 {
                     continue;
                 }

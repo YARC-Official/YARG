@@ -113,6 +113,8 @@ namespace YARG.Audio.BASS
             }
         }
 
+        public float TakePeakDecibels() => _analyzer.TakePeakDecibels();
+
         public override void SetMonitoringLevel(float volume) => _source.SetMonitoringLevel(volume);
 
         public override void SetReverbLevel(float wet) => _source.SetReverbLevel(wet);

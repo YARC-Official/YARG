@@ -64,6 +64,8 @@ namespace YARG.Menu.Overshell
             }
 
             _session.StartPendingJoins();
+            _session.TickMicrophones();
+            _strip.TickMicrophones();
         }
 
         public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,

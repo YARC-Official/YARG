@@ -25,6 +25,7 @@ namespace YARG.Menu.Overshell
         EnginePreset,
         NoteTheme,
         HighwayPreset,
+        Microphones,
     }
 
     internal enum CardPhase
@@ -66,6 +67,21 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// What a card was playing before it picked Vocals, so it can go back if mic setup is cancelled.
+    /// </summary>
+    internal readonly struct VocalsFallback
+    {
+        public readonly GameMode Mode;
+        public readonly Instrument Instrument;
+
+        public VocalsFallback(GameMode mode, Instrument instrument)
+        {
+            Mode = mode;
+            Instrument = instrument;
+        }
+    }
+
+    /// <summary>
     /// Per-card state: the player's phase in joining the band, readiness, the screens opened on top of the
     /// phase's home screen, and song option caches.
     /// </summary>
@@ -94,6 +110,7 @@ namespace YARG.Menu.Overshell
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
+        public VocalsFallback? ModeBeforeVocals { get; set; }
 
         public CardScreen Screen => _current.Screen;
         public bool IsAtHome => _history.Count == 0;

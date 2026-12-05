@@ -445,7 +445,7 @@ namespace YARG.Menu.DifficultySelect
         /// use for it.
         /// </summary>
         public static bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument,
-            out GameMode mode)
+            bool canGetMicrophone, out GameMode mode)
         {
             var profile = player.Profile;
             mode = profile.GameMode;
@@ -458,7 +458,8 @@ namespace YARG.Menu.DifficultySelect
                 }
 
                 mode = GameMode.Vocals;
-                return instrument == Instrument.PartyVocals && (profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned);
+                return instrument == Instrument.PartyVocals &&
+                    (profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned || canGetMicrophone);
             }
 
             if (!mode.PossibleInstrumentsForSong(song).Contains(instrument))
@@ -509,7 +510,7 @@ namespace YARG.Menu.DifficultySelect
         /// Returns true if <paramref name="player"/> can currently play <paramref name="mode"/> with their assigned
         /// hardware/bindings (or bot configuration).
         /// </summary>
-        public static bool IsModePlayable(YargPlayer player, GameMode mode)
+        public static bool IsModePlayable(YargPlayer player, GameMode mode, bool canGetMicrophone)
         {
             if (mode is GameMode.Menu or GameMode.ProGuitar)
             {
@@ -523,7 +524,7 @@ namespace YARG.Menu.DifficultySelect
 
             if (mode == GameMode.Vocals)
             {
-                return player.DeviceInfo.HasMicrophoneAssigned;
+                return player.DeviceInfo.HasMicrophoneAssigned || canGetMicrophone;
             }
 
             return player.DeviceInfo.HasControllerAssigned && player.DeviceInfo.HasGameplayBindingsForMode(mode);

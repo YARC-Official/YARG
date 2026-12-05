@@ -55,6 +55,10 @@ namespace YARG.Audio.BASS
         private float? _lastPitch;
         private bool   _paused;
 
+        private readonly object _peakLock = new();
+        private          float? _peakSinceRead;
+        private          float  _lastReadPeak = SILENCE_FLOOR_DB;
+
         private volatile bool _stopRequested;
         private volatile bool _workerExited;
 
@@ -232,6 +236,7 @@ namespace YARG.Audio.BASS
         private void AnalyzeFrame(float[] samples, double frameEndTime)
         {
             float amplitude = MeasureAmplitude(samples);
+            RecordPeak(amplitude);
 
             if (_lastAmplitude is { } previousAmplitude && amplitude - previousAmplitude >= HIT_THRESHOLD_DB)
             {
@@ -277,10 +282,42 @@ namespace YARG.Audio.BASS
             return decibels;
         }
 
+        public float TakePeakDecibels()
+        {
+            lock (_peakLock)
+            {
+                if (_peakSinceRead.HasValue)
+                {
+                    _lastReadPeak = _peakSinceRead.Value;
+                    _peakSinceRead = null;
+                }
+
+                return _lastReadPeak;
+            }
+        }
+
+        private void RecordPeak(float amplitude)
+        {
+            lock (_peakLock)
+            {
+                _peakSinceRead = _peakSinceRead.HasValue ? Math.Max(_peakSinceRead.Value, amplitude) : amplitude;
+            }
+        }
+
+        private void ResetPeak()
+        {
+            lock (_peakLock)
+            {
+                _peakSinceRead = null;
+                _lastReadPeak = SILENCE_FLOOR_DB;
+            }
+        }
+
         private void ClearState()
         {
             _lastPitch = null;
             _lastAmplitude = null;
+            ResetPeak();
             _frameSamples = 0;
             Array.Clear(_frameBuffer, 0, _frameBuffer.Length);
             _pitchTracker.Reset();
