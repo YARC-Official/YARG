@@ -155,11 +155,6 @@ namespace YARG.Menu.Overshell
 
         public static bool IsSameDevice(MicId a, MicId b) => (a.EndpointId ?? a.BaseName) == (b.EndpointId ?? b.BaseName);
 
-        public bool HasTakeableMicrophones(YargPlayer player)
-        {
-            return _levels.Any(level => !level.IsFree && !IsHeldBy(player, level.Device) && !IsHeldByReadyPlayer(level.Device));
-        }
-
         public MicLevel LevelOf(MicDevice device)
         {
             foreach (var level in _levels)

@@ -100,17 +100,9 @@ namespace YARG.Menu.Overshell
 
             var microphones = _session.Microphones;
             var lines = new List<string>();
-            if (!microphones.IsSharingTaps)
+            if (!microphones.IsSharingTaps && microphones.HasFreeMicrophones)
             {
-                if (microphones.HasFreeMicrophones)
-                {
-                    lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
-                }
-
-                if (microphones.HasTakeableMicrophones(Player))
-                {
-                    lines.Add(Localize.Key(KEY_PREFIX, "DoubleTapMicrophone"));
-                }
+                lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
             }
 
             if (Player.DeviceInfo.MicrophoneCount > 0)
@@ -118,7 +110,15 @@ namespace YARG.Menu.Overshell
                 lines.Add(Localize.Key(KEY_PREFIX, "SelectMicrophone"));
             }
 
-            return lines.Count > 0 ? string.Join("\n", lines) : null;
+            if (lines.Count > 0)
+            {
+                return string.Join("\n", lines);
+            }
+
+            bool hasMissingMics = Player.DeviceInfo.UnresolvedMicrophones.Count > 0;
+            return microphones.IsSharingTaps && !hasMissingMics
+                ? Localize.Key(KEY_PREFIX, "OtherPlayerAddingMicrophones")
+                : null;
         }
 
         private void AddHeldRow(MicDevice device)
