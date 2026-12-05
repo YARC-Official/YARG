@@ -815,10 +815,10 @@ namespace YARG.Song
             if (_songs.Length > 0)
             {
                 if (drumInstruments != null)
-                    ScoreContainer.GetBestPercentageScoreForInstruments(
+                    ScoreContainer.GetPreferredHighScoreForInstruments(
                         _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true);
                 else
-                    ScoreContainer.GetBestPercentageScore(
+                    ScoreContainer.GetPreferredHighScore(
                         _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true);
             }
 
@@ -836,9 +836,9 @@ namespace YARG.Song
                 }
 
                 PlayerScoreRecord record = drumInstruments != null
-                    ? ScoreContainer.GetBestPercentageScoreForInstruments(
+                    ? ScoreContainer.GetPreferredHighScoreForInstruments(
                         song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false)
-                    : ScoreContainer.GetBestPercentageScoreForSelection(
+                    : ScoreContainer.GetPreferredHighScoreForSelection(
                         song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false);
                 if (record == null || record.GetPercent() <= 0f)
                 {
@@ -946,10 +946,10 @@ namespace YARG.Song
             if (_songs.Length > 0)
             {
                 if (drumInstruments != null)
-                    ScoreContainer.GetHighScoreForInstruments(
+                    ScoreContainer.GetPreferredHighScoreForInstruments(
                         _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true);
                 else
-                    ScoreContainer.GetHighScore(
+                    ScoreContainer.GetPreferredHighScore(
                         _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true);
             }
 
@@ -967,9 +967,9 @@ namespace YARG.Song
                 }
 
                 PlayerScoreRecord record = drumInstruments != null
-                    ? ScoreContainer.GetHighScoreForInstruments(
+                    ? ScoreContainer.GetPreferredHighScoreForInstruments(
                         song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false)
-                    : ScoreContainer.GetHighScoreForSelection(
+                    : ScoreContainer.GetPreferredHighScoreForSelection(
                         song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false);
                 if (record == null || record.Score <= 0)
                 {
