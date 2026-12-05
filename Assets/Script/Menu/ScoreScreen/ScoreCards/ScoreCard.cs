@@ -8,15 +8,24 @@ using YARG.Helpers.Extensions;
 using YARG.Core.Engine;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
+using YARG.Core.Song;
 using YARG.Gameplay.HUD;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
+using YARG.Scores;
 using YARG.Settings;
 
 namespace YARG.Menu.ScoreScreen
 {
-    public abstract class ScoreCard<T> : MonoBehaviour, IScoreCard<T> where T : BaseStats
+    public enum ScoreCardStatsView
+    {
+        Basic,
+        Leaderboard,
+        Advanced
+    }
+
+    public abstract partial class ScoreCard<T> : MonoBehaviour, IScoreCard<T> where T : BaseStats
     {
         private const int OFFSET_HISTOGRAM_BIN_COUNT = 35;
         private const float OFFSET_HISTOGRAM_ABS_BOUND_MS = 70f;
@@ -148,15 +157,7 @@ namespace YARG.Menu.ScoreScreen
             }
 
             // Set percent
-            if (SettingsManager.Settings.ShowPercentDecimals.Value)
-            {
-                var percent = Mathf.Floor(Stats.Percent * 1000f) / 10f;
-                _accuracyPercent.text = $"{percent:0.0}%";
-            }
-            else
-            {
-                _accuracyPercent.text = $"{Mathf.FloorToInt(Stats.Percent * 100f)}%";
-            }
+            _accuracyPercent.text = FormatPercent(Stats.Percent);
 
             // Set background and foreground colors
             if (Player.Profile.IsBot)
@@ -214,6 +215,10 @@ namespace YARG.Menu.ScoreScreen
             string timeInStarPower = TimeSpan.FromSeconds(Stats.TimeInStarPower).ToString(@"m\:ss");
             _timeInStarPower.text = ColorizePrimary(timeInStarPower);
             BuildOffsetHistogram();
+            if (!HasOffsetStats)
+            {
+                ShowNoOffsetStatsNote();
+            }
 
             // Set engine preset tag
             var enginePresetId = Player.EnginePreset.Id;
@@ -277,6 +282,30 @@ namespace YARG.Menu.ScoreScreen
             _modifiersUsedTag.gameObject.SetActive(nonEngineModifiersUsed);
             _modifiersUsedContainer.gameObject.SetActive(anyModifiersUsed);
             _modifiersUsedSeparator.gameObject.SetActive(anyModifiersUsed);
+        }
+
+        // Cards without note offsets (vocals) override this to false.
+        protected virtual bool HasOffsetStats => true;
+
+        // Reuses the "Average" row of the Offsets section, so the note matches the other stat rows.
+        // The vocals prefab hides that section's header and row, so they are turned back on here.
+        private void ShowNoOffsetStatsNote()
+        {
+            var row = _averageOffset.transform.parent;
+            foreach (Transform child in row.parent)
+            {
+                child.gameObject.SetActive(true);
+            }
+
+            foreach (var label in row.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (label != _averageOffset)
+                {
+                    label.text = Localize.Key("Menu.ScoreScreen.NoOffsetStats");
+                }
+            }
+
+            _averageOffset.gameObject.SetActive(false);
         }
 
         private void BuildOffsetHistogram()
@@ -549,6 +578,7 @@ namespace YARG.Menu.ScoreScreen
             var label = labelObject.GetComponent<TextMeshProUGUI>();
             label.font = _averageOffset.font;
             label.fontSharedMaterial = _averageOffset.fontSharedMaterial;
+            label.fontSize = _averageOffset.fontSize;
             label.color = _averageOffset.color;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.richText = true;
@@ -616,20 +646,49 @@ namespace YARG.Menu.ScoreScreen
             return $"<font-weight=500><color=#7D7DA3>{s}</color></font-weight>";
         }
 
+        /// <summary>
+        /// Formats a 0-1 accuracy value the same way everywhere it's shown, honoring the
+        /// "show percent decimals" setting.
+        /// </summary>
+        private static string FormatPercent(float percent)
+        {
+            if (SettingsManager.Settings.ShowPercentDecimals.Value)
+            {
+                var rounded = Mathf.Floor(percent * 1000f) / 10f;
+                return $"{rounded:0.0}%";
+            }
+
+            return $"{Mathf.FloorToInt(percent * 100f)}%";
+        }
+
         public void ScrollStats(float delta)
         {
             _statsRect.MoveVerticalInUnits(delta);
         }
 
+        // The sections are anchored to the top of the viewport, so a zero position is scrolled to the top.
         protected void ScrollStatsToTop()
         {
-            _statsRect.verticalNormalizedPosition = 1f;
+            _statsRect.StopMovement();
+            _statsRect.content.anchoredPosition = Vector2.zero;
         }
 
-        public virtual void SetAdvancedStatsShown(bool showAdvanced)
+        public virtual void SetStatsView(ScoreCardStatsView view)
         {
-            _advancedStatsRect.gameObject.SetActive(showAdvanced);
-            _basicStatsRect.gameObject.SetActive(!showAdvanced);
+            _basicStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Basic);
+            _advancedStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Advanced);
+
+            SetLeaderboardShown(view == ScoreCardStatsView.Leaderboard);
+
+            // The scroll view only moves and measures its content, which is the Basic section in
+            // the prefab. Point it at the visible section so the scrollbar and scrolling follow it.
+            _statsRect.content = view switch
+            {
+                ScoreCardStatsView.Advanced => _advancedStatsRect,
+                ScoreCardStatsView.Leaderboard when _leaderboardSectionRect != null => _leaderboardSectionRect,
+                _ => _basicStatsRect,
+            };
+
             ScrollStatsToTop();
         }
 
@@ -641,7 +700,9 @@ namespace YARG.Menu.ScoreScreen
         YargPlayer Player { get; }
         void ScrollStats(float delta);
         void SetCardContents();
-        void SetAdvancedStatsShown(bool showAdvanced);
+        void SetStatsView(ScoreCardStatsView view);
+        void SetLeaderboardData(HashWrapper songChecksum, IReadOnlyCollection<Guid> highlightedPlayerIds,
+            IReadOnlyList<LeaderboardEntryRecord> sessionBotEntries);
         Sprite GetInstrumentSprite();
     }
 }

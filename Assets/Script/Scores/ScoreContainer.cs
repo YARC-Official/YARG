@@ -382,6 +382,25 @@ namespace YARG.Scores
             return BandHighScores.GetValueOrDefault(songChecksum);
         }
 
+        /// <summary>
+        /// Get the local leaderboard for a specific song and instrument: every saved score,
+        /// ordered highest first. Bot scores are never included, since they are never saved to the database.
+        /// </summary>
+        /// <param name="songChecksum">The ID of the song to retrieve the leaderboard for.</param>
+        /// <param name="instrument">The instrument to retrieve the leaderboard for.</param>
+        public static List<LeaderboardEntryRecord> GetSongLeaderboard(HashWrapper songChecksum, Instrument instrument)
+        {
+            try
+            {
+                return _db.QuerySongLeaderboard(songChecksum, instrument);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to load song leaderboard from database.");
+                return new List<LeaderboardEntryRecord>();
+            }
+        }
+
         public static PlayerScoreRecord GetPreferredHighScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true)
         {
             return UseHighestScore
