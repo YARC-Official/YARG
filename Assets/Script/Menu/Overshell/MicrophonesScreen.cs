@@ -47,12 +47,12 @@ namespace YARG.Menu.Overshell
 
             AddPrompt();
 
-            foreach (var device in Player.DeviceInfo.Microphones.ToList())
+            foreach (var device in Player.DeviceInfo.Microphones)
             {
                 AddHeldRow(device);
             }
 
-            foreach (var saved in Player.DeviceInfo.UnresolvedMicrophones.ToList())
+            foreach (var saved in Player.DeviceInfo.UnresolvedMicrophones)
             {
                 AddMissingRow(saved);
             }
@@ -102,15 +102,7 @@ namespace YARG.Menu.Overshell
             bool canRemove = Player.DeviceInfo.MicrophoneCount > 0;
             if (canTap)
             {
-                string prompt = Localize.Key(KEY_PREFIX, canRemove ? "TapOrSelectMicrophone" : "TapMicrophone");
-                bool anotherPlayerHasMic = PlayerContainer.Players.Any(other =>
-                    other != Player && !other.IsReplay && other.DeviceInfo.HasMicrophoneAssigned);
-                if (anotherPlayerHasMic)
-                {
-                    prompt = $"{prompt}\n{Localize.Key(KEY_PREFIX, "TapStealNote")}";
-                }
-
-                return prompt;
+                return Localize.Key(KEY_PREFIX, canRemove ? "TapOrSelectMicrophone" : "TapMicrophone");
             }
 
             return canRemove ? Localize.Key(KEY_PREFIX, "SelectMicrophone") : null;
@@ -144,23 +136,13 @@ namespace YARG.Menu.Overshell
 
         private bool HasSiblingChannel(MicId id)
         {
-            foreach (var device in Player.DeviceInfo.Microphones)
-            {
-                if (device.Id.Channel != id.Channel && MicChannelTwins.IsSameDevice(device.Id, id))
-                {
-                    return true;
-                }
-            }
+            return Player.DeviceInfo.Microphones.Any(device => IsSiblingChannel(device.Id, id)) ||
+                Player.DeviceInfo.UnresolvedMicrophones.Any(saved => IsSiblingChannel(saved.Id, id));
+        }
 
-            foreach (var saved in Player.DeviceInfo.UnresolvedMicrophones)
-            {
-                if (saved.Id.Channel != id.Channel && MicChannelTwins.IsSameDevice(saved.Id, id))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+        private static bool IsSiblingChannel(MicId candidate, MicId id)
+        {
+            return candidate.Channel != id.Channel && OvershellMicrophones.IsSameDevice(candidate, id);
         }
     }
 }

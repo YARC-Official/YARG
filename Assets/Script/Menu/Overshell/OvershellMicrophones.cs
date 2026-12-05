@@ -16,15 +16,21 @@ namespace YARG.Menu.Overshell
     internal sealed class MicLevel
     {
         public const float SILENT_DB = -160f;
+        private const float METER_RANGE_DB = 40f;
+        private const float METER_FALL_PER_SECOND = 1.5f;
+        private const float LOUD_ABOVE_NOISE_DB = 15f;
+        private const float NOISE_FLOOR_RISE_PER_SECOND = 3f;
+        private const float RECENT_PEAK_FALL_PER_SECOND = 60f;
+
+        private float? _noiseFloor;
 
         public InputDeviceInfo? FreeInput { get; private set; }
         public BassMicDevice Device { get; private set; }
-        public float Level { get; set; }
-        public float Decibels { get; set; } = float.NegativeInfinity;
-        public float RecentPeak { get; set; } = float.NegativeInfinity;
-        public bool IsLoud { get; set; }
-        public bool WasTapped { get; set; }
-        public float? NoiseFloor { get; set; }
+        public float Level { get; private set; }
+        public float Decibels { get; private set; } = float.NegativeInfinity;
+        public float RecentPeak { get; private set; } = float.NegativeInfinity;
+        public bool IsLoud { get; private set; }
+        public bool WasTapped { get; private set; }
 
         public bool IsFree => FreeInput.HasValue;
 
@@ -39,6 +45,44 @@ namespace YARG.Menu.Overshell
             FreeInput = null;
             Device = heldDevice;
         }
+
+        public void Update(float sensitivity, float deltaTime)
+        {
+            WasTapped = DrainTaps();
+            Decibels = Device.TakePeakDecibels();
+            RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
+            if (Decibels <= SILENT_DB)
+            {
+                Level = Mathf.Max(0f, Level - METER_FALL_PER_SECOND * deltaTime);
+                IsLoud = false;
+                return;
+            }
+
+            float aboveNoise = Decibels - TrackNoiseFloor(Decibels, deltaTime);
+            float target = Mathf.Clamp01(aboveNoise / METER_RANGE_DB);
+            Level = Mathf.Max(target, Level - METER_FALL_PER_SECOND * deltaTime);
+            IsLoud = Decibels >= sensitivity && aboveNoise >= LOUD_ABOVE_NOISE_DB;
+        }
+
+        private bool DrainTaps()
+        {
+            bool tapped = false;
+            while (Device.DequeueOutputFrame(out var frame))
+            {
+                tapped |= frame.IsHit;
+            }
+
+            return tapped;
+        }
+
+        private float TrackNoiseFloor(float decibels, float deltaTime)
+        {
+            float floor = _noiseFloor.HasValue
+                ? Mathf.Min(decibels, _noiseFloor.Value + NOISE_FLOOR_RISE_PER_SECOND * deltaTime)
+                : decibels;
+            _noiseFloor = floor;
+            return floor;
+        }
     }
 
     /// <summary>
@@ -46,20 +90,17 @@ namespace YARG.Menu.Overshell
     /// every free connected mic. When exactly one card is listening, every free mic that gets tapped is added to that
     /// card's player, so a group can tap their mics at once and all of them get added; tapping a mic another player
     /// holds takes it from them. A mic that only hears a tap on another mic, or that is another channel of a mic
-    /// already held, is never added; see <see cref="MicChannelTwins"/> for how channels of one device are told apart.
+    /// already held, is never added (channels of one device within 6 dB or with no signal yet count as the same mic).
     /// </summary>
     internal sealed class OvershellMicrophones
     {
-        private const float METER_RANGE_DB = 40f;
-        private const float METER_FALL_PER_SECOND = 1.5f;
-        private const float LOUD_ABOVE_NOISE_DB = 15f;
-        private const float NOISE_FLOOR_RISE_PER_SECOND = 3f;
+        private const float SAME_MIC_DB = 6f;
         private const float BLEED_BELOW_LOUDEST_DB = 15f;
-        private const float RECENT_PEAK_FALL_PER_SECOND = 60f;
 
         private readonly List<CardModel> _listeningCards = new();
         private readonly List<MicLevel> _levels = new();
-        private readonly MicChannelTwins _twins = new();
+
+        public static bool IsSameDevice(MicId a, MicId b) => (a.EndpointId ?? a.BaseName) == (b.EndpointId ?? b.BaseName);
 
         public bool HasClaimableMicrophones(YargPlayer player)
         {
@@ -145,18 +186,10 @@ namespace YARG.Menu.Overshell
             float loudest = MicLevel.SILENT_DB;
             foreach (var level in _levels)
             {
-                UpdateLevel(level, sensitivity, deltaTime);
+                level.Update(sensitivity, deltaTime);
                 if (level.IsLoud)
                 {
                     loudest = Mathf.Max(loudest, level.Decibels);
-                }
-            }
-
-            for (int first = 0; first < _levels.Count; first++)
-            {
-                for (int second = first + 1; second < _levels.Count; second++)
-                {
-                    _twins.Observe(_levels[first], _levels[second], deltaTime);
                 }
             }
 
@@ -183,20 +216,32 @@ namespace YARG.Menu.Overshell
 
         private bool IsOwnTap(MicLevel tapped, float loudest, YargPlayer listener)
         {
-            if (!tapped.WasTapped || !tapped.IsLoud || tapped.Decibels < loudest - BLEED_BELOW_LOUDEST_DB)
+            bool isLoudTap = tapped.WasTapped && tapped.IsLoud;
+            if (!isLoudTap || tapped.Decibels < loudest - BLEED_BELOW_LOUDEST_DB)
             {
                 return false;
             }
 
             foreach (var other in _levels)
             {
-                if (other != tapped && Outranks(other, tapped, listener) && _twins.AreSameMic(tapped, other))
+                if (other != tapped && Outranks(other, tapped, listener) && AreSameMic(tapped, other))
                 {
                     return false;
                 }
             }
 
             return true;
+        }
+
+        private static bool AreSameMic(MicLevel a, MicLevel b)
+        {
+            if (!IsSameDevice(a.Device.Id, b.Device.Id))
+            {
+                return false;
+            }
+
+            bool eitherSilent = a.Decibels <= MicLevel.SILENT_DB || b.Decibels <= MicLevel.SILENT_DB;
+            return eitherSilent || Mathf.Abs(a.RecentPeak - b.RecentPeak) <= SAME_MIC_DB;
         }
 
         private static bool Outranks(MicLevel other, MicLevel tapped, YargPlayer listener)
@@ -239,8 +284,14 @@ namespace YARG.Menu.Overshell
                 player: player,
                 device: input,
                 matchSavedBinding: MicrophoneClaim.IsUniqueAmongConnected(input.Id, MicrophoneWatcher.Connected));
-            bool claimed = result == MicrophoneClaimResult.Claimed;
-            if (claimed && player.DeviceInfo.Microphones.Find(mic => mic.MatchesInputDevice(input)) is BassMicDevice held)
+            if (result != MicrophoneClaimResult.Claimed)
+            {
+                _levels.Remove(tapped);
+                Sync();
+                return false;
+            }
+
+            if (player.DeviceInfo.Microphones.Find(mic => mic.MatchesInputDevice(input)) is BassMicDevice held)
             {
                 tapped.HandTo(held);
                 StartRecording(held);
@@ -251,7 +302,7 @@ namespace YARG.Menu.Overshell
             }
 
             Sync();
-            return claimed;
+            return true;
         }
 
         private void Sync()
@@ -352,45 +403,6 @@ namespace YARG.Menu.Overshell
 
             level.Device.IsRecordingOutput = false;
             level.Device.ClearOutputQueue();
-        }
-
-        private static void UpdateLevel(MicLevel level, float sensitivity, float deltaTime)
-        {
-            level.WasTapped = DrainTaps(level.Device);
-            float decibels = level.Device.TakePeakDecibels();
-            level.Decibels = decibels;
-            level.RecentPeak = Mathf.Max(decibels, level.RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
-            if (decibels <= MicLevel.SILENT_DB)
-            {
-                level.Level = Mathf.Max(0f, level.Level - METER_FALL_PER_SECOND * deltaTime);
-                level.IsLoud = false;
-                return;
-            }
-
-            float aboveNoise = decibels - TrackNoiseFloor(level, decibels, deltaTime);
-            float target = Mathf.Clamp01(aboveNoise / METER_RANGE_DB);
-            level.Level = Mathf.Max(target, level.Level - METER_FALL_PER_SECOND * deltaTime);
-            level.IsLoud = decibels >= sensitivity && aboveNoise >= LOUD_ABOVE_NOISE_DB;
-        }
-
-        private static bool DrainTaps(MicDevice device)
-        {
-            bool tapped = false;
-            while (device.DequeueOutputFrame(out var frame))
-            {
-                tapped |= frame.IsHit;
-            }
-
-            return tapped;
-        }
-
-        private static float TrackNoiseFloor(MicLevel level, float decibels, float deltaTime)
-        {
-            float floor = level.NoiseFloor.HasValue
-                ? Mathf.Min(decibels, level.NoiseFloor.Value + NOISE_FLOOR_RISE_PER_SECOND * deltaTime)
-                : decibels;
-            level.NoiseFloor = floor;
-            return floor;
         }
     }
 }

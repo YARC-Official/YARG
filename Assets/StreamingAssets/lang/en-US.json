@@ -401,7 +401,6 @@
                 "MissingMicrophone": "Missing",
                 "TapMicrophone": "Tap on mics to add them",
                 "TapOrSelectMicrophone": "Tap on mics to add them\n(Select mic to remove)",
-                "TapStealNote": "(Tapping another's mic steals it)",
                 "SelectMicrophone": "Select a mic to remove it",
                 "NoMicrophonesConnected": "No microphones connected",
                 "NoController": "No controller assigned",
