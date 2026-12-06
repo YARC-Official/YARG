@@ -273,6 +273,7 @@ namespace YARG.Input.Serialization
         public string BaseLayout;
         public string Layout;
         public string Hash;
+        public string DescriptionHash;
 
         [JsonConstructor]
         public SerializedControllerV4()
@@ -287,9 +288,16 @@ namespace YARG.Input.Serialization
             BaseLayout = serialized.BaseLayout;
             Layout = serialized.Layout;
             Hash = serialized.Hash;
+            DescriptionHash = serialized.DescriptionHash;
         }
 
-        public SerializedInputDevice Deserialize() => new(BaseLayout, Layout, Hash);
+        public SerializedInputDevice Deserialize()
+        {
+            return new(BaseLayout, Layout, Hash, string.IsNullOrEmpty(DescriptionHash) ? null : DescriptionHash);
+        }
+
+        // For conditional serialization
+        public bool ShouldSerializeDescriptionHash() => DescriptionHash != null;
     }
 
     public static partial class BindingSerialization

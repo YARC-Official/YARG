@@ -42,6 +42,9 @@ namespace YARG.Input
         private readonly List<SerializedInputDevice> _unresolvedControllers = new();
         private readonly List<InputDevice> _controllers = new();
         private readonly HashSet<InputDevice> _sessionControllers = new();
+
+        // The entries of controllers that were matched without their serial number, to save them with it
+        private readonly Dictionary<InputDevice, SerializedInputDevice> _heldEntries = new();
         private readonly Dictionary<InputDevice, ReusableBindingSet> _selectedGameplayBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeGameplayRuntimeBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeMenuRuntimeBindings = new();
@@ -147,9 +150,9 @@ namespace YARG.Input
 
             foreach (var device in _controllers)
             {
-                if (!_sessionControllers.Contains(device))
+                if (!_sessionControllers.Contains(device) && GetEntryToSave(device) is { } entry)
                 {
-                    serialized.Controllers.Add(device.Serialize());
+                    serialized.Controllers.Add(entry);
                 }
             }
 
@@ -314,9 +317,7 @@ namespace YARG.Input
                 return false;
 
             // Remove corresponding serialized entry
-            int index = FindSerializedIndex(controller);
-            if (index >= 0)
-                _unresolvedControllers.RemoveAt(index);
+            TakeSerializedEntry(controller);
 
             // Add device to bindings
             _controllers.Add(controller);
@@ -341,6 +342,7 @@ namespace YARG.Input
                 return false;
 
             _sessionControllers.Remove(controller);
+            _heldEntries.Remove(controller);
             _selectedGameplayBindings.Remove(controller);
 
             NotifyControllerRemoved(controller);
@@ -470,16 +472,81 @@ namespace YARG.Input
             }
 
             int index = _unresolvedControllers.FindIndex((dev) => dev.MatchesDevice(controller));
-
-            // An entry saved before the controller was known by its serial number is for any controller of
-            // that model, so it is this one's only while no profile remembers this very controller
-            if (index < 0 && DeviceIdentity.GetUsbSerial(controller) is not null &&
-                !PlayerContainer.IsControllerRemembered(controller))
+            if (index >= 0)
             {
-                index = _unresolvedControllers.FindIndex((dev) => dev.MatchesDescription(controller));
+                return index;
+            }
+
+            if (DeviceIdentity.GetUsbSerial(controller) is not null)
+            {
+                // An entry without a serial number is for any controller of that model, so it is this one's
+                // only while no profile remembers this very controller
+                if (!PlayerContainer.IsControllerRemembered(controller))
+                {
+                    index = _unresolvedControllers.FindIndex(
+                        (dev) => !dev.HasSerial && dev.MatchesDescription(controller));
+                }
+            }
+            else if (!DeviceIdentity.HasUsbIdentity(controller))
+            {
+                // Where it can't be found out which USB device the controller is, an entry with a serial
+                // number is for any controller of that model as well
+                index = _unresolvedControllers.FindIndex(
+                    (dev) => dev.HasSerial && dev.MatchesDescription(controller));
             }
 
             return index;
+        }
+
+        private bool TakeSerializedEntry(InputDevice controller)
+        {
+            int index = FindSerializedIndex(controller);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var entry = _unresolvedControllers[index];
+            _unresolvedControllers.RemoveAt(index);
+
+            if (entry.HasSerial && DeviceIdentity.GetUsbSerial(controller) is null)
+            {
+                _heldEntries[controller] = entry;
+            }
+
+            return true;
+        }
+
+        // Null if an unresolved entry stands for the controller
+        private SerializedInputDevice GetEntryToSave(InputDevice controller)
+        {
+            if (_heldEntries.TryGetValue(controller, out var held))
+            {
+                return held;
+            }
+
+            // While it is not known which USB device the controller is, an entry with a serial number may
+            // be its own
+            if (!DeviceIdentity.HasUsbIdentity(controller) &&
+                _unresolvedControllers.Exists((dev) => dev.HasSerial && dev.MatchesDescription(controller)))
+            {
+                return null;
+            }
+
+            return controller.Serialize();
+        }
+
+        // For a controller the profile lets go of but still remembers
+        private void RestoreSerializedEntry(InputDevice controller)
+        {
+            // Ensure devices aren't serialized twice
+            if (GetEntryToSave(controller) is { } entry &&
+                !_unresolvedControllers.Exists((dev) => dev.Layout == entry.Layout && dev.Hash == entry.Hash))
+            {
+                _unresolvedControllers.Add(entry);
+            }
+
+            _heldEntries.Remove(controller);
         }
 
         public bool MatchesController(InputDevice controller)
@@ -553,11 +620,9 @@ namespace YARG.Input
                 return;
 
             // Ignore devices not registered to this profile
-            int serializedIndex = FindSerializedIndex(controller);
-            if (serializedIndex < 0)
+            if (!TakeSerializedEntry(controller))
                 return;
 
-            _unresolvedControllers.RemoveAt(serializedIndex);
             _controllers.Add(controller);
             NotifyControllerAdded(controller);
         }
@@ -570,18 +635,17 @@ namespace YARG.Input
 
             _controllers.Remove(controller);
 
-            // Ensure devices aren't serialized twice
-            if (!_sessionControllers.Remove(controller) && !RemembersController(controller))
+            if (!_sessionControllers.Remove(controller))
             {
-                _unresolvedControllers.Add(controller.Serialize());
+                RestoreSerializedEntry(controller);
             }
 
             NotifyControllerRemoved(controller);
         }
 
         /// <summary>
-        /// Call when it is settled which USB device a controller is. If it was assigned to this profile
-        /// before then, its saved entry could not be matched and is still here.
+        /// Call when it is settled which USB device a controller is. If the profile has had the controller
+        /// since before then, this leaves it as it would be had that been known from the start.
         /// </summary>
         public void OnControllerIdentified(InputDevice controller)
         {
@@ -590,10 +654,22 @@ namespace YARG.Input
                 return;
             }
 
-            int serializedIndex = FindSerializedIndex(controller);
-            if (serializedIndex >= 0)
+            if (DeviceIdentity.HasUsbIdentity(controller) && _heldEntries.Remove(controller, out var held))
             {
-                _unresolvedControllers.RemoveAt(serializedIndex);
+                if (held.MatchesDevice(controller))
+                {
+                    return;
+                }
+
+                // The entry it was matched by turns out to be another controller's
+                _unresolvedControllers.Add(held);
+                _sessionControllers.Add(controller);
+            }
+
+            // An entry that could not be matched before is still here
+            if (TakeSerializedEntry(controller))
+            {
+                _sessionControllers.Remove(controller);
             }
         }
 
@@ -950,14 +1026,15 @@ namespace YARG.Input
                 {
                     _selectedGameplayBindings.Remove(controller);
                 }
-                else if (!RemembersController(controller))
+                else
                 {
-                    _unresolvedControllers.Add(controller.Serialize());
+                    RestoreSerializedEntry(controller);
                 }
             }
 
             _controllers.Clear();
             _sessionControllers.Clear();
+            _heldEntries.Clear();
         }
 
 #nullable enable

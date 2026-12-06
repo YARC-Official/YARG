@@ -33,44 +33,49 @@ namespace YARG.Input
         }
 
         /// <summary>
-        /// Whether a button press has yet to tell which USB device a controller is. Until then its hash
+        /// Whether it is still to be found out which USB device a controller is. Until then its hash
         /// may change, so nothing should be decided by it.
         /// </summary>
         public static bool IsAwaitingIdentity(InputDevice device)
         {
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
-            return LinuxDeviceIdentifier.IsAwaitingPress(device);
+            return LinuxDeviceIdentifier.IsUnsettled(device);
 #else
             return false;
 #endif
         }
 
         /// <summary>
+        /// Whether a USB device is a wireless receiver. Its name and serial number are its own, not those
+        /// of the controllers on it.
+        /// </summary>
+        public static bool IsReceiver(string? product)
+        {
+            return product is not null && product.Contains("Receiver", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
         /// Says which USB device a controller is. It is named after that device, with the end of the serial
         /// number so that two of the same model read differently, and the same way every session.
         /// </summary>
+        /// <param name="serial">Null if the device has none, or none that is the controller's own.</param>
         public static void SetUsbIdentity(InputDevice device, string? product, string? serial)
         {
             string name = device.displayName;
-            string? usbSerial = null;
 
-            // A wireless receiver's name and serial number are its own, not those of the controllers on it
-            if (product is { Length: > 0 } && !product.Contains("Receiver", StringComparison.OrdinalIgnoreCase))
+            // Many XInput devices call themselves just "Controller"; the input system's name says more
+            if (product is { Length: > 0 } && !IsReceiver(product) &&
+                !product.Equals("Controller", StringComparison.OrdinalIgnoreCase))
             {
-                // Many XInput devices call themselves just "Controller"; the input system's name says more
-                if (!product.Equals("Controller", StringComparison.OrdinalIgnoreCase))
-                {
-                    name = product;
-                }
-
-                if (serial is { Length: > 0 })
-                {
-                    usbSerial = serial;
-                    name += $" (\u2026{serial[Math.Max(0, serial.Length - 4)..]})";
-                }
+                name = product;
             }
 
-            _usbIdentities[device] = (name, usbSerial);
+            if (serial is not null)
+            {
+                name += $" (\u2026{serial[Math.Max(0, serial.Length - 4)..]})";
+            }
+
+            _usbIdentities[device] = (name, serial);
             NotifyIdentified(device);
         }
 

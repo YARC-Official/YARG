@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -20,7 +21,7 @@ namespace YARG.Input
     /// The input system describes a controller by name and version only, so it can't say which of two of
     /// the same model is which. A controller is matched to its joystick node in sysfs when there is only
     /// one it can be, and otherwise by a button press: the node that reported one at that moment.
-    /// Until then the controller is awaiting a press, and its hash is not to be relied on.
+    /// Until then the controller is unsettled, and its hash is not to be relied on.
     /// Nothing is told about a version that some joystick other than these nodes has as well.
     /// </remarks>
     public static class LinuxDeviceIdentifier
@@ -42,6 +43,20 @@ namespace YARG.Input
         private const ushort EV_ABS = 3;
         private const ushort ABS_HAT_FIRST = 0x10;
         private const ushort ABS_HAT_LAST = 0x17;
+
+        private const short POLLIN = 1;
+        private const int POLL_TIMEOUT_MS = 500;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PollFd
+        {
+            public int Fd;
+            public short Events;
+            public short Revents;
+        }
+
+        [DllImport("libc", EntryPoint = "poll")]
+        private static extern int Poll(ref PollFd fds, UIntPtr count, int timeoutMilliseconds);
 
         private sealed class Node
         {
@@ -77,8 +92,9 @@ namespace YARG.Input
         private static readonly List<InputDevice> _sameVersion = new();
         private static readonly List<Node> _free = new();
 
-        private static readonly HashSet<InputDevice> _awaitingPress = new();
-        private static readonly List<InputDevice> _wasAwaitingPress = new();
+        // Controllers whose USB device is still to be found out: by a press, or once sysfs has their joystick
+        private static readonly HashSet<InputDevice> _unsettled = new();
+        private static readonly List<InputDevice> _wasUnsettled = new();
 
         private static bool _started;
         private static int _scansLeft;
@@ -119,7 +135,7 @@ namespace YARG.Input
             _wasPressed.Clear();
             _versions.Clear();
             _joystickCounts.Clear();
-            _awaitingPress.Clear();
+            _unsettled.Clear();
         }
 
         private static void RequestScan()
@@ -129,12 +145,12 @@ namespace YARG.Input
         }
 
         /// <summary>
-        /// Whether a button press can still tell which USB device the controller is, and with that
-        /// change its hash.
+        /// Whether it is still to be found out which USB device the controller is, which would change
+        /// its hash.
         /// </summary>
-        public static bool IsAwaitingPress(InputDevice device)
+        public static bool IsUnsettled(InputDevice device)
         {
-            return _awaitingPress.Contains(device) && !DeviceIdentity.HasUsbIdentity(device);
+            return _unsettled.Contains(device) && !DeviceIdentity.HasUsbIdentity(device);
         }
 
         /// <summary>
@@ -142,18 +158,17 @@ namespace YARG.Input
         /// </summary>
         /// <param name="eventPtr">The event with the press, which is not in the controller's state yet.</param>
         /// <returns>
-        /// False if the press should be ignored: another controller of the same model was pressed at the
-        /// same moment, so this press does not tell which of them the controller is. The next one will.
+        /// False if the press should be ignored: it did not tell which USB device the controller is, so
+        /// the profile that remembers the controller can't be found yet. A later press will tell.
         /// </returns>
         public static bool OnUnclaimedPress(InputDevice device, InputEventPtr eventPtr)
         {
-            if (!IsAwaitingPress(device) || !HasNodeButtonPress(eventPtr))
+            if (!IsUnsettled(device))
             {
                 return true;
             }
 
-            var (node, ambiguous) = FindPressedNode(GetVersion(device));
-            if (node is not null)
+            if (HasNodeButtonPress(eventPtr) && FindPressedNode(GetVersion(device)) is { } node)
             {
                 Bind(device, node);
 
@@ -161,11 +176,22 @@ namespace YARG.Input
                 Update();
             }
 
-            return !ambiguous;
+            return !IsUnsettled(device);
         }
 
         private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
+            // Others have no joystick node, and come and go a lot: loading a binding makes a virtual device
+            if (GetVersion(device) is null)
+            {
+                if (change == InputDeviceChange.Removed)
+                {
+                    _versions.Remove(device);
+                }
+
+                return;
+            }
+
             switch (change)
             {
                 case InputDeviceChange.Added:
@@ -186,7 +212,7 @@ namespace YARG.Input
 
                     _wasPressed.Remove(device);
                     _versions.Remove(device);
-                    _awaitingPress.Remove(device);
+                    _unsettled.Remove(device);
                     RequestScan();
                     break;
             }
@@ -211,19 +237,20 @@ namespace YARG.Input
                 }
             }
 
-            _wasAwaitingPress.Clear();
-            _wasAwaitingPress.AddRange(_awaitingPress);
-            _awaitingPress.Clear();
+            _wasUnsettled.Clear();
+            _wasUnsettled.AddRange(_unsettled);
+            _unsettled.Clear();
 
             if (_unidentified.Count > 0)
             {
                 Identify();
             }
 
-            // A press can no longer tell which USB device these are (their node could not be read, or went away)
-            foreach (var device in _wasAwaitingPress)
+            // It will not be found out which USB device these are (their node did not show up, could not be
+            // read, or went away)
+            foreach (var device in _wasUnsettled)
             {
-                if (device.added && !_awaitingPress.Contains(device) && !DeviceIdentity.HasUsbIdentity(device))
+                if (device.added && !_unsettled.Contains(device) && !DeviceIdentity.HasUsbIdentity(device))
                 {
                     DeviceIdentity.NotifyIdentified(device);
                 }
@@ -246,6 +273,13 @@ namespace YARG.Input
                 {
                     YargLogger.LogException(e, "Could not look for the USB devices of the connected controllers");
                 }
+            }
+
+            // The kernel's joystick module is loaded when the first one is plugged in, which takes a moment
+            if (_scansLeft > 0 && _joystickCounts.Count == 0)
+            {
+                _unsettled.UnionWith(_unidentified);
+                return;
             }
 
             // The controllers that only just had a button pressed
@@ -308,7 +342,7 @@ namespace YARG.Input
 
                 // One press, on one controller and on one node. Two at once say nothing; the next will.
                 if (pressed is not null && pressedCount == 1 && _sameVersion.Contains(pressed) &&
-                    FindPressedNode(version).Node is { } match)
+                    FindPressedNode(version) is { } match)
                 {
                     Bind(pressed, match);
                     _sameVersion.Remove(pressed);
@@ -318,13 +352,13 @@ namespace YARG.Input
                 // Which of the rest is which only matters if it would change a hash
                 if (_free.Exists(node => node.Serial is not null))
                 {
-                    _awaitingPress.UnionWith(_sameVersion);
+                    _unsettled.UnionWith(_sameVersion);
                 }
             }
         }
 
-        // The free node of this version that reported a press just now. Ambiguous if more than one did.
-        private static (Node? Node, bool Ambiguous) FindPressedNode(string? version)
+        // The free node of this version that reported a press just now. None if more than one did.
+        private static Node? FindPressedNode(string? version)
         {
             long now = Stopwatch.GetTimestamp();
             Node? match = null;
@@ -340,14 +374,14 @@ namespace YARG.Input
                 {
                     if (match is not null)
                     {
-                        return (null, true);
+                        return null;
                     }
 
                     match = node;
                 }
             }
 
-            return (match, false);
+            return match;
         }
 
         private static bool IsEveryJoystickANode(string? version)
@@ -438,6 +472,8 @@ namespace YARG.Input
             _joystickCounts.Clear();
             if (!Directory.Exists(USB_DEVICES) || !Directory.Exists(INPUT_DEVICES))
             {
+                // Nothing to wait for
+                _scansLeft = 0;
                 return;
             }
 
@@ -474,8 +510,13 @@ namespace YARG.Input
                     }
 
                     seen.Add(input);
-                    if (_nodes.ContainsKey(input))
+                    if (_nodes.TryGetValue(input, out var known))
                     {
+                        if (known.Unreadable)
+                        {
+                            StartReading(known);
+                        }
+
                         continue;
                     }
 
@@ -483,12 +524,20 @@ namespace YARG.Input
                     string usbDevice = Path.GetFileName(usbInterface);
                     usbDevice = Path.Combine(USB_DEVICES, usbDevice[..usbDevice.IndexOf(':')]);
 
+                    string? product = ReadTrimmed(Path.Combine(usbDevice, "product"));
                     string? serial = ReadTrimmed(Path.Combine(usbDevice, "serial"));
+
+                    // A wireless receiver's serial number is its own, not that of the controllers on it
+                    if (string.IsNullOrEmpty(serial) || DeviceIdentity.IsReceiver(product))
+                    {
+                        serial = null;
+                    }
+
                     var node = new Node(
                         "/dev/input/" + Path.GetFileName(events[0]),
                         ReadTrimmed(Path.Combine(input, "id", "version")),
-                        ReadTrimmed(Path.Combine(usbDevice, "product")) ?? ReadTrimmed(Path.Combine(input, "name")),
-                        string.IsNullOrEmpty(serial) ? null : serial);
+                        product ?? ReadTrimmed(Path.Combine(input, "name")),
+                        serial);
 
                     _nodes[input] = node;
                     StartReading(node);
@@ -511,7 +560,8 @@ namespace YARG.Input
             }
         }
 
-        // Opened here and not on the reader's thread, so it is known at once whether the node can be read
+        // Opened here and not on the reader's thread, so it is known at once whether the node can be read.
+        // A node that can't be is tried again with each scan.
         private static void StartReading(Node node)
         {
             FileStream stream;
@@ -532,6 +582,7 @@ namespace YARG.Input
                 return;
             }
 
+            node.Unreadable = false;
             new Thread(() => ReadPresses(node, stream))
             {
                 IsBackground = true,
@@ -548,8 +599,22 @@ namespace YARG.Input
                 {
                     var buffer = new byte[_eventSize * 32];
                     int valueOffset = _eventSize - 4;
+                    var poll = new PollFd
+                    {
+                        Fd = (int) stream.SafeFileHandle.DangerousGetHandle(),
+                        Events = POLLIN,
+                    };
+
                     while (!node.Gone)
                     {
+                        // A read waits for the next button press and nothing can interrupt it, so it is
+                        // only started once there is something to read
+                        poll.Revents = 0;
+                        if (Poll(ref poll, (UIntPtr) 1, POLL_TIMEOUT_MS) == 0)
+                        {
+                            continue;
+                        }
+
                         int read = stream.Read(buffer, 0, buffer.Length);
                         if (read <= 0)
                         {
