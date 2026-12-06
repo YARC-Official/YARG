@@ -59,6 +59,14 @@ namespace YARG.Scores
     }
 
     /// <summary>
+    /// Extended player score record that includes the joined player name, for use in leaderboards.
+    /// </summary>
+    public class LeaderboardEntryRecord : PlayerScoreRecord
+    {
+        public string PlayerName { get; set; }
+    }
+
+    /// <summary>
     /// The score database.
     /// </summary>
     /// <remarks>
@@ -603,6 +611,46 @@ namespace YARG.Scores
             query += " LIMIT 1";
 
             return FindWithQuery<PlayerScoreRecord>(query, args.ToArray());
+        }
+
+        /// <summary>
+        /// Get every saved score for a specific song and instrument, joined with the player's name,
+        /// for use in a local leaderboard. Ordered highest first.
+        /// </summary>
+        /// <param name="selection">
+        /// For party vocals, only scores on this vocal chart category are included, since runs on
+        /// different charts (e.g. solo vs. harmonies) can't be compared.
+        /// </param>
+        public List<LeaderboardEntryRecord> QuerySongLeaderboard(
+            HashWrapper songChecksum,
+            Instrument instrument,
+            VocalChartSelection? selection = null
+        )
+        {
+            if (instrument == Instrument.PartyVocals && !selection.HasValue)
+                return new List<LeaderboardEntryRecord>();
+
+            string query =
+                @"SELECT ps.*, p.Name AS PlayerName
+                FROM PlayerScores ps
+                INNER JOIN GameRecords gr
+                    ON ps.GameRecordId = gr.Id
+                INNER JOIN Players p
+                    ON p.Id = ps.PlayerId
+                WHERE gr.SongChecksum = ?
+                    AND ps.Instrument = ?
+                    AND ps.IsReplay = 0";
+
+            var args = new List<object> { songChecksum.HashBytes, (int) instrument };
+            if (instrument == Instrument.PartyVocals)
+            {
+                query += $" AND ({GetVocalSelectionSql("ps")}) = ?";
+                args.Add((int) selection.Value);
+            }
+
+            query += " ORDER BY ps.Score DESC";
+
+            return Query<LeaderboardEntryRecord>(query, args.ToArray());
         }
 
         public List<SongRecord> QueryMostPlayedSongs(int maxCount)
