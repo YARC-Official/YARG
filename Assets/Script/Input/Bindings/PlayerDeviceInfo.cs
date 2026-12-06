@@ -465,7 +465,9 @@ namespace YARG.Input
         private int FindSerializedIndex(InputDevice controller)
         {
             if (DeviceIdentity.IsAwaitingIdentity(controller))
+            {
                 return -1;
+            }
 
             int index = _unresolvedControllers.FindIndex((dev) => dev.MatchesDevice(controller));
 
@@ -566,15 +568,33 @@ namespace YARG.Input
             if (!ContainsController(controller))
                 return;
 
-            // Ensure devices aren't serialized twice
-            if (RemembersController(controller))
-                return;
-
             _controllers.Remove(controller);
-            if (!_sessionControllers.Remove(controller))
+
+            // Ensure devices aren't serialized twice
+            if (!_sessionControllers.Remove(controller) && !RemembersController(controller))
+            {
                 _unresolvedControllers.Add(controller.Serialize());
+            }
 
             NotifyControllerRemoved(controller);
+        }
+
+        /// <summary>
+        /// Call when it is settled which USB device a controller is. If it was assigned to this profile
+        /// before then, its saved entry could not be matched and is still here.
+        /// </summary>
+        public void OnControllerIdentified(InputDevice controller)
+        {
+            if (!ContainsController(controller))
+            {
+                return;
+            }
+
+            int serializedIndex = FindSerializedIndex(controller);
+            if (serializedIndex >= 0)
+            {
+                _unresolvedControllers.RemoveAt(serializedIndex);
+            }
         }
 
         public void RefreshGameMode()

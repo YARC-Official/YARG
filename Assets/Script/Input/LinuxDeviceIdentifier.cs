@@ -1,4 +1,5 @@
 ﻿#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -6,6 +7,8 @@ using System.IO;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.LowLevel;
 using YARG.Core.Logging;
 
 namespace YARG.Input
@@ -18,14 +21,19 @@ namespace YARG.Input
     /// the same model is which. A controller is matched to its joystick node in sysfs when there is only
     /// one it can be, and otherwise by a button press: the node that reported one at that moment.
     /// Until then the controller is awaiting a press, and its hash is not to be relied on.
+    /// Nothing is told about a version that some joystick other than these nodes has as well.
     /// </remarks>
     public static class LinuxDeviceIdentifier
     {
         private const string USB_DEVICES = "/sys/bus/usb/devices";
+        private const string INPUT_DEVICES = "/sys/class/input";
 
         // How long before the input system reports a press its node may have reported it
         private const double PRESS_WINDOW_SECONDS = 0.25;
         private const float SCAN_INTERVAL_SECONDS = 1f;
+
+        // A new controller's node may show up a moment after the controller does
+        private const int SCANS_PER_DEVICE_CHANGE = 5;
 
         // struct input_event: a timeval, then type (u16), code (u16) and value (s32)
         private static readonly int _eventSize = IntPtr.Size == 8 ? 24 : 16;
@@ -37,22 +45,33 @@ namespace YARG.Input
 
         private sealed class Node
         {
-            public string EventPath;
-            public string Version;
-            public string Product;
-            public string Serial;
+            public readonly string EventPath;
+            public readonly string? Version;
+            public readonly string? Product;
+            public readonly string? Serial;
 
-            public InputDevice Owner;
+            public InputDevice? Owner;
 
             public long LastPressTimestamp;
             public volatile bool Gone;
             public volatile bool Unreadable;
+
+            public Node(string eventPath, string? version, string? product, string? serial)
+            {
+                EventPath = eventPath;
+                Version = version;
+                Product = product;
+                Serial = serial;
+            }
         }
 
         // By the node's path in sysfs
         private static readonly Dictionary<string, Node> _nodes = new();
         private static readonly Dictionary<InputDevice, bool> _wasPressed = new();
-        private static readonly Dictionary<InputDevice, string> _versions = new();
+        private static readonly Dictionary<InputDevice, string?> _versions = new();
+
+        // How many joysticks of each version there are, USB or not
+        private static readonly Dictionary<string, int> _joystickCounts = new();
 
         private static readonly List<InputDevice> _unidentified = new();
         private static readonly List<InputDevice> _sameVersion = new();
@@ -62,7 +81,7 @@ namespace YARG.Input
         private static readonly List<InputDevice> _wasAwaitingPress = new();
 
         private static bool _started;
-        private static bool _rescan = true;
+        private static int _scansLeft;
         private static float _nextScanTime;
         private static bool _warnedUnreadable;
 
@@ -74,7 +93,7 @@ namespace YARG.Input
             }
 
             _started = true;
-            _rescan = true;
+            RequestScan();
             InputSystem.onDeviceChange += OnDeviceChange;
 
             // The controllers that are already connected, before anything asks for their hashes
@@ -99,7 +118,14 @@ namespace YARG.Input
             _nodes.Clear();
             _wasPressed.Clear();
             _versions.Clear();
+            _joystickCounts.Clear();
             _awaitingPress.Clear();
+        }
+
+        private static void RequestScan()
+        {
+            _scansLeft = SCANS_PER_DEVICE_CHANGE;
+            _nextScanTime = 0f;
         }
 
         /// <summary>
@@ -114,18 +140,19 @@ namespace YARG.Input
         /// <summary>
         /// Call when a button was pressed on a controller no player has, before acting on the press.
         /// </summary>
+        /// <param name="eventPtr">The event with the press, which is not in the controller's state yet.</param>
         /// <returns>
         /// False if the press should be ignored: another controller of the same model was pressed at the
         /// same moment, so this press does not tell which of them the controller is. The next one will.
         /// </returns>
-        public static bool OnUnclaimedPress(InputDevice device)
+        public static bool OnUnclaimedPress(InputDevice device, InputEventPtr eventPtr)
         {
-            if (!IsAwaitingPress(device))
+            if (!IsAwaitingPress(device) || !HasNodeButtonPress(eventPtr))
             {
                 return true;
             }
 
-            var node = FindPressedNode(GetVersion(device), out bool ambiguous);
+            var (node, ambiguous) = FindPressedNode(GetVersion(device));
             if (node is not null)
             {
                 Bind(device, node);
@@ -144,7 +171,7 @@ namespace YARG.Input
                 case InputDeviceChange.Added:
                     // The input system reuses a device object when a controller of the same model is plugged in
                     DeviceIdentity.ClearUsbIdentity(device);
-                    _rescan = true;
+                    RequestScan();
                     Update();
                     break;
                 case InputDeviceChange.Removed:
@@ -160,7 +187,7 @@ namespace YARG.Input
                     _wasPressed.Remove(device);
                     _versions.Remove(device);
                     _awaitingPress.Remove(device);
-                    _rescan = true;
+                    RequestScan();
                     break;
             }
         }
@@ -205,9 +232,10 @@ namespace YARG.Input
 
         private static void Identify()
         {
-            if (_rescan || Time.unscaledTime >= _nextScanTime)
+            // Only for a while after a device came or went, as a controller without a node stays unidentified
+            if (_scansLeft > 0 && Time.unscaledTime >= _nextScanTime)
             {
-                _rescan = false;
+                _scansLeft--;
                 _nextScanTime = Time.unscaledTime + SCAN_INTERVAL_SECONDS;
 
                 try
@@ -221,11 +249,11 @@ namespace YARG.Input
             }
 
             // The controllers that only just had a button pressed
-            InputDevice pressed = null;
+            InputDevice? pressed = null;
             int pressedCount = 0;
             foreach (var device in _unidentified)
             {
-                bool isPressed = device.enabled && DeviceIdentity.IsAnyButtonPressed(device);
+                bool isPressed = device.enabled && IsAnyNodeButtonPressed(device);
                 bool wasPressed = _wasPressed.GetValueOrDefault(device);
                 _wasPressed[device] = isPressed;
 
@@ -238,7 +266,7 @@ namespace YARG.Input
 
             while (_unidentified.Count > 0)
             {
-                string version = GetVersion(_unidentified[0]);
+                string? version = GetVersion(_unidentified[0]);
 
                 _sameVersion.Clear();
                 for (int i = _unidentified.Count - 1; i >= 0; i--)
@@ -259,6 +287,12 @@ namespace YARG.Input
                     }
                 }
 
+                // A joystick that is not one of the nodes (Bluetooth, virtual) may be any of these controllers
+                if (!IsEveryJoystickANode(version))
+                {
+                    continue;
+                }
+
                 if (_sameVersion.Count == 1 && _free.Count == 1)
                 {
                     // It can only be this one
@@ -266,9 +300,15 @@ namespace YARG.Input
                     continue;
                 }
 
+                // A press tells only if each controller has a node that would have reported it
+                if (_free.Count < _sameVersion.Count || _free.Exists(node => node.Unreadable))
+                {
+                    continue;
+                }
+
                 // One press, on one controller and on one node. Two at once say nothing; the next will.
-                if (pressedCount == 1 && _sameVersion.Contains(pressed) &&
-                    FindPressedNode(version, out _) is { } match)
+                if (pressed is not null && pressedCount == 1 && _sameVersion.Contains(pressed) &&
+                    FindPressedNode(version).Node is { } match)
                 {
                     Bind(pressed, match);
                     _sameVersion.Remove(pressed);
@@ -276,19 +316,18 @@ namespace YARG.Input
                 }
 
                 // Which of the rest is which only matters if it would change a hash
-                if (_free.Exists(node => node.Serial is not null && !node.Unreadable))
+                if (_free.Exists(node => node.Serial is not null))
                 {
                     _awaitingPress.UnionWith(_sameVersion);
                 }
             }
         }
 
-        // The one free node of this version that reported a press just now
-        private static Node FindPressedNode(string version, out bool ambiguous)
+        // The free node of this version that reported a press just now. Ambiguous if more than one did.
+        private static (Node? Node, bool Ambiguous) FindPressedNode(string? version)
         {
             long now = Stopwatch.GetTimestamp();
-            Node match = null;
-            ambiguous = false;
+            Node? match = null;
             foreach (var node in _nodes.Values)
             {
                 if (node.Owner is not null || node.Gone || node.Version != version)
@@ -299,12 +338,69 @@ namespace YARG.Input
                 long last = Interlocked.Read(ref node.LastPressTimestamp);
                 if (last != 0 && (now - last) / (double) Stopwatch.Frequency <= PRESS_WINDOW_SECONDS)
                 {
-                    ambiguous = match is not null;
+                    if (match is not null)
+                    {
+                        return (null, true);
+                    }
+
                     match = node;
                 }
             }
 
-            return ambiguous ? null : match;
+            return (match, false);
+        }
+
+        private static bool IsEveryJoystickANode(string? version)
+        {
+            if (version is null || !_joystickCounts.TryGetValue(version, out int joysticks))
+            {
+                return false;
+            }
+
+            int nodes = 0;
+            foreach (var node in _nodes.Values)
+            {
+                if (node.Version == version)
+                {
+                    nodes++;
+                }
+            }
+
+            return nodes == joysticks;
+        }
+
+        // A press is matched on buttons the node reports as key presses or hat directions. An analog
+        // trigger is a button to the input system too, but an axis to the node.
+        private static bool IsNodeButton(ButtonControl button)
+        {
+            return !button.synthetic && !button.noisy && button.stateBlock.sizeInBits == 1;
+        }
+
+        private static bool IsAnyNodeButtonPressed(InputDevice device)
+        {
+            foreach (var control in device.allControls)
+            {
+                if (control is ButtonControl { isPressed: true } button && IsNodeButton(button))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasNodeButtonPress(InputEventPtr eventPtr)
+        {
+            foreach (var control in eventPtr.EnumerateChangedControls())
+            {
+                if (control is ButtonControl button && IsNodeButton(button) &&
+                    button.IsValueConsideredPressed(button.ReadValueFromEvent(eventPtr)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void Bind(InputDevice device, Node node)
@@ -320,16 +416,16 @@ namespace YARG.Input
 
         // The input system gives a controller's USB version number (bcdDevice) in decimal;
         // sysfs has it as four hex digits
-        private static string GetVersion(InputDevice device)
+        private static string? GetVersion(InputDevice device)
         {
             // Asked every frame while a controller is unidentified
-            if (_versions.TryGetValue(device, out string cached))
+            if (_versions.TryGetValue(device, out string? cached))
             {
                 return cached;
             }
 
             var description = device.description;
-            string version = description.interfaceName == "SDL" && int.TryParse(description.version, out int number)
+            string? version = description.interfaceName == "SDL" && int.TryParse(description.version, out int number)
                 ? number.ToString("x4")
                 : null;
 
@@ -339,9 +435,19 @@ namespace YARG.Input
 
         private static void Scan()
         {
-            if (!Directory.Exists(USB_DEVICES))
+            _joystickCounts.Clear();
+            if (!Directory.Exists(USB_DEVICES) || !Directory.Exists(INPUT_DEVICES))
             {
                 return;
+            }
+
+            foreach (string input in Directory.GetDirectories(INPUT_DEVICES, "input*"))
+            {
+                if (Directory.GetDirectories(input, "js*").Length > 0 &&
+                    ReadTrimmed(Path.Combine(input, "id", "version")) is { } version)
+                {
+                    _joystickCounts[version] = _joystickCounts.GetValueOrDefault(version) + 1;
+                }
             }
 
             var seen = new HashSet<string>();
@@ -377,22 +483,15 @@ namespace YARG.Input
                     string usbDevice = Path.GetFileName(usbInterface);
                     usbDevice = Path.Combine(USB_DEVICES, usbDevice[..usbDevice.IndexOf(':')]);
 
-                    string serial = ReadTrimmed(Path.Combine(usbDevice, "serial"));
-                    var node = new Node
-                    {
-                        EventPath = "/dev/input/" + Path.GetFileName(events[0]),
-                        Version = ReadTrimmed(Path.Combine(input, "id", "version")),
-                        Product = ReadTrimmed(Path.Combine(usbDevice, "product")) ?? ReadTrimmed(Path.Combine(input, "name")),
-                        Serial = string.IsNullOrEmpty(serial) ? null : serial,
-                    };
+                    string? serial = ReadTrimmed(Path.Combine(usbDevice, "serial"));
+                    var node = new Node(
+                        "/dev/input/" + Path.GetFileName(events[0]),
+                        ReadTrimmed(Path.Combine(input, "id", "version")),
+                        ReadTrimmed(Path.Combine(usbDevice, "product")) ?? ReadTrimmed(Path.Combine(input, "name")),
+                        string.IsNullOrEmpty(serial) ? null : serial);
 
                     _nodes[input] = node;
-
-                    new Thread(() => ReadPresses(node))
-                    {
-                        IsBackground = true,
-                        Name = "Controller press reader " + node.EventPath,
-                    }.Start();
+                    StartReading(node);
                 }
             }
 
@@ -404,13 +503,6 @@ namespace YARG.Input
                     node.Gone = true;
                     gone.Add(path);
                 }
-                else if (node.Unreadable && !_warnedUnreadable)
-                {
-                    _warnedUnreadable = true;
-                    YargLogger.LogFormatWarning(
-                        "Cannot read {0}; identical controllers cannot be told apart by a button press",
-                        node.EventPath);
-                }
             }
 
             foreach (string path in gone)
@@ -419,48 +511,81 @@ namespace YARG.Input
             }
         }
 
+        // Opened here and not on the reader's thread, so it is known at once whether the node can be read
+        private static void StartReading(Node node)
+        {
+            FileStream stream;
+            try
+            {
+                stream = new FileStream(node.EventPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1, false);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                node.Unreadable = true;
+                if (!_warnedUnreadable)
+                {
+                    _warnedUnreadable = true;
+                    YargLogger.LogWarning($"Cannot read {node.EventPath} ({e.Message}); " +
+                        "identical controllers cannot be told apart by a button press");
+                }
+
+                return;
+            }
+
+            new Thread(() => ReadPresses(node, stream))
+            {
+                IsBackground = true,
+                Name = "Controller press reader " + node.EventPath,
+            }.Start();
+        }
+
         // Runs on its own thread until the node goes away
-        private static void ReadPresses(Node node)
+        private static void ReadPresses(Node node, FileStream stream)
         {
             try
             {
-                using var stream = new FileStream(node.EventPath, FileMode.Open, FileAccess.Read,
-                    FileShare.ReadWrite, 1, false);
-
-                var buffer = new byte[_eventSize * 32];
-                int valueOffset = _eventSize - 4;
-                while (!node.Gone)
+                using (stream)
                 {
-                    int read = stream.Read(buffer, 0, buffer.Length);
-                    if (read <= 0)
+                    var buffer = new byte[_eventSize * 32];
+                    int valueOffset = _eventSize - 4;
+                    while (!node.Gone)
                     {
-                        break;
-                    }
-
-                    for (int i = 0; i + _eventSize <= read; i += _eventSize)
-                    {
-                        ushort type = BitConverter.ToUInt16(buffer, i + valueOffset - 4);
-                        ushort code = BitConverter.ToUInt16(buffer, i + valueOffset - 2);
-                        int value = BitConverter.ToInt32(buffer, i + valueOffset);
-
-                        // A button going down, or a d-pad (strum bar) direction
-                        bool press = (type == EV_KEY && value == 1) ||
-                            (type == EV_ABS && code >= ABS_HAT_FIRST && code <= ABS_HAT_LAST && value != 0);
-                        if (press)
+                        int read = stream.Read(buffer, 0, buffer.Length);
+                        if (read <= 0)
                         {
-                            Interlocked.Exchange(ref node.LastPressTimestamp, Stopwatch.GetTimestamp());
+                            break;
+                        }
+
+                        for (int i = 0; i + _eventSize <= read; i += _eventSize)
+                        {
+                            ushort type = BitConverter.ToUInt16(buffer, i + valueOffset - 4);
+                            ushort code = BitConverter.ToUInt16(buffer, i + valueOffset - 2);
+                            int value = BitConverter.ToInt32(buffer, i + valueOffset);
+
+                            // A button going down, or a d-pad (strum bar) direction
+                            bool press = (type == EV_KEY && value == 1) ||
+                                (type == EV_ABS && code >= ABS_HAT_FIRST && code <= ABS_HAT_LAST && value != 0);
+                            if (press)
+                            {
+                                Interlocked.Exchange(ref node.LastPressTimestamp, Stopwatch.GetTimestamp());
+                            }
                         }
                     }
                 }
             }
-            catch (Exception)
+            catch (IOException)
             {
-                // Unplugged, or not ours to read
-                node.Unreadable = !node.Gone;
+                // The controller was unplugged
             }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Stopped listening for button presses on " + node.EventPath);
+            }
+
+            node.Unreadable = !node.Gone;
         }
 
-        private static string ReadTrimmed(string path)
+        private static string? ReadTrimmed(string path)
         {
             return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
         }

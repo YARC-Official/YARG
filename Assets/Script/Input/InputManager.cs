@@ -329,7 +329,7 @@ namespace YARG.Input
                     // Which profile remembers the controller depends on which USB device it is, which this press
                     // may tell. If it does, a player that remembers the controller takes it right away.
                     if (buttonPressed &&
-                        (!LinuxDeviceIdentifier.OnUnclaimedPress(device) || _registeredDevices.Contains(device)))
+                        (!LinuxDeviceIdentifier.OnUnclaimedPress(device, eventPtr) || _registeredDevices.Contains(device)))
                     {
                         return;
                     }

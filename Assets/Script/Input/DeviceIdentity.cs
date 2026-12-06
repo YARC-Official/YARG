@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
+#nullable enable
+
 namespace YARG.Input
 {
     /// <summary>
@@ -11,12 +13,12 @@ namespace YARG.Input
     public static class DeviceIdentity
     {
         // Controllers known to be a particular USB device (see LinuxDeviceIdentifier)
-        private static readonly Dictionary<InputDevice, (string Name, string Serial)> _usbIdentities = new();
+        private static readonly Dictionary<InputDevice, (string Name, string? Serial)> _usbIdentities = new();
 
         /// <summary>
         /// It is settled which USB device a controller is, and with that its name and its hash.
         /// </summary>
-        public static event Action<InputDevice> Identified;
+        public static event Action<InputDevice>? Identified;
 
         public static bool HasUsbIdentity(InputDevice device) => _usbIdentities.ContainsKey(device);
 
@@ -25,7 +27,7 @@ namespace YARG.Input
         /// <summary>
         /// The serial number of the USB device a controller is. Null when that isn't known or it has none.
         /// </summary>
-        public static string GetUsbSerial(InputDevice device)
+        public static string? GetUsbSerial(InputDevice device)
         {
             return _usbIdentities.TryGetValue(device, out var usb) ? usb.Serial : null;
         }
@@ -47,19 +49,13 @@ namespace YARG.Input
         /// Says which USB device a controller is. It is named after that device, with the end of the serial
         /// number so that two of the same model read differently, and the same way every session.
         /// </summary>
-        public static void SetUsbIdentity(InputDevice device, string product, string serial)
+        public static void SetUsbIdentity(InputDevice device, string? product, string? serial)
         {
             string name = device.displayName;
+            string? usbSerial = null;
 
             // A wireless receiver's name and serial number are its own, not those of the controllers on it
-            bool receiver = string.IsNullOrEmpty(product) ||
-                product.Contains("Receiver", StringComparison.OrdinalIgnoreCase);
-            if (receiver || string.IsNullOrEmpty(serial))
-            {
-                serial = null;
-            }
-
-            if (!receiver)
+            if (product is { Length: > 0 } && !product.Contains("Receiver", StringComparison.OrdinalIgnoreCase))
             {
                 // Many XInput devices call themselves just "Controller"; the input system's name says more
                 if (!product.Equals("Controller", StringComparison.OrdinalIgnoreCase))
@@ -67,13 +63,14 @@ namespace YARG.Input
                     name = product;
                 }
 
-                if (serial is not null)
+                if (serial is { Length: > 0 })
                 {
+                    usbSerial = serial;
                     name += $" (\u2026{serial[Math.Max(0, serial.Length - 4)..]})";
                 }
             }
 
-            _usbIdentities[device] = (name, serial);
+            _usbIdentities[device] = (name, usbSerial);
             NotifyIdentified(device);
         }
 
@@ -120,7 +117,7 @@ namespace YARG.Input
         /// <summary>
         /// Whether any button of the device is held right now. For showing which physical device is which.
         /// </summary>
-        public static bool IsAnyButtonPressed(InputDevice device)
+        public static bool IsAnyButtonPressed(InputDevice? device)
         {
             if (device is null || !device.added)
             {

@@ -356,6 +356,12 @@ namespace YARG.Player
         {
             foreach (var player in _players)
             {
+                // Only the first player that remembers the controller gets it
+                if (IsControllerTaken(device))
+                {
+                    return;
+                }
+
                 player.DeviceInfo.OnControllerAdded(device);
             }
         }
@@ -371,19 +377,14 @@ namespace YARG.Player
         // The controller's hash is settled only now: a player that remembers it can have it
         private static void OnDeviceIdentified(InputDevice device)
         {
-            if (!device.added || !device.enabled)
-            {
-                return;
-            }
-
             foreach (var player in _players)
             {
-                if (IsControllerTaken(device))
-                {
-                    return;
-                }
+                player.DeviceInfo.OnControllerIdentified(device);
+            }
 
-                player.DeviceInfo.OnControllerAdded(device);
+            if (device.added && device.enabled)
+            {
+                OnDeviceAdded(device);
             }
         }
 

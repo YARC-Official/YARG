@@ -161,7 +161,9 @@ namespace YARG.Input.Serialization
             string descriptionHash = device.GetDescriptionHash();
             string? serial = DeviceIdentity.GetUsbSerial(device);
             if (serial is null)
+            {
                 return descriptionHash;
+            }
 
             if (!_serialHashCache.TryGetValue(device, out var cached) || cached.Serial != serial)
             {
