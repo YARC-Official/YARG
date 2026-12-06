@@ -1,4 +1,4 @@
-{
+﻿{
     "Language": {
         "Name": "English",
         "Region": "United States",
@@ -9,6 +9,13 @@
         }
     },
     "Enum": {
+        "CharacterType": {
+            "Bass": "Bass",
+            "Guitar": "Guitar",
+            "Drums": "Drums",
+            "Vocals": "Vocals",
+            "Keys": "Keys"
+        },
         "Difficulty": {
             "Beginner": "Beginner",
             "Easy": "Easy",
@@ -27,6 +34,7 @@
             "ProKeys": "Keys (5-Lane, Pro)",
             "Menu": "Menu Navigation",
             "Vocals": "Vocals",
+            "PartyVocals": "Party Vocals",
             "Short": {
                 "FiveFretGuitar": "5F Guitar",
                 "SixFretGuitar": "6F Guitar",
@@ -36,6 +44,7 @@
                 "ProGuitar": "Pro Guitar",
                 "ProKeys": "Keys",
                 "Vocals": "Vocals",
+                "PartyVocals": "Party Vocals",
 				"Menu": "menu navigation"
             }
         },
@@ -61,7 +70,7 @@
             "ProKeys": "Pro Keys",
             "Vocals": "Vocals",
             "Harmony": "Harmony",
-            "PartyVocals": "Free Harmonies",
+            "PartyVocals": "Party Vocals",
             "Dj": "DJ",
             "Band": "Band"
         },
@@ -355,6 +364,13 @@
             }
         },
         "DifficultySelect": {
+            "WarningMissingBoundMicrophones": "{0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup.",
+            "ChartFallback": "(fallback)",
+            "ChartFollowing": "(following {0})",
+            "PartyMicLimit": "Vocals supports up to seven microphones per profile.",
+            "ChartHarmonies": "Harmonies",
+            "ChartSolo": "Solo",
+            "ChartUnavailable": "Selected vocal chart unavailable",
             "Instrument": "Instrument",
             "Difficulty": "Difficulty",
             "Harmony": "Harmony",
@@ -371,7 +387,37 @@
             "Disconnect": "Disconnect",
             "Done": "Done",
             "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu."
+            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu.",
+            "Band": {
+                "Title": "Select Difficulty",
+                "JoinPrompt": "Press to Join",
+                "Full": "Full ({0} of {0})",
+                "ChooseProfile": "Choose Profile",
+                "NoPlayableInstruments": "No playable instruments",
+                "NoMicrophone": "No microphone assigned",
+                "Microphones": "Microphones",
+                "MicrophoneCount": "{0} connected",
+                "MicrophoneCountMissing": "{0} connected, {1} missing",
+                "MissingMicrophone": "Missing",
+                "TapMicrophone": "Tap on mics to add them",
+                "OtherPlayerAddingMicrophones": "Another player is adding mics",
+                "SelectMicrophone": "Select a mic to remove it",
+                "NoMicrophonesConnected": "No microphones connected",
+                "NoController": "No controller assigned",
+                "NoBindingsForMode": "No bindings for {0}",
+                "NoModeParts": "No {0} parts",
+                "Ready": "Ready",
+                "Unready": "Unready",
+                "SitOut": "Skip This Song",
+                "SittingOut": "Skipping This Song",
+                "DropOut": "Drop Out",
+                "Position": "Position",
+                "Settings": "Settings",
+                "TrackSettingsHint": "Applies to highway instruments only",
+                "MoveLeft": "Move Left",
+                "MoveRight": "Move Right",
+                "Part": "Part {0}"
+            }
         },
         "GameModes": {
             "Options": {
@@ -402,8 +448,13 @@
                 "16-5": "Nightly b3880-b3912",
                 "17-5": "Nightly b3913-b3954",
                 "18-5": "Nightly b3957-b4132",
-                "19-6": "Nightly b4135-Current",
-                "Unknown": "Unknown version"
+                "19-6": "Nightly b4135-b4396",
+                "19-7": "Nightly b4409-Current",
+                "20-7": "Development (Party Vocals)",
+                "21-8": "Development (Vocals)",
+                "21-9": "Development (Vocals, scheduled phrase ends)",
+                "Unknown": "Unknown version",
+                "Current": "Current version"
             },
             "Time": {
                 "Today": "Today",
@@ -727,6 +778,7 @@
             }
         },
         "ProfileList": {
+            "MissingMicrophone": "{0} (not connected)",
             "Name": "Profiles\n& Devices",
             "ActiveProfiles": "Active Profiles",
             "AddBot": "Add Bot",
@@ -967,6 +1019,10 @@
                         "LeftyFlip": {
                             "Title": "Lefty Flip",
                             "Text": "Reorient guitar and drum charts for left-handed gameplay."
+                        },
+                        "MenuControl": {
+                            "Title": "Menu Control",
+                            "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
                         "EnginePreset": {
                             "Title": "Engine Preset",
@@ -1281,9 +1337,32 @@
                 "NoCharacters": "No characters available",
                 "NoCharactersSubtext": "Go online or download some .yargchar files",
                 "UnspecifiedAuthor": "Unspecified Author",
+                "Assign": "Assign",
+                "AssignedToSlot": "Assigned to the {0} slot",
+                "AssignedToPlayer": "Assigned to {0}",
+                "NothingToUnset": "No custom characters are assigned",
+                "UnsetGlobal": "Cleared the {0} slot",
+                "UnsetPlayer": "Cleared {0}'s character",
                 "Hide": "Hide",
                 "Unhide": "Unhide",
-                "Unset": "Unset"
+                "Unset": "Unset",
+                "Popup": {
+                    "Header": {
+                        "AssignToSlot": "Assign to Slot",
+                        "ChooseTarget": "Assign To",
+                        "ChooseTargetUnset": "Unset...",
+                        "ChoosePlayerUnset": "Unset Player",
+                        "UnsetFromSlot": "Unset from Slot"
+                    },
+                    "Item": {
+                        "Guitar": "Guitar",
+                        "Vocals": "Vocals",
+                        "Bass": "Bass",
+                        "Global": "Global",
+                        "PlayerPreference": "Player",
+                        "Player": "Player: {0}"
+                    }
+                }
             },
             "Options": {
                 "Character": "Characters",
@@ -1328,6 +1407,43 @@
                     "GlobalDisabled": "Global backgrounds are disabled in Settings — pinned and random venues will not be used during gameplay",
                     "RemoteDisabled": "Remote venues are hidden because Allow Remote Content is disabled or you are offline",
                     "EmptyPool": "No venues are enabled for random rotation — gameplay will fall back to the default venue"
+                }
+            },
+            "InstrumentSelect": {
+                "Title": "Instruments",
+                "NoInstruments": "No instruments available",
+                "NoInstrumentsSubtext": "Enable remote content, or drop .yarginst files into the instrument folder",
+                "UnspecifiedAuthor": "Unspecified Author",
+                "Summary": "{0} available",
+                "Filters": {
+                    "All": "All",
+                    "Remote": "Remote",
+                    "Local": "Local"
+                },
+                "Sources": {
+                    "Remote": "Remote",
+                    "Launcher": "Launcher",
+                    "Local": "Local"
+                },
+                "Actions": {
+                    "Assign": "Assign",
+                    "Unset": "Unset",
+                    "OpenFolder": "Open Instrument Folder",
+                    "Filter": "Filter"
+                },
+                "Banners": {
+                    "RemoteDisabled": "Remote instruments are hidden because Allow Remote Content is disabled or you are offline"
+                },
+                "Popup": {
+                    "Header": {
+                        "ChooseTarget": "Assign To",
+                        "ChooseTargetUnset": "Unset...",
+                        "ChoosePlayerUnset": "Unset Player"
+                    },
+                    "Item": {
+                        "Global": "Global",
+                        "PlayerPreference": "Player"
+                    }
                 }
             },
             "MessageOfTheDay": "Here you can set your content preferences and preview certain available custom content. You can select your vocal character, and choose which venues appear during gameplay.\n\nAs always, feedback is welcome and appreciated!"
@@ -1487,8 +1603,11 @@
             "PointsResult": "{0:N0}\nPOINTS"
         },
         "Vocals": {
+            "MicrophonesAvailable": "{0} of {1} microphones available",
             "Performance": {
                 "Awesome": "AWESOME!",
+                "DoubleAwesome": "DOUBLE AWESOME!",
+                "TripleAwesome": "TRIPLE AWESOME!",
                 "Awful": "AWFUL",
                 "Good": "GOOD",
                 "Messy": "MESSY",
@@ -1814,6 +1933,7 @@
             "ProKeys": "For Keys Gameplay",
             "ProGuitar": "For Pro Guitar Gameplay",
             "Vocals": "For Vocal Gameplay",
+            "PartyVocals": "For Party Vocal Gameplay",
             "NotRecommended": "Not Recommended"
         },
         "Hardcoded": "Built-In",
@@ -2393,6 +2513,15 @@
             "SaveScoresWithBots": {
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
+            },
+            "ShowOvershell": {
+                "Name": "Show Overshell",
+                "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
+                "Dropdown": {
+                    "Everywhere": "Everywhere",
+                    "DifficultySelect": "Difficulty Select",
+                    "Off": "Off"
+                }
             },
             "SfxVolume": {
                 "Name": "SFX Volume",

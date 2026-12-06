@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Engine;
 using YARG.Core.Engine.Vocals.Engines;
 using YARG.Core.Game;
@@ -21,7 +22,9 @@ namespace YARG.Gameplay.HUD
         public static string GetInstrumentSprite(this YargPlayer player)
         {
             var isMissingDevice = player.IsMissingController || player.IsMissingMicrophone;
-            return GetInstrumentSprite(player.Profile.CurrentInstrument, player.Profile.HarmonyIndex, isMissingDevice);
+            var session = player.VocalSession;
+            return GetInstrumentSprite(session?.SourceInstrument ?? player.Profile.CurrentInstrument,
+                session?.EffectiveSelection.GetHarmonyPartIndex() ?? player.Profile.HarmonyIndex, isMissingDevice);
         }
 
         // A party vocals container is built on the harmony chart's parts, so its
@@ -36,7 +39,7 @@ namespace YARG.Gameplay.HUD
         // part count instead of the player's harmony index.
         public static string GetInstrumentSprite(this EngineManager.EngineContainer container, SongEntry song)
         {
-            if (song != null && container.IsPartyVocals())
+            if (song != null && container.Instrument == Instrument.Harmony && container.IsPartyVocals())
             {
                 return GetPartyVocalsSprite(song.VocalsCount);
             }
@@ -46,7 +49,7 @@ namespace YARG.Gameplay.HUD
 
         public static string GetInstrumentSprite(this YargPlayer player, SongEntry song)
         {
-            if (song != null && player.Profile.CurrentInstrument == Instrument.PartyVocals)
+            if (song != null && player.VocalSession?.EffectiveSelection == VocalChartSelection.Harmonies)
             {
                 return GetPartyVocalsSprite(song.VocalsCount);
             }
@@ -88,7 +91,9 @@ namespace YARG.Gameplay.HUD
 
         public static Color GetHarmonyColor(this YargPlayer player)
         {
-            return GetHarmonyColor(player.Profile.CurrentInstrument, player.Profile.HarmonyIndex,
+            var session = player.VocalSession;
+            return GetHarmonyColor(session?.SourceInstrument ?? player.Profile.CurrentInstrument,
+                session?.EffectiveSelection.GetHarmonyPartIndex() ?? player.Profile.HarmonyIndex,
                 player.IsMissingController || player.IsMissingMicrophone, player.SittingOut,
                 player.ColorProfile);
         }
@@ -102,7 +107,8 @@ namespace YARG.Gameplay.HUD
         // Color for gameplay HUD icons: party vocals is part-agnostic, so it stays untinted
         public static Color GetGameplayIconColor(this YargPlayer player)
         {
-            if (player.Profile.CurrentInstrument == Instrument.PartyVocals)
+            if (player.VocalSession?.EffectiveSelection == VocalChartSelection.Harmonies ||
+                player.VocalSession == null && player.Profile.CurrentInstrument == Instrument.PartyVocals)
             {
                 return Color.white;
             }

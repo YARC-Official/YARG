@@ -7,6 +7,7 @@ using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 using YARG.Core.Input;
+using YARG.Input.Bindings;
 using YARG.Core.Logging;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -31,7 +32,10 @@ namespace YARG.Input
 
         public static event MenuInputEvent MenuInput;
 
+        private static readonly List<Func<InputDevice, bool>> _unclaimedDeviceHandlers = new();
+
         private static double _latestInputTime;
+        private static double _nextMicrophoneRefresh;
 
         /// <summary>
         /// The time to be used for gameplay input updates.
@@ -65,6 +69,7 @@ namespace YARG.Input
         private static bool _gameFocused;
         private static bool _focusChanged;
         private static HashSet<InputDevice> _backgroundDisabledDevices = new();
+        private static readonly List<YargPlayer> _playersToUpdate = new();
 
         public static bool SuppressDeviceToasts { get; set; } = false;
 
@@ -120,11 +125,37 @@ namespace YARG.Input
             InputSystem.onDeviceChange -= OnDeviceChange;
         }
 
-        public static void RegisterPlayer(YargPlayer player)
+        /// <summary>
+        /// Adds a handler for button presses on devices no player owns, replacing automatic profile connection while
+        /// any handler is registered. The most recently added handler is active.
+        /// </summary>
+        public static void AddUnclaimedDeviceHandler(Func<InputDevice, bool> handler)
+        {
+            _unclaimedDeviceHandlers.Remove(handler);
+            _unclaimedDeviceHandlers.Add(handler);
+        }
+
+        /// <summary>
+        /// Removes a handler added with <see cref="AddUnclaimedDeviceHandler"/>. Does nothing if it isn't registered.
+        /// </summary>
+        public static void RemoveUnclaimedDeviceHandler(Func<InputDevice, bool> handler)
+        {
+            _unclaimedDeviceHandlers.Remove(handler);
+        }
+
+        public static void RegisterMenuInput(YargPlayer player)
         {
             player.MenuInput += OnMenuInput;
+        }
 
-            foreach (var device in player.DeviceInfo.Controllers)
+        public static void UnregisterMenuInput(YargPlayer player)
+        {
+            player.MenuInput -= OnMenuInput;
+        }
+
+        internal static void RegisterDevices(IEnumerable<InputDevice> devices)
+        {
+            foreach (var device in devices)
             {
                 if (!_registeredDevices.Add(device))
                 {
@@ -133,17 +164,25 @@ namespace YARG.Input
             }
         }
 
-        public static void UnregisterPlayer(YargPlayer player)
+        internal static void UnregisterDevices(IEnumerable<InputDevice> devices)
         {
-            player.MenuInput -= OnMenuInput;
-
-            foreach (var device in player.DeviceInfo.Controllers)
+            foreach (var device in devices)
             {
                 if (!_registeredDevices.Remove(device))
                 {
                     YargLogger.LogFormatError("Player not registered with device: {0}", device);
                 }
             }
+        }
+
+        internal static void RegisterDevice(InputDevice device)
+        {
+            _registeredDevices.Add(device);
+        }
+
+        internal static void UnregisterDevice(InputDevice device)
+        {
+            _registeredDevices.Remove(device);
         }
 
         public static void OnMenuAction(MenuAction action, bool pressed)
@@ -184,14 +223,22 @@ namespace YARG.Input
                 );
             }
 
-            // Update bindings using the input update time
-            using (var players = PlayerContainer.PlayerEnumerator)
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now >= _nextMicrophoneRefresh)
             {
-                while (players.MoveNext())
-                {
-                    players.Current.DeviceInfo.UpdateBindingsForFrame(InputUpdateTime);
-                }
+                _nextMicrophoneRefresh = now + 1;
+                if (BindingsContainer.RefreshMicrophones() && StatsManager.Instance != null)
+                    StatsManager.Instance.UpdateActivePlayers();
             }
+
+            // Update bindings using the input update time
+            _playersToUpdate.Clear();
+            _playersToUpdate.AddRange(PlayerContainer.Players);
+            foreach (var player in _playersToUpdate)
+            {
+                player.DeviceInfo?.UpdateBindingsForFrame(InputUpdateTime);
+            }
+            _playersToUpdate.Clear();
 
             // Remove any devices that happened to be actually disabled
             // right as the game focus changed
@@ -258,20 +305,35 @@ namespace YARG.Input
                 // Don't ask me why, but we get events with no controls changed, so we have to check that there
                 // was a change in addition to checking if it was a noisy control that did change
                 bool controlChanged = false;
+                bool buttonPressed = false;
 
                 foreach (var control in eventPtr.EnumerateChangedControls())
                 {
-                    if (control.noisy || control is not ButtonControl)
+                    if (control.noisy || control is not ButtonControl button)
                     {
                         continue;
                     }
                     controlChanged = true;
-                    break;
+
+                    if (button.IsValueConsideredPressed(button.ReadValueFromEvent(eventPtr)))
+                    {
+                        buttonPressed = true;
+                        break;
+                    }
                 }
 
                 if (controlChanged)
                 {
-                    eventPtr.handled = PlayerContainer.TryConnectProfile(device);
+                    bool hasUnclaimedDeviceHandler = _unclaimedDeviceHandlers.Count > 0;
+                    if (!hasUnclaimedDeviceHandler)
+                    {
+                        eventPtr.handled = PlayerContainer.TryConnectProfile(device);
+                    }
+                    else if (buttonPressed)
+                    {
+                        var activeHandler = _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1];
+                        eventPtr.handled = activeHandler(device);
+                    }
                 }
             }
 

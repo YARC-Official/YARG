@@ -38,6 +38,11 @@ namespace YARG.Menu.Content
             MenuManager.Instance.PushMenu(MenuManager.Menu.VenueSelect);
         }
 
+        public void InstrumentSelect()
+        {
+            MenuManager.Instance.PushMenu(MenuManager.Menu.InstrumentSelect);
+        }
+
         public void Back()
         {
             MenuManager.Instance.PopMenu();

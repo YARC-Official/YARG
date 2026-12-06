@@ -62,13 +62,14 @@ namespace YARG.Menu.History
             if (replayVersion.HasValue && engineVersion.HasValue)
             {
                 var version = replayVersion.Value;
-
+                bool isLatestVersion = false;
                 // In theory, the default preset should never be used here, but just in case
                 var preset = ColoredPillElement.ColoredPillPreset.White;
 
                 if (version == ReplayIO.REPLAY_VERSIONS.CURRENT && engineVersion.Value == ReplayIO.ENGINE_VERSION)
                 {
                     preset = ColoredPillElement.ColoredPillPreset.Green; // current format and engine
+                    isLatestVersion = true;
                 }
                 else if (version >= ReplayIO.REPLAY_VERSIONS.DATA_MIN && version <= ReplayIO.REPLAY_VERSIONS.CURRENT)
                 {
@@ -82,8 +83,16 @@ namespace YARG.Menu.History
                 var key = $"Menu.History.ReplayVersions.{version}-{engineVersion.ToString()}";
                 if (!LocalizationManager.TryGetLocalizedKey(key, out var text))
                 {
-                    text = Localize.Key("Menu.History.ReplayVersions.Unknown");
-                    preset = ColoredPillElement.ColoredPillPreset.Gray;
+                    // Fallback to "Current" if the replay version is the latest, otherwise fallback to "Unknown"
+                    if (isLatestVersion)
+                    {
+                        text = Localize.Key("Menu.History.ReplayVersions.Current");
+                    }
+                    else
+                    {
+                        text = Localize.Key("Menu.History.ReplayVersions.Unknown");
+                        preset = ColoredPillElement.ColoredPillPreset.Gray;
+                    }
                 }
                 _replayVersionPill.SetValues(text, preset);
             }

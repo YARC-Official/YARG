@@ -905,6 +905,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   <Menu>k__BackingField: 1
   <HideBelow>k__BackingField: 1
+  <SupportsOvershell>k__BackingField: 1
 --- !u!114 &8056600719258356202
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -918,6 +919,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _versionText: {fileID: 8056600718899557301}
+  _socials: {fileID: 8056600719397396522}
 --- !u!1 &8056600719397396521
 GameObject:
   m_ObjectHideFlags: 0

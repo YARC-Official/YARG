@@ -1,5 +1,7 @@
 ﻿using UnityEngine;
+using YARG.Venue;
 using YARG.Venue.Characters;
+using YARG.Venue.Instruments;
 
 #if UNITY_EDITOR || UNITY_STANDALONE_OSX
 using System;
@@ -11,7 +13,11 @@ using System.Collections.Generic;
 #endif
 
 #if UNITY_EDITOR
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
+using System.Text;
 using UnityEditor.Animations;
+using YARG.Core.Song;
 #endif
 
 namespace YARG.Helpers
@@ -22,6 +28,7 @@ namespace YARG.Helpers
         public const string BACKGROUND_PREFAB_PATH = "Assets/_Background.prefab";
         public const string GENERIC_PREFAB_PATH = "Assets/_Bundled.prefab";
         public const string CHARACTER_PREFAB_PATH = "Assets/_Character.prefab";
+        public const string INSTRUMENT_PREFAB_PATH = "Assets/_Instrument.prefab";
         public const string BACKGROUND_SHADER_BUNDLE_NAME = "_metal_shaders.bytes";
         public const string CHARACTER_SHADER_BUNDLE_NAME = "_character_metal_shaders.bytes";
         public const string BACKGOUND_OSX_MATERIAL_PREFIX = "_metal_";
@@ -44,6 +51,7 @@ namespace YARG.Helpers
                 ExportType.Character  => "Assets/" + BackgroundHelper.CHARACTER_SHADER_BUNDLE_NAME,
                 ExportType.Background => "Assets/" + BackgroundHelper.BACKGROUND_SHADER_BUNDLE_NAME,
                 ExportType.Generic    => bundle.name + BackgroundHelper.BUNDLE_OSX_SUFFIX,
+                ExportType.Instrument => bundle.name + BackgroundHelper.BUNDLE_OSX_SUFFIX,
                 _                     => throw new ArgumentOutOfRangeException(nameof(type), type, null)
             };
 
@@ -110,6 +118,7 @@ namespace YARG.Helpers
         public enum ExportType
         {
             Character,
+            Instrument,
             Background,
             Generic
         }
@@ -119,18 +128,353 @@ namespace YARG.Helpers
 #if UNITY_EDITOR
         // Code to export a background from the editor.
 
+        private sealed class ContentExportContext
+        {
+            public byte[] MetadataJson;
+            public byte[] PreviewBytes;
+
+            /// <summary>
+            /// Set only when the packaged root was promoted out of a wrapper, which loses its ancestor scale.
+            /// </summary>
+            public Vector3? RootLocalScale;
+        }
+
+        /// <summary>
+        /// Builds the internal AssetBundle name for a content package. Unity keys its loaded-bundle registry on the
+        /// baked name, so two exports that share a destination filename would collide; a fresh GUID keeps them apart
+        /// while the sanitized stem stays readable in logs.
+        /// </summary>
+        private static string MakeBundleName(string stem)
+        {
+            var builder = new StringBuilder(stem?.Length ?? 0);
+
+            foreach (char c in stem ?? string.Empty)
+            {
+                char lower = char.ToLowerInvariant(c);
+                builder.Append(lower is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' ? lower : '_');
+            }
+
+            return builder.Append('_').Append(Guid.NewGuid().ToString("N").Substring(0, 8)).ToString();
+        }
+
+        /// <summary>
+        /// Resolves the object a character export packages. A candidate whose root carries a
+        /// <see cref="VenueCharacter"/> is used as-is; otherwise its single <see cref="VenueCharacter"/> child is
+        /// promoted. The result is always part of a saved prefab asset.
+        /// </summary>
+        public static bool TryResolveCharacterRoot(GameObject candidate, out GameObject characterRoot, out string error)
+        {
+            return TryResolveContentRoot<VenueCharacter>(candidate, "character", out characterRoot, out error);
+        }
+
+        /// <summary>
+        /// Resolves and validates the object an instrument export packages. A candidate whose root carries
+        /// <see cref="InstrumentAnchors"/> is used as-is; otherwise its single <see cref="InstrumentAnchors"/> child is
+        /// promoted. The result is always part of a saved prefab asset, and its anchors are validated with the same
+        /// rules the runtime applies.
+        /// </summary>
+        public static bool TryResolveInstrumentRoot(GameObject candidate, out GameObject instrumentRoot,
+            out string error)
+        {
+            if (!TryResolveContentRoot<InstrumentAnchors>(candidate, "instrument", out instrumentRoot, out error))
+            {
+                return false;
+            }
+
+            var anchors = instrumentRoot.GetComponent<InstrumentAnchors>();
+            if (!InstrumentAnchorValidation.TryValidate(instrumentRoot, anchors.Role, out error))
+            {
+                error = "'" + instrumentRoot.name + "' cannot be exported: " + error;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Resolves the object a background export packages. A venue root is usually a scene object, so unlike a
+        /// character this does not require a prefab asset.
+        /// </summary>
+        public static bool TryResolveBackgroundRoot(GameObject candidate, out GameObject venueRoot, out string error)
+        {
+            venueRoot = null;
+            error = null;
+
+            if (candidate == null)
+            {
+                error = "No venue object was supplied.";
+                return false;
+            }
+
+            if (candidate.GetComponent<BundleBackgroundManager>() != null)
+            {
+                venueRoot = candidate;
+                return true;
+            }
+
+            var onChildren = candidate.GetComponentsInChildren<BundleBackgroundManager>(true);
+            if (onChildren.Length == 0)
+            {
+                error = "'" + candidate.name + "' has no " + nameof(BundleBackgroundManager) + " component.";
+                return false;
+            }
+
+            if (onChildren.Length > 1)
+            {
+                error = "'" + candidate.name + "' contains more than one " + nameof(BundleBackgroundManager) +
+                    "; export one venue at a time.";
+                return false;
+            }
+
+            venueRoot = onChildren[0].gameObject;
+            return true;
+        }
+
+        private static bool TryResolveContentRoot<T>(GameObject candidate, string what, out GameObject root,
+            out string error)
+            where T : Component
+        {
+            root = null;
+            error = null;
+
+            if (candidate == null)
+            {
+                error = "No " + what + " prefab was supplied.";
+                return false;
+            }
+
+            if (!TryResolvePrefabAsset(candidate, out var prefab, out error))
+            {
+                return false;
+            }
+
+            if (prefab.GetComponent<T>() != null)
+            {
+                root = prefab;
+            }
+            else
+            {
+                var onChildren = prefab.GetComponentsInChildren<T>(true);
+                if (onChildren.Length == 0)
+                {
+                    error = "'" + prefab.name + "' has no " + typeof(T).Name + " component.";
+                    return false;
+                }
+
+                if (onChildren.Length > 1)
+                {
+                    error = "'" + prefab.name + "' contains more than one " + what + "; export one at a time.";
+                    return false;
+                }
+
+                root = onChildren[0].gameObject;
+            }
+
+            Vector3 lossyScale = root.transform.lossyScale;
+            if (!Mathf.Approximately(lossyScale.x, lossyScale.y) ||
+                !Mathf.Approximately(lossyScale.x, lossyScale.z))
+            {
+                error = "'" + root.name + "' has a non-uniform lossy scale (" +
+                    lossyScale.x.ToString("0.###") + ", " + lossyScale.y.ToString("0.###") + ", " +
+                    lossyScale.z.ToString("0.###") + "); fix the parent scale before exporting.";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryResolvePrefabAsset(GameObject candidate, out GameObject prefab, out string error)
+        {
+            prefab = null;
+            error = null;
+
+            if (AssetDatabase.Contains(candidate))
+            {
+                prefab = candidate;
+            }
+            else
+            {
+                string prefabPath = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(candidate);
+                if (string.IsNullOrEmpty(prefabPath))
+                {
+                    prefabPath = AssetDatabase.GetAssetPath(candidate);
+                }
+
+                if (string.IsNullOrEmpty(prefabPath))
+                {
+                    error = "'" + candidate.name + "' is not part of a prefab asset; save it as a prefab first.";
+                    return false;
+                }
+
+                prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                if (prefab == null)
+                {
+                    error = "Could not load the prefab asset at '" + prefabPath + "'.";
+                    return false;
+                }
+            }
+
+            string assetPath = AssetDatabase.GetAssetPath(prefab);
+            if (string.IsNullOrEmpty(assetPath) ||
+                !assetPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "'" + prefab.name + "' is not a prefab asset.";
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Validates a character prefab and exports it as a .yargchar container. <paramref name="legacyRawBundle"/> writes
+        /// the bare AssetBundle an older YARG exported instead, which drops the metadata.
+        /// </summary>
+        public static void ExportCharacter(GameObject root, string path, string name, string author, string description,
+            bool legacyRawBundle)
+        {
+            if (!TryResolveCharacterRoot(root, out var characterRoot, out var error))
+            {
+                EditorUtility.DisplayDialog("Export Unsuccessful", error, "OK");
+                return;
+            }
+
+            if (legacyRawBundle)
+            {
+                Export(characterRoot, ExportType.Character, Array.Empty<string>(), path);
+                return;
+            }
+
+            var character = characterRoot.GetComponent<VenueCharacter>();
+
+            // Only a custom-animated character is tied to a slot, so only it declares a type. A gender of Unspecified
+            // means "no preference" and is left out rather than written as a value.
+            string json = JsonConvert.SerializeObject(new
+            {
+                format = 1,
+                name = name ?? string.Empty,
+                author = author ?? string.Empty,
+                description = description ?? string.Empty,
+                type = character is VRMCharacter { UseCustomAnimations: true } ? character.Type.ToString() : null,
+                gender = character.CharacterGender != VocalGender.Unspecified
+                    ? character.CharacterGender.ToString()
+                    : null
+            }, new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore
+            });
+
+            var contentContext = new ContentExportContext
+            {
+                MetadataJson = new UTF8Encoding(false).GetBytes(json)
+            };
+
+            Export(characterRoot, ExportType.Character, Array.Empty<string>(), path, contentContext);
+        }
+
+        /// <summary>
+        /// Validates an instrument prefab and exports it as a .yarginst container.
+        /// </summary>
+        public static void ExportInstrument(GameObject root, string path, string name, string author,
+            string description)
+        {
+            if (!TryResolveInstrumentRoot(root, out var instrumentRoot, out var error))
+            {
+                EditorUtility.DisplayDialog("Export Unsuccessful", error, "OK");
+                return;
+            }
+
+            var anchors = instrumentRoot.GetComponent<InstrumentAnchors>();
+
+            // The container's JSON entry is read without loading the bundle, so the metadata lives here rather than in
+            // the prefab. Keys are the documented lowercase wire format.
+            string json = JsonConvert.SerializeObject(new
+            {
+                format = 1,
+                name = name ?? string.Empty,
+                author = author ?? string.Empty,
+                description = description ?? string.Empty,
+                role = anchors.Role.ToString()
+            });
+
+            var contentContext = new ContentExportContext
+            {
+                MetadataJson = new UTF8Encoding(false).GetBytes(json),
+                RootLocalScale = instrumentRoot.transform.lossyScale
+            };
+
+            Export(instrumentRoot, ExportType.Instrument, Array.Empty<string>(), path, contentContext);
+        }
+
+        public static void ExportBackground(GameObject root, string path, string name, string author,
+            string description, byte[] previewBytes, bool legacyRawBundle)
+        {
+            if (!TryResolveBackgroundRoot(root, out var venueRoot, out var error))
+            {
+                EditorUtility.DisplayDialog("Export Unsuccessful", error, "OK");
+                return;
+            }
+
+            if (legacyRawBundle)
+            {
+                Export(venueRoot, ExportType.Background, Array.Empty<string>(), path);
+                return;
+            }
+
+            string json = JsonConvert.SerializeObject(new
+            {
+                format = 1,
+                name = name ?? string.Empty,
+                author = author ?? string.Empty,
+                description = description ?? string.Empty
+            }, new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore
+            });
+
+            var contentContext = new ContentExportContext
+            {
+                MetadataJson = new UTF8Encoding(false).GetBytes(json),
+                PreviewBytes = previewBytes is { Length: > 0 } ? previewBytes : null
+            };
+
+            Export(venueRoot, ExportType.Background, Array.Empty<string>(), path, contentContext);
+        }
+
         public static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets)
         {
-            string defaultName = type == BackgroundHelper.ExportType.Character ? "character" : "bg";
-            string extension = type == BackgroundHelper.ExportType.Character ? "yargchar" : "yarground";
-            string title = type == BackgroundHelper.ExportType.Character ? "Export Character" : "Export Background";
+            string defaultName = type switch
+            {
+                BackgroundHelper.ExportType.Character  => "character",
+                BackgroundHelper.ExportType.Instrument => "instrument",
+                _                                      => "bg"
+            };
+            string extension = type switch
+            {
+                BackgroundHelper.ExportType.Character  => "yargchar",
+                BackgroundHelper.ExportType.Instrument => "yarginst",
+                _                                      => "yarground"
+            };
+            string title = type switch
+            {
+                BackgroundHelper.ExportType.Character  => "Export Character",
+                BackgroundHelper.ExportType.Instrument => "Export Instrument",
+                _                                      => "Export Background"
+            };
             string path = EditorUtility.SaveFilePanel(title, string.Empty, defaultName, extension);
             Export(root, type, additionalAssets, path);
         }
 
         public static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets, string path)
         {
+            Export(root, type, additionalAssets, path, null);
+        }
+
+        private static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets,
+            string path, ContentExportContext contentContext)
+        {
             GameObject clonedObject = null;
+            List<string> materialClones = null;
+            string metalBundleAssetPath = null;
 
             AssetDatabase.DisallowAutoRefresh();
 
@@ -149,7 +493,6 @@ namespace YARG.Helpers
 
                 // We use materials as "anchors" to make sure all required
                 // shader variants are included
-                var metalAssetBundleName = fileName + BUNDLE_OSX_SUFFIX;
                 var materialAssets = EditorUtility.CollectDependencies(new[] { root })
                     .OfType<Material>() // Only material dependencices
                     .Select((mat, i) =>
@@ -180,6 +523,15 @@ namespace YARG.Helpers
                 var shaderAssets = EditorUtility.CollectDependencies(new[] { root })
                     .OfType<Shader>().Select(AssetDatabase.GetAssetPath);
 
+                // Characters and instruments must not collide in Unity's loaded-bundle registry when two exports
+                // share a destination filename; backgrounds and generic bundles keep the filename for compatibility.
+                bool uniqueBundleName = type is ExportType.Character or ExportType.Instrument;
+                var bundleName = uniqueBundleName ? MakeBundleName(Path.GetFileNameWithoutExtension(path)) : fileName;
+                var metalAssetBundleName = bundleName + BUNDLE_OSX_SUFFIX;
+
+                materialClones = materialAssets.ToList();
+                metalBundleAssetPath = Path.Combine("Assets", metalAssetBundleName);
+
                 if (materialAssets.Length > 0)
                 {
                     var metalAssetBundleBuild = default(AssetBundleBuild);
@@ -193,7 +545,8 @@ namespace YARG.Helpers
                         }, BuildAssetBundleOptions.ForceRebuildAssetBundle,
                         BuildTarget.StandaloneOSX);
 
-                    var filePath = Path.Combine(Application.temporaryCachePath, metalAssetBundleName);
+                    // Unity writes the bundle file in lower case, which matters on case-sensitive file systems.
+                    var filePath = Path.Combine(Application.temporaryCachePath, metalAssetBundleName.ToLowerInvariant());
 
                     if (!File.Exists(filePath))
                     {
@@ -213,9 +566,17 @@ namespace YARG.Helpers
 
                 clonedObject = UnityEngine.Object.Instantiate(root.gameObject);
 
+                if (contentContext?.RootLocalScale is { } promotedScale)
+                {
+                    // A promoted child loses its ancestors, so bake its world scale into the packaged root. The mount
+                    // pivots on MountPoint, so position and rotation need no adjustment.
+                    clonedObject.transform.localScale = promotedScale;
+                }
+
                 var objectPath = type switch
                 {
                     BackgroundHelper.ExportType.Character => CHARACTER_PREFAB_PATH,
+                    BackgroundHelper.ExportType.Instrument => INSTRUMENT_PREFAB_PATH,
                     BackgroundHelper.ExportType.Background => BACKGROUND_PREFAB_PATH,
                     _ => GENERIC_PREFAB_PATH
                 };
@@ -227,18 +588,16 @@ namespace YARG.Helpers
                     bundledAudioAssets = BundleAudioAssets(root);
                 }
 
-                var assetPaths = new[]
-                {
-                    Path.Combine("Assets/", metalAssetBundleName),
-                    objectPath
-                }
-                .Concat(additionalAssets)
-                .Concat(bundledAudioAssets)
-                .ToArray();
+                var assetPaths = new List<string>();
+
+                assetPaths.Add(Path.Combine("Assets/", metalAssetBundleName));
+                assetPaths.Add(objectPath);
+                assetPaths.AddRange(additionalAssets);
+                assetPaths.AddRange(bundledAudioAssets);
 
                 AssetBundleBuild assetBundleBuild = default;
-                assetBundleBuild.assetBundleName = fileName;
-                assetBundleBuild.assetNames = assetPaths;
+                assetBundleBuild.assetBundleName = bundleName;
+                assetBundleBuild.assetNames = assetPaths.ToArray();
 
                 // We must examine anything that has the VenueCharacter component so we can deal with animations
                 // properly. First we find them, then check for an AnimatorController and extract the layers and
@@ -289,19 +648,48 @@ namespace YARG.Helpers
                     AssetDatabase.DeleteAsset(asset);
                 }
 
-                if (AssetDatabase.IsValidFolder("Assets/__YARG_AudioBundle"))
-                {
-                    AssetDatabase.DeleteAsset("Assets/__YARG_AudioBundle");
-                }
-
-                // If the file exists, delete it (to replace it)
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
+                // Ownership is released to the finally block, which deletes these on every exit path
+                materialClones = null;
+                metalBundleAssetPath = null;
 
                 // Unity seems to save the file in lower case, which is a problem on Linux, as file systems are case sensitive there
-                File.Move(Path.Combine(Application.temporaryCachePath, fileName.ToLowerInvariant()), path);
+                var builtBundlePath = Path.Combine(Application.temporaryCachePath, bundleName.ToLowerInvariant());
+
+                if (contentContext != null)
+                {
+                    byte[] bundleBytes = File.ReadAllBytes(builtBundlePath);
+                    File.Delete(builtBundlePath);
+
+                    var entries = new List<KeyValuePair<string, byte[]>>(3)
+                    {
+                        new(ContentPackageReader.TagJson, contentContext.MetadataJson),
+                    };
+
+                    if (contentContext.PreviewBytes != null)
+                    {
+                        // The venue format's preview entry, written literally to stay independent of its reader
+                        entries.Add(new("PREV", contentContext.PreviewBytes));
+                    }
+
+                    // Last, so the loader can open the bundle by file offset instead of copying it
+                    entries.Add(new(ContentPackageReader.TagBundle, bundleBytes));
+
+                    if (!ContentPackageWriter.TryWrite(path, entries, out var error))
+                    {
+                        EditorUtility.DisplayDialog("Export Unsuccessful", error, "OK");
+                        throw new InvalidOperationException(error);
+                    }
+                }
+                else
+                {
+                    // If the file exists, delete it (to replace it)
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+
+                    File.Move(builtBundlePath, path);
+                }
 
                 EditorUtility.DisplayDialog("Export Successful!", "Export Successful!", "OK");
             }
@@ -316,6 +704,20 @@ namespace YARG.Helpers
                 if (AssetDatabase.IsValidFolder("Assets/__YARG_AudioBundle"))
                 {
                     AssetDatabase.DeleteAsset("Assets/__YARG_AudioBundle");
+                }
+
+                // The export's temp assets must not survive a failed run
+                if (materialClones != null)
+                {
+                    foreach (var assetPath in materialClones)
+                    {
+                        AssetDatabase.DeleteAsset(assetPath);
+                    }
+                }
+
+                if (metalBundleAssetPath != null)
+                {
+                    AssetDatabase.DeleteAsset(metalBundleAssetPath);
                 }
 
                 if (clonedObject != null)

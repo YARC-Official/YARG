@@ -1,10 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
+using YARG.Core.IO;
 using YARG.Gameplay;
-using YARG.Helpers;
+using YARG.Venue.Instruments;
 using YARG.Venue.VenueCamera;
-using YARG.Venue.Characters;
 
+#if UNITY_EDITOR
+using System.Reflection;
+#endif
 
 namespace YARG.Venue
 {
@@ -21,13 +24,13 @@ namespace YARG.Venue
         [SerializeField]
         private Camera mainCamera;
 
-        [Space]
-        [SerializeField]
-        private VenueCharacter _replaceableVocalist;
-
         public AssetBundle       Bundle        { get; set; }
         public List<AssetBundle> ShaderBundles { get; set; } = new();
         public List<AssetBundle> CharacterBundles { get; set; } = new();
+        public List<InstrumentBundle> InstrumentBundles { get; set; } = new();
+
+        // A packaged venue's bundle reads out of this buffer, so the buffer has to outlive the unload
+        public FixedArray<byte> BundleSection { get; set; }
 
         private void Awake()
         {
@@ -69,6 +72,9 @@ namespace YARG.Venue
                 Bundle.Unload(true);
             }
 
+            BundleSection?.Dispose();
+            BundleSection = null;
+
             if (ShaderBundles.Count > 0)
             {
                 foreach (var bundle in ShaderBundles)
@@ -94,22 +100,35 @@ namespace YARG.Venue
 
                 CharacterBundles.Clear();
             }
+
+            if (InstrumentBundles.Count > 0)
+            {
+                foreach (var bundle in InstrumentBundles)
+                {
+                    bundle?.Dispose();
+                }
+
+                InstrumentBundles.Clear();
+            }
         }
 
 
 #if UNITY_EDITOR
-        [ContextMenu("Export Vocalist")]
-        public void ExportCharacter()
-        {
-            var vocalist = _replaceableVocalist.gameObject;
-
-            BackgroundHelper.Export(vocalist, BackgroundHelper.ExportType.Character, new string[] {});
-        }
-
         [ContextMenu("Export Background")]
         public void ExportBackground()
         {
-            BackgroundHelper.Export(gameObject, BackgroundHelper.ExportType.Background, new string[] {});
+            // The export window lives in the editor assembly, so it can only be reached by reflection
+            System.Type windowType = System.Type.GetType("YARG.Editor.BackgroundExportWindow, Assembly-CSharp-Editor");
+            MethodInfo show = windowType?.GetMethod("ShowWindowForSceneObject",
+                BindingFlags.Public | BindingFlags.Static);
+
+            if (show == null)
+            {
+                Debug.LogError("Export Background: the background export window could not be found.", this);
+                return;
+            }
+
+            show.Invoke(null, new object[] { gameObject });
         }
 #endif
     }
