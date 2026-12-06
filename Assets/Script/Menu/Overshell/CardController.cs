@@ -616,16 +616,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var group = GetRingGroup(instrument);
-                int index = instruments.FindIndex(ring => GetRingGroup(ring) == group);
-                if (index < 0)
-                {
-                    instruments.Add(instrument);
-                }
-                else if (instrument == profile.CurrentInstrument)
-                {
-                    instruments[index] = instrument;
-                }
+                instruments.Add(instrument);
             }
 
             bool showRings = _ringTemplate != null && instruments.Count > 0;
@@ -663,18 +654,6 @@ namespace YARG.Menu.Overshell
                 row.Item.GetComponent<DifficultyItemRings>()
                     .ShowInstrumentTiers(_ringTemplate, instruments, selected, _session.CurrentSong);
             }
-        }
-
-        private static Instrument GetRingGroup(Instrument instrument)
-        {
-            return instrument switch
-            {
-                Instrument.ProDrums or Instrument.FiveLaneDrums or Instrument.EliteDrums => Instrument.FourLaneDrums,
-                Instrument.Harmony or Instrument.PartyVocals                           => Instrument.Vocals,
-                Instrument.ProGuitar_22Fret                                            => Instrument.ProGuitar_17Fret,
-                Instrument.ProBass_22Fret                                              => Instrument.ProBass_17Fret,
-                _                                                                      => instrument,
-            };
         }
 
         private void BuildPosition()
