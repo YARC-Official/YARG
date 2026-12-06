@@ -1037,7 +1037,7 @@ namespace YARG.Gameplay
             InvalidateScores("Menu.Toast.NoFailScore");
 
             EngineManager.NoFailChanged(mode != NoFailMode.Off);
-            _failMeter.SetActive(mode != NoFailMode.NoMeter);
+            _failMeter.gameObject.SetActive(mode != NoFailMode.NoMeter);
         }
 
         internal void InvalidateScores(string toastKey)
