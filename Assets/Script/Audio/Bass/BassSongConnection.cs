@@ -86,6 +86,7 @@ namespace YARG.Audio.BASS
             _disposed = true;
             SetSongOutputPaused(true);
             _output.DetachSong(_volumeMixer.Handle);
+            LogReadAheadSummary();
             _readAhead.Dispose();
             _volumeMixer.Dispose();
             _peakLimiter?.Dispose();
@@ -188,7 +189,8 @@ namespace YARG.Audio.BASS
 
             if (_bufferNeedsPrefill)
             {
-                if (!_readAhead.Prefill(PREFILL_TIMEOUT_MILLISECONDS))
+                int prefillTimeout = Math.Max(PREFILL_TIMEOUT_MILLISECONDS, _bufferLengthMilliseconds * 2);
+                if (!_readAhead.Prefill(prefillTimeout))
                 {
                     SetSongPaused(true);
                     YargLogger.LogError("Failed to prefill song read-ahead buffer");
@@ -336,6 +338,14 @@ namespace YARG.Audio.BASS
         public bool AttachTone(BassToneChannel toneChannel) => toneChannel.AttachOutput(_songMixer.Handle);
 
         public ReadAheadStats GetReadAheadStats() => _readAhead.GetStats();
+
+        private void LogReadAheadSummary()
+        {
+            var stats = _readAhead.GetStats();
+            YargLogger.LogFormatDebug("Song read-ahead: state {0}, last error {1}, {2} underruns ({3} frames), minimum queued {4}/{5} frames",
+                stats.State, stats.LastError, stats.UnderrunEvents, stats.UnderrunFrames, stats.MinimumQueuedFrames,
+                stats.TargetFrames);
+        }
 
         private void UpdateMixerLatency()
         {

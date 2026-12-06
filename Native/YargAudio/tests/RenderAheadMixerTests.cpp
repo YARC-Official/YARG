@@ -50,6 +50,19 @@ public:
     std::int64_t position(std::uint32_t) noexcept override { return -1; }
 };
 
+class FlakySource final : public IAudioSource {
+public:
+    bool prepareThread() noexcept override { return true; }
+    int read(float* samples, std::size_t frames) noexcept override {
+        if (failing.load()) return -1;
+        std::fill(samples, samples + frames, 0.5f);
+        return static_cast<int>(frames);
+    }
+    int lastError() const noexcept override { return 41; }
+    std::int64_t position(std::uint32_t) noexcept override { return 0; }
+    std::atomic<bool> failing{false};
+};
+
 class BlockingSource final : public IAudioSource {
 public:
     bool prepareThread() noexcept override { return true; }
@@ -133,6 +146,16 @@ private:
     std::mutex writesMutex_;
     std::vector<Write> writes_;
 };
+
+template <typename Condition>
+bool waitUntil(Condition condition, std::chrono::milliseconds timeout) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!condition()) {
+        if (std::chrono::steady_clock::now() > deadline) return false;
+        std::this_thread::sleep_for(1ms);
+    }
+    return true;
+}
 
 bool keepsRefillingWhileDrained(std::chrono::milliseconds duration) {
     RenderAheadMixer renderer(std::make_unique<SequenceSource>(1), 48000, 1, 64, 10, 1);
@@ -373,5 +396,27 @@ void runRenderAheadMixerTests() {
         }
         for (auto& thread : threads) thread.join();
         REQUIRE(stalled.load() == 0);
+    }
+
+    {
+        auto source = std::make_unique<FlakySource>();
+        auto* flaky = source.get();
+        RenderAheadMixer renderer(std::move(source), 48000, 1, 64, 10, 1);
+        REQUIRE(renderer.prefill(1s));
+        REQUIRE(!renderer.failed());
+
+        flaky->failing.store(true);
+        std::vector<float> samples(renderer.targetFrames() + RenderAheadMixer::RenderChunkFrames);
+        renderer.consume(samples.data(), samples.size());
+        REQUIRE(waitUntil([&] { return renderer.failed(); }, 1s));
+        REQUIRE(renderer.lastError() == 41);
+        REQUIRE(renderer.queuedFrames() == 0);
+
+        flaky->failing.store(false);
+        REQUIRE(waitUntil([&] {
+            return renderer.queuedFrames() >= renderer.targetFrames();
+        }, 1s));
+        REQUIRE(!renderer.failed());
+        renderer.stop();
     }
 }
