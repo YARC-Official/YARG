@@ -59,6 +59,11 @@ namespace YARG.Scores
                 ? VocalChartSelection : null;
         }
 
+        public Instrument GetDisplayInstrument()
+        {
+            return GetEffectiveVocalChartSelection() == VocalSelection.Solo ? Instrument.Vocals : Instrument;
+        }
+
         internal static VocalSelection? SelectionForSource(Instrument? source) => source switch
         {
             Instrument.Vocals => VocalSelection.Solo,

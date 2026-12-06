@@ -110,6 +110,20 @@ namespace YARG.Scores
                 YargLogger.LogFormatDebug("Successfully updated the percentage field on {0} rows.", amountFilled);
             }
 
+            // Scores from before the unified vocal instrument were saved under the chart family they used
+            int amountMigrated = _db.Execute(
+                @"UPDATE PlayerScores
+                SET VocalChartSource = Instrument, Instrument = ?
+                WHERE Instrument IN (?, ?)",
+                (int) Instrument.PartyVocals,
+                (int) Instrument.Vocals,
+                (int) Instrument.Harmony
+            );
+            if (amountMigrated > 0)
+            {
+                YargLogger.LogFormatDebug("Successfully migrated {0} legacy vocal score rows.", amountMigrated);
+            }
+
             // Default missing IsReplay values to false
             int amountUpdated = _db.Execute(
                 @"UPDATE PlayerScores
