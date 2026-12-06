@@ -3468,16 +3468,16 @@
                     "Name": "Open HOPO Note Star Power"
                 },
                 "LeadVocals": {
-                    "Name": "Lead Vocals"
+                    "Name": "Solo Vocals"
                 },
                 "Harmony1": {
-                    "Name": "HARM1"
+                    "Name": "Harmony 1"
                 },
                 "Harmony2": {
-                    "Name": "HARM2"
+                    "Name": "Harmony 2"
                 },
                 "Harmony3": {
-                    "Name": "HARM3"
+                    "Name": "Harmony 3"
                 }
             },
             "EnginePreset": {
