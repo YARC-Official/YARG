@@ -237,8 +237,76 @@ namespace YARG.Menu.Career
                     _showSongDetails ? "Menu.Career.Details.Back" : "Menu.Career.Details.Show", ToggleSongDetails)
                 .WithWidthOf(_showSongDetails ? "Menu.Career.Details.Show" : "Menu.Career.Details.Back"));
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            entries.Add(new NavigationScheme.Entry(MenuAction.Select, "Menu.Career.DebugGrant", DebugGrantStars));
+#endif
+
             _ = Navigator.Instance.PushScheme(new NavigationScheme(entries, false));
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>
+        /// Testing aid: records a full-star completion for the selected song, or for every song of the
+        /// selected tier, through the same progress sync a real completion runs (see
+        /// <see cref="YARG.Dev.CareerSimulator"/>, which the dev remote's <c>simulate</c> shares).
+        /// </summary>
+        private void DebugGrantStars()
+        {
+            if (_career is null)
+            {
+                return;
+            }
+
+            var grants = new List<(int tierIndex, int songIndex)>();
+            switch (CurrentSelection)
+            {
+                case SongViewType song:
+                    grants.Add((song.TierIndex, song.SongIndex));
+                    break;
+                case TierViewType header when header.IsClickable:
+                    var tierIndex = _career.Tiers.ToList().IndexOf(header.Tier);
+                    for (var songIndex = 0; songIndex < header.Tier.Songs.Length; songIndex++)
+                    {
+                        grants.Add((tierIndex, songIndex));
+                    }
+                    break;
+            }
+
+            if (grants.Count == 0)
+            {
+                ToastManager.ToastInformation(Localize.Key("Menu.Career.DebugNothingToGrant"));
+                return;
+            }
+
+            if (YARG.Dev.CareerSimulator.CareerPlayers().Count == 0)
+            {
+                ToastManager.ToastInformation(Localize.Key("Menu.Career.NoPlayers"));
+                return;
+            }
+
+            var result = new YARG.Dev.SimulatedResult
+            {
+                Path = YARG.Dev.SimulationPath.Grant,
+                Stars = ViewType.STARS_PER_SONG,
+            };
+
+            var granted = 0;
+            foreach (var (tierIndex, songIndex) in grants)
+            {
+                if (!YARG.Dev.CareerSimulator.TryCommit(_career, tierIndex, songIndex, result, out var error))
+                {
+                    YargLogger.LogFormatError("Career: debug grant failed: {0}", error);
+                    break;
+                }
+
+                granted++;
+            }
+
+            RefreshProgress();
+
+            ToastManager.ToastSuccess(Localize.KeyFormat("Menu.Career.DebugGranted", granted));
+        }
+#endif
 
         /// <summary>
         /// Reloads progress from the database and redraws the list, presenting any new unlocks. For
