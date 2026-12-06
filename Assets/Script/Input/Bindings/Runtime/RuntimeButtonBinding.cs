@@ -123,10 +123,16 @@ namespace YARG.Input.Bindings
     {
         public event GameInputProcessed Pressed;
 
-        private double _lastPressTime = double.MinValue;
+        private readonly DebounceTimer<bool> _pressTimer;
 
         public RuntimeImpulseBinding(InputDevice controller, ReusableButtonBinding reusableBinding)
-            : base(controller, reusableBinding) { }
+            : base(controller, reusableBinding)
+        {
+            _pressTimer = new()
+            {
+                TimeThreshold = reusableBinding.DebounceThreshold
+            };
+        }
 
         protected override void OnStateChanged(RuntimeSingleButtonBinding singleBinding, double time)
         {
@@ -156,18 +162,12 @@ namespace YARG.Input.Bindings
         {
             foreach (var binding in _bindings)
             {
-                if (binding.JustPressed && HasPressWindowElapsed(time))
+                if (binding.JustPressed && _pressTimer.HasElapsed(time))
                 {
-                    _lastPressTime = time;
+                    _pressTimer.Start(time);
                     FirePressedEvent(binding, time);
                 }
             }
-        }
-
-        private bool HasPressWindowElapsed(double time)
-        {
-            double thresholdSeconds = Math.Max(0, DebounceThreshold) / 1000.0;
-            return time >= _lastPressTime + thresholdSeconds;
         }
 
         protected override void FireStateInputEvent(double time, bool state)
