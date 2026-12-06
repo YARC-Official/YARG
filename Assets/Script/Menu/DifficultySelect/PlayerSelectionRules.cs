@@ -31,6 +31,18 @@ namespace YARG.Menu.DifficultySelect
         private const int TIER_LINE_FONT_SIZE = 18;
         private const string TIER_LINE_COLOR = "#FFFFFF80";
 
+        // Instruments that use the (X-Fret) suffix and not the (X-Lane) suffix when in 6-fret mode
+        private static readonly Instrument[] _fretInstruments = {
+            Instrument.FiveFretGuitar,
+            Instrument.FiveFretBass,
+            Instrument.FiveFretCoopGuitar,
+            Instrument.FiveFretRhythm,
+            Instrument.SixFretGuitar,
+            Instrument.SixFretBass,
+            Instrument.SixFretRhythm,
+            Instrument.SixFretCoopGuitar,
+        };
+
         /// <summary>
         /// Switches the profile to <paramref name="instrument"/>, updating the preferred instrument when the old
         /// preference was playable on this chart.
@@ -162,29 +174,18 @@ namespace YARG.Menu.DifficultySelect
         public static string GetInstrumentDisplayName(Instrument instrument, GameMode gameMode)
         {
             var name = instrument.ToLocalizedName();
-            if (gameMode != instrument.ToNativeGameMode())
+            // When in 6-fret mode, indicate when a 5-fret instrument is being used
+            // (i.e., a 5-fret chart loaded in 6-fret mode)
+            if (gameMode == GameMode.SixFretGuitar && !instrument.IsSixFret())
             {
-                string modeTag = GetModeTag(gameMode);
-                return $"{name} ({modeTag})";
+                //TODO: localise this
+                if (_fretInstruments.Contains(instrument))
+                {
+                    return $"{name} (5-Fret)";
+                }
+                return $"{name} (5-Lane)";
             }
-
             return name;
-        }
-
-        private static string GetModeTag(GameMode mode)
-        {
-            return mode switch
-            {
-                GameMode.FiveFretGuitar => "5-Fret",
-                GameMode.SixFretGuitar  => "6-Fret",
-                GameMode.FourLaneDrums  => "4-Lane",
-                GameMode.FiveLaneDrums  => "5-Lane",
-                GameMode.EliteDrums     => "Elite",
-                GameMode.ProGuitar      => "Pro Guitar",
-                GameMode.ProKeys        => "Pro Keys",
-                GameMode.Vocals         => "Vocals",
-                _                       => mode.ToLocalizedNameShort(),
-            };
         }
 
         /// <summary>
