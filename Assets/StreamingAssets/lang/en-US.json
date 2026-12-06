@@ -449,10 +449,8 @@
                 "17-5": "Nightly b3913-b3954",
                 "18-5": "Nightly b3957-b4132",
                 "19-6": "Nightly b4135-b4396",
-                "19-7": "Nightly b4409-Current",
-                "20-7": "Development (Party Vocals)",
-                "21-8": "Development (Vocals)",
-                "21-9": "Development (Vocals, scheduled phrase ends)",
+                "19-7": "Nightly b4409-b4429",
+                "21-9": "Nightly b4435-Current",
                 "Unknown": "Unknown version",
                 "Current": "Current version"
             },
