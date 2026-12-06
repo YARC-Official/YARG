@@ -84,6 +84,10 @@ namespace YARG.Input
 
             _gameFocused = Application.isFocused;
             Application.focusChanged += OnFocusChange;
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            // Listens for new devices before we do, so a new controller's toast has its USB name
+            LinuxDeviceIdentifier.Start();
+#endif
             InputSystem.onDeviceChange += OnDeviceChange;
 
             _defaultKeyboardMenuBindings = new DefaultKeyboardMenuBindings();
@@ -123,6 +127,9 @@ namespace YARG.Input
             InputSystem.onAfterUpdate -= OnAfterUpdate;
 
             InputSystem.onDeviceChange -= OnDeviceChange;
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            LinuxDeviceIdentifier.Stop();
+#endif
         }
 
         /// <summary>
@@ -240,6 +247,10 @@ namespace YARG.Input
             }
             _playersToUpdate.Clear();
 
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            LinuxDeviceIdentifier.Update();
+#endif
+
             // Remove any devices that happened to be actually disabled
             // right as the game focus changed
             if (_focusChanged && _gameFocused)
@@ -324,6 +335,16 @@ namespace YARG.Input
 
                 if (controlChanged)
                 {
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+                    // Which profile remembers the controller depends on which USB device it is, which this press
+                    // may tell. If it does, a player that remembers the controller takes it right away.
+                    if (buttonPressed &&
+                        (!LinuxDeviceIdentifier.OnUnclaimedPress(device, eventPtr) || _registeredDevices.Contains(device)))
+                    {
+                        return;
+                    }
+#endif
+
                     bool hasUnclaimedDeviceHandler = _unclaimedDeviceHandlers.Count > 0;
                     if (!hasUnclaimedDeviceHandler)
                     {
