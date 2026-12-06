@@ -143,11 +143,9 @@ std::size_t RenderAheadMixer::lowWatermarkFrames() const noexcept {
 }
 
 std::size_t RenderAheadMixer::consume(float* samples, std::size_t frames) noexcept {
-    const auto before = ring_.available();
     const auto consumed = ring_.read(samples, frames);
     generationConsumedFrames_.fetch_add(consumed, std::memory_order_release);
-    const auto lowWatermark = lowWatermarkFrames();
-    if (before >= lowWatermark && ring_.available() <= lowWatermark) {
+    if (ring_.available() <= lowWatermarkFrames()) {
         wake_.notify_one();
     }
     return consumed;
