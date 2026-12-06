@@ -134,6 +134,23 @@ private:
     std::vector<Write> writes_;
 };
 
+bool keepsRefillingWhileDrained(std::chrono::milliseconds duration) {
+    RenderAheadMixer renderer(std::make_unique<SequenceSource>(1), 48000, 1, 64, 10, 1);
+    if (!renderer.prefill(1s)) return false;
+
+    std::vector<float> samples(200);
+    const auto end = std::chrono::steady_clock::now() + duration;
+    while (std::chrono::steady_clock::now() < end) {
+        const auto refillThreshold = renderer.targetFrames() - RenderAheadMixer::RenderChunkFrames;
+        const auto waitStarted = std::chrono::steady_clock::now();
+        while (renderer.queuedFrames() <= refillThreshold) {
+            if (std::chrono::steady_clock::now() - waitStarted > 200ms) return false;
+        }
+        renderer.consume(samples.data(), samples.size());
+    }
+    return true;
+}
+
 } // namespace
 
 void runRenderAheadMixerTests() {
@@ -343,5 +360,18 @@ void runRenderAheadMixerTests() {
         REQUIRE(writes.size() == RenderAheadMixer::MaximumQueuedAttributes);
         REQUIRE(writes[0].value == 2.0f);
         REQUIRE(renderer.queueSourceAttribute(1, 99, 1.0f));
+    }
+
+    {
+        const auto workers = std::max(4u, std::thread::hardware_concurrency());
+        std::atomic<unsigned> stalled{0};
+        std::vector<std::thread> threads;
+        for (unsigned worker = 0; worker < workers; ++worker) {
+            threads.emplace_back([&stalled] {
+                if (!keepsRefillingWhileDrained(1s)) stalled.fetch_add(1);
+            });
+        }
+        for (auto& thread : threads) thread.join();
+        REQUIRE(stalled.load() == 0);
     }
 }

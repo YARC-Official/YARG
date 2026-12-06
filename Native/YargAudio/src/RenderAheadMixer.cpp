@@ -11,6 +11,7 @@ namespace yarg::audio {
 namespace {
 
 constexpr std::uint32_t MAXIMUM_BUFFER_MILLISECONDS = 5000;
+constexpr auto MAXIMUM_REFILL_WAIT = std::chrono::milliseconds(1);
 
 } // namespace
 
@@ -166,10 +167,7 @@ void RenderAheadMixer::run() noexcept {
     while (!stopping_.load(std::memory_order_acquire)) {
         if (ring_.available() >= targetFrames()) {
             prefilled_.notify_all();
-            std::unique_lock lock(mutex_);
-            wake_.wait(lock, [this] {
-                return stopping_.load() || ring_.available() <= lowWatermarkFrames();
-            });
+            waitForLowWatermark();
             continue;
         }
 
@@ -207,6 +205,15 @@ void RenderAheadMixer::run() noexcept {
         }
 
         if (ring_.available() >= targetFrames()) prefilled_.notify_all();
+    }
+}
+
+void RenderAheadMixer::waitForLowWatermark() noexcept {
+    const auto refillNeeded = [this] {
+        return stopping_.load() || ring_.available() <= lowWatermarkFrames();
+    };
+    std::unique_lock lock(mutex_);
+    while (!wake_.wait_for(lock, MAXIMUM_REFILL_WAIT, refillNeeded)) {
     }
 }
 
