@@ -112,7 +112,7 @@ namespace YARG.Menu.ScoreScreen
             IReadOnlyList<LeaderboardEntryRecord> sessionBotEntries)
         {
             var instrument = Player.Profile.CurrentInstrument;
-            var entries = ScoreContainer.GetSongLeaderboard(songChecksum, instrument);
+            var entries = ScoreContainer.GetSongLeaderboard(songChecksum, instrument, Player.VocalSession?.EffectiveSelection);
 
             var botEntries = sessionBotEntries.Where(entry => entry.Instrument == instrument).ToList();
             if (botEntries.Count > 0)

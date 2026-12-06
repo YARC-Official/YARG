@@ -400,11 +400,13 @@ namespace YARG.Scores
         /// </summary>
         /// <param name="songChecksum">The ID of the song to retrieve the leaderboard for.</param>
         /// <param name="instrument">The instrument to retrieve the leaderboard for.</param>
-        public static List<LeaderboardEntryRecord> GetSongLeaderboard(HashWrapper songChecksum, Instrument instrument)
+        /// <param name="selection">For party vocals, the vocal chart category to retrieve the leaderboard for.</param>
+        public static List<LeaderboardEntryRecord> GetSongLeaderboard(HashWrapper songChecksum, Instrument instrument,
+            VocalChartSelection? selection = null)
         {
             try
             {
-                return _db.QuerySongLeaderboard(songChecksum, instrument);
+                return _db.QuerySongLeaderboard(songChecksum, instrument, selection);
             }
             catch (Exception e)
             {
