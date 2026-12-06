@@ -283,7 +283,9 @@ std::uint32_t YARG_BASS_CALLBACK ReadAheadStream::streamCallback(
 
 std::uint32_t ReadAheadStream::read(void* buffer, std::uint32_t length) noexcept {
     // BASS requests the next audio block here.
-    activeConsumers_.fetch_add(1, std::memory_order_acq_rel);
+    // The open flag and consumer count form a store-then-load handshake with
+    // closeConsumer, which needs sequentially consistent ordering on both sides.
+    activeConsumers_.fetch_add(1, std::memory_order_seq_cst);
     struct ConsumerExit {
         std::atomic<std::uint32_t>& count;
         ~ConsumerExit() { count.fetch_sub(1, std::memory_order_acq_rel); }
@@ -295,7 +297,7 @@ std::uint32_t ReadAheadStream::read(void* buffer, std::uint32_t length) noexcept
     if (bytesPerFrame == 0 || length % bytesPerFrame != 0) return length;
     const auto frames = length / bytesPerFrame;
     requestedFrames_.fetch_add(frames, std::memory_order_relaxed);
-    if (!consumerOpen_.load(std::memory_order_acquire)) return length;
+    if (!consumerOpen_.load(std::memory_order_seq_cst)) return length;
 
     // Mark shared position state as busy.
     consumerSequence_.fetch_add(1, std::memory_order_acq_rel);
@@ -370,8 +372,8 @@ bool ReadAheadStream::createRenderer(std::uint32_t bufferMilliseconds) noexcept 
 
 void ReadAheadStream::closeConsumer() noexcept {
     // Stop new reads, wait for active reads, then reset the generation.
-    consumerOpen_.store(false, std::memory_order_release);
-    while (activeConsumers_.load(std::memory_order_acquire) != 0) {
+    consumerOpen_.store(false, std::memory_order_seq_cst);
+    while (activeConsumers_.load(std::memory_order_seq_cst) != 0) {
         std::this_thread::yield();
     }
     resetPlaybackState();
