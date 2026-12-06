@@ -208,6 +208,22 @@ namespace YARG.Menu.DifficultySelect
             _loadingPhrase.text = RichTextUtils.StripRichTextTags(
                 GlobalVariables.State.CurrentSong.LoadingPhrase, RichTextTags.BadTags);
 
+            // A career song's gig contract, so nobody is surprised by it after the song.
+            if (YARG.Menu.Career.CareerContractText.ForCurrentSong() is { } contract)
+            {
+                _loadingPhrase.text = string.IsNullOrEmpty(_loadingPhrase.text)
+                    ? contract
+                    : $"{contract}\n{_loadingPhrase.text}";
+            }
+
+            // A mystery career song stays hidden until it starts.
+            if (YARG.Menu.Career.CareerSetlistText.HideCurrentSong(out var hiddenTitle, out var hiddenArtist))
+            {
+                _songTitleText.text = hiddenTitle;
+                _artistText.text = hiddenArtist;
+                _loadingPhrase.text = YARG.Menu.Career.CareerContractText.ForCurrentSong() ?? string.Empty;
+            }
+
             _sourceIcon.sprite = SongSources.SourceToIcon(GlobalVariables.State.CurrentSong.Source);
             _sourceIcon.gameObject.SetActive(_sourceIcon.sprite != null);
 
@@ -787,7 +803,7 @@ namespace YARG.Menu.DifficultySelect
                 // A career run never includes bots - a game played with them cannot commit career
                 // progress at all - so they are forced to sit out and never get a selection screen.
                 while (_playerIndex >= 0 && _playerIndex < PlayerContainer.Players.Count &&
-                       PlayerContainer.Players[_playerIndex].Profile.IsBot)
+                       !YARG.Career.CareerBotCredit.CountsAsHuman(PlayerContainer.Players[_playerIndex].Profile))
                 {
                     PlayerContainer.Players[_playerIndex].SittingOut = true;
                     _playerIndex += add >= 0 ? 1 : -1;
@@ -944,6 +960,9 @@ namespace YARG.Menu.DifficultySelect
             speed = Mathf.Clamp(speed, MIN_SONG_SPEED, MAX_SONG_SPEED);
             _songSpeed = speed;
             GlobalVariables.State.SongSpeed = speed;
+
+            // A career gig's rules (forced modifiers, minimum speed), for this play only.
+            YARG.Career.CareerGigSession.Apply();
 
             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
         }

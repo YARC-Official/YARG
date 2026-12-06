@@ -598,6 +598,16 @@ MonoBehaviour:
   _scrollbar: {fileID: 2708410884314610634}
   _careerNameText: {fileID: 1482141624710670272}
   _careerDescriptionText: {fileID: 6003678467601476632}
+  _bandFallbackSprite: {fileID: 21300000, guid: a28f9ca0ba31429b80343c66599f3391, type: 3}
+  _starSprite: {fileID: 21300000, guid: 96bc245f161ec1642b7168cd0794499e, type: 3}
+  _goldStarSprite: {fileID: 21300000, guid: aca38790aaa530d4badafd0b372e56f3, type: 3}
+  _fanSprites:
+  - {fileID: 21300000, guid: 62d2e2dc86fa43c4a60edf50e5038648, type: 3}
+  - {fileID: 21300000, guid: 424928724c1f4f0eade6a686920b74fe, type: 3}
+  - {fileID: 21300000, guid: 89e7495cfc4f4ce1a1b8dc53bae6b665, type: 3}
+  - {fileID: 21300000, guid: 5049d5aca6a74dfe9f06b1a2314d20dd, type: 3}
+  - {fileID: 21300000, guid: a414a46def4d4c74b480bef40b4fae1f, type: 3}
+  - {fileID: 21300000, guid: 79cf8df1769f421f8f74dfab17ed34f2, type: 3}
 --- !u!1 &6090724060557193310
 GameObject:
   m_ObjectHideFlags: 0

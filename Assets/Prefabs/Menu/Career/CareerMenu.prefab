@@ -202,8 +202,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: -53.5}
-  m_SizeDelta: {x: 0, y: -213}
+  m_AnchoredPosition: {x: 0, y: -80}
+  m_SizeDelta: {x: 0, y: -160}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &584736421257197273
 MonoBehaviour:
@@ -444,7 +444,7 @@ MonoBehaviour:
   m_IgnoreLayout: 0
   m_MinWidth: -1
   m_MinHeight: -1
-  m_PreferredWidth: 960
+  m_PreferredWidth: 800
   m_PreferredHeight: -1
   m_FlexibleWidth: -1
   m_FlexibleHeight: -1
@@ -530,6 +530,17 @@ MonoBehaviour:
   _careerDescriptionText: {fileID: 6003678467601476632}
   _bgImage: {fileID: 4085216328061481734}
   _videoTexture: {fileID: 4239228005448508900}
+  _bandFallbackSprite: {fileID: 21300000, guid: a28f9ca0ba31429b80343c66599f3391, type: 3}
+  _starSprite: {fileID: 21300000, guid: 96bc245f161ec1642b7168cd0794499e, type: 3}
+  _goldStarSprite: {fileID: 21300000, guid: aca38790aaa530d4badafd0b372e56f3, type: 3}
+  _fanSprites:
+  - {fileID: 21300000, guid: 62d2e2dc86fa43c4a60edf50e5038648, type: 3}
+  - {fileID: 21300000, guid: 424928724c1f4f0eade6a686920b74fe, type: 3}
+  - {fileID: 21300000, guid: 89e7495cfc4f4ce1a1b8dc53bae6b665, type: 3}
+  - {fileID: 21300000, guid: 5049d5aca6a74dfe9f06b1a2314d20dd, type: 3}
+  - {fileID: 21300000, guid: a414a46def4d4c74b480bef40b4fae1f, type: 3}
+  - {fileID: 21300000, guid: 79cf8df1769f421f8f74dfab17ed34f2, type: 3}
+  _difficultyRingPrefab: {fileID: 397774209812536635, guid: 53438a07c6e5ec5409d5bde8514761ca, type: 3}
 --- !u!223 &6917271421644407112
 Canvas:
   m_ObjectHideFlags: 0
@@ -636,8 +647,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 54.5}
-  m_SizeDelta: {x: 0, y: -41}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &3105906762043433158
 MonoBehaviour:
@@ -1038,8 +1049,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 54.5}
-  m_SizeDelta: {x: 0, y: -41}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &1984057225340483083
 CanvasRenderer:

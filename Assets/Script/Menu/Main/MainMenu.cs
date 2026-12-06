@@ -52,8 +52,81 @@ namespace YARG.Menu.Main
             }
         }
 
+        private GameObject _quickPlayButton;
+
+        // The first entry of the menu is drawn larger than the rest. In retail mode that is Game
+        // Modes, so it takes on the Quickplay entry's sizes; these are both entries' own, read once.
+        private MenuEntryStyle _quickPlayStyle;
+        private MenuEntryStyle _gameModesStyle;
+
+        private void StyleGameModesEntry(bool large)
+        {
+            if (_gameModesStyle is null)
+            {
+                foreach (var entry in transform.root.GetComponentsInChildren<NavigatableButton>(true))
+                {
+                    if (entry.Calls(this, nameof(GameModes)))
+                    {
+                        _gameModesStyle = MenuEntryStyle.Read(entry.gameObject);
+                        break;
+                    }
+                }
+
+                if (_gameModesStyle is null)
+                {
+                    return;
+                }
+
+                _quickPlayStyle = MenuEntryStyle.Read(_quickPlayButton);
+            }
+
+            _gameModesStyle.Apply(large ? _quickPlayStyle : _gameModesStyle);
+        }
+
+        /// <summary>
+        /// Retail mode: Game Modes is the first entry and Quickplay is found inside it (see
+        /// YARG.Career.RetailMode), so the Quickplay entry here is hidden.
+        /// </summary>
+        private void ApplyRetailMode()
+        {
+            if (_quickPlayButton == null)
+            {
+                // The entries are wired to this component but need not be its children.
+                foreach (var entry in transform.root.GetComponentsInChildren<NavigatableButton>(true))
+                {
+                    if (entry.Calls(this, nameof(QuickPlay)))
+                    {
+                        _quickPlayButton = entry.gameObject;
+                        break;
+                    }
+                }
+            }
+
+            if (_quickPlayButton == null)
+            {
+                return;
+            }
+
+            var retail = YARG.Career.RetailMode.Enabled;
+            StyleGameModesEntry(retail);
+            if (_quickPlayButton.activeSelf == retail)
+            {
+                _quickPlayButton.SetActive(!retail);
+
+                // The selection starts on the first entry that is there.
+                var group = _quickPlayButton.GetComponentInParent<NavigationGroup>(true);
+                if (group != null)
+                {
+                    group.SelectFirst();
+                }
+            }
+        }
+
         private void OnEnable()
         {
+            ApplyRetailMode();
+            YARG.Career.RetailMode.Changed += ApplyRetailMode;
+
             // Set navigation scheme
             _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
@@ -69,6 +142,7 @@ namespace YARG.Menu.Main
 
         private void OnDisable()
         {
+            YARG.Career.RetailMode.Changed -= ApplyRetailMode;
             SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
             Navigator.Instance?.PopScheme();
         }
