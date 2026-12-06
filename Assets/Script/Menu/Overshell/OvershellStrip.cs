@@ -59,6 +59,10 @@ namespace YARG.Menu.Overshell
         {
             _session.CardChanged -= OnCardChanged;
             _session.SeatingChanged -= Sync;
+            foreach (var card in _cardsByModel.Values)
+            {
+                _session.StopMicrophoneListening(card.Model);
+            }
         }
 
         private void OnEnable() => _needsRefit = true;
@@ -101,6 +105,7 @@ namespace YARG.Menu.Overshell
             foreach (var card in _cardsByModel.Values)
             {
                 card.Rebuilt -= OnCardRebuilt;
+                _session.StopMicrophoneListening(card.Model);
                 Destroy(card.View.gameObject);
             }
 
@@ -108,6 +113,14 @@ namespace YARG.Menu.Overshell
             _dismissingViews.Clear();
             _canvas.sortingOrder = _baseSortingOrder;
             gameObject.SetActive(false);
+        }
+
+        public void TickMicrophones()
+        {
+            foreach (var card in _cardsByModel.Values)
+            {
+                card.TickMicrophones();
+            }
         }
 
         public CardController CardOf(CardModel model)
@@ -256,6 +269,7 @@ namespace YARG.Menu.Overshell
             {
                 _cardsByModel.Remove(card.Model);
                 card.Rebuilt -= OnCardRebuilt;
+                _session.StopMicrophoneListening(card.Model);
                 card.View.transform.DOKill();
                 var view = card.View;
                 _dismissingViews.Add(view);

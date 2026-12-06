@@ -23,6 +23,7 @@ namespace YARG.Helpers.Extensions
                 GameMode.ProKeys        => "realKeys",
 
                 GameMode.Vocals         => "vocals",
+                GameMode.PartyVocals    => "vocals",
 
                 // GameMode.Dj          => "dj",
 
@@ -97,7 +98,7 @@ namespace YARG.Helpers.Extensions
                     (ProfileSettingStrings.RANGE_DISABLE, "5-LANE RANGE SHIFT MARKERS"),
                     (ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE, "DEDICATED OPEN NOTE LANE"),
                 },
-                GameMode.Vocals => new()
+                GameMode.Vocals or GameMode.PartyVocals => new()
                 {
                     (ProfileSettingStrings.MICROPHONES, null)
                 },
@@ -106,7 +107,7 @@ namespace YARG.Helpers.Extensions
 
             var possibleOptions = unconditionallyValidInAllModes;
 
-            if (gameMode is not GameMode.Vocals)
+            if (gameMode is not (GameMode.Vocals or GameMode.PartyVocals))
             {
                 possibleOptions.AddRange(unconditionallyValidInAllModesExceptVocals);
             }

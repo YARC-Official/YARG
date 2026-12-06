@@ -5,6 +5,8 @@ using System.Linq;
 using UnityEngine;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
+using YARG.Core.Audio;
+using YARG.Core.Chart;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Helpers.Extensions;
@@ -32,6 +34,7 @@ namespace YARG.Menu.Overshell
 
         private readonly OvershellSession _session;
         private readonly DifficultyRing _ringTemplate;
+        private readonly MicrophonesScreen _microphones;
 
         private CardScreen _builtScreen;
         private CardRow _editingItem;
@@ -46,6 +49,7 @@ namespace YARG.Menu.Overshell
         {
             _session = session;
             _ringTemplate = ringTemplate;
+            _microphones = new MicrophonesScreen(session, model, view);
             Model = model;
             View = view;
 
@@ -73,6 +77,7 @@ namespace YARG.Menu.Overshell
                 headerText: headerText,
                 headerProfile: headerProfile,
                 isHeaderReady: headerProfile != null && Model.IsReady);
+            UpdateMicrophoneListening(screen);
             BuildScreen(screen);
             _builtScreen = screen;
 
@@ -90,6 +95,26 @@ namespace YARG.Menu.Overshell
         }
 
         public void FitRows() => View.Fit(Model.IsCollapsed);
+
+        public void TickMicrophones()
+        {
+            if (_builtScreen == CardScreen.Microphones)
+            {
+                _microphones.UpdateMeters();
+            }
+        }
+
+        private void UpdateMicrophoneListening(CardScreen screen)
+        {
+            if (screen == CardScreen.Microphones)
+            {
+                _session.StartMicrophoneListening(Model);
+            }
+            else
+            {
+                _session.StopMicrophoneListening(Model);
+            }
+        }
 
         public bool Expand()
         {
@@ -194,6 +219,9 @@ namespace YARG.Menu.Overshell
                 case CardScreen.SittingOut:
                     OpenInstrumentPicker();
                     break;
+                case CardScreen.Microphones:
+                    LeaveMicrophones();
+                    break;
                 default:
                     PopScreen();
                     break;
@@ -262,13 +290,6 @@ namespace YARG.Menu.Overshell
             }
 
             PushScreen(CardScreen.Instrument, nameof(CardScreen.Instrument));
-        }
-
-        private void CycleHarmonyPart()
-        {
-            var profile = Model.Player.Profile;
-            profile.HarmonyIndex = (byte) ((profile.HarmonyIndex + 1) % _session.MaxHarmonyPartCount);
-            Rebuild();
         }
 
         private void ChooseProfile(YargProfile profile)
@@ -414,6 +435,9 @@ namespace YARG.Menu.Overshell
                 case CardScreen.Settings:
                     BuildSettings();
                     break;
+                case CardScreen.Microphones:
+                    _microphones.Build(done: LeaveMicrophones);
+                    break;
                 case CardScreen.InputMode:
                 case CardScreen.EnginePreset:
                 case CardScreen.NoteTheme:
@@ -499,16 +523,35 @@ namespace YARG.Menu.Overshell
         private void AddSongRows()
         {
             var profile = Model.Player.Profile;
-            if (Model.MissingDevice != MissingDevice.None)
+            if (Model.Player.IsMissingMicrophone)
             {
-                string warningKey = Model.MissingDevice == MissingDevice.Microphone ? "NoMicrophone" : "NoController";
-                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band", warningKey), textColor: WARNING_COLOR);
+                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoMicrophone"), textColor: WARNING_COLOR);
+            }
+            else if (Model.ShowsNoControllerWarning)
+            {
+                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoController"), textColor: WARNING_COLOR);
+            }
+
+            if (profile.GameMode == GameMode.Vocals)
+            {
+                if (PlayerSelectionRules.ExceedsVocalMicLimit(Model.Player))
+                    View.AddLabel(Localize.Key("Menu.DifficultySelect.PartyMicLimit"), textColor: WARNING_COLOR);
+                else if (!_session.CanReadyVocals(Model))
+                    View.AddLabel(Localize.Key("Menu.DifficultySelect.ChartUnavailable"), textColor: WARNING_COLOR);
+                else if (!profile.IsBot && !Model.Player.IsReplay && Model.Player.DeviceInfo.UnresolvedMicrophones.Count > 0)
+                {
+                    var devices = Model.Player.DeviceInfo;
+                    View.AddLabel(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
+                        devices.Microphones.Count, devices.Microphones.Count + devices.UnresolvedMicrophones.Count,
+                        string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name))), textColor: WARNING_COLOR);
+                }
             }
 
             string readyKey = Model.IsReady ? "Unready" : "Ready";
             var readyRow = View.AddButton(
                 body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
                 picked: ToggleReady,
+                enabled: Model.IsReady || _session.CanReady(Model),
                 style: CardRowStyle.Ready,
                 focusKey: READY_KEY);
             View.MarkDefault(readyRow);
@@ -520,15 +563,6 @@ namespace YARG.Menu.Overshell
                 body: profile.CurrentDifficulty.ToLocalizedName(),
                 screen: CardScreen.Difficulty,
                 enabled: !Model.IsReady && Model.Difficulties.Count > 0);
-
-            if (profile.CurrentInstrument == Instrument.Harmony && _session.MaxHarmonyPartCount > 1)
-            {
-                string label = Localize.KeyFormat("Menu.DifficultySelect.Band.Part", profile.HarmonyIndex + 1);
-                View.AddButton(
-                    body: label,
-                    picked: CycleHarmonyPart,
-                    enabled: !Model.IsReady);
-            }
 
             string adjustments = PlayerSelectionRules.BuildAdjustmentsSummary(
                 profile: profile,
@@ -546,6 +580,8 @@ namespace YARG.Menu.Overshell
 
         private void AddBandRows()
         {
+            AddMicrophonesRow();
+
             string settingsKey = nameof(CardScreen.Settings);
             View.AddButton(
                 body: Localize.Key("Menu.DifficultySelect.Band.Settings"),
@@ -599,7 +635,22 @@ namespace YARG.Menu.Overshell
                 height += DifficultyItemRings.RingRowHeight(DifficultyItemRings.INSTRUMENT_RING_SIZE, instruments.Count);
             }
 
-            string displayName = PlayerSelectionRules.GetInstrumentDisplayName(profile.CurrentInstrument, profile.GameMode);
+            var selected = profile.CurrentInstrument;
+            string displayName = PlayerSelectionRules.GetInstrumentDisplayName(selected, profile.GameMode);
+            if (selected == Instrument.PartyVocals)
+            {
+                var leader = _session.VocalChartLeader(Model);
+                var requested = VocalChartSelector.ForPreference(leader.Player.Profile.PartyVocalsChartPreference);
+                var resolved = VocalChartSelector.TryResolve(_session.CurrentSong, requested, out var effective);
+                selected = (resolved ? effective : requested).ToSourceInstrument();
+                int index = instruments.IndexOf(Instrument.PartyVocals);
+                if (index >= 0) instruments[index] = selected;
+                displayName = (resolved ? effective : requested).ToLocalizedName();
+                if (resolved && effective != requested)
+                    displayName += " " + Localize.Key("Menu.DifficultySelect.ChartFallback");
+                if (leader != Model)
+                    displayName += " " + Localize.KeyFormat("Menu.DifficultySelect.ChartFollowing", leader.Player.Profile.Name);
+            }
             var row = View.AddButton(
                 body: displayName,
                 picked: OpenInstrumentPicker,
@@ -610,7 +661,7 @@ namespace YARG.Menu.Overshell
             if (showRings)
             {
                 row.Item.GetComponent<DifficultyItemRings>()
-                    .ShowInstrumentTiers(_ringTemplate, instruments, profile.CurrentInstrument, _session.CurrentSong);
+                    .ShowInstrumentTiers(_ringTemplate, instruments, selected, _session.CurrentSong);
             }
         }
 
@@ -700,13 +751,15 @@ namespace YARG.Menu.Overshell
                 }
 
                 anyPlayable = true;
+                if (instrument == Instrument.PartyVocals)
+                {
+                    AddVocalChartChoices(isFirstScreen);
+                    continue;
+                }
+
                 var row = View.AddButton(
                     body: PlayerSelectionRules.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, mode),
-                    picked: () =>
-                    {
-                        _session.PickInstrument(Model, instrument);
-                        RebuildFromCurrentTop();
-                    },
+                    picked: () => PickInstrument(instrument),
                     height: CardView.TWO_LINE_ROW_HEIGHT);
                 if (instrument == profile.CurrentInstrument && !isFirstScreen)
                 {
@@ -726,6 +779,75 @@ namespace YARG.Menu.Overshell
             if (isFirstScreen)
             {
                 AddBandRows();
+            }
+        }
+
+        private void PickInstrument(Instrument instrument)
+        {
+            _session.PickInstrument(Model, instrument);
+            RebuildFromCurrentTop();
+        }
+
+        private void PickVocalChart(PartyVocalsChartPreference preference)
+        {
+            _session.PickInstrument(Model, Instrument.PartyVocals, preference);
+            if (Model.Player.IsMissingMicrophone)
+            {
+                PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
+                return;
+            }
+
+            Rebuild();
+        }
+
+        private void AddVocalChartChoices(bool isFirstScreen)
+        {
+            var leader = _session.VocalChartLeader(Model);
+            foreach (var preference in new[] { PartyVocalsChartPreference.Harmony, PartyVocalsChartPreference.Solo })
+            {
+                bool selected = preference == leader.Player.Profile.PartyVocalsChartPreference;
+                if (leader != Model && !selected) continue;
+                bool available = _session.CanPlayVocalChart(preference);
+                var requested = VocalChartSelector.ForPreference(preference);
+                var row = View.AddButton(
+                    body: PlayerSelectionRules.GetVocalChartLabel(_session.CurrentSong, requested, available),
+                    picked: () => PickVocalChart(preference),
+                    enabled: available,
+                    height: CardView.TWO_LINE_ROW_HEIGHT);
+                if (selected && Model.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen)
+                    View.MarkDefault(row);
+            }
+        }
+
+        private void AddMicrophonesRow()
+        {
+            var player = Model.Player;
+            if (player.Profile.GameMode != GameMode.Vocals || player.Profile.IsBot || player.IsReplay)
+            {
+                return;
+            }
+
+            var row = AddScreenRow(
+                header: Localize.Key("Menu.DifficultySelect.Band.Microphones"),
+                body: MicrophonesScreen.Summarize(player),
+                screen: CardScreen.Microphones,
+                enabled: !Model.IsReady);
+            if (player.IsMissingMicrophone)
+            {
+                View.MarkDefault(row);
+            }
+        }
+
+        private void LeaveMicrophones()
+        {
+            _session.FinishMicrophoneSetup(Model);
+            if (Model.Screen == CardScreen.Microphones)
+            {
+                PopScreen();
+            }
+            else
+            {
+                ShowChangedScreen();
             }
         }
 
@@ -1006,19 +1128,36 @@ namespace YARG.Menu.Overshell
         private void BuildInputModeOptions()
         {
             var player = Model.Player;
+            bool canGetMicrophone = _session.CanGetMicrophone(Model);
             foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
             {
                 bool isCurrent = mode == player.Profile.GameMode;
-                if (!player.Profile.IsBot && !isCurrent && !PlayerSelectionRules.IsModePlayable(player, mode))
+                if (!player.Profile.IsBot && !isCurrent && !PlayerSelectionRules.IsModePlayable(player, mode, canGetMicrophone))
                 {
                     continue;
                 }
 
-                AddOptionRow(
-                    label: mode.ToLocalizedName(),
-                    isCurrent: isCurrent,
-                    pick: () => _session.ChangeInputMode(Model, mode));
+                var row = View.AddButton(
+                    body: mode.ToLocalizedName(),
+                    picked: () => PickInputMode(mode));
+                if (isCurrent)
+                {
+                    View.MarkCurrent(row);
+                }
             }
+        }
+
+        private void PickInputMode(GameMode mode)
+        {
+            _session.ChangeInputMode(Model, mode);
+            if (!Model.Player.IsMissingMicrophone)
+            {
+                PopScreen();
+                return;
+            }
+
+            Model.Pop();
+            PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
         }
 
         private void BuildPresetOptions(CustomContent container, Guid current, Action<Guid> pick,

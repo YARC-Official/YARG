@@ -88,6 +88,7 @@ MonoBehaviour:
   _profilePrefab: {fileID: 3409326441886607545, guid: fe269d8eced5a82989d9b76a499817b5, type: 3}
   _instrumentPrefab: {fileID: 1695412411425153253, guid: 1c9f30227981cbec3959740d69239d9b, type: 3}
   _stepperPrefab: {fileID: 4350276601803108745, guid: 55a4cf15560807a4faf40f1da700a3f8, type: 3}
+  _meterPrefab: {fileID: 1030989750059572901, guid: cc8fd287814028764ba8b5fbe133e91b, type: 3}
   _modifierPrefab: {fileID: 4935832320243340714, guid: 078ce0d7b4387bd37914ef78ea1b6d59, type: 3}
   _profileGenericSprite: {fileID: 21300000, guid: 6c06aca89bc095245ba69514188d3fce, type: 3}
   _profileBotSprite: {fileID: 21300000, guid: 2a0312c2e46460a4dbce351a4b20985f, type: 3}
@@ -607,20 +608,20 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
-      propertyPath: m_fontSizeMin
-      value: 6
-      objectReference: {fileID: 0}
-    - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
-      propertyPath: m_fontSizeMax
-      value: 26
+      propertyPath: m_margin.w
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
       propertyPath: m_margin.y
       value: -3
       objectReference: {fileID: 0}
     - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
-      propertyPath: m_margin.w
-      value: 3
+      propertyPath: m_fontSizeMax
+      value: 26
+      objectReference: {fileID: 0}
+    - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
+      propertyPath: m_fontSizeMin
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 3495659768709413917, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
       propertyPath: m_Color.a

@@ -1,4 +1,4 @@
-{
+﻿{
     "Language": {
         "Name": "English",
         "Region": "United States",
@@ -34,6 +34,7 @@
             "ProKeys": "Keys (5-Lane, Pro)",
             "Menu": "Menu Navigation",
             "Vocals": "Vocals",
+            "PartyVocals": "Party Vocals",
             "Short": {
                 "FiveFretGuitar": "5F Guitar",
                 "SixFretGuitar": "6F Guitar",
@@ -43,6 +44,7 @@
                 "ProGuitar": "Pro Guitar",
                 "ProKeys": "Keys",
                 "Vocals": "Vocals",
+                "PartyVocals": "Party Vocals",
 				"Menu": "menu navigation"
             }
         },
@@ -68,7 +70,7 @@
             "ProKeys": "Pro Keys",
             "Vocals": "Vocals",
             "Harmony": "Harmony",
-            "PartyVocals": "Free Harmonies",
+            "PartyVocals": "Party Vocals",
             "Dj": "DJ",
             "Band": "Band"
         },
@@ -362,6 +364,13 @@
             }
         },
         "DifficultySelect": {
+            "WarningMissingBoundMicrophones": "{0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup.",
+            "ChartFallback": "(fallback)",
+            "ChartFollowing": "(following {0})",
+            "PartyMicLimit": "Vocals supports up to seven microphones per profile.",
+            "ChartHarmonies": "Harmonies",
+            "ChartSolo": "Solo",
+            "ChartUnavailable": "Selected vocal chart unavailable",
             "Instrument": "Instrument",
             "Difficulty": "Difficulty",
             "Harmony": "Harmony",
@@ -386,6 +395,14 @@
                 "ChooseProfile": "Choose Profile",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
+                "Microphones": "Microphones",
+                "MicrophoneCount": "{0} connected",
+                "MicrophoneCountMissing": "{0} connected, {1} missing",
+                "MissingMicrophone": "Missing",
+                "TapMicrophone": "Tap on mics to add them",
+                "OtherPlayerAddingMicrophones": "Another player is adding mics",
+                "SelectMicrophone": "Select a mic to remove it",
+                "NoMicrophonesConnected": "No microphones connected",
                 "NoController": "No controller assigned",
                 "NoBindingsForMode": "No bindings for {0}",
                 "NoModeParts": "No {0} parts",
@@ -432,7 +449,8 @@
                 "17-5": "Nightly b3913-b3954",
                 "18-5": "Nightly b3957-b4132",
                 "19-6": "Nightly b4135-b4396",
-                "19-7": "Nightly b4409-Current",
+                "19-7": "Nightly b4409-b4429",
+                "21-9": "Nightly b4435-Current",
                 "Unknown": "Unknown version",
                 "Current": "Current version"
             },
@@ -758,6 +776,7 @@
             }
         },
         "ProfileList": {
+            "MissingMicrophone": "{0} (not connected)",
             "Name": "Profiles\n& Devices",
             "ActiveProfiles": "Active Profiles",
             "AddBot": "Add Bot",
@@ -1578,8 +1597,11 @@
             "PointsResult": "{0:N0}\nPOINTS"
         },
         "Vocals": {
+            "MicrophonesAvailable": "{0} of {1} microphones available",
             "Performance": {
                 "Awesome": "AWESOME!",
+                "DoubleAwesome": "DOUBLE AWESOME!",
+                "TripleAwesome": "TRIPLE AWESOME!",
                 "Awful": "AWFUL",
                 "Good": "GOOD",
                 "Messy": "MESSY",
@@ -1905,6 +1927,7 @@
             "ProKeys": "For Keys Gameplay",
             "ProGuitar": "For Pro Guitar Gameplay",
             "Vocals": "For Vocal Gameplay",
+            "PartyVocals": "For Party Vocal Gameplay",
             "NotRecommended": "Not Recommended"
         },
         "Hardcoded": "Built-In",
