@@ -99,6 +99,7 @@ namespace YARG.Input
         private static int _scansLeft;
         private static float _nextScanTime;
         private static bool _warnedUnreadable;
+        private static bool _warnedSysfsDenied;
 
         public static void Start()
         {
@@ -258,6 +259,17 @@ namespace YARG.Input
                 try
                 {
                     Scan();
+                }
+                catch (UnauthorizedAccessException e)
+                {
+                    // A sandbox that hides sysfs will not show it on the next scan either
+                    _scansLeft = 0;
+                    if (!_warnedSysfsDenied)
+                    {
+                        _warnedSysfsDenied = true;
+                        YargLogger.LogWarning($"Cannot read sysfs ({e.Message}); " +
+                            "controllers cannot be matched to their USB devices");
+                    }
                 }
                 catch (Exception e)
                 {
