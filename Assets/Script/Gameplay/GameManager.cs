@@ -666,7 +666,7 @@ namespace YARG.Gameplay
 
         /// <inheritdoc cref="GetVideoPlaybackTime(double)"/>
         public double GetVideoPlaybackTime()
-            => _songRunner.GetAudioPlaybackTime(_songRunner.VisualTime);
+            => GetVideoPlaybackTime(_songRunner.VisualTime);
 
         private bool EndSong()
         {
