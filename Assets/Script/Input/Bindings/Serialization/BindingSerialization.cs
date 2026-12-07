@@ -175,7 +175,7 @@ namespace YARG.Input.Serialization
             {
                 var serialized = new SerializedBindingsV5(bindings);
                 string bindingsJson = JsonConvert.SerializeObject(serialized, Formatting.Indented);
-                return AtomicProfileDataFile.TryWrite(bindingsPath, bindingsJson,
+                return AtomicDataFile.TryWrite(bindingsPath, bindingsJson,
                     path => DeserializeBindings(path) is { } written &&
                         written.Profiles.Count == bindings.Profiles.Count &&
                         written.ReusableBindingSets.Count == bindings.ReusableBindingSets.Count, backupPath,

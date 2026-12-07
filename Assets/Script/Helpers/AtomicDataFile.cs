@@ -5,7 +5,7 @@ using YARG.Core.Logging;
 
 namespace YARG.Helpers
 {
-    internal static class AtomicProfileDataFile
+    internal static class AtomicDataFile
     {
         internal enum Checkpoint
         {
@@ -62,7 +62,7 @@ namespace YARG.Helpers
                     }
                     catch (IOException exception)
                     {
-                        YargLogger.LogException(exception, "Failed to clean up the temporary profile data file.");
+                        YargLogger.LogException(exception, "Failed to clean up the temporary data file.");
                     }
                 }
             }
