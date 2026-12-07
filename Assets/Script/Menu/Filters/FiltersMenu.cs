@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using TMPro;
@@ -7,10 +7,12 @@ using UnityEngine.AddressableAssets;
 using UnityEngine.UI;
 using YARG.Helpers.Extensions;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Core.Utility;
+using YARG.Helpers;
 using YARG.Localization;
 using YARG.Menu.Navigation;
 using YARG.Menu.MusicLibrary;
@@ -22,13 +24,14 @@ using YARG.Player;
 using YARG.Playlists;
 using YARG.Song;
 using YARG.Settings;
-using YARG.Helpers;
+using YARG.Settings.Types;
 
 namespace YARG.Menu.Filters
 {
     [DefaultExecutionOrder(-10000)]
     public class FiltersMenu : MonoSingleton<FiltersMenu>
     {
+        public static event Action<bool> OpenStateChanged;
         private const float ResetAllFiltersHoldSeconds = 1f;
 
         private readonly struct FilterHelpBarState
@@ -51,6 +54,7 @@ namespace YARG.Menu.Filters
             public readonly Dictionary<string, bool> Enabled;
             public readonly Func<string, string> LabelTransform;
             public readonly Instrument IntensityInstrument;
+            public readonly GameMode? IntensityGameMode;
 
             public FilterGroup Group => Key.Group;
 
@@ -60,7 +64,8 @@ namespace YARG.Menu.Filters
                 Func<Dictionary<string, int>> getCounts,
                 Dictionary<string, bool> enabled,
                 Func<string, string> labelTransform = null,
-                Instrument intensityInstrument = default)
+                Instrument intensityInstrument = default,
+                GameMode? intensityGameMode = null)
             {
                 Key = key;
                 GetValues = getValues;
@@ -68,6 +73,7 @@ namespace YARG.Menu.Filters
                 Enabled = enabled;
                 LabelTransform = labelTransform;
                 IntensityInstrument = intensityInstrument;
+                IntensityGameMode = intensityGameMode;
             }
         }
 
@@ -76,12 +82,15 @@ namespace YARG.Menu.Filters
             public readonly Guid ProfileId;
             public readonly string ProfileName;
             public readonly Instrument Instrument;
+            public readonly GameMode? GameMode;
 
-            public IntensityFilterContext(Guid profileId, string profileName, Instrument instrument)
+            public IntensityFilterContext(Guid profileId, string profileName, Instrument instrument,
+                GameMode? gameMode = null)
             {
                 ProfileId = profileId;
                 ProfileName = profileName;
                 Instrument = instrument;
+                GameMode = gameMode;
             }
         }
         [SerializeField]
@@ -101,7 +110,7 @@ namespace YARG.Menu.Filters
         [SerializeField]
         private RectTransform _rightContainer;
         [SerializeField]
-        private FilterEntryRow _filterEntryRowPrefab;
+        private GameObject _filterEntryRowPrefab;
 
         [Space]
         [SerializeField]
@@ -113,6 +122,7 @@ namespace YARG.Menu.Filters
 
         private readonly Dictionary<FilterKey, FilterCategoryRow> _leftRows = new();
         private Toggle _showRecommendationsToggle;
+        private Toggle _onlyShowPlayableToggle;
 
         private readonly Dictionary<string, bool> _genreEnabled =
             new(StringComparer.OrdinalIgnoreCase);
@@ -121,6 +131,8 @@ namespace YARG.Menu.Filters
         private readonly Dictionary<string, bool> _decadeEnabled =
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, bool> _vocalPartsEnabled =
+            new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> _vocalistGenderEnabled =
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, bool> _sourceEnabled =
             new(StringComparer.OrdinalIgnoreCase);
@@ -137,22 +149,25 @@ namespace YARG.Menu.Filters
         private static IReadOnlyList<string> _cachedSubgenres;
         private static IReadOnlyList<string> _cachedDecades;
         private static IReadOnlyList<string> _cachedVocalParts;
+        private static IReadOnlyList<string> _cachedVocalistGenders;
         private static IReadOnlyList<string> _cachedSources;
         private static IReadOnlyList<string> _cachedPlaylists;
         private static Dictionary<string, int> _cachedPlaylistCounts;
         private static IReadOnlyList<string> _cachedCharters;
         private static IReadOnlyList<string> _cachedLengths;
-        private static readonly Dictionary<Instrument, IReadOnlyList<string>> _cachedIntensitiesByInstrument = new();
+        private static readonly Dictionary<(Instrument, GameMode?), IReadOnlyList<string>> _cachedIntensities = new();
 
         private static int _cachedGenreSongCount = -1;
         private static int _cachedSubgenreSongCount = -1;
         private static int _cachedDecadeSongCount = -1;
         private static int _cachedVocalPartsSongCount = -1;
+        private static int _cachedVocalistGenderSongCount = -1;
         private static int _cachedSourceSongCount = -1;
         private static int _cachedPlaylistSignature = -1;
         private static int _cachedPlaylistCountsSignature = -1;
         private static int _cachedCharterSongCount = -1;
         private static int _cachedLengthSongCount = -1;
+        private static SongLengthLabelMode? _cachedLengthLabelMode;
         private static int _cachedIntensitySongCount = -1;
 
 
@@ -171,6 +186,7 @@ namespace YARG.Menu.Filters
         private int? _lastRightIndex;
 
         private FocusSide _focusSide = FocusSide.Left;
+        private FilterKey? _displayedFilterKey;
 
         public static Func<SongEntry, bool> ActiveFilterPredicate { get; private set; }
 
@@ -183,17 +199,109 @@ namespace YARG.Menu.Filters
         private FilterHelpBarState _lastHelpBarState;
         private bool _pendingHelpBarRefresh;
         private bool _showRecommendationsOnOpen;
+        private bool _onlyShowPlayableOnOpen;
 
         protected override void SingletonAwake()
         {
+            LoadRememberedFilters();
+
+            // Consume pointer events in empty areas of this overlay so they cannot
+            // reach Music Library controls (notably the search field) behind it.
+            var raycastBlocker = gameObject.GetComponent<Image>();
+            if (raycastBlocker == null)
+            {
+                raycastBlocker = gameObject.AddComponent<Image>();
+            }
+
+            raycastBlocker.color = Color.clear;
+            raycastBlocker.raycastTarget = true;
+
             // Match SettingsMenu behavior: initialized at startup, then hidden.
             gameObject.SetActive(false);
             _ready = true;
         }
 
+        private static string SerializeFilterKey(FilterKey key)
+        {
+            return key.ContextId == Guid.Empty
+                ? key.Group.ToString()
+                : $"{key.Group}:{key.ContextId:D}";
+        }
+
+        private static bool TryDeserializeFilterKey(string value, out FilterKey key)
+        {
+            key = default;
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            int separator = value.IndexOf(':');
+            string groupValue = separator < 0 ? value : value[..separator];
+            if (!Enum.TryParse(groupValue, ignoreCase: true, out FilterGroup group))
+                return false;
+
+            Guid contextId = Guid.Empty;
+            if (separator >= 0 && !Guid.TryParse(value[(separator + 1)..], out contextId))
+                return false;
+
+            key = new FilterKey(group, contextId);
+            return true;
+        }
+
+        private static void LoadRememberedFilters()
+        {
+            if (SettingsManager.Settings?.RememberFilters.Value != true)
+                return;
+
+            var remembered = SettingsManager.Settings.RememberedFilters;
+            if (remembered == null || remembered.Count == 0)
+                return;
+
+            _savedFilters.Clear();
+            foreach (var entry in remembered)
+            {
+                if (!TryDeserializeFilterKey(entry.Key, out var key) || entry.Value == null)
+                    continue;
+
+                _savedFilters[key] = new Dictionary<string, bool>(
+                    entry.Value,
+                    StringComparer.OrdinalIgnoreCase);
+            }
+
+            _hasSavedFilters = _savedFilters.Count > 0;
+        }
+
+        private static void StoreRememberedFilters()
+        {
+            if (SettingsManager.Settings?.RememberFilters.Value != true)
+                return;
+
+            var remembered = SettingsManager.Settings.RememberedFilters ??= new();
+            remembered.Clear();
+            foreach (var entry in _savedFilters)
+            {
+                remembered[SerializeFilterKey(entry.Key)] = new Dictionary<string, bool>(
+                    entry.Value,
+                    StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        public static void PrepareForSettingsSave()
+        {
+            if (SettingsManager.Settings?.RememberFilters.Value != true)
+                return;
+
+            var menu = GetMenuInstance();
+            if (menu != null && menu._ready && menu.gameObject.activeInHierarchy)
+                menu.SaveFilters();
+            else
+                StoreRememberedFilters();
+        }
+
         private void OnEnable()
         {
             if (!_ready) return;
+
+            OpenStateChanged?.Invoke(true);
 
             _leftNavGroup.SelectionChanged += OnSelectionChanged;
                 _rightNavGroup.SelectionChanged += OnRightSelectionChanged;
@@ -201,7 +309,7 @@ namespace YARG.Menu.Filters
             var library = FindFirstObjectByType<MusicLibrary.MusicLibraryMenu>();
             library?.SetSidebarDifficultiesVisible(false);
 
-            Navigator.Instance.PushScheme(new NavigationScheme(new()
+            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", HandleConfirm),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", HandleBack, hide: true),
@@ -216,6 +324,7 @@ namespace YARG.Menu.Filters
             Refresh();
             SaveFilters();
             _showRecommendationsOnOpen = SettingsManager.Settings.ShowRecommendedSongs.Value;
+            _onlyShowPlayableOnOpen = SettingsManager.Settings.OnlyShowPlayableSongs.Value;
             RefreshHelpBar();
         }
 
@@ -327,13 +436,33 @@ namespace YARG.Menu.Filters
                 {
                     _rightNavGroup.ClearNavigatables();
                     _rightContainer.DestroyChildren();
+                    _displayedFilterKey = null;
                 }
                 return;
             }
 
+            ShowCategory(row);
+        }
+
+        private void OnCategoryClicked(FilterCategoryRow row)
+        {
+            if (row == null || !row.transform.IsChildOf(transform))
+                return;
+
+            ShowCategory(row);
+        }
+
+        private void ShowCategory(FilterCategoryRow row)
+        {
+            if (_rightContainer == null || row == null)
+                return;
+
+            if (_displayedFilterKey == row.Key && _rightContainer.childCount > 0)
+                return;
+
+            _displayedFilterKey = row.Key;
             _rightNavGroup.ClearNavigatables();
             _rightContainer.DestroyChildren();
-
             BuildOptionsFor(row.Key);
         }
 
@@ -352,7 +481,12 @@ namespace YARG.Menu.Filters
             AddHeader(container, Localize.Key("Menu.Filters.OptionsHeader"));
             rowIndex = 0;
             AddDropdown(container, navGroup, Localize.Key("Menu.Filters.SortedBy"))?.AssignIndex(rowIndex++);
-            AddToggle(container, navGroup, Localize.Key("Menu.Filters.ShowRecommendations"))?.AssignIndex(rowIndex++);
+            AddToggle(container, navGroup, Localize.Key("Menu.Filters.ShowRecommendations"),
+                "Filters.ShowRecommendations", SettingsManager.Settings.ShowRecommendedSongs,
+                toggle => _showRecommendationsToggle = toggle)?.AssignIndex(rowIndex++);
+            AddToggle(container, navGroup, Localize.Key("Menu.Filters.OnlyShowPlayableSongs"),
+                "Filters.OnlyShowPlayableSongs", SettingsManager.Settings.OnlyShowPlayableSongs,
+                toggle => _onlyShowPlayableToggle = toggle)?.AssignIndex(rowIndex++);
 
             AddHeader(container, Localize.Key("Menu.Filters.FiltersHeader"));
             rowIndex = 0;
@@ -373,6 +507,7 @@ namespace YARG.Menu.Filters
             }
 
             AddGroup(container, navGroup, new FilterKey(FilterGroup.Length), Localize.Key("Menu.Filters.Length.Name"))?.AssignIndex(rowIndex++);
+            AddGroup(container, navGroup, new FilterKey(FilterGroup.VocalistGender), Localize.Key("Menu.Filters.VocalistGender.Name"))?.AssignIndex(rowIndex++);
 
             AddHeader(container, Localize.Key("Menu.Filters.ShowAnyOfHeader"));
             rowIndex = 0;
@@ -400,6 +535,7 @@ namespace YARG.Menu.Filters
             string secondary = key.Group == FilterGroup.Genre ? Localize.Key("Menu.Filters.All") : string.Empty;
 
             row.Init(key, label, secondary);
+            row.Clicked += OnCategoryClicked;
             navGroup.AddNavigatable(row);
             return row;
         }
@@ -408,6 +544,14 @@ namespace YARG.Menu.Filters
         {
             if (profile == null)
                 return Instrument.FiveFretGuitar;
+
+            profile.EnsureValidInstrument();
+
+            if (profile.CurrentInstrument == Instrument.PartyVocals &&
+                PlayerContainer.GetPartyVocalsChartPreference() == PartyVocalsChartPreference.Solo)
+            {
+                return Instrument.Vocals;
+            }
 
             return profile.GameMode == GameMode.EliteDrums
                 ? Instrument.EliteDrums
@@ -436,7 +580,8 @@ namespace YARG.Menu.Filters
                 contexts.Add(new IntensityFilterContext(
                     profile.Id,
                     profile.Name,
-                    instrument));
+                    instrument,
+                    profile.GameMode));
             }
 
             return contexts;
@@ -449,9 +594,14 @@ namespace YARG.Menu.Filters
                 return baseLabel;
 
             string profileName = string.IsNullOrWhiteSpace(context.ProfileName)
-                ? Localize.Key(IntensityLabelUnknownKey)
+                ? Localize.Key(IntensityLabels.UnknownKey)
                 : context.ProfileName;
-            string instrumentName = context.Instrument.ToLocalizedName();
+            string instrumentName = context.GameMode switch
+            {
+                GameMode.EliteDrums => SortAttribute.AggregateDrums.ToLocalizedName(),
+                GameMode.FourLaneDrums => Localize.Key("Menu.Filters.Intensities.FourLaneProDrums"),
+                _ => context.Instrument.ToLocalizedName()
+            };
             string contextLabel = $"({profileName} on {instrumentName})";
 
             return $"{baseLabel} {TextColorer.StyleString(contextLabel, MenuData.Colors.TrackDefaultSecondary, 400)}";
@@ -493,14 +643,14 @@ namespace YARG.Menu.Filters
         private void ResetIntensityFilters(YargProfile profile)
         {
             var instrument = GetIntensityInstrumentForProfile(profile);
-            ResetIntensityFilters(profile.Id, instrument);
+            ResetIntensityFilters(profile.Id, instrument, profile.GameMode);
         }
 
-        private void ResetIntensityFilters(Guid profileId, Instrument instrument)
+        private void ResetIntensityFilters(Guid profileId, Instrument instrument, GameMode? gameMode = null)
         {
             var enabled = GetIntensityEnabled(profileId);
             enabled.Clear();
-            foreach (var value in GetAllIntensitiesCached(instrument))
+            foreach (var value in GetAllIntensitiesCached(instrument, gameMode))
                 enabled[value] = true;
 
             var key = new FilterKey(FilterGroup.Intensity, profileId);
@@ -538,13 +688,14 @@ namespace YARG.Menu.Filters
             return row.GetComponent<BaseSettingVisual>();
         }
 
-        private BaseSettingVisual AddToggle(Transform container, NavigationGroup navGroup, string label)
+        private BaseSettingVisual AddToggle(Transform container, NavigationGroup navGroup, string label,
+            string settingName, ToggleSetting setting, Action<Toggle> assignToggle)
         {
             var prefab = _showRecommendationsTogglePrefab;
             if (prefab == null) return null;
 
             var row = Instantiate(prefab, container);
-            SetupShowRecommendationsToggle(row, label);
+            SetupToggle(row, label, settingName, setting, assignToggle);
 
             var navigatable = row.GetComponent<BaseSettingNavigatable>();
             if (navigatable != null)
@@ -574,6 +725,7 @@ namespace YARG.Menu.Filters
         }
 
         private void BuildOptions(
+            FilterKey key,
             IReadOnlyList<string> values,
             Dictionary<string, bool> enabled,
             Dictionary<string, int> counts,
@@ -588,13 +740,19 @@ namespace YARG.Menu.Filters
 
             if (values.Count > 0)
                 AddSelectDeselectButtons(
-                    () => ApplyRightToggleState(enabled, true, updateSummary),
-                    () => ApplyRightToggleState(enabled, false, updateSummary));
+                    () => ApplyRightToggleState(key, enabled, true, updateSummary),
+                    () => ApplyRightToggleState(key, enabled, false, updateSummary));
 
             int rowIndex = 0;
             foreach (string value in values)
             {
-                var row = Instantiate(_filterEntryRowPrefab, _rightContainer);
+                var rowObject = Instantiate(_filterEntryRowPrefab, _rightContainer);
+                var row = rowObject.GetComponent<FilterEntryRow>();
+                if (row == null)
+                {
+                    Destroy(rowObject);
+                    continue;
+                }
                 _rightNavGroup.AddNavigatable(row.gameObject);
 
                 row.AssignIndex(rowIndex++);
@@ -612,8 +770,9 @@ namespace YARG.Menu.Filters
                 row.ToggleChanged += toggleValue =>
                 {
                     enabled[value] = toggleValue;
+                    SyncInstrumentalFilters(key, value, toggleValue);
                     updateSummary?.Invoke();
-                    DisableRecommendationsIfFiltered();
+                    UpdateSyncedInstrumentalSummary(key);
                 };
             }
         }
@@ -650,7 +809,8 @@ namespace YARG.Menu.Filters
                     }
                     else
                     {
-                        if (sort != SortAttribute.Playcount && sort != SortAttribute.Stars)
+                        if (sort != SortAttribute.Playcount && sort != SortAttribute.Stars &&
+                            sort != SortAttribute.Percentage && sort != SortAttribute.Score)
                             SettingsManager.Settings.PreviousLibrarySort = sort;
 
                         SettingsManager.Settings.LibrarySort = sort;
@@ -668,7 +828,8 @@ namespace YARG.Menu.Filters
             SetSortedByLabel(row, label);
         }
 
-        public void SetupShowRecommendationsToggle(GameObject row, string label)
+        private static void SetupToggle(GameObject row, string label, string settingName,
+            ToggleSetting setting, Action<Toggle> assignToggle)
         {
             if (row == null)
                 return;
@@ -677,10 +838,9 @@ namespace YARG.Menu.Filters
             if (visual == null)
                 return;
 
-            visual.AssignPresetSetting("Filters.ShowRecommendations", false, SettingsManager.Settings.ShowRecommendedSongs);
+            visual.AssignPresetSetting(settingName, false, setting);
             SetToggleLabel(row, label);
-
-            _showRecommendationsToggle = row.GetComponentInChildren<Toggle>(true);
+            assignToggle?.Invoke(row.GetComponentInChildren<Toggle>(true));
         }
 
         private static void SetSortedByLabel(GameObject row, string label)
@@ -698,6 +858,7 @@ namespace YARG.Menu.Filters
                     continue;
 
                 tmp.text = label;
+                NormalizeSettingLabelIndent(tmp);
                 break;
             }
         }
@@ -709,7 +870,23 @@ namespace YARG.Menu.Filters
 
             var tmp = row.GetComponentInChildren<TextMeshProUGUI>(true);
             if (tmp != null)
+            {
                 tmp.text = label;
+                NormalizeSettingLabelIndent(tmp);
+            }
+        }
+
+        private static void NormalizeSettingLabelIndent(TMP_Text label)
+        {
+            // Use the same inset mechanism as FilterCategoryRow so dropdown,
+            // toggle, and category labels share an exact left edge.
+            var margin = label.margin;
+            margin.x = 25f;
+            label.margin = margin;
+
+            var position = label.rectTransform.anchoredPosition;
+            position.x = 0f;
+            label.rectTransform.anchoredPosition = position;
         }
 
         private static int FindSortIndex(IReadOnlyList<SortAttribute> values, SortAttribute sort)
@@ -839,7 +1016,7 @@ namespace YARG.Menu.Filters
                     RichTextUtils.StripRichTextTags(text)));
         }
         
-        private const int FilterLabelWrapLimit = 30;
+        private const int FilterLabelWrapLimit = 40;
 
         private static string WrapFilterLabel(string text)
         {
@@ -848,23 +1025,35 @@ namespace YARG.Menu.Filters
             string plain = RichTextUtils.StripRichTextTags(text);
             if (plain.Length <= FilterLabelWrapLimit) return text;
 
-            int breakVisibleIndex = FindLastWhitespaceIndex(plain, FilterLabelWrapLimit);
+            int breakVisibleIndex = FindBalancedWhitespaceIndex(plain, FilterLabelWrapLimit);
             if (breakVisibleIndex < 0)
                 breakVisibleIndex = FilterLabelWrapLimit;
 
             return InsertLineBreakAtVisibleIndex(text, breakVisibleIndex);
         }
 
-        private static int FindLastWhitespaceIndex(string text, int maxIndex)
+        private static int FindBalancedWhitespaceIndex(string text, int lineLimit)
         {
-            int last = -1;
-            int limit = Math.Min(text.Length - 1, maxIndex);
-            for (int i = 0; i <= limit; i++)
+            int minimum = Math.Max(1, text.Length - lineLimit);
+            int maximum = Math.Min(text.Length - 1, lineLimit);
+            int target = text.Length / 2;
+            int closest = -1;
+            int closestDistance = int.MaxValue;
+
+            for (int i = minimum; i <= maximum; i++)
             {
                 if (char.IsWhiteSpace(text[i]))
-                    last = i;
+                {
+                    int distance = Math.Abs(i - target);
+                    if (distance < closestDistance)
+                    {
+                        closest = i;
+                        closestDistance = distance;
+                    }
+                }
             }
-            return last;
+
+            return closest;
         }
 
         private static string InsertLineBreakAtVisibleIndex(string text, int visibleIndex)
@@ -925,6 +1114,12 @@ namespace YARG.Menu.Filters
                 _vocalPartsEnabled);
 
             yield return new FilterDef(
+                new FilterKey(FilterGroup.VocalistGender),
+                GetAllVocalistGendersCached,
+                GetVocalistGenderCounts,
+                _vocalistGenderEnabled);
+
+            yield return new FilterDef(
                 new FilterKey(FilterGroup.Source),
                 GetAllSourcesCached,
                 () => GetCountsFromCollections(
@@ -950,12 +1145,14 @@ namespace YARG.Menu.Filters
             foreach (var context in GetIntensityFilterContexts())
             {
                 var instrument = context.Instrument;
+                var gameMode = context.GameMode;
                 yield return new FilterDef(
                     new FilterKey(FilterGroup.Intensity, context.ProfileId),
-                    () => GetAllIntensitiesCached(instrument),
-                    () => GetIntensityCounts(instrument),
+                    () => GetAllIntensitiesCached(instrument, gameMode),
+                    () => GetIntensityCounts(instrument, gameMode),
                     GetIntensityEnabled(context.ProfileId),
-                    intensityInstrument: instrument);
+                    intensityInstrument: instrument,
+                    intensityGameMode: gameMode);
             }
 
             yield return new FilterDef(
@@ -994,6 +1191,9 @@ namespace YARG.Menu.Filters
         private void RestoreSavedFilters()
         {
             if (!_hasSavedFilters)
+                LoadRememberedFilters();
+
+            if (!_hasSavedFilters)
                 return;
 
             foreach (var def in GetFilterDefs())
@@ -1005,6 +1205,12 @@ namespace YARG.Menu.Filters
                 foreach (var kvp in saved)
                     def.Enabled[kvp.Key] = kvp.Value;
             }
+
+            // Vocal Parts predates Vocalist Gender, so it is authoritative when
+            // migrating remembered filters that may not contain the new group.
+            var instrumental = GetInstrumentalLabel();
+            if (_vocalPartsEnabled.TryGetValue(instrumental, out bool instrumentalEnabled))
+                _vocalistGenderEnabled[instrumental] = instrumentalEnabled;
         }
 
         private void SaveFilters()
@@ -1018,6 +1224,7 @@ namespace YARG.Menu.Filters
             }
 
             _hasSavedFilters = true;
+            StoreRememberedFilters();
         }
 
         private void UpdateAllSummaries()
@@ -1036,6 +1243,7 @@ namespace YARG.Menu.Filters
             if (!useDefaults)
                 EnsureDefaults(def.Enabled, values, defaultValue: false);
             BuildOptions(
+                def.Key,
                 values,
                 def.Enabled,
                 counts,
@@ -1158,6 +1366,14 @@ namespace YARG.Menu.Filters
         {
             var predicates = new List<Func<SongEntry, bool>>();
 
+            if (SettingsManager.Settings.OnlyShowPlayableSongs.Value)
+            {
+                var playableSongs = SongContainer.GetSortedCategory(SortAttribute.Playable)
+                    .SelectMany(category => category.Songs)
+                    .ToHashSet();
+                predicates.Add(playableSongs.Contains);
+            }
+
             if (TryGetSelectedSet(_genreEnabled, GetAllGenresCached(), NormalizeFilterKey, out var genres))
                 predicates.Add(entry => genres.Contains(entry.Genre.SearchStr));
 
@@ -1211,6 +1427,13 @@ namespace YARG.Menu.Filters
                     return label != null && vocalParts.Contains(NormalizeFilterKey(label));
                 });
 
+            if (TryGetSelectedSet(_vocalistGenderEnabled, GetAllVocalistGendersCached(), NormalizeFilterKey, out var vocalistGenders))
+                predicates.Add(entry =>
+                {
+                    var label = GetVocalistGenderLabel(entry);
+                    return label != null && vocalistGenders.Contains(NormalizeFilterKey(label));
+                });
+
             if (TryGetSelectedSet(_lengthEnabled, GetAllLengthsCached(), NormalizeFilterKey, out var lengths))
                 predicates.Add(entry =>
                 {
@@ -1223,10 +1446,11 @@ namespace YARG.Menu.Filters
                 if (def.Group != FilterGroup.Intensity) continue;
 
                 var instrument = def.IntensityInstrument;
+                var gameMode = def.IntensityGameMode;
                 if (TryGetSelectedSet(def.Enabled, def.GetValues(), NormalizeFilterKey, out var intensities))
                     predicates.Add(entry =>
                     {
-                        var label = GetIntensityLabel(entry, instrument);
+                        var label = GetIntensityLabel(entry, instrument, gameMode);
                         return label != null && intensities.Contains(NormalizeFilterKey(label));
                     });
             }
@@ -1241,6 +1465,8 @@ namespace YARG.Menu.Filters
             EnsureAllDefaults();
             SetAllFilters(true);
             SetShowAnyOfFilters(false);
+            SettingsManager.Settings.OnlyShowPlayableSongs.Value = false;
+            _onlyShowPlayableToggle?.SetIsOnWithoutNotify(false);
             UpdateAllSummaries();
 
             // If right panel is visible, update toggles there too
@@ -1285,11 +1511,12 @@ namespace YARG.Menu.Filters
             return group == FilterGroup.Playlist;
         }
 
-        private void ApplyRightToggleState(Dictionary<string, bool> dict, bool value, Action updateSummary)
+        private void ApplyRightToggleState(FilterKey key, Dictionary<string, bool> dict, bool value, Action updateSummary)
         {
             SetAll(dict, value);
+            SyncInstrumentalFilters(key, GetInstrumentalLabel(), value);
             updateSummary?.Invoke();
-            DisableRecommendationsIfFiltered();
+            UpdateSyncedInstrumentalSummary(key);
 
             if (_rightContainer == null) return;
 
@@ -1297,33 +1524,33 @@ namespace YARG.Menu.Filters
                 row.SetToggleIsOn(value);
         }
 
-        private void DisableRecommendationsIfFiltered()
+        private static string GetInstrumentalLabel() =>
+            Localize.Key("Menu.Filters.VocalParts.Instrumental");
+
+        private void SyncInstrumentalFilters(FilterKey sourceKey, string value, bool enabled)
         {
-            if (!SettingsManager.Settings.ShowRecommendedSongs.Value)
+            if (!string.Equals(value, GetInstrumentalLabel(), StringComparison.OrdinalIgnoreCase))
                 return;
 
-            foreach (var def in GetFilterDefs())
+            var target = sourceKey.Group switch
             {
-                if (def.Group == FilterGroup.Playlist)
-                    continue;
+                FilterGroup.VocalParts => _vocalistGenderEnabled,
+                FilterGroup.VocalistGender => _vocalPartsEnabled,
+                _ => null
+            };
 
-                var values = def.GetValues();
-                if (values.Count == 0)
-                    continue;
-
-                EnsureDefaults(def.Enabled, values);
-
-                int total = values.Count;
-                int selected = def.Enabled.Count(kvp => kvp.Value);
-                if (selected != total)
-                {
-                    SettingsManager.Settings.ShowRecommendedSongs.Value = false;
-                    if (_showRecommendationsToggle != null)
-                        _showRecommendationsToggle.SetIsOnWithoutNotify(false);
-                    break;
-                }
-            }
+            if (target != null)
+                target[GetInstrumentalLabel()] = enabled;
         }
+
+        private void UpdateSyncedInstrumentalSummary(FilterKey sourceKey)
+        {
+            if (sourceKey.Group == FilterGroup.VocalParts)
+                UpdateSummary(new FilterKey(FilterGroup.VocalistGender), _vocalistGenderEnabled, GetAllVocalistGendersCached());
+            else if (sourceKey.Group == FilterGroup.VocalistGender)
+                UpdateSummary(new FilterKey(FilterGroup.VocalParts), _vocalPartsEnabled, GetAllVocalPartsCached());
+        }
+
 #endregion
 
 #region Genres
@@ -1447,6 +1674,61 @@ namespace YARG.Menu.Filters
         }
 #endregion
 
+#region Vocalist Gender
+        private static IReadOnlyList<string> GetAllVocalistGendersCached()
+        {
+            return GetAllCached(ref _cachedVocalistGenders, ref _cachedVocalistGenderSongCount, () =>
+            {
+                var counts = GetVocalistGenderCounts();
+                return VocalistGenderLabels
+                    .Where(label => counts.TryGetValue(label, out int count) && count > 0)
+                    .ToArray();
+            });
+        }
+
+        private static Dictionary<string, int> GetVocalistGenderCounts()
+        {
+            var dict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var song in SongContainer.Songs)
+            {
+                var label = GetVocalistGenderLabel(song);
+                if (label == null)
+                    continue;
+
+                dict.TryGetValue(label, out int count);
+                dict[label] = count + 1;
+            }
+
+            return dict;
+        }
+
+        private static IReadOnlyList<string> VocalistGenderLabels => new[]
+        {
+            Localize.Key("Menu.Filters.VocalistGender.Woman"),
+            Localize.Key("Menu.Filters.VocalistGender.Man"),
+            Localize.Key("Menu.Filters.VocalistGender.NonBinary"),
+            Localize.Key("Menu.Filters.VocalistGender.Other"),
+            Localize.Key("Menu.Filters.VocalistGender.Unspecified"),
+            GetInstrumentalLabel(),
+        };
+
+        private static string GetVocalistGenderLabel(SongEntry song)
+        {
+            if (song.VocalsCount == 0)
+                return GetInstrumentalLabel();
+
+            return song.VocalGender switch
+            {
+                VocalGender.Female => Localize.Key("Menu.Filters.VocalistGender.Woman"),
+                VocalGender.Male => Localize.Key("Menu.Filters.VocalistGender.Man"),
+                VocalGender.Nonbinary => Localize.Key("Menu.Filters.VocalistGender.NonBinary"),
+                VocalGender.Other => Localize.Key("Menu.Filters.VocalistGender.Other"),
+                VocalGender.Unspecified => Localize.Key("Menu.Filters.VocalistGender.Unspecified"),
+                _ => null
+            };
+        }
+#endregion
+
 #region Source
         private static IReadOnlyList<string> GetAllSourcesCached()
         {
@@ -1477,17 +1759,26 @@ namespace YARG.Menu.Filters
 #region Song Lengths
         private static IReadOnlyList<string> GetAllLengthsCached()
         {
-            return GetAllCached(ref _cachedLengths, ref _cachedLengthSongCount, () =>
+            var labelMode = SettingsManager.Settings.SongLengthLabels.Value;
+            if (_cachedLengths != null &&
+                _cachedLengthSongCount == SongContainer.Count &&
+                _cachedLengthLabelMode == labelMode)
             {
-                var counts = GetLengthCounts();
-                var ordered = new List<string>(LengthLabels.Count);
-                foreach (var label in LengthLabels)
-                {
-                    if (counts.TryGetValue(label, out int count) && count > 0)
-                        ordered.Add(label);
-                }
-                return ordered;
-            });
+                return _cachedLengths;
+            }
+
+            _cachedLengthSongCount = SongContainer.Count;
+            _cachedLengthLabelMode = labelMode;
+
+            var counts = GetLengthCounts();
+            var ordered = new List<string>(LengthLabels.Count);
+            foreach (var label in LengthLabels)
+            {
+                if (counts.TryGetValue(label, out int count) && count > 0)
+                    ordered.Add(label);
+            }
+
+            return _cachedLengths = ordered;
         }
 
         private static Dictionary<string, int> GetLengthCounts()
@@ -1506,11 +1797,6 @@ namespace YARG.Menu.Filters
             return dict;
         }
 
-        // Toggle which length buckets to use by switching this flag.
-        // - true  -> Legacy labels (Short/Medium/Long/Epic)
-        // - false -> Range labels (0-2, 2-5, 5-10, 10-15, 15-20, 20+)
-        private const bool UseLegacyLengthLabels = true;
-
         private static readonly string[] LegacyLengthLabelKeys =
         {
             "Menu.Filters.Length.Short",
@@ -1528,6 +1814,9 @@ namespace YARG.Menu.Filters
             "15:00 - 20:00",
             "20:00+",
         };
+
+        private static bool UseLegacyLengthLabels =>
+            SettingsManager.Settings.SongLengthLabels.Value == SongLengthLabelMode.LegacyLabels;
 
         private static IReadOnlyList<string> LengthLabels =>
             UseLegacyLengthLabels ? GetLegacyLengthLabels() : RangeLengthLabels;
@@ -1560,8 +1849,6 @@ namespace YARG.Menu.Filters
                 };
             }
 
-            // Left for possible future use
-#pragma warning disable CS0162 // Unreachable code detected
             return lengthMilliseconds switch
             {
                 < 120000  => RangeLengthLabels[0],
@@ -1571,71 +1858,66 @@ namespace YARG.Menu.Filters
                 < 1200000 => RangeLengthLabels[4],
                 _         => RangeLengthLabels[5],
             };
-#pragma warning restore CS0162 // Unreachable code detected
         }
 #endregion
 
 #region Intensities
-        private static readonly string[] IntensityLabelKeys =
-        {
-            "Menu.Filters.Intensities.WarmUp",
-            "Menu.Filters.Intensities.Apprentice",
-            "Menu.Filters.Intensities.Solid",
-            "Menu.Filters.Intensities.Moderate",
-            "Menu.Filters.Intensities.Challenging",
-            "Menu.Filters.Intensities.Nightmare",
-            "Menu.Filters.Intensities.Impossible",
-        };
-
-        private const string IntensityLabelUnknownKey = "Menu.Filters.Intensities.Unknown";
-        private const string IntensityLabelNoPartKey = "Menu.Filters.Intensities.NoPart";
-
-        private static IReadOnlyList<string> GetAllIntensitiesCached(Instrument instrument)
+        private static IReadOnlyList<string> GetAllIntensitiesCached(Instrument instrument, GameMode? gameMode = null)
         {
             if (_cachedIntensitySongCount != SongContainer.Count)
             {
                 _cachedIntensitySongCount = SongContainer.Count;
-                _cachedIntensitiesByInstrument.Clear();
+                _cachedIntensities.Clear();
             }
 
-            if (_cachedIntensitiesByInstrument.TryGetValue(instrument, out var cached))
+            var cacheKey = (instrument, gameMode);
+            if (_cachedIntensities.TryGetValue(cacheKey, out var cached))
                 return cached;
 
-            var built = BuildIntensityList(instrument);
-            _cachedIntensitiesByInstrument[instrument] = built;
+            var built = BuildIntensityList(instrument, gameMode);
+            _cachedIntensities[cacheKey] = built;
             return built;
         }
 
-        private static IReadOnlyList<string> BuildIntensityList(Instrument instrument)
+        private static IReadOnlyList<string> BuildIntensityList(Instrument instrument, GameMode? gameMode)
         {
-            var counts = GetIntensityCounts(instrument);
-            var ordered = new List<string>(IntensityLabelKeys.Length + 2);
+            var counts = GetIntensityCounts(instrument, gameMode);
+            var ordered = new List<string>(IntensityLabels.LabelCount + 2);
+            var nonstandardIntensities = new SortedSet<int>();
 
-            for (int i = 0; i < IntensityLabelKeys.Length; i++)
+            for (int i = 0; i < IntensityLabels.LabelCount; i++)
             {
-                var label = GetIntensityLabelByIndex(i);
+                var label = IntensityLabels.GetLabelByIndex(i);
                 if (counts.TryGetValue(label, out int count) && count > 0)
                     ordered.Add(label);
             }
 
-            var unknownLabel = Localize.Key(IntensityLabelUnknownKey);
-            if (counts.TryGetValue(unknownLabel, out int unknownCount) && unknownCount > 0)
-                ordered.Add(unknownLabel);
+            foreach (var song in SongContainer.Songs)
+            {
+                if (TryGetIntensity(song, instrument, gameMode, out int intensity) &&
+                    (intensity < 0 || intensity >= IntensityLabels.LabelCount))
+                {
+                    nonstandardIntensities.Add(intensity);
+                }
+            }
 
-            var noPartLabel = Localize.Key(IntensityLabelNoPartKey);
+            foreach (int intensity in nonstandardIntensities)
+                ordered.Add(GetIntensityLabel(intensity));
+
+            var noPartLabel = Localize.Key(IntensityLabels.NoPartKey);
             if (counts.TryGetValue(noPartLabel, out int noPartCount) && noPartCount > 0)
                 ordered.Add(noPartLabel);
 
             return ordered;
         }
 
-        private static Dictionary<string, int> GetIntensityCounts(Instrument instrument)
+        private static Dictionary<string, int> GetIntensityCounts(Instrument instrument, GameMode? gameMode = null)
         {
             var dict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var song in SongContainer.Songs)
             {
-                var label = GetIntensityLabel(song, instrument);
+                var label = GetIntensityLabel(song, instrument, gameMode);
                 if (string.IsNullOrWhiteSpace(label))
                     continue;
 
@@ -1646,25 +1928,88 @@ namespace YARG.Menu.Filters
             return dict;
         }
 
-        private static string GetIntensityLabel(SongEntry entry, Instrument instrument)
+        private static string GetIntensityLabel(SongEntry entry, Instrument instrument, GameMode? gameMode = null)
         {
+            return TryGetIntensity(entry, instrument, gameMode, out int intensity)
+                ? GetIntensityLabel(intensity)
+                : Localize.Key(IntensityLabels.NoPartKey);
+        }
+
+        private static bool TryGetIntensity(SongEntry entry, Instrument instrument, out int intensity)
+        {
+            return TryGetIntensity(entry, instrument, null, out intensity);
+        }
+
+        private static bool TryGetIntensity(SongEntry entry, Instrument instrument, GameMode? gameMode,
+            out int intensity)
+        {
+            var drumInstruments = gameMode.HasValue
+                ? MidiDrumkitHelper.GetInstruments(gameMode.Value)
+                : null;
+            if (drumInstruments != null)
+            {
+                var preferredInstrument = MidiDrumkitHelper.GetPreferredInstrumentForSong(entry, drumInstruments);
+                if (!preferredInstrument.HasValue)
+                {
+                    intensity = default;
+                    return false;
+                }
+
+                instrument = preferredInstrument.Value;
+            }
+            else if (instrument == Instrument.EliteDrums)
+            {
+                var preferredInstrument = MidiDrumkitHelper.GetPreferredInstrumentForSong(entry);
+                if (!preferredInstrument.HasValue)
+                {
+                    intensity = default;
+                    return false;
+                }
+
+                instrument = preferredInstrument.Value;
+            }
+
+            if (instrument == Instrument.PartyVocals)
+            {
+                if (!VocalChartSelector.TryResolve(entry, VocalChartSelection.Harmonies, out var selection))
+                {
+                    intensity = default;
+                    return false;
+                }
+
+                instrument = selection.ToSourceInstrument();
+            }
+
+            if (!entry.HasInstrument(instrument))
+            {
+                intensity = default;
+                return false;
+            }
+
             var part = entry[instrument];
-            if (!part.IsActive()) return Localize.Key(IntensityLabelNoPartKey);
-
-            int intensity = part.Intensity;
-            if (intensity < 0) return Localize.Key(IntensityLabelUnknownKey);
-
-            if (intensity >= IntensityLabelKeys.Length) return GetIntensityLabelByIndex(IntensityLabelKeys.Length - 1);
-
-            return GetIntensityLabelByIndex(intensity);
+            intensity = part.Intensity;
+            return part.IsActive();
         }
 
         private static string GetIntensityLabelByIndex(int index)
         {
-            if (index < 0) return null;
-            if (index >= IntensityLabelKeys.Length) index = IntensityLabelKeys.Length - 1;
+            return IntensityLabels.GetLabelByIndex(index);
+        }
 
-            return Localize.Key(IntensityLabelKeys[index]);
+        public static string GetStandardIntensityLabel(int intensity)
+        {
+            return intensity >= 0 && intensity < IntensityLabels.LabelCount
+                ? GetIntensityLabelByIndex(intensity)
+                : null;
+        }
+
+        public static string GetIntensityLabel(int intensity)
+        {
+            if (intensity < 0)
+                return Localize.Key(IntensityLabels.UnknownKey);
+
+            return GetStandardIntensityLabel(intensity) ??
+                Localize.KeyFormat("Menu.MusicLibrary.Sort.Intensity", intensity);
         }
 #endregion
 
@@ -1813,29 +2158,37 @@ namespace YARG.Menu.Filters
         {
             if (!_ready) return;
 
+            OpenStateChanged?.Invoke(false);
+
             bool showRecommendationsChanged = _showRecommendationsOnOpen !=
                 SettingsManager.Settings.ShowRecommendedSongs.Value;
+            bool onlyShowPlayableChanged = _onlyShowPlayableOnOpen !=
+                SettingsManager.Settings.OnlyShowPlayableSongs.Value;
             // Must check before SaveFilters() so we don't overwrite the previous state
             // otherwise filter changes won't trigger a library refresh
             bool filtersChanged = HaveFiltersChanged();
             SaveFilters();
             ActiveFilterPredicate = BuildFilterPredicate();
 
+            // Remove the Filters scheme before refreshing the library. Refreshing first can
+            // push a library scheme above this one, causing this pop to remove the wrong scheme
+            // and leave controller input bound to the now-hidden Filters menu.
+            Navigator.Instance.PopScheme();
+
             var library = FindFirstObjectByType<MusicLibrary.MusicLibraryMenu>();
             if (library != null)
             {
-                library.SetSidebarDifficultiesVisible(true);
-                if (filtersChanged || showRecommendationsChanged)
-                {
-                    library.RefreshAndReselect();
-                }
+                bool refreshLibrary = filtersChanged || showRecommendationsChanged || onlyShowPlayableChanged;
+                library.RestoreAfterFilters(refreshLibrary);
             }
 
-            Navigator.Instance.PopScheme();
             _leftNavGroup.SelectionChanged -= OnSelectionChanged;
             _rightNavGroup.SelectionChanged -= OnRightSelectionChanged;
 
-            MenuManager.Instance.ReactivateCurrentMenu();
+            // Filters is an overlay, so the underlying menu normally remains active.
+            // Avoid toggling it off and back on, which exposes the shared background
+            // for a frame while this overlay is closing.
+            MenuManager.Instance.ReactivateCurrentMenu(false);
         }
 
         private bool HaveFiltersChanged()

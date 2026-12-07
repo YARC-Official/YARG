@@ -35,7 +35,8 @@ namespace YARG.Menu.Settings
             }
         }
 
-        public void SetCustomButtons(IEnumerable<CustomButton> buttons, bool localize = false, string localizationKey = "Settings.Button")
+        public void SetCustomButtons(IEnumerable<CustomButton> buttons, bool localize = false,
+            string localizationKey = "Settings.Button", Color? backgroundColor = null)
         {
             foreach (var buttonInfo in buttons)
             {
@@ -50,6 +51,12 @@ namespace YARG.Menu.Settings
                 var capture = buttonInfo.Action;
                 button.GetComponentInChildren<Button>()
                     .onClick.AddListener(() => InvokeFocusedAction(capture));
+
+                if (backgroundColor.HasValue &&
+                    button.TryGetComponent<ColoredButton>(out var coloredButton))
+                {
+                    coloredButton.SetBackgroundAndTextColor(backgroundColor.Value);
+                }
 
                 _navGroup.AddNavigatable(button.GetComponentInChildren<NavigatableUnityButton>());
             }
@@ -90,6 +97,12 @@ namespace YARG.Menu.Settings
 
         public override void Confirm()
         {
+            if (_navGroup.Count == 1)
+            {
+                _navGroup.Navigatables[0].Confirm();
+                return;
+            }
+
             var scheme = new NavigationScheme(new()
             {
                 NavigationScheme.Entry.NavigateSelect,
@@ -107,7 +120,7 @@ namespace YARG.Menu.Settings
                 _navGroup.SelectLastNavGroup();
             };
 
-            Navigator.Instance.PushScheme(scheme);
+            _ = Navigator.Instance.PushScheme(scheme);
 
             _focused = true;
             _navGroup.PushNavGroupToStack();

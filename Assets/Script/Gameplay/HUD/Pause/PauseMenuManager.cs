@@ -1,4 +1,4 @@
-﻿using Cysharp.Threading.Tasks;
+using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,12 +7,15 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Helpers.Extensions;
+using YARG.Playlists;
 using YARG.Song;
 
 namespace YARG.Gameplay.HUD
 {
     public class PauseMenuManager : GameplayBehaviour
     {
+        protected override bool DisableUntilSongStarts => false;
+
         public enum Menu
         {
             None,
@@ -138,13 +141,25 @@ namespace YARG.Gameplay.HUD
 
         public void PopAllMenus()
         {
+            if (this == null)
+            {
+                return;
+            }
+
             foreach (var menu in _openMenus)
             {
-                _menus[menu].gameObject.SetActive(false);
+                if (_menus.TryGetValue(menu, out var menuObject) && menuObject != null)
+                {
+                    menuObject.gameObject.SetActive(false);
+                }
             }
 
             _openMenus.Clear();
-            gameObject.SetActive(false);
+
+            if (this != null)
+            {
+                gameObject.SetActive(false);
+            }
         }
 
         public void Quit()
@@ -166,22 +181,21 @@ namespace YARG.Gameplay.HUD
 
         public void Skip()
         {
-            if (!GlobalVariables.State.PlayingAShow)
+            if (!Setlist.IsPlaying)
             {
                 // We should not be called in this case, so do nothing
                 return;
             }
 
-            if (GlobalVariables.State.ShowIndex >= GlobalVariables.State.ShowSongs.Count - 1)
+            if (!Setlist.TryAdvance(out var nextSong))
             {
                 // There is no next song, so again we shouldn't have been called, but we
                 // can do something this time
                 Quit();
+                return;
             }
 
-            // Go to next song in setlist
-            GlobalVariables.State.ShowIndex++;
-            GlobalVariables.State.CurrentSong = GlobalVariables.State.ShowSongs[GlobalVariables.State.ShowIndex];
+            GlobalVariables.State.SetPlaybackSong(nextSong);
             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
         }
     }

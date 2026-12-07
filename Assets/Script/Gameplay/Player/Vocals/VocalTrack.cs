@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Assertions;
 using YARG.Core;
 using YARG.Core.Chart;
+using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Gameplay.HUD;
 using YARG.Gameplay.Visuals;
@@ -17,6 +18,13 @@ namespace YARG.Gameplay.Player
 {
     public partial class VocalTrack : GameplayBehaviour
     {
+        private enum PartColorAssignment
+        {
+            None,
+            FreeHarmoniesFallback,
+            FixedPart,
+        }
+
         private struct Range
         {
             public float Min;
@@ -46,14 +54,15 @@ namespace YARG.Gameplay.Player
         }
 
         private static readonly int _alphaMultiplier = Shader.PropertyToID("AlphaMultiplier");
+        private static readonly int _laneColor1 = Shader.PropertyToID("_LaneColor1");
+        private static readonly int _laneColor2 = Shader.PropertyToID("_LaneColor2");
+        private static readonly int _laneColor3 = Shader.PropertyToID("_LaneColor3");
+        private static readonly int _laneCount = Shader.PropertyToID("_LaneCount");
 
-        // TODO: Temporary until color profiles for vocals
-        public static readonly Color[] Colors =
-        {
-            new(0f, 0.800f, 1f, 1f),
-            new(1f, 0.522f, 0f, 1f),
-            new(1f, 0.859f, 0f, 1f)
-        };
+        public Color[] Colors { get; } = new Color[3];
+        internal Instrument SourceInstrument => _originalVocalsTrack.Instrument;
+        private readonly PartColorAssignment[] _partColorAssignments = new PartColorAssignment[3];
+        private MaterialPropertyBlock _trackMaterialProperties;
 
         /// <summary>
         /// Time offset relative to 1.0 note speed
@@ -198,8 +207,108 @@ namespace YARG.Gameplay.Player
         [HideInInspector]
         public bool AllowStarPower;
 
+        /// <summary>
+        /// The original (full-song) vocals track, before any practice section clipping.
+        /// Used by systems such as <see cref="Gameplay.Player.GuidePitchManager"/> that
+        /// need access to the complete note data.
+        /// </summary>
+        public VocalsTrack OriginalVocalsTrack => _originalVocalsTrack;
+
+        /// <summary>
+        /// How far unselected harmony parts' note colors are pulled toward grey when the
+        /// practice guide pitch is enabled (0 = unchanged, 1 = fully grey).
+        /// </summary>
+        private const float UNSELECTED_DESATURATION = 1.0f;
+
+        /// <summary>
+        /// How much alpha unselected harmony parts' note colors keep when the practice guide
+        /// pitch is enabled (1 = fully opaque, 0 = invisible). Unselected elements stay faintly
+        /// visible: the talkie shaders (VocalsTalkieFade shadergraph, via VocalTalkieElement)
+        /// consume alpha and apply their own 0.2 fade, so 0.5 here renders unselected talkies
+        /// at half their normal opacity (0.5 × the talkie shader's 0.2 fade = ~10%),
+        /// still greyscale. The note
+        /// lines and glow (VocalsColorFade / VocalsGlow shadergraphs) use alpha-ignoring
+        /// shaders, so they remain visible greyscale.
+        /// </summary>
+        private const float UNSELECTED_ALPHA = 0.5f;
+
+        /// <summary>
+        /// The harmony part currently targeted by the practice-mode guide pitch, or -1 when
+        /// guide pitch is off (the default outside practice mode). While set, note visuals of
+        /// the other harmony parts render desaturated. Kept in sync by
+        /// <see cref="Gameplay.Player.GuidePitchManager"/>.
+        /// </summary>
+        public int GuidePitchPart { get; private set; } = -1;
+
+        /// <summary>
+        /// Returns the display color for a harmony part's note visuals. When the practice
+        /// guide pitch is enabled, parts other than the guide-selected part are desaturated
+        /// and dimmed so the sung part stays visually dominant: unselected talkies render
+        /// at half their normal opacity (0.5 × the talkie shader's 0.2 fade = ~10%, see
+        /// <see cref="UNSELECTED_ALPHA"/>) and stay greyscale. (The alpha only applies to
+        /// elements whose shaders use the color's alpha — currently talkies; note tubes
+        /// and glow use alpha-ignoring shaders and remain visible greyscale.)
+        /// </summary>
+        public Color GetPartColor(int harmonyPart)
+        {
+            var color = Colors[harmonyPart];
+            if (GuidePitchPart >= 0 && harmonyPart != GuidePitchPart)
+            {
+                color = Color.Lerp(color, Desaturated(color), UNSELECTED_DESATURATION);
+                color.a *= UNSELECTED_ALPHA;
+            }
+
+            return color;
+        }
+
+        private static Color Desaturated(Color color)
+        {
+            float gray = color.grayscale;
+            return new Color(gray, gray, gray, color.a);
+        }
+
+        /// <summary>
+        /// Called by <see cref="Gameplay.Player.GuidePitchManager"/> whenever the guide pitch
+        /// state changes. Re-tints note elements already on screen; elements spawned
+        /// afterwards pick the state up in their color initialization.
+        /// </summary>
+        public void SetGuidePitchPart(int part)
+        {
+            if (GuidePitchPart == part)
+            {
+                return;
+            }
+
+            GuidePitchPart = part;
+
+            foreach (var pool in _notePools)
+            {
+                foreach (var pooled in pool.AllSpawned)
+                {
+                    if (pooled is not VocalNoteElement note)
+                        continue;
+
+                    note.RefreshColor();
+                    note.UpdateLinePoints();
+                }
+            }
+
+            foreach (var pooled in _talkiePool.AllSpawned)
+            {
+                if (pooled is VocalTalkieElement talkie)
+                {
+                    talkie.RefreshColor();
+                }
+            }
+        }
+
         public float CurrentNoteWidth =>
             ((_currentTrackTop - TRACK_BOTTOM) / (_viewRange.Max - _viewRange.Min)) * NOTE_WIDTH_MULTIPLIER;
+
+        protected override void GameplayAwake()
+        {
+            _trackMaterialProperties = new MaterialPropertyBlock();
+        }
 
         private void Start()
         {
@@ -255,6 +364,16 @@ namespace YARG.Gameplay.Player
         {
             _originalVocalsTrack = vocalsTrack;
 
+            // Each lane is assigned later by the player singing that part. Start
+            // with the legacy defaults so unclaimed lanes are not affected by the
+            // profile of whichever player initialized the shared vocal track.
+            bool isHarmony = vocalsTrack.Instrument is Instrument.Harmony or Instrument.PartyVocals;
+            Array.Clear(_partColorAssignments, 0, _partColorAssignments.Length);
+            for (int i = 0; i < Colors.Length; i++)
+            {
+                Colors[i] = ColorProfile.Default.Vocals.GetPartColor(i, isHarmony).ToUnityColor();
+            }
+
             // Apply the modifiers of the primary player. All players should have the
             // same modifier(s) chosen.
             foreach (var part in _originalVocalsTrack.Parts)
@@ -305,7 +424,7 @@ namespace YARG.Gameplay.Player
 
             // Choose the correct amount of lanes
             LyricLaneCount = 1;
-            if (vocalsTrack.Instrument == Instrument.Harmony)
+            if (vocalsTrack.Instrument == Instrument.Harmony || vocalsTrack.Instrument == Instrument.PartyVocals)
             {
                 LyricLaneCount = _totalHarms switch
                 {
@@ -336,6 +455,7 @@ namespace YARG.Gameplay.Player
 
             // Set the correct track material and track top constant
             _trackRenderer.material = _trackMaterials[LyricLaneCount - 1];
+            RefreshTrackLaneColors();
             _currentTrackTop = LyricLaneCount switch
             {
                 1 => TRACK_TOP_ONE_LANE,
@@ -368,6 +488,34 @@ namespace YARG.Gameplay.Player
                 _ => throw new Exception("Unreachable.")
             };
 
+            if (SettingsManager.Settings.StaticVocalsMode.Value)
+            {
+                foreach (var heldPhraseEl in _staticLyricHoldText)
+                {
+                    heldPhraseEl.Initialize();
+                }
+
+                switch (LyricLaneCount)
+                {
+                    case 1:
+                        _staticLyricHoldText[1].gameObject.SetActive(false);
+                        _staticLyricHoldText[2].gameObject.SetActive(false);
+                        break;
+                    case 2:
+                        _staticLyricHoldText[2].gameObject.SetActive(false);
+                        _staticLyricHoldText[1].transform.localPosition =
+                            _staticLyricHoldText[2].transform.localPosition;
+                        break;
+                }
+            }
+            else
+            {
+                foreach (var heldPhraseEl in _staticLyricHoldText)
+                {
+                    heldPhraseEl.gameObject.SetActive(false);
+                }
+            }
+
             // this should never happen, yell in the logs if it does
             if (_vocalsTrack.RangeShifts.Count < 1)
             {
@@ -385,6 +533,76 @@ namespace YARG.Gameplay.Player
             PrewarmVocalPools();
 
             AllowStarPower = true;
+        }
+
+        /// <summary>
+        /// Applies a vocal player's selected color profile to the parts that player can sing.
+        /// A fixed-part singer owns their lane's color. Free Harmonies supplies profile colors
+        /// for every otherwise-unclaimed part, regardless of player initialization order.
+        /// </summary>
+        public void AssignPartColor(YargPlayer player)
+        {
+            var session = player.VocalSession;
+            if (session.SourceInstrument != SourceInstrument)
+            {
+                return;
+            }
+
+            bool isHarmony = session.SourceInstrument == Instrument.Harmony;
+            if (session.EffectiveSelection == VocalChartSelection.Harmonies)
+            {
+                bool changed = false;
+                for (int partIndex = 0; partIndex < Colors.Length; partIndex++)
+                {
+                    changed |= TryAssignPartColor(player, partIndex, isHarmony,
+                        PartColorAssignment.FreeHarmoniesFallback);
+                }
+
+                if (changed)
+                {
+                    RefreshTrackLaneColors();
+                }
+                return;
+            }
+
+            int fixedPartIndex = session.EffectiveSelection.GetHarmonyPartIndex() ?? 0;
+            if (TryAssignPartColor(player, fixedPartIndex, isHarmony, PartColorAssignment.FixedPart))
+            {
+                RefreshTrackLaneColors();
+            }
+        }
+
+        private bool TryAssignPartColor(YargPlayer player, int partIndex, bool isHarmony,
+            PartColorAssignment assignment)
+        {
+            if (partIndex < 0 || partIndex >= Colors.Length)
+            {
+                YargLogger.LogFormatWarning("Cannot assign vocal color for out-of-range part {0}.", partIndex);
+                return false;
+            }
+
+            // The first assignment at a given priority wins. A fixed-part singer may replace
+            // an earlier Free Harmonies fallback, but a fallback never replaces a fixed owner.
+            if ((int) _partColorAssignments[partIndex] >= (int) assignment)
+            {
+                return false;
+            }
+
+            Colors[partIndex] = player.ColorProfile.Vocals
+                .GetPartColor(partIndex, isHarmony)
+                .ToUnityColor();
+            _partColorAssignments[partIndex] = assignment;
+            return true;
+        }
+
+        private void RefreshTrackLaneColors()
+        {
+            _trackRenderer.GetPropertyBlock(_trackMaterialProperties);
+            _trackMaterialProperties.SetColor(_laneColor1, Colors[0]);
+            _trackMaterialProperties.SetColor(_laneColor2, Colors[1]);
+            _trackMaterialProperties.SetColor(_laneColor3, Colors[2]);
+            _trackMaterialProperties.SetFloat(_laneCount, LyricLaneCount);
+            _trackRenderer.SetPropertyBlock(_trackMaterialProperties);
         }
 
         public VocalsPlayer CreatePlayer()
@@ -565,6 +783,7 @@ namespace YARG.Gameplay.Player
                 _highestEnqueuedPhrasePairIndices[i] = -1;
                 _rightEdges[i] = DEFAULT_STATIC_LYRICS_RIGHT_EDGE;
                 _noMoreStaticPhrases[i] = false;
+                _staticLyricHoldText[i].Reset();
             }
 
 
@@ -681,158 +900,16 @@ namespace YARG.Gameplay.Player
             {
                 // In 3-lane mode, each lane gets its own tracker with no merging.
                 // In 2-lane mode, HARM1 still gets its own tracker with no merging.
-                return new StaticPhraseTracker(GetVocalPhrasePairs(parts[index], null));
+                return new StaticPhraseTracker(parts[index].StaticLyricPhrases);
             }
 
             return index switch
             {
                 // In 2-lane mode, HARM2 gets HARM3 as a merged part.
-                1 => new StaticPhraseTracker(GetVocalPhrasePairs(parts[index],
-                    index + 1 < parts.Count ? parts[index + 1] : null)),
+                1 => new StaticPhraseTracker(parts[1].MergedStaticLyricPhrases),
                 // HARM3 is handled by HARM2 in 2-lane mode.
                 _ => null
             };
         }
-
-        // Necessary for combining HARM2 and HARM3 in two-lane view
-#nullable enable
-        public struct VocalPhrasePair
-        {
-            public double Tick;
-            public double Time;
-
-            // In three-lane view, this is always populated
-            // In two-lane view, the HARM2 tracker might have some VocalPhrasePairs where this is null but mergedPhrase is not (for phrases that include
-            // HARM3 but not HARM2). Still always populated for HARM1
-            public VocalsPhrase? MainPhrase;
-
-            // In three-lane view, this is always null
-            // In two-lane view, this is populated with HARM3's phrases. When HARM2 and HARM3 share a phrase, both fields are populated. Still always null
-            // for HARM1
-            public VocalsPhrase? MergedPhrase;
-
-            public VocalPhrasePair(VocalsPhrase? mainPhrase, VocalsPhrase? mergedPhrase)
-            {
-                MainPhrase = mainPhrase;
-                MergedPhrase = mergedPhrase;
-
-                if (mainPhrase is not null)
-                {
-                    Tick = mainPhrase.Tick;
-                    Time = mainPhrase.Time;
-                }
-                else if (mergedPhrase is not null)
-                {
-                    Tick = mergedPhrase.Tick;
-                    Time = mergedPhrase.Time;
-                }
-                else
-                {
-                    throw new InvalidOperationException("Tried to create VocalPhrasePair with two null phrases");
-                }
-            }
-
-            // Percussion is only valid on Solo Vocals and HARM1, so the merged phrase can be assumed false
-            public readonly bool IsPercussion => MainPhrase?.IsPercussion ?? false;
-
-            public readonly bool IsStarPower => MainPhrase?.IsStarPower ?? MergedPhrase!.IsStarPower;
-
-            public readonly bool HasNotes => HasNotesInPhrase(MainPhrase) || HasNotesInPhrase(MergedPhrase);
-
-            public double Duration => GetLastNoteTotalEndTime() - GetFirstNoteStartTime();
-
-            public double GetFirstNoteStartTime()
-            {
-                if (!HasNotes)
-                {
-                    return Time;
-                }
-
-                if (!HasNotesInPhrase(MergedPhrase))
-                {
-                    return MainPhrase!.PhraseParentNote.Time;
-                }
-
-                if (!HasNotesInPhrase(MainPhrase))
-                {
-                    return MergedPhrase!.PhraseParentNote.Time;
-                }
-
-                return Math.Min(MainPhrase!.PhraseParentNote.Time, MergedPhrase!.PhraseParentNote.Time);
-            }
-
-            public double GetLastNoteTotalEndTime()
-            {
-                if (!HasNotes)
-                {
-                    return Time;
-                }
-
-                if (!HasNotesInPhrase(MergedPhrase))
-                {
-                    return MainPhrase!.PhraseParentNote.ChildNotes[^1].TotalTimeEnd;
-                }
-
-                if (!HasNotesInPhrase(MainPhrase))
-                {
-                    return MergedPhrase!.PhraseParentNote.ChildNotes[^1].TotalTimeEnd;
-                }
-
-                return Math.Max(MainPhrase!.PhraseParentNote.ChildNotes[^1].TotalTimeEnd,
-                    MergedPhrase!.PhraseParentNote.ChildNotes[^1].TotalTimeEnd);
-            }
-
-            private static bool HasNotesInPhrase(VocalsPhrase? phrase)
-            {
-                return phrase?.PhraseParentNote.ChildNotes.Count > 0;
-            }
-        }
-
-        private List<VocalPhrasePair> GetVocalPhrasePairs(VocalsPart mainPart, VocalsPart? mergedPart)
-        {
-            var phrasePairs = new List<VocalPhrasePair>();
-
-            if (mergedPart is null)
-            {
-                foreach (var phrase in mainPart.StaticLyricPhrases)
-                {
-                    phrasePairs.Add(new(phrase, null));
-                }
-            }
-            else
-            {
-                var mergedPhraseIdx = 0;
-
-                foreach (var mainPhrase in mainPart.StaticLyricPhrases)
-                {
-                    // Capture any HARM3-only phrases that happened since last time
-                    while (mergedPhraseIdx < mergedPart.StaticLyricPhrases.Count && mergedPart.StaticLyricPhrases[mergedPhraseIdx].Tick < mainPhrase.Tick)
-                    {
-                        phrasePairs.Add(new(null, mergedPart.StaticLyricPhrases[mergedPhraseIdx++]));
-                    }
-
-                    // Capture HARM2+3 phrase
-                    if (mergedPhraseIdx < mergedPart.StaticLyricPhrases.Count && mergedPart.StaticLyricPhrases[mergedPhraseIdx].Tick == mainPhrase.Tick)
-                    {
-                        phrasePairs.Add(new(mainPhrase, mergedPart.StaticLyricPhrases[mergedPhraseIdx++]));
-                    }
-
-                    // Capture HARM2-only phrase
-                    else
-                    {
-                        phrasePairs.Add(new(mainPhrase, null));
-                    }
-                }
-
-                // Capture any remaining HARM3-only phrases after the last HARM2 phrase
-                while (mergedPhraseIdx < mergedPart.StaticLyricPhrases.Count)
-                {
-                    phrasePairs.Add(new(null, mergedPart.StaticLyricPhrases[mergedPhraseIdx++]));
-                }
-            }
-
-            return phrasePairs;
-        }
-#nullable disable
     }
 }

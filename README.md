@@ -18,7 +18,7 @@
   <a href="https://twitter.com/YARGGame">
     <img src="./Images/Socials/Twitter.png" width="38px" height="38px" alt="Twitter">
   </a>
-  <a href="https://bsky.app/yarg.in">
+  <a href="https://bsky.app/profile/yarg.in">
     <img src="./Images/Socials/Bsky.png" height="38px" width="38px" alt="Bsky">
   </a>
   <a href="https://instagram.com/yarg.game">
@@ -52,11 +52,12 @@ YARG (a.k.a. Yet Another Rhythm Game) is a free, open-source, plastic guitar gam
 - [📥 Downloading and Playing](#-downloading-and-playing)
   - [YARC Launcher (All Platforms)](#yarc-launcher-all-platforms)
   - [Linux](#linux)
+- [📖 Localization](#-localization)
 - [🔨 Building/Contributing](#-buildingcontributing)
   - [Setup Instructions](#setup-instructions)
   - [Unity YAML Merge Tool](#unity-yaml-merge-tool)
-- [✍️ Contributing and Credits](#️-contributing-and-credits)
-- [🛡️ License](#️-license)
+- [✍️ Contributing and Credits](#-contributing-and-credits)
+- [🛡️ License](#-license)
 - [🧰 External Licenses](#-external-licenses)
 - [📦 External Assets and Libraries](#-external-assets-and-libraries)
 - [💸 Donate](#-donate)
@@ -108,6 +109,9 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0719", MODE="0666"
 Xbox One instruments (such as the Mad Catz Rock Band 4 guitars and drumkit, or the PDP Riffmaster) are not
 HID devices, and require the [xone](https://github.com/dlundqvist/xone) kernel driver. These are exposed as
 regular joystick devices and should work without any additional udev rules.
+
+## 📖 Localization
+If you would like to help translate YARG into your language, please check out our Crowdin page [here](https://crowdin.com/project/yarglocalization)! You can also join our Discord server to discuss translations with other contributors.
 
 ## 🔨 Building/Contributing
 
@@ -181,7 +185,7 @@ Resolving conflicts:
 
 ## ✍️ Contributing and Credits
 
-If you want to contribute, please feel free! It's recommended you join [our Discord](https://discord.gg/sqpu4R552r) so we can provide feedback quickly.
+If you want to contribute, please feel free! It's recommended you join [our Discord](https://discord.gg/sqpu4R552r) so we can provide feedback quickly. Please also read our [contribution guidelines](CONTRIBUTING.md) for more information.
 
 In order to get your name added to the YARG credits, you need to first contribute to any of the following:
 * YARG
@@ -200,16 +204,16 @@ YARG is licensed under the [GNU Lesser General Public License v3.0](https://www.
 
 Some libraries/assets are **packaged** with the source code have licenses that must be included.
 
-| Library | License |
+| Library                                                                                                                                                                                                                                                                                                                                              | License                                                                               |
 | --- | --- |
 | [NuGet for Unity](https://github.com/GlitchEnzo/NuGetForUnity) | [MIT](https://github.com/GlitchEnzo/NuGetForUnity/blob/master/LICENSE)
 | [Unity Standalone File Browser](https://github.com/gkngkc/UnityStandaloneFileBrowser) | [MIT](https://github.com/gkngkc/UnityStandaloneFileBrowser/blob/master/LICENSE.txt)
 | [Discord GameSDK](https://discord.com/developers/docs/game-sdk/sdk-starter-guide) | Licenseless
 | [Lucide](https://lucide.dev/) | [ISC](https://lucide.dev/license)
-| [Unbounded](https://fonts.google.com/specimen/Unbounded), [Barlow](https://fonts.google.com/specimen/Barlow), [Noto Sans Japanese](https://fonts.google.com/noto/specimen/Noto+Sans+JP) and [Red Hat Display](https://fonts.google.com/specimen/Red+Hat+Display) | [Open Font License](https://scripts.sil.org/cms/scripts/page.php?site_id=nrsi&id=OFL)
+| [Unbounded](https://fonts.google.com/specimen/Unbounded), [Barlow](https://fonts.google.com/specimen/Barlow), [Noto Sans Japanese](https://fonts.google.com/noto/specimen/Noto+Sans+JP), [Red Hat Display](https://fonts.google.com/specimen/Red+Hat+Display), and [Noto Sans Symbols 2](https://fonts.google.com/noto/specimen/Noto+Sans+Symbols+2) | [Open Font License](https://scripts.sil.org/cms/scripts/page.php?site_id=nrsi&id=OFL)
 | [PolyHaven](https://polyhaven.com/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
 | [BASS](https://www.un4seen.com/) | [Proprietary](https://www.un4seen.com/) (free for non-commercial use)
-| [Haukcode.sACN](https://github.com/HakanL/Haukcode.sACN) | [MIT](https://github.com/HakanL/Haukcode.sACN/blob/master/LICENSE) |
+| [Haukcode.sACN](https://github.com/HakanL/Haukcode.sACN)                                                                                                                                                                                                                                                                                             | [MIT](https://github.com/HakanL/Haukcode.sACN/blob/master/LICENSE)                    |
 | [aperitif chatter.wav by soundslikewillem](https://freesound.org/s/449550/)|[Attribution NonCommercial 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
 | [Crowd after Encore.wav by soundslikewillem](https://freesound.org/s/193064/)|[Attribution NonCommercial 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
 
@@ -219,7 +223,7 @@ Please note that other libraries are **not** directly packaged within the source
 
 These are assets that are installed by NuGet, Unity's packaged manager, or via a Git submodule. These have varying licenses, but can all be downloaded/accessed by the links given.
 
-| Link | Type | Use |
+| Link                                                                                    | Type      | Use                                                     |
 | --- | --- | --- |
 | [YARG.Core](https://github.com/YARC-Official/YARG.Core) | Library | Provides most of YARG's backend (engine, replays, etc.)
 | [PlasticBand](https://github.com/TheNathannator/PlasticBand) | Reference | Controller Support Info

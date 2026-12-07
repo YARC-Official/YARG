@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
@@ -14,6 +14,9 @@ namespace YARG.Gameplay.HUD
 
         [SerializeField]
         private TextMeshProUGUI _text;
+
+        [SerializeField]
+        private RectTransform _vocalHudParent;
 
         private void Start()
         {
@@ -58,6 +61,33 @@ namespace YARG.Gameplay.HUD
             }
 
             _text.text = finalText;
+            PlaceBelowVocalBanners();
+        }
+
+        private void PlaceBelowVocalBanners()
+        {
+            if (_vocalHudParent.childCount == 0)
+                return;
+
+            Canvas.ForceUpdateCanvases();
+            _text.ForceMeshUpdate();
+            var rect = _text.rectTransform;
+            var textBounds = _text.textBounds;
+            float offset = 0f;
+            foreach (var banner in _vocalHudParent.GetComponentsInChildren<PlayerNameDisplay>())
+            {
+                if (!banner.ShowsVocalNeedles)
+                    continue;
+
+                var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(rect, banner.transform);
+                if (textBounds.max.x > bounds.min.x && textBounds.min.x < bounds.max.x &&
+                    textBounds.min.y < bounds.max.y)
+                {
+                    offset = Mathf.Min(offset, bounds.min.y - 8f - textBounds.max.y);
+                }
+            }
+
+            rect.anchoredPosition += Vector2.up * offset;
         }
 
         private IEnumerator FadeCoroutine()
@@ -68,7 +98,12 @@ namespace YARG.Gameplay.HUD
             yield return new WaitForSeconds(10f);
 
             // Then fade to 0 in a second
-            yield return _canvasGroup.DOFade(0f, 1f).WaitForCompletion();
+            yield return _canvasGroup.DOFade(0f, 1f).SetLink(gameObject).WaitForCompletion();
+        }
+
+        private void OnDisable()
+        {
+            _canvasGroup.DOKill();
         }
 
         private static string AddAlphaReset(string text, string alpha)

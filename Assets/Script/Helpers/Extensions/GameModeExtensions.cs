@@ -13,7 +13,7 @@ namespace YARG.Helpers.Extensions
             return instrument switch
             {
                 GameMode.FiveFretGuitar => "guitar",
-                GameMode.SixFretGuitar  => "guitar",
+                GameMode.SixFretGuitar  => "guitar6",
 
                 GameMode.FourLaneDrums  => "drums",
                 GameMode.FiveLaneDrums  => "ghDrums",
@@ -23,6 +23,7 @@ namespace YARG.Helpers.Extensions
                 GameMode.ProKeys        => "realKeys",
 
                 GameMode.Vocals         => "vocals",
+                GameMode.PartyVocals    => "vocals",
 
                 // GameMode.Dj          => "dj",
 
@@ -40,15 +41,17 @@ namespace YARG.Helpers.Extensions
             List<(string setting, string? overrideText)> unconditionallyValidInAllModes = new()
             {
                 (ProfileSettingStrings.INSTRUMENT_SELECT, null),
+                (ProfileSettingStrings.CONTROLLERS, null),
                 (ProfileSettingStrings.ENGINE_PRESET, null),
+                (ProfileSettingStrings.COLOR_PROFILE_SELECT, null),
                 (ProfileSettingStrings.ROCK_METER_PRESET, null),
                 (ProfileSettingStrings.INPUT_CALIBRATION, null),
+                (ProfileSettingStrings.MENU_CONTROL, null),
             };
 
             List<(string setting, string? overrideText)> unconditionallyValidInAllModesExceptVocals = new()
             {
                 (ProfileSettingStrings.THEME_SELECT, null),
-                (ProfileSettingStrings.COLOR_PROFILE_SELECT, null),
                 (ProfileSettingStrings.CAMERA_PRESET, null),
                 (ProfileSettingStrings.HIGHWAY_PRESET, null),
                 (ProfileSettingStrings.INPUT_CALIBRATION, null),
@@ -61,6 +64,7 @@ namespace YARG.Helpers.Extensions
                 {
                     (ProfileSettingStrings.LEFTY_FLIP, null),
                     (ProfileSettingStrings.RANGE_DISABLE, "RANGE SHIFT MARKERS"),
+                    (ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE, "DEDICATED OPEN NOTE LANE"),
                 },
                 GameMode.EliteDrums => new()
                 {
@@ -88,19 +92,22 @@ namespace YARG.Helpers.Extensions
                 GameMode.SixFretGuitar => new()
                 {
                     (ProfileSettingStrings.LEFTY_FLIP, null),
-                    (ProfileSettingStrings.RANGE_DISABLE, "5-LANE RANGE SHIFT MARKERS"),
                 },
                 GameMode.ProKeys => new()
                 {
                     (ProfileSettingStrings.RANGE_DISABLE, "5-LANE RANGE SHIFT MARKERS"),
                     (ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE, "DEDICATED OPEN NOTE LANE"),
                 },
+                GameMode.Vocals or GameMode.PartyVocals => new()
+                {
+                    (ProfileSettingStrings.MICROPHONES, null)
+                },
                 _ => new()
             };
 
             var possibleOptions = unconditionallyValidInAllModes;
 
-            if (gameMode is not GameMode.Vocals)
+            if (gameMode is not (GameMode.Vocals or GameMode.PartyVocals))
             {
                 possibleOptions.AddRange(unconditionallyValidInAllModesExceptVocals);
             }
@@ -144,6 +151,17 @@ namespace YARG.Helpers.Extensions
 
             return conditionalSettings;
         }
-        #nullable disable
+#nullable disable
+
+        public static bool HasLeftyNames(this GameMode gameMode)
+        {
+            return gameMode is GameMode.FiveFretGuitar or GameMode.SixFretGuitar or GameMode.FourLaneDrums or GameMode.EliteDrums;
+        }
+
+        public static bool IsQuickBindable(this GameMode gameMode)
+        {
+            return gameMode is GameMode.FourLaneDrums or GameMode.ProKeys or
+                    GameMode.FiveLaneDrums or GameMode.EliteDrums;
+        }
     }
 }

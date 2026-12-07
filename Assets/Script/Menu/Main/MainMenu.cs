@@ -11,10 +11,21 @@ namespace YARG.Menu.Main
 {
     public class MainMenu : MonoBehaviour
     {
+        private const float SOCIALS_OVERSHELL_OFFSET = 30f;
+
         private static bool _antiPiracyDialogShown;
 
         [SerializeField]
         private TextMeshProUGUI _versionText;
+        [SerializeField]
+        private RectTransform _socials;
+
+        private float _socialsBaseY;
+
+        private void Awake()
+        {
+            _socialsBaseY = _socials.anchoredPosition.y;
+        }
 
         private void Start()
         {
@@ -44,18 +55,42 @@ namespace YARG.Menu.Main
         private void OnEnable()
         {
             // Set navigation scheme
-            Navigator.Instance.PushScheme(new NavigationScheme(new()
+            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
                 NavigationScheme.Entry.NavigateSelect,
                 NavigationScheme.Entry.NavigateUp,
                 NavigationScheme.Entry.NavigateDown,
                 new NavigationScheme.Entry(MenuAction.Select, "Menu.Main.GoToCurrentlyPlaying", CurrentlyPlaying)
             }, true));
+
+            SettingsManager.Settings.ShowOvershell.OnChange += OnOvershellSettingChanged;
+            PlaceSocials();
         }
 
         private void OnDisable()
         {
+            SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
             Navigator.Instance?.PopScheme();
+        }
+
+        private void OnOvershellSettingChanged(OvershellMode _)
+        {
+            PlaceSocials();
+        }
+
+        /// <summary>
+        /// Raises the social links above the overshell join strip while the overshell is shown,
+        /// otherwise keeps them just above the nav bar.
+        /// </summary>
+        private void PlaceSocials()
+        {
+            float y = _socialsBaseY;
+            if (MenuManager.IsOvershellEverywhere)
+            {
+                y += SOCIALS_OVERSHELL_OFFSET;
+            }
+
+            _socials.anchoredPosition = new Vector2(_socials.anchoredPosition.x, y);
         }
 
         public void CurrentlyPlaying()
@@ -73,13 +108,9 @@ namespace YARG.Menu.Main
             menu.gameObject.SetActive(true);
         }
 
-        public void Practice()
+        public void GameModes()
         {
-            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary, false);
-
-            MusicLibraryMenu.LibraryMode = MusicLibraryMode.Practice;
-
-            menu.gameObject.SetActive(true);
+            MenuManager.Instance.PushMenu(MenuManager.Menu.GameModes);
         }
 
         public void Profiles()
@@ -87,9 +118,9 @@ namespace YARG.Menu.Main
             MenuManager.Instance.PushMenu(MenuManager.Menu.ProfileList);
         }
 
-        public void Replays()
+        public void Content()
         {
-            MenuManager.Instance.PushMenu(MenuManager.Menu.History);
+            MenuManager.Instance.PushMenu(MenuManager.Menu.Content);
         }
 
         public void Credits()

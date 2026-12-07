@@ -1,12 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
-using DG.Tweening;
+using UniGLTF.SpringBoneJobs.Blittables;
 using UnityEngine;
 using UniVRM10;
 using YARG.Core.Chart;
-using YARG.Core.Logging;
+using YARG.Helpers;
+using YARG.Song;
 using LipsyncType = YARG.Core.Chart.LipsyncEvent.LipsyncType;
-using YARG.Gameplay;
 using YARG.Venue.VenueCamera;
 
 namespace YARG.Venue.Characters
@@ -15,6 +15,10 @@ namespace YARG.Venue.Characters
     {
         private Vrm10RuntimeExpression _expression;
         private List<LipsyncEvent>     _lipsyncEvents;
+        private int                    _lipsyncIndex;
+        private List<PerformerEvent>   _singalongEvents;
+        private int                    _singalongEventIndex;
+        private bool                   _hasLipsyncAssigned;
 
         private ExpressionKey _browAggressive;
         private ExpressionKey _browDown;
@@ -23,7 +27,7 @@ namespace YARG.Venue.Characters
 
         private readonly Dictionary<string, ExpressionKey> _customExpressions = new();
 
-        private int _lipsyncIndex;
+
 
         [Header("Lipsync Settings")]
         [SerializeField]
@@ -35,11 +39,19 @@ namespace YARG.Venue.Characters
         [SerializeField]
         [Tooltip("Set to true if you want to use custom animations instead of the default ones.")]
         public bool UseCustomAnimations;
+        [SerializeField]
+        [Tooltip("Set to true if you want animations to be retriggered on camera cuts.\nUseful if you have a tree of random animations.")]
+        private bool _retriggerAnimationOnCameraCut;
+        [SerializeField]
+        [Tooltip("Genre-specific custom animations")]
+        private GenreAnimationMap _genreSpecificAnimations;
 
-        private ExpressionKey _lipsyncKey;
-        private bool          _hasVrmInstance;
+        private ExpressionKey       _lipsyncKey;
+        private bool                _hasVrmInstance;
+        private BlittableModelLevel _modelLevels;
 
         private Vector3 _initialPosition;
+        private Quaternion _initialRotation;
 
         // For checking visibility
         private MeshRenderer _visibilityRenderer;
@@ -54,48 +66,63 @@ namespace YARG.Venue.Characters
 
         private bool HasLipsyncEvents => _lipsyncEvents != null && _lipsyncEvents.Count > 0;
 
-        public int ActionsPerAnimationCycle
-        {
-            get => _actionsPerAnimationCycle;
-            set => _actionsPerAnimationCycle = value;
-        }
-
-        public int FramesToFirstHit
-        {
-            get => _framesToFirstHit;
-            set => _framesToFirstHit = value;
-        }
-
         private CameraManager _cameraManager;
 
-        public override void Initialize(CharacterManager characterManager = null)
+        private bool _isCustomCharacter;
+
+        public override void Initialize(CharacterManager characterManager = null, bool isCustom = false)
         {
             _initialPosition = transform.position;
+            _initialRotation = transform.rotation;
 
             // Find camera manager
             _cameraManager = FindFirstObjectByType<CameraManager>();
+            // Subscribe to camera cut event
+            if (_cameraManager != null)
+            {
+                _cameraManager.OnCameraCut += OnCameraCut;
+            }
 
-            SetupBoundsCheck();
+            _isCustomCharacter = isCustom;
 
             _lipsyncKey = GetExpressionKey(_expressionKey);
             _characterManager = characterManager;
             VrmInstance = GetComponent<Vrm10Instance>();
             _hasVrmInstance = VrmInstance != null;
-            _expression = VrmInstance.Runtime.Expression;
+            _modelLevels = new BlittableModelLevel();
+            _lipsyncEvents = new List<LipsyncEvent>();
+            _singalongEvents = new List<PerformerEvent>();
 
-            if (_characterManager != null)
+            if (_hasVrmInstance)
             {
-                _lipsyncEvents = _characterManager.LipsyncEvents;
+                _expression = VrmInstance.Runtime.Expression;
+
+                var clips = VrmInstance.Vrm.Expression.CustomClips;
+
+                foreach (var clip in clips)
+                {
+                    _customExpressions[clip.name] = VrmInstance.Vrm.Expression.CreateKey(clip);
+                }
             }
 
-            var clips = VrmInstance.Vrm.Expression.CustomClips;
+            base.Initialize(characterManager, isCustom);
 
-            foreach (var clip in clips)
-            {
-                _customExpressions[clip.name] = VrmInstance.Vrm.Expression.CreateKey(clip);
-            }
+            _rngHash = Animator.StringToHash("RNG");
+            HasRng = _intHashes.Contains(_rngHash);
+        }
 
-            base.Initialize(characterManager);
+        public void InitializeLipsync(List<LipsyncEvent> lipsyncEvents, List<PerformerEvent> singalongEvents)
+        {
+            _lipsyncEvents = lipsyncEvents;
+            _singalongEvents = singalongEvents;
+            _singalongEventIndex = 0;
+            _lipsyncIndex = 0;
+            _hasLipsyncAssigned = true;
+        }
+
+        public GenreAnimationMap GetGenreSpecificAnimations()
+        {
+            return _genreSpecificAnimations;
         }
 
         protected override void Update()
@@ -105,34 +132,39 @@ namespace YARG.Venue.Characters
                 ProcessLipsync(_characterManager.SongTime);
             }
 
-            base.Update();
-        }
-
-        private void LateUpdate()
-        {
-            if (!Application.isPlaying)
+            if (HasRng)
             {
-                return;
+                //end is max exclusive intended range is 1-100
+                var random = UnityEngine.Random.Range(1, 101);
+                _animator.SetInteger(_rngHash, random);
+                CurrentRng = random;
             }
 
-            UpdateBounds();
+            base.Update();
         }
 
         private void ProcessLipsync(double time)
         {
-            // We may have initialized too early, so we need to protect against null reference and hope it fixes itself later
-            if (_characterManager.LipsyncEvents == null)
+            if (!_hasLipsyncAssigned)
             {
                 return;
             }
 
-            while (_lipsyncIndex < _characterManager.LipsyncEvents.Count && _characterManager.LipsyncEvents[_lipsyncIndex].Time <= time)
+            bool shouldSing = _singalongEvents.Count == 0 || (_singalongEventIndex < _singalongEvents.Count && _singalongEvents[_singalongEventIndex].Time <= time && time <= _singalongEvents[_singalongEventIndex].TimeEnd);
+            while (_lipsyncIndex < _lipsyncEvents.Count && _lipsyncEvents[_lipsyncIndex].Time <= time)
             {
-                var lipsyncEvent = _characterManager.LipsyncEvents[_lipsyncIndex];
-
-                SetExpression(lipsyncEvent);
-
+                var lipsyncEvent = _lipsyncEvents[_lipsyncIndex];
+                if (shouldSing)
+                {
+                    SetExpression(lipsyncEvent);
+                }
                 _lipsyncIndex++;
+            }
+
+            while (_singalongEventIndex < _singalongEvents.Count && _singalongEvents[_singalongEventIndex].TimeEnd <= time)
+            {
+                _singalongEventIndex++;
+                ResetExpressions();
             }
         }
 
@@ -153,183 +185,74 @@ namespace YARG.Venue.Characters
             if (TryGetExpressionKey(lipsyncEvent.Type.ToString(), out key))
             {
                 _expression.SetWeight(key, lipsyncEvent.Value);
+                return;
             }
+
+            _expression.SetWeight(_lipsyncKey, lipsyncEvent.Value);
         }
 
-        public override void OnNote<T>(Note<T> note)
+        private void ResetExpressions()
         {
-            // If _useFullLipsync is set, we don't use the default expression or the note-based trigger
-            // ...unless the chart doesn't have lipsync events
-            if (!_hasVrmInstance || (_useFullLipsync && HasLipsyncEvents))
+            if (!_hasVrmInstance)
             {
                 return;
             }
 
-            if (note is VocalNote vocalNote)
+            foreach (var key in _customExpressions.Values)
             {
-                // Animate in/out of expression for animLength time
-                float animLength = (float) vocalNote.TotalTimeLength * 0.1f;
-                float offDelay = (float) vocalNote.TotalTimeLength * 0.9f;
-
-                var currentWeight = _expression.GetWeight(_lipsyncKey);
-                DOVirtual.Float(currentWeight, 1f, animLength, x => _expression.SetWeight(_lipsyncKey, x))
-                    .SetAutoKill(true);
-                DOVirtual.DelayedCall(offDelay, () => ExpressionOff(_lipsyncKey, animLength));
+                _expression.SetWeight(key, 0f);
             }
+            _expression.SetWeight(_lipsyncKey, 0f);
         }
 
-        private void ExpressionOff(ExpressionKey key, float length)
+        public void SetWind(Vector3 wind)
         {
-            if (length > 0)
+            if (!_hasVrmInstance)
             {
-                DOVirtual.Float(_expression.GetWeight(key), 0f, length, x => _expression.SetWeight(key, x)).SetAutoKill(true);
                 return;
             }
 
-            _expression.SetWeight(key, 0f);
+            //update external force
+            _modelLevels = new BlittableModelLevel(externalForce: wind,
+                stopSpringBoneWriteback: _modelLevels.StopSpringBoneWriteback,
+                supportsScalingAtRuntime: _modelLevels.SupportsScalingAtRuntime);
+            //push model level changes to VRM runtime
+            VrmInstance.Runtime.SpringBone.SetModelLevel(VrmInstance.transform, _modelLevels);
         }
 
-        private void SetupBoundsCheck()
+        public void SetSpringPause(bool paused)
         {
-            if (_visibilityRenderer != null)
+            if (!_hasVrmInstance)
             {
                 return;
             }
-
-            SetupBoundsCheckResources();
-
-            var boundsObject = new GameObject("Bounds Checker");
-            boundsObject.transform.SetParent(transform, false);
-            boundsObject.AddComponent<VisibilityForwarder>().Initialize(this);
-            boundsObject.layer = LayerMask.NameToLayer("Venue");
-
-            _visibilityRenderer = boundsObject.AddComponent<MeshRenderer>();
-            _visibilityFilter = boundsObject.AddComponent<MeshFilter>();
-
-            _visibilityFilter.sharedMesh = _unitCubeMesh;
-            _visibilityRenderer.sharedMaterial = _invisibleMaterial;
-            _visibilityRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _visibilityRenderer.receiveShadows = false;
-            _visibilityRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-            _visibilityRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            _visibilityRenderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
-
-            _visibilityRenderer.transform.localPosition = Vector3.zero;
-            _visibilityRenderer.transform.localRotation = Quaternion.identity;
-            _visibilityRenderer.transform.localScale = Vector3.one;
-
-            _wasVisible = false;
-            _hasBounds = false;
-            _visibilityBounds = default;
+            //set spring bone paused state
+            _modelLevels = new BlittableModelLevel(externalForce: _modelLevels.ExternalForce,
+                stopSpringBoneWriteback: paused,
+                supportsScalingAtRuntime: _modelLevels.SupportsScalingAtRuntime);
+            //push model level changes to VRM runtime
+            VrmInstance.Runtime.SpringBone.SetModelLevel(VrmInstance.transform, _modelLevels);
         }
 
-        private static void SetupBoundsCheckResources()
+        private void OnCameraCut()
         {
-            if (_unitCubeMesh == null)
+            // keep spring bones from flailing when we move the character
+            SetSpringPause(true);
+
+            // Trigger default animation from controller (so we don't end up with the character floating or something)
+            ResetGenericTriggers();
+
+            // Reset x and z pos to initial
+            transform.position = _initialPosition;
+            transform.rotation = _initialRotation;
+
+            // Retrigger current animation state
+            if (_retriggerAnimationOnCameraCut)
             {
-                var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                _unitCubeMesh = tmp.GetComponent<MeshFilter>().mesh;
-                Destroy(tmp);
+                SetTrigger(CurrentGenericState);
             }
 
-            if (_invisibleMaterial == null)
-            {
-                _invisibleMaterial = new Material(Shader.Find("Shader Graphs/LitFadeTransparent")) { color = Color.clear };
-            }
-        }
-
-        private void UpdateBounds()
-        {
-            if (_visibilityRenderer == null)
-            {
-                return;
-            }
-
-            var renderers = GetComponentsInChildren<Renderer>(false);
-
-            bool hasAny = false;
-            Bounds worldBounds = default;
-
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                var r = renderers[i];
-                if (r == null || r == _visibilityRenderer)
-                {
-                    continue;
-                }
-
-                if (!hasAny)
-                {
-                    worldBounds = r.bounds;
-                    hasAny = true;
-                }
-                else
-                {
-                    worldBounds.Encapsulate(r.bounds);
-                }
-            }
-
-            _hasBounds = hasAny;
-            _visibilityBounds = worldBounds;
-
-            if (hasAny)
-            {
-                _visibilityRenderer.transform.position = worldBounds.center;
-                _visibilityRenderer.transform.rotation = Quaternion.identity;
-                _visibilityRenderer.transform.localScale = worldBounds.size;
-            }
-        }
-
-        private void OnBecameVisible()
-        {
-            if (!Application.isPlaying)
-            {
-                return;
-            }
-
-            _wasVisible = true;
-        }
-
-        private void OnBecameInvisible()
-        {
-            if (!Application.isPlaying)
-            {
-                return;
-            }
-
-            if (!_wasVisible)
-            {
-                return;
-            }
-
-            _wasVisible = false;
-
-            if (!_hasBounds)
-            {
-                return;
-            }
-
-            var cam = _cameraManager?.CurrentCamera;
-            if (cam == null)
-            {
-                return;
-            }
-
-            Vector3 destination = new Vector3(_initialPosition.x, transform.position.y, _initialPosition.z);
-
-            if (WouldBeVisible(cam, _visibilityBounds))
-            {
-                return;
-            }
-
-            // Reset X and Z pos to their initial values
-            transform.position = destination;
-        }
-
-        private static bool WouldBeVisible(Camera cam, Bounds bounds)
-        {
-            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
-            return GeometryUtility.TestPlanesAABB(planes, bounds);
+            SetSpringPause(false);
         }
 
         private static bool IsMouthShape(LipsyncType type)
@@ -425,24 +348,16 @@ namespace YARG.Venue.Characters
             return false;
         }
 
-        private sealed class VisibilityForwarder : MonoBehaviour
+        protected override void OnDestroy()
         {
-            private VRMCharacter _owner;
+            base.OnDestroy();
 
-            public void Initialize(VRMCharacter owner)
+            if (_cameraManager == null)
             {
-                _owner = owner;
+                return;
             }
 
-            private void OnBecameVisible()
-            {
-                _owner?.OnBecameVisible();
-            }
-
-            private void OnBecameInvisible()
-            {
-                _owner?.OnBecameInvisible();
-            }
+            _cameraManager.OnCameraCut -= OnCameraCut;
         }
     }
 }

@@ -1,4 +1,7 @@
-﻿using System.Collections;
+// pattern: Imperative Shell
+using System.Collections;
+using System.Collections.Generic;
+using YARG.Core.Engine.Vocals;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
@@ -7,12 +10,16 @@ using YARG.Core.Game;
 using YARG.Helpers.Extensions;
 using YARG.Helpers.UI;
 using YARG.Localization;
+using YARG.Playback;
 using YARG.Player;
+using YARG.Settings;
 
 namespace YARG.Gameplay.HUD
 {
     public class VocalsPlayerHUD : GameplayBehaviour
     {
+        public const float COMBO_METER_EASE_SPEED = 20f;
+
         [SerializeField]
         private Image _comboMeterFill;
         [SerializeField]
@@ -24,10 +31,33 @@ namespace YARG.Gameplay.HUD
         [SerializeField]
         private TextMeshProUGUI _multiplierText;
         [SerializeField]
+        private GameObject _multiplierTextContainer; // Required as the different multipliers are not the same object.
+        [SerializeField]
         private TextNotifications _textNotifications;
-
         [SerializeField]
         private PlayerNameDisplay _playerNameDisplay;
+        [SerializeField]
+        private Image _multiplierRim;
+        [SerializeField]
+        private VocalSunburstEffects _sunburstEffects;
+        [SerializeField]
+        private Image _fcRing;
+        [Header("Combo Rim Images")]
+        [SerializeField]
+        private Image _grooveRim;
+        [SerializeField]
+        private Image _starPowerRim;
+
+        [SerializeField]
+        private HarmonyMeterGroup _harmonyMeters;
+        [SerializeField]
+        private RectTransform _harmonyNotificationContainer;
+        private Vector3? _originalNotificationPosition;
+
+        private Sequence _multiplierIncreaseSequence;
+        private bool     _isSp;
+        private bool     _isFc = true;
+        private int      _multiplier = 1;
 
         private float _comboMeterFillTarget;
 
@@ -39,6 +69,17 @@ namespace YARG.Gameplay.HUD
 
         public void Initialize(EnginePreset enginePreset)
         {
+            GameManager.BeatEventHandler.Visual.Subscribe(_sunburstEffects.PulseSunburst, BeatEventType.StrongBeat);
+
+            _multiplierIncreaseSequence = DOTween.Sequence(_multiplierTextContainer)
+                .Append(_multiplierTextContainer.transform.DOScale(1.75f, 0.15f))
+                .Join(_multiplierTextContainer.transform.DOLocalMoveX(-30f, 0.15f))
+                .Append(_multiplierTextContainer.transform.DOScale(1f, 0.15f))
+                .Join(_multiplierTextContainer.transform.DOLocalMoveX(0f, 0.15f))
+                .SetAutoKill(false)
+                .Pause()
+                .SetLink(gameObject);
+            _sunburstEffects.SetSunburstEffects(false, false, 1);
             _textCache = MultiplierTextHelper.CreateMultiplierTextCache(EnginePreset.DEFAULT_MAX_MULTIPLIER, _multiplierText, GameManager.Players.Count > 1);
 
             if (enginePreset == EnginePreset.Default)
@@ -73,7 +114,7 @@ namespace YARG.Gameplay.HUD
             else
             {
                 _comboMeterFill.fillAmount = Mathf.Lerp(_comboMeterFill.fillAmount,
-                    _comboMeterFillTarget, Time.deltaTime * 12f);
+                    _comboMeterFillTarget, Time.deltaTime * COMBO_METER_EASE_SPEED);
             }
 
             // Update pulse
@@ -86,6 +127,15 @@ namespace YARG.Gameplay.HUD
             {
                 _starPowerPulse.color = Color.white.WithAlpha(0);
             }
+
+            if (!_isFc)
+            {
+                var spRimAlpha = Mathf.Clamp01(_starPowerRim.color.a + (_isSp ? 1 : -1) * 3f * Time.deltaTime);
+                var grooveRimAlpha = Mathf.Clamp01(_grooveRim.color.a + (!_isSp && _multiplier == 4 ? 1 : -1) * 3f * Time.deltaTime);
+
+                _grooveRim.color = Color.white.WithAlpha(grooveRimAlpha);
+                _starPowerRim.color = Color.white.WithAlpha(spRimAlpha);
+            }
         }
 
         public void UpdateInfo(float phrasePercent, int multiplier,
@@ -93,17 +143,31 @@ namespace YARG.Gameplay.HUD
         {
             _comboMeterFillTarget = phrasePercent;
 
-            _multiplierText.enabled = false;
-            if (multiplier > 1)
-            {
-                _multiplierText = _textCache[multiplier - 2];
-                _multiplierText.enabled = true;
-            }
-
             _starPowerFill.fillAmount = starPowerPercent;
             _starPowerPulse.fillAmount = starPowerPercent;
 
             _shouldPulse = isStarPowerActive || starPowerPercent >= 0.5;
+
+
+            _sunburstEffects.SetSunburstEffects(multiplier == 4 && !isStarPowerActive, isStarPowerActive, multiplier);
+
+            if (multiplier == _multiplier && isStarPowerActive == _isSp)
+            {
+                return;
+            }
+            _multiplierText.enabled = false;
+
+            if (multiplier > 1)
+            {
+                _multiplierText = _textCache[multiplier - 2];
+                _multiplierText.enabled = true;
+                if (isStarPowerActive == _isSp && multiplier > _multiplier)
+                {
+                    _multiplierIncreaseSequence.Restart();
+                }
+            }
+            _multiplier = multiplier;
+            _isSp = isStarPowerActive;
         }
 
         public static string GetVocalPerformanceText(double hitPercent)
@@ -156,17 +220,52 @@ namespace YARG.Gameplay.HUD
             _hudCoroutine = null;
         }
 
-        public void ShowPlayerName(YargPlayer player, int needleId)
+        public void ShowPlayerName(YargPlayer player, IReadOnlyList<int> needleIds, IReadOnlyList<bool> connectedSlots = null)
         {
-            _playerNameDisplay.ShowPlayer(player, needleId);
+            _playerNameDisplay.ShowPlayer(player, needleIds, connectedSlots);
         }
 
-        public void ShowPhraseHit(double hitPercent, int combo)
+        public void InitializeHarmonyMeters(IReadOnlyList<bool> availableParts, IReadOnlyList<Color> colors)
         {
-            if (!Settings.SettingsManager.Settings.DisableTextNotifications.Value)
+            _harmonyMeters.gameObject.SetActive(true);
+            _harmonyMeters.Initialize(availableParts, colors);
+            _originalNotificationPosition ??= _harmonyNotificationContainer.localPosition;
+            _harmonyMeters.PositionFeedbackBelow(_harmonyNotificationContainer, _originalNotificationPosition.Value);
+            _playerNameDisplay.AlignNameAndNeedleWith(_harmonyNotificationContainer);
+        }
+
+        public void UpdateHarmonyMeter(int partIndex, HarmonyMeterState state, Color color)
+        {
+            _harmonyMeters.SetPartColor(partIndex, color);
+            _harmonyMeters.RenderPart(partIndex, state, Time.deltaTime);
+        }
+
+        public void ResetHarmonyMeters()
+        {
+            _harmonyMeters.ResetVisuals();
+        }
+
+        public void ShowPartyVocalsGrade(PhraseGrade grade, int combo)
+        {
+            string key = grade switch
+            {
+                PhraseGrade.Awesome => "Awesome",
+                PhraseGrade.DoubleAwesome => "DoubleAwesome",
+                PhraseGrade.TripleAwesome => "TripleAwesome",
+                _ => null
+            };
+            if (key != null)
+                _textNotifications.ShowVocalPhraseResult(Localize.Key("Gameplay.Vocals.Performance", key), combo);
+        }
+
+        public void ShowPhraseHit(double hitPercent, int combo, bool showResult = true)
+        {
+            if (!SettingsManager.Settings.DisableTextNotifications.Value)
             {
                 _textNotifications.UpdateNoteStreak(combo);
             }
+            if (!showResult) return;
+
             var resultText = GetVocalPerformanceText(hitPercent);
             _textNotifications.ShowVocalPhraseResult(resultText, combo);
         }
@@ -174,6 +273,29 @@ namespace YARG.Gameplay.HUD
         public void ShowNotification(TextNotificationType notificationType)
         {
             _textNotifications.ShowNotification(notificationType);
+        }
+
+        public void SetFullCombo(bool isFullCombo)
+        {
+            _isFc = isFullCombo;
+            if (isFullCombo)
+            {
+                _fcRing.gameObject.SetActive(true);
+            }
+            else
+            {
+                // Instantly show the SP rim if in star power
+                if (_isSp)
+                {
+                    _starPowerRim.color = Color.white.WithAlpha(1f);
+                }
+                _fcRing.gameObject.SetActive(false);
+            }
+        }
+
+        protected override void GameplayDestroy()
+        {
+            _multiplierIncreaseSequence?.Kill();
         }
     }
 }

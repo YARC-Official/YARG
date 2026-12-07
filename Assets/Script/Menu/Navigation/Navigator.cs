@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using YARG.Core.Input;
+using YARG.Core.Logging;
 using YARG.Input;
 using YARG.Menu.Persistent;
 using YARG.Player;
@@ -65,12 +68,14 @@ namespace YARG.Menu.Navigation
         private class RepeatContext
         {
             public readonly NavigationContext Context;
-            public float Timer;
+            public readonly bool IsIntercepted;
+            public double NextRepeatTime;
 
-            public RepeatContext(NavigationContext context)
+            public RepeatContext(NavigationContext context, bool isIntercepted = false)
             {
                 Context = context;
-                Timer = INPUT_REPEAT_COOLDOWN;
+                IsIntercepted = isIntercepted;
+                NextRepeatTime = Time.realtimeSinceStartupAsDouble + INPUT_REPEAT_COOLDOWN;
             }
         }
 
@@ -104,6 +109,8 @@ namespace YARG.Menu.Navigation
         public bool MusicPlayerActive => HelpBar.Instance.MusicPlayer.isActiveAndEnabled;
 
         private bool _disableMenuInputs;
+        private NavigationInputBlockState _inputBlockState;
+        private int _textInputSchemeCount;
 
         public bool DisableMenuInputs
         {
@@ -113,8 +120,11 @@ namespace YARG.Menu.Navigation
 
         public event Action<NavigationContext> NavigationEvent;
 
+        private readonly List<Func<NavigationContext, bool>> _inputInterceptors = new();
+
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
+        private readonly List<NavigationContext> _interceptedPresses = new();
         private readonly Stack<NavigationScheme> _schemeStack = new();
 
         private void SetDisableMenuInputs(bool value)
@@ -125,16 +135,48 @@ namespace YARG.Menu.Navigation
 
             if (_disableMenuInputs)
             {
-                _repeatInputs.Clear();
-
-                for (int i = _holdInputs.Count - 1; i >= 0; i--)
-                {
-                    _holdInputs[i].Tracker.StopHolding();
-                    _holdInputs[i].Tracker.ClearEvents();
-                }
-
-                _holdInputs.Clear();
+                ClearTrackedInputs();
             }
+        }
+
+        public IDisposable PushInputBlocker()
+        {
+            _inputBlockState = _inputBlockState.AddBlocker();
+            ClearTrackedInputs();
+
+            return new InputBlocker(() =>
+            {
+                _inputBlockState = _inputBlockState.RemoveBlocker();
+            });
+        }
+
+        private sealed class InputBlocker : IDisposable
+        {
+            private Action _release;
+
+            public InputBlocker(Action release)
+            {
+                _release = release;
+            }
+
+            public void Dispose()
+            {
+                _release?.Invoke();
+                _release = null;
+            }
+        }
+
+        private void ClearTrackedInputs()
+        {
+            _repeatInputs.Clear();
+
+            for (int i = _holdInputs.Count - 1; i >= 0; i--)
+            {
+                _holdInputs[i].Tracker.StopHolding();
+                _holdInputs[i].Tracker.ClearEvents();
+            }
+
+            _holdInputs.Clear();
         }
 
         private void Start()
@@ -147,16 +189,7 @@ namespace YARG.Menu.Navigation
         {
             if (ShouldBlockInputs())
             {
-                if (_repeatInputs.Count > 0 || _holdInputs.Count > 0)
-                {
-                    _repeatInputs.Clear();
-                    for (int i = _holdInputs.Count - 1; i >= 0; i--)
-                    {
-                        _holdInputs[i].Tracker.StopHolding();
-                        _holdInputs[i].Tracker.ClearEvents();
-                    }
-                    _holdInputs.Clear();
-                }
+                ClearTrackedInputs();
                 return;
             }
 
@@ -165,14 +198,21 @@ namespace YARG.Menu.Navigation
                 hold.Tracker.Tick();
             }
 
+            var time = Time.realtimeSinceStartupAsDouble;
             foreach (var repeat in _repeatInputs)
             {
-                repeat.Timer -= Time.unscaledDeltaTime;
-
-                if (repeat.Timer <= 0f)
+                if (time >= repeat.NextRepeatTime)
                 {
-                    repeat.Timer = INPUT_REPEAT_TIME;
-                    InvokeNavigationEvent(repeat.Context.AsRepeat());
+                    repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
+                    var repeatContext = repeat.Context.AsRepeat();
+                    if (repeat.IsIntercepted)
+                    {
+                        TryIntercept(repeatContext);
+                    }
+                    else
+                    {
+                        InvokeNavigationEvent(repeatContext);
+                    }
                 }
             }
         }
@@ -218,6 +258,30 @@ namespace YARG.Menu.Navigation
 
             // Skip if the input is already being tracked as a repeat
             if (_repeatInputs.Any(i => i.Context.IsSameAs(context)))
+            {
+                return;
+            }
+
+            // Skip if the press is already being handled by the interceptor
+            if (_interceptedPresses.Any(i => i.IsSameAs(context)))
+            {
+                return;
+            }
+
+            // The interceptor decides once per press, so the release and any repeats or hold clicks stay with
+            // whoever received the press, even if the interceptor's state changes while the button is held.
+            if (TryIntercept(context))
+            {
+                _interceptedPresses.Add(context);
+                if (RepeatActions.Contains(context.Action))
+                {
+                    _repeatInputs.Add(new RepeatContext(context, isIntercepted: true));
+                }
+
+                return;
+            }
+
+            if (IsBlockedFromMenus(context))
             {
                 return;
             }
@@ -268,6 +332,13 @@ namespace YARG.Menu.Navigation
                 }
             }
 
+            int removedCount = _interceptedPresses.RemoveAll(i => i.IsSameAs(context));
+            bool wasIntercepted = removedCount > 0;
+            if (wasIntercepted)
+            {
+                return;
+            }
+
             InvokeHoldOffEvent(context);
         }
 
@@ -276,12 +347,81 @@ namespace YARG.Menu.Navigation
             float progress = -1f;
             foreach (var hold in _holdInputs)
             {
-                if (hold.Context.Action == action)
+                if (hold.Context.Action == action && hold.Tracker.IsPressed)
                 {
                     progress = Mathf.Max(progress, hold.Tracker.HoldProgress);
                 }
             }
             return progress;
+        }
+
+        public bool IsActionHeld(YargPlayer player, MenuAction action)
+        {
+            return _holdInputs.Any(i => i.Context.Player == player && i.Context.Action == action);
+        }
+
+        public bool IsActionHeld(MenuAction action)
+        {
+            return _holdInputs.Any(i => i.Context.Action == action);
+        }
+
+        public void CancelHold(YargPlayer player, MenuAction action)
+        {
+            foreach (var hold in _holdInputs.Where(i =>
+                         i.Context.Player == player && i.Context.Action == action))
+            {
+                hold.Tracker.Cancel();
+            }
+        }
+
+        /// <summary>
+        /// Adds an interceptor that gets first refusal on each new menu press. The most recently added one is active,
+        /// so a newer overlay takes over input until it removes itself.
+        /// </summary>
+        public void AddInputInterceptor(Func<NavigationContext, bool> interceptor)
+        {
+            _inputInterceptors.Remove(interceptor);
+            _inputInterceptors.Add(interceptor);
+        }
+
+        /// <summary>
+        /// Removes an interceptor added with <see cref="AddInputInterceptor"/>. Does nothing if it isn't registered.
+        /// </summary>
+        public void RemoveInputInterceptor(Func<NavigationContext, bool> interceptor)
+        {
+            _inputInterceptors.Remove(interceptor);
+        }
+
+        private bool TryIntercept(NavigationContext context)
+        {
+            if (_inputInterceptors.Count == 0)
+            {
+                return false;
+            }
+
+            var activeInterceptor = _inputInterceptors[_inputInterceptors.Count - 1];
+            return activeInterceptor(context);
+        }
+
+        /// <summary>
+        /// True when the context's player has menu control turned off and the current menu doesn't accept them.
+        /// Only applies in the menu scene, so restricted players can still pause and resume gameplay.
+        /// </summary>
+        private bool IsBlockedFromMenus(NavigationContext ctx)
+        {
+            var player = ctx.Player;
+            if (player == null || player.Profile.CanControlMenus)
+            {
+                return false;
+            }
+
+            if (GlobalVariables.Instance.CurrentScene != SceneIndex.Menu)
+            {
+                return false;
+            }
+
+            bool schemeAcceptsRestrictedPlayers = _schemeStack.Count > 0 && _schemeStack.Peek().AllowsRestrictedPlayers;
+            return !schemeAcceptsRestrictedPlayers;
         }
 
         private void InvokeNavigationEvent(NavigationContext ctx)
@@ -291,17 +431,26 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
+            if (IsBlockedFromMenus(ctx))
+            {
+                return;
+            }
+
+            // Capture the scheme this event belongs to before notifying subscribers
+            var target = _schemeStack.Count > 0 ? _schemeStack.Peek() : null;
+
             NavigationEvent?.Invoke(ctx);
 
-            if (_schemeStack.Count > 0)
+            // Avoid double notifications if the event handler changed the scheme
+            if (target != null && _schemeStack.Count > 0 && ReferenceEquals(_schemeStack.Peek(), target))
             {
-                _schemeStack.Peek().InvokeFuncs(ctx);
+                target.InvokeFuncs(ctx);
             }
         }
 
         private void InvokeHoldOffEvent(NavigationContext ctx)
         {
-            if (ShouldBlockInputs())
+            if (ShouldBlockInputs() || IsBlockedFromMenus(ctx))
             {
                 return;
             }
@@ -319,22 +468,66 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
+            if (IsBlockedFromMenus(ctx))
+            {
+                return;
+            }
+
             if (_schemeStack.Count > 0)
             {
                 _schemeStack.Peek().InvokeHoldFuncs(ctx);
             }
         }
 
-        public void PushScheme(NavigationScheme scheme)
+        public async UniTaskVoid PushScheme(NavigationScheme scheme)
+        {
+            // If there is a dialog open, wait for it to close before pushing the new scheme
+            if (DialogManager.Instance.IsDialogShowing)
+            {
+                await DialogManager.Instance.WaitUntilCurrentClosed();
+            }
+
+            _schemeStack.Push(scheme);
+            UpdateHelpBar().Forget();
+        }
+
+        /// <summary>
+        /// Pushes a scheme immediately, without waiting for any open dialog to
+        /// close. Use this for schemes that must be active *while* a dialog is
+        /// open (e.g. the color picker's slider-edit scheme). The async
+        /// <see cref="PushScheme"/> would otherwise delay the push until the
+        /// dialog closes — by which point the dialog's objects are destroyed.
+        /// </summary>
+        public void PushSchemeImmediate(NavigationScheme scheme)
         {
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
 
+        /// <summary>
+        /// Pushes a scheme that is allowed to receive input while a TMP input field is
+        /// focused. This is reserved for text-editing actions such as leaving Music
+        /// Library search; ordinary menu navigation remains blocked.
+        /// </summary>
+        public void PushTextInputScheme(NavigationScheme scheme)
+        {
+            _textInputSchemeCount++;
+            scheme.PopCallback += () => _textInputSchemeCount = Mathf.Max(0, _textInputSchemeCount - 1);
+            PushSchemeImmediate(scheme);
+        }
+
         public void PopScheme()
         {
-            var scheme = _schemeStack.Pop();
-            scheme.PopCallback?.Invoke();
+            if (_schemeStack.Count == 0)
+            {
+                YargLogger.LogFormatWarning("Tried to pop a NavigationScheme when none were present. Stack Trace: {0}", Environment.StackTrace);
+            }
+            else
+            {
+                var scheme = _schemeStack.Pop();
+                scheme.PopCallback?.Invoke();
+            }
+
             UpdateHelpBar().Forget();
         }
 
@@ -368,7 +561,15 @@ namespace YARG.Menu.Navigation
 
         private bool ShouldBlockInputs()
         {
-            return DisableMenuInputs || LoadingScreen.IsActive;
+            bool blockedByTextInput = IsTextInputFocused() && _textInputSchemeCount <= 0;
+            return DisableMenuInputs || _inputBlockState.IsBlocked || LoadingScreen.IsActive || blockedByTextInput;
+        }
+
+        private static bool IsTextInputFocused()
+        {
+            var selectedGameObject = EventSystem.current?.currentSelectedGameObject;
+            return selectedGameObject != null &&
+                selectedGameObject.GetComponentInParent<TMP_InputField>()?.isFocused == true;
         }
     }
 }

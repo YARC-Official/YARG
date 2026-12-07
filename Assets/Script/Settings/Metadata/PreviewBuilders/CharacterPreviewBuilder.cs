@@ -1,16 +1,15 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.UI;
 using YARG.Core.Logging;
-using YARG.Gameplay;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Menu.Settings;
 using YARG.Settings.Preview;
-using YARG.Venue;
+using YARG.Venue.Characters;
 
 namespace YARG.Settings.Metadata
 {
@@ -36,7 +35,7 @@ namespace YARG.Settings.Metadata
         {
         }
 
-        public async UniTask BuildPreviewWorld(Transform worldContainer)
+        public UniTask BuildPreviewWorld(Transform worldContainer)
         {
             _worldContainer = worldContainer;
 
@@ -51,7 +50,7 @@ namespace YARG.Settings.Metadata
             if (_previewWorld == null)
             {
                 YargLogger.LogError("Failed to load addressable character preview world prefab!");
-                return;
+                return UniTask.CompletedTask;
             }
 
             // Instantiate the preview prefab
@@ -61,7 +60,7 @@ namespace YARG.Settings.Metadata
 
             if (string.IsNullOrEmpty(CharacterFile))
             {
-                return;
+                return UniTask.CompletedTask;
             }
 
             if (_characterPrefab != null)
@@ -70,44 +69,14 @@ namespace YARG.Settings.Metadata
                 _characterPrefab = null;
             }
 
-            AssetBundle bundle = null;
-
-            if (!string.IsNullOrEmpty(CharacterFile))
+            if (TryLoadCharacterPrefab(out var bundles))
             {
-                bundle = AssetBundle.LoadFromFile(CharacterFile);
-            }
-
-            if (bundle != null)
-            {
-                _characterPrefab =
-                    bundle.LoadAsset<GameObject>(BundleBackgroundManager.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-
-                if (_characterPrefab == null)
-                {
-                    bundle.Unload(true);
-                }
-            }
-
-            AssetBundle shaderBundle = null;
-            // It is expected that the character bundle may not have loaded
-            if (_characterPrefab != null)
-            {
-                // Replace shaders if necessary
-                shaderBundle = await LoadMetalShaders(bundle, _characterPrefab);
                 _characterInstance = _previewScriptInstance.Initialize(_characterPrefab);
             }
 
-            if (shaderBundle != null)
-            {
-                shaderBundle.Unload(false);
-            }
+            ReleaseBundles(bundles);
 
-            if (bundle != null)
-            {
-                bundle.Unload(false);
-            }
-
-            return;
+            return UniTask.CompletedTask;
         }
 
         public async UniTask BuildPreviewUI(Transform uiContainer)
@@ -136,16 +105,13 @@ namespace YARG.Settings.Metadata
 
             // Show the raw image
             var previewTexture = go.GetComponentInChildren<RawImage>();
-            previewTexture.texture = CameraPreviewTexture.PreviewTexture;
             previewTexture.color = Color.white;
 
-            // Size raw image
-            var rect = previewTexture.rectTransform.ToViewportSpaceCentered(v: false, scale: 0.9f);
-            rect.y = 0f;
-            previewTexture.uvRect = rect;
+            // Bind the preview texture and keep it sized as the panel layout and window change
+            previewTexture.gameObject.AddComponent<PreviewTextureFitter>();
         }
 
-        public static async UniTask ChangeCharacter(string path)
+        public static void ChangeCharacter(string path)
         {
             CharacterFile = path;
 
@@ -155,20 +121,7 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
-            AssetBundle bundle = null;
-            AssetBundle shaderBundle = null;
-
-            if (!string.IsNullOrEmpty(CharacterFile))
-            {
-                bundle = AssetBundle.LoadFromFile(CharacterFile);
-                if (bundle == null)
-                {
-                    YargLogger.LogFormatError("Failed to load character bundle from {0}", CharacterFile);
-                    return;
-                }
-                _characterPrefab = bundle.LoadAsset<GameObject>(BundleBackgroundManager.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-            }
-            else
+            if (string.IsNullOrEmpty(CharacterFile))
             {
                 // Despawn the character preview
                 _previewScriptInstance.Disable();
@@ -178,18 +131,11 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
-            if (_characterPrefab == null)
+            if (!TryLoadCharacterPrefab(out var bundles))
             {
-                YargLogger.LogError("Failed to load character from bundle!");
-                if (bundle != null)
-                {
-                    bundle.Unload(true);
-                }
-
+                ReleaseBundles(bundles);
                 return;
             }
-
-            shaderBundle = await LoadMetalShaders(bundle, _characterPrefab);
 
             if (_previewWorld == null)
             {
@@ -211,23 +157,43 @@ namespace YARG.Settings.Metadata
 
             _uiScriptInstance.Initialize(_characterInstance);
 
-            if (shaderBundle != null)
-            {
-                shaderBundle.Unload(false);
-            }
-
-            if (bundle != null)
-            {
-                bundle.Unload(false);
-            }
+            ReleaseBundles(bundles);
         }
 
-        // TODO: Refactor the AssetBundle loading such that BackgroundManager and this can share code
-#pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
-        private static async UniTask<AssetBundle> LoadMetalShaders(AssetBundle bundle, GameObject bg)
-#pragma warning restore CS1998 // Async method lacks 'await' operators and will run synchronously
+        private static bool TryLoadCharacterPrefab(out List<AssetBundle> bundles)
         {
-            return await BackgroundHelper.LoadMetalShaders(bundle, bg, BackgroundHelper.ExportType.Character);
+            _characterPrefab = null;
+            bundles = null;
+
+            if (string.IsNullOrEmpty(CharacterFile))
+            {
+                return false;
+            }
+
+            bundles = new List<AssetBundle>();
+            var result = CharacterPrefabLoader.Load(CharacterFile, bundles);
+
+            if (result.Error != null)
+            {
+                YargLogger.LogWarning(result.Error);
+                return false;
+            }
+
+            _characterPrefab = result.Prefab;
+            return true;
+        }
+
+        private static void ReleaseBundles(List<AssetBundle> bundles)
+        {
+            if (bundles == null)
+            {
+                return;
+            }
+
+            foreach (var bundle in bundles)
+            {
+                bundle?.Unload(false);
+            }
         }
     }
 }

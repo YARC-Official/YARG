@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
@@ -62,6 +63,11 @@ namespace YARG.Helpers
         /// </summary>
         public static string VenuePath { get; private set; }
 
+        /// <summary>
+        /// YARC Launcher instrument path.
+        /// </summary>
+        public static string InstrumentPath { get; private set; }
+
         public static bool PathError { get; private set; }
 
         /// <summary>
@@ -85,13 +91,22 @@ namespace YARG.Helpers
             IgnoreInaccessible = true,
         };
 
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
-        private static void Init()
+        public static void Init()
         {
+            if (!string.IsNullOrEmpty(PersistentDataPath))
+            {
+                return;
+            }
             // Save this data as Application.* is main thread only (why Unity)
             RealPersistentDataPath = SanitizePath(Application.persistentDataPath);
-#if UNITY_EDITOR || YARG_TEST_BUILD
+#if UNITY_EDITOR || YARG_DEV_BUILD
             PersistentDataPath = SanitizePath(Path.Combine(Application.persistentDataPath, "dev"));
+#elif YARG_TEST_BUILD
+            PersistentDataPath = SanitizePath(Path.Combine(Application.persistentDataPath, "testing"));
 #elif YARG_NIGHTLY_BUILD
             PersistentDataPath = SanitizePath(Path.Combine(Application.persistentDataPath, "nightly"));
 #else
@@ -115,6 +130,10 @@ namespace YARG.Helpers
 
                 PersistentDataPath = SanitizePath(CommandLineArgs.PersistentDataPath);
             }
+            else if (PersistentDataPath.EndsWith("testing"))
+            {
+                CopySettingsToTesting();
+            }
 
             // Get other paths that are only allowed on the main thread
             ApplicationDataPath = SanitizePath(Application.dataPath);
@@ -131,33 +150,34 @@ namespace YARG.Helpers
             var localAppdata = Path.Combine(Environment.GetEnvironmentVariable("HOME"),
                 "Library", "Application Support");
 #else
-            var localAppdata = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var localAppdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 #endif
-            LauncherPath = Path.Join(localAppdata, "YARC", "Launcher");
+            LauncherPath = Path.Join(localAppdata, "in.yarg.launcher");
 
             // Get official setlist path
             // (this is replaced by the launch argument if it is set)
-            (SetlistPath, VenuePath) = FindLauncherPaths();
+            (SetlistPath, VenuePath, InstrumentPath) = FindLauncherPaths();
         }
 
-        private static (string, string) FindLauncherPaths()
+        private static (string, string, string) FindLauncherPaths()
         {
             // Use the launcher settings to find the setlist path
             string settingsPath = Path.Join(LauncherPath, "settings.json");
             if (!File.Exists(settingsPath))
             {
                 YargLogger.LogWarning("Failed to find launcher settings file. Game is most likely running without the launcher.");
-                return (null, null);
+                return (null, null, null);
             }
 
             try
             {
                 var settingsFile = File.ReadAllText(settingsPath);
                 var json = JObject.Parse(settingsFile);
-                if (!json.TryGetValue("download_location", out var downloadLocation)) return (null, null);
+                if (!json.TryGetValue("download_location", out var downloadLocation)) return (null, null, null);
 
                 string setlistPath = Path.Join(downloadLocation.ToString(), "Setlists");
                 string venuePath = Path.Join(downloadLocation.ToString(), "Venues");
+                string instrumentPath = Path.Join(downloadLocation.ToString(), "Instruments");
                 if (!Directory.Exists(setlistPath))
                 {
                     setlistPath = null;
@@ -168,12 +188,17 @@ namespace YARG.Helpers
                     venuePath = null;
                 }
 
-                return (setlistPath, venuePath);
+                if (!Directory.Exists(instrumentPath))
+                {
+                    instrumentPath = null;
+                }
+
+                return (setlistPath, venuePath, instrumentPath);
             }
             catch (Exception e)
             {
                 YargLogger.LogException(e, "Failed to load setlist path.");
-                return (null, null);
+                return (null, null, null);
             }
         }
 
@@ -181,6 +206,7 @@ namespace YARG.Helpers
         {
             SetlistPath = Path.Join(downloadLocation, "Setlists");
             VenuePath = Path.Join(downloadLocation, "Venues");
+            InstrumentPath = Path.Join(downloadLocation, "Instruments");
         }
 
         /// <summary>
@@ -291,6 +317,53 @@ namespace YARG.Helpers
         public static string SanitizeFileName(string fileName)
         {
             return _fileNameSanitize.Replace(fileName, "_");
+        }
+
+        private static void CopySettingsToTesting()
+        {
+            var testingPath = SanitizePath(Path.Combine(Application.persistentDataPath, "testing"));
+            var nightlyPath = SanitizePath(Path.Combine(Application.persistentDataPath, "nightly"));
+            var stablePath = SanitizePath(Path.Combine(Application.persistentDataPath, "release"));
+
+            if (Directory.Exists(testingPath))
+            {
+                return;
+            }
+
+            // Since we don't have testing path, that means this is fresh, so we should copy nightly or release
+            if (Directory.Exists(nightlyPath))
+            {
+                DirectoryCopy(nightlyPath, testingPath);
+            }
+            else if (Directory.Exists(stablePath))
+            {
+                DirectoryCopy(stablePath, testingPath);
+            }
+        }
+
+        private static void DirectoryCopy(string source, string dest)
+        {
+            var dir = new DirectoryInfo(source);
+
+            if (!dir.Exists)
+            {
+                return;
+            }
+
+            DirectoryInfo[] dirs = dir.GetDirectories();
+            Directory.CreateDirectory(dest);
+
+            foreach (var file in dir.GetFiles())
+            {
+                var target = Path.Combine(dest, file.Name);
+                file.CopyTo(target, true);
+            }
+
+            foreach (var subDir in dirs)
+            {
+                var newDir = Path.Combine(dest, subDir.Name);
+                DirectoryCopy(subDir.FullName, newDir);
+            }
         }
     }
 }

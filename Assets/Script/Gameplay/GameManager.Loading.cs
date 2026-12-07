@@ -7,18 +7,20 @@ using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
+using YARG.Core.Engine.Vocals;
 using YARG.Core.Logging;
 using YARG.Core.Replays;
+using YARG.Input.Bindings;
 using YARG.Gameplay.HUD;
 using YARG.Gameplay.Player;
 using YARG.Menu;
-using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Menu.Settings;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings;
+using YARG.Settings.Types;
 using YARG.Song;
 
 namespace YARG.Gameplay
@@ -53,7 +55,6 @@ namespace YARG.Gameplay
 
         private LoadFailureState _loadState;
         private string _loadFailureMessage;
-
         // All access to chart data must be done through this event,
         // since things are loaded asynchronously
         // Players are initialized by hand and don't go through this event
@@ -162,6 +163,7 @@ namespace YARG.Gameplay
                 }
             }
 
+            _censorshipEnabled = ReplayInfo?.CensorshipEnabled ?? SettingsManager.Settings.CensorMatureContent.Value;
             context.Queue(UniTask.RunOnThreadPool(LoadChart), "Loading chart...");
             context.Queue(UniTask.RunOnThreadPool(LoadAudio), "Loading audio...");
             await context.Wait();
@@ -190,18 +192,50 @@ namespace YARG.Gameplay
 
             FinalizeChart();
 
+            // Add the offset read from the .json file placed in PathHelper.PersistentDataPath
+            double offsetOverrideSeconds = 0;
+            if (SettingsManager.Settings.UseSongOffsetCalibration.Value)
+            {
+                var offsetOverrideMs = SongOffsetContainer.GetOffsetMilliseconds(Song.Hash.ToString());
+                offsetOverrideSeconds = offsetOverrideMs / 1000.0;
+            }
+
             // Initialize song runner
             _songRunner = new SongRunner(
                 _mixer,
                 startTime: 0,
-                SONG_START_DELAY,
+                startDelay: SONG_START_DELAY,
                 GlobalVariables.State.SongSpeed,
-                Song.SongOffsetSeconds);
+                chartSongOffset: Song.SongOffsetSeconds,
+                songOffsetOverride: offsetOverrideSeconds);
+
+            // Lets the pause menu display/edit this song's specific offset, and persists
+            // changes (manual or auto-calibrated) to the song offsets JSON file.
+            SongOffsetOverride = new SongOffsetSetting(Song.Hash.ToString(), onChange: offsetMs =>
+            {
+                _songRunner.SetSongOffsetOverride(offsetMs / 1000.0);
+
+                // Music re-syncs itself via the audio synchronizer, but pre-scheduled one-shot
+                // events and the background video don't, so bring them back in line with the
+                // new offset here.
+                _metronomeScheduler.Reschedule(_songRunner, Chart.SyncTrack, SongLength);
+                _crowdClapScheduler.Reschedule(_songRunner, Chart.SyncTrack, Chart.CrowdEvents,
+                    FirstNoteTime, LastNoteTime, SongLength);
+                BackgroundManager.SetTime(GetVideoPlaybackTime(), waitForSeek: false);
+            });
+
+            _metronomeScheduler = new MetronomeScheduler(_mixer);
+            _metronomeScheduler.Schedule(_songRunner, Chart.SyncTrack, SongLength);
+
+            _crowdClapScheduler = new CrowdClapScheduler(_mixer);
+            _crowdClapScheduler.Schedule(_songRunner, Chart.SyncTrack, Chart.CrowdEvents,
+                FirstNoteTime, LastNoteTime, SongLength);
+            CrowdEventHandler?.SetClapScheduler(_crowdClapScheduler);
 
             // Spawn players
             CreatePlayers();
             YargLogger.LogFormatDebug("Calculating star cutoffs for {0} players", _players.Count);
-            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.BaseEngine.StarScoreThresholds));
+            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.EngineContainer));
             YargLogger.LogFormatDebug("Star score thresholds: {0}", string.Join(", ", EngineManager.StarScoreThresholds));
 
 
@@ -219,9 +253,6 @@ namespace YARG.Gameplay
                 global.LoadScene(SceneIndex.Menu);
                 return;
             }
-
-            // Listen for menu inputs
-            Navigator.Instance.NavigationEvent += OnNavigationEvent;
 
             // Debug info
             InitializeDebug();
@@ -246,21 +277,29 @@ namespace YARG.Gameplay
                 _failMeter.SetActive(false);
             }
 
+            // Always reset calibration toggles on load, even for a pure replay, so that stale
+            // auto-calibration from a previous song can't apply itself (and so there's nothing
+            // for AutoCalibrator to adjust while only observing a replay).
+            SettingsManager.Settings.AutoCalibrateAudio.Value = false;
+            SettingsManager.Settings.AutoCalibrateVideo.Value = false;
+            SettingsManager.Settings.AutoCalibrateOffset.Value = false;
+
             // This is not an else because we still want to subscribe in case the user disables no fail during the song
             // We check in the callback to determine whether we should actually run the fail routine
             if (ReplayInfo == null || GlobalVariables.State.PlayingWithReplay)
             {
                 EngineManager.OnSongFailed += OnSongFailed;
 
-                EngineManager.InitializeHappiness();
-
                 SettingsManager.Settings.NoFail.OnChange += OnNoFailModeChanged;
-                SettingsManager.Settings.AutoCalibrateAudio.Value = false;
-                SettingsManager.Settings.AutoCalibrateVideo.Value = false;
             }
+
+            var noFail = ReplayData?.NoFail ?? SettingsManager.Settings.NoFail.Value != NoFailMode.Off;
+            EngineManager.InitializeHappiness(noFail);
+            CrowdEventHandler?.UpdateCrowdMuteState(force: true);
 
             EngineManager.OnCodaStart += StartCoda;
             EngineManager.OnCodaEnd += EndCoda;
+            EngineManager.OnUnisonPhraseSuccess += OnUnisonPhraseSuccess;
 
             // Log constant values
             YargLogger.LogFormatDebug("Audio calibration: {0}, video calibration: {1}, song offset: {2}",
@@ -313,6 +352,10 @@ namespace YARG.Gameplay
                 Chart = Song.LoadChart();
                 if (Chart != null)
                 {
+                    if (_censorshipEnabled)
+                    {
+                        Chart.ApplyCensorship();
+                    }
                     GenerateVenueTrack();
                     GenerateLipsyncTrack();
                 }
@@ -356,9 +399,7 @@ namespace YARG.Gameplay
 
         private void GenerateLipsyncTrack()
         {
-            SongChart.LoadLipsyncFromMilo(Chart, Song);
-
-            YargLogger.LogFormatDebug("Loaded {0} lipsync events from milo", Chart.LipsyncEvents.Count);
+            SongChart.LoadLipsync(Chart, Song);
         }
 
         private void FinalizeChart()
@@ -392,7 +433,11 @@ namespace YARG.Gameplay
             Chart.SyncTrack.GenerateBeatlines(SongLength + SONG_END_DELAY, true);
 
             BeatEventHandler = new BeatEventHandler(Chart.SyncTrack);
-            CrowdEventHandler = new CrowdEventHandler(Chart, this);
+
+            if (!IsPractice)
+            {
+                CrowdEventHandler = new CrowdEventHandler(Chart, this);
+            }
 
             _chartLoaded?.Invoke(Chart);
 
@@ -403,9 +448,12 @@ namespace YARG.Gameplay
         {
             try
             {
+                BindingsContainer.RefreshMicrophones();
                 _players = new List<BasePlayer>();
 
                 bool vocalTrackInitialized = false;
+                VocalChartSelection? liveVocalRequest = null;
+                VocalChartSelection liveVocalSelection = default;
 
                 int index = -1;
                 int highwayIndex = -1;
@@ -413,12 +461,16 @@ namespace YARG.Gameplay
                 foreach (var player in YargPlayers)
                 {
                     player.IsScoreValid = true;
+                    player.ResetParticipation();
 
                     if (!player.IsReplay)
                     {
-                        // Reset microphone (resets channel buffers)
+                        // Reset microphones (resets channel buffers)
                         // We probably wanna do this no matter what, so put it up here
-                        player.Bindings.Microphone?.Reset();
+                        foreach (var mic in player.DeviceInfo.Microphones)
+                        {
+                            mic.Reset();
+                        }
                     }
 
                     // Skip if the player is sitting out
@@ -435,11 +487,37 @@ namespace YARG.Gameplay
                         player.RefreshPresets();
                     }
 
-                    var lastHighScore = ScoreContainer.GetHighScore(Song.Hash, player.Profile.Id, player.Profile.CurrentInstrument, false)?.Score;
+                    bool isVocalist = player.Profile.GameMode is GameMode.Vocals or GameMode.PartyVocals;
+                    player.VocalSession = null;
+                    if (isVocalist)
+                    {
+                        if (player.IsReplay)
+                        {
+                            player.VocalSession = VocalReplaySessionResolver.Resolve(Chart, ReplayInfo, player.RecordedFrame);
+                        }
+                        else
+                        {
+                            if (!liveVocalRequest.HasValue)
+                            {
+                                liveVocalRequest = VocalChartSelector.ForPreference(player.Profile.PartyVocalsChartPreference);
+                                if (!VocalChartSelector.TryResolve(Chart, liveVocalRequest.Value, out liveVocalSelection))
+                                {
+                                    throw new InvalidDataException("The selected vocal chart is unavailable.");
+                                }
+                            }
+                            int micCount = VocalsPlayer.GetLiveMicrophoneCount(player, Chart, liveVocalSelection);
+                            player.VocalSession = new VocalSessionDefinition(liveVocalRequest.Value, liveVocalSelection, micCount);
+                        }
+                    }
+
+                    int? lastHighScore = player.IsReplay ? null : isVocalist
+                        ? ScoreContainer.GetHighScoreForSelection(Song.Hash, player.Profile.Id,
+                            player.VocalSession.ScoreInstrument, player.VocalSession.EffectiveSelection, false)?.Score
+                        : ScoreContainer.GetHighScore(Song.Hash, player.Profile.Id, player.Profile.CurrentInstrument, false)?.Score;
                     YargLogger.LogFormatInfo("Current high score for player {0} on {1}: {2}",
                         player.Profile.Name, player.Profile.CurrentInstrument, lastHighScore ?? 0);
 
-                    if (player.Profile.GameMode != GameMode.Vocals)
+                    if (!isVocalist)
                     {
                         highwayIndex++;
                         var prefab = player.Profile.GameMode switch
@@ -479,14 +557,19 @@ namespace YARG.Gameplay
                             VocalTrack.transform.position = new Vector3(highwayIndex * TRACK_SPACING_X, 100, 0);
                             _trackViewManager.CreateVocalTrackView(highwayIndex);
 
-                            // Since all players have to select the same vocals
-                            // type (solo/harmony) this works no problem.
-                            var chart = player.Profile.CurrentInstrument == Instrument.Vocals
-                                ? Chart.Vocals
-                                : Chart.Harmony;
+                            // Visual modifiers must not mutate the chart used for scoring or fallback selection.
+                            var chart = Chart.GetVocalsTrack(player.VocalSession.SourceInstrument).Clone();
                             VocalTrack.Initialize(chart, player, Song.VocalScrollSpeedScalingFactor);
 
-                            _lyricBar.gameObject.SetActive(false);
+                            if (SettingsManager.Settings.KeepLyricBar.Value &&
+                                SettingsManager.Settings.LyricDisplay.Value != LyricDisplayMode.Disabled)
+                            {
+                                _lyricBar.SetVocalPlayerLayout();
+                            }
+                            else
+                            {
+                                _lyricBar.gameObject.SetActive(false);
+                            }
                             vocalTrackInitialized = true;
                         }
 
@@ -504,22 +587,27 @@ namespace YARG.Gameplay
                     }
 
                     // Add (or increase total of) the stem state
-                    var stem = player.Profile.CurrentInstrument.ToSongStem();
-                    if (stem == SongStem.Bass && !_stemStates.ContainsKey(SongStem.Bass))
+                    var hasStem = false;
+                    foreach (var stem in player.Profile.CurrentInstrument.ToSongStems())
                     {
-                        stem = SongStem.Rhythm;
+                        var transformedStem = stem;
+                        if (stem == SongStem.Bass && !_stemStates.ContainsKey(SongStem.Bass))
+                        {
+                            transformedStem = SongStem.Rhythm;
+                        }
+                        if (transformedStem != _backgroundStem && _stemStates.TryGetValue(transformedStem, out var state))
+                        {
+                            hasStem = true;
+                            ++state.Total;
+                            ++state.Audible;
+                        }
                     }
 
-                    if (stem != _backgroundStem && _stemStates.TryGetValue(stem, out var state))
-                    {
-                        ++state.Total;
-                        ++state.Audible;
-                    }
-                    else if (_stemStates.TryGetValue(_backgroundStem, out state))
+                    if (!hasStem && _stemStates.TryGetValue(_backgroundStem, out var bgState))
                     {
                         // Ensures the stem will still play at a minimum of 50%, even if all players mute
-                        state.Total += 2;
-                        state.Audible += 2;
+                        bgState.Total += 2;
+                        bgState.Audible += 2;
                     }
                 }
             }

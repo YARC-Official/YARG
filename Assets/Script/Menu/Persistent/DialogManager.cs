@@ -1,14 +1,16 @@
-using System;
+﻿using System;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Game;
+using YARG.Core.Song;
 using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Dialogs;
 using YARG.Player;
 using YARG.Menu.MusicLibrary;
+using YARG.Input.Bindings;
 
 namespace YARG.Menu.Persistent
 {
@@ -44,6 +46,10 @@ namespace YARG.Menu.Persistent
         private FriendlyBindingDialog _friendlyMidiDrumsBindingDialog;
         [SerializeField]
         private SongPickerListDialog _playAShowDialog;
+        [SerializeField]
+        private LibrarySearchDialog _librarySearchDialog;
+        [SerializeField]
+        private ImageDialog _imageDialog;
 
         private Dialog _currentDialog;
 
@@ -92,35 +98,9 @@ namespace YARG.Menu.Persistent
             return dialog;
         }
 
-        public FriendlyBindingDialog ShowFriendlyBindingDialog(YargProfile profile, GameMode gameMode)
+        public FriendlyBindingDialog ShowFriendlyBindingDialog(ReusableBindingSet bindingSet, InputDevice controller, bool lefty)
         {
-            YargPlayer player = null;
-            var players = PlayerContainer.Players;
-            foreach (var p in players)
-            {
-                if (p.Profile.Id == profile.Id)
-                {
-                    player = p;
-                    break;
-                }
-            }
-
-            if (player == null)
-            {
-                ShowMessage("Error", "Player not found for this profile. Please report on Discord.");
-                return null;
-            }
-
-            if (player.Bindings.InputDevices.Count != 1)
-            {
-                ShowMessage("Not Supported",
-                    "Quick binding is currently only supported for profiles with exactly one input device.");
-                return null;
-            }
-
-            var device = player.Bindings.InputDevices[0];
-
-            var prefab = gameMode switch
+            var prefab = bindingSet.Mode switch
             {
                 GameMode.ProKeys        => _friendlyKeysBindingDialog,
                 GameMode.FourLaneDrums  => _friendlyDrumsBindingDialog,
@@ -136,7 +116,7 @@ namespace YARG.Menu.Persistent
             }
 
             var dialog = ShowDialog(prefab);
-            dialog.SetParameters((device, player, gameMode));
+            dialog.SetParameters((bindingSet, controller, lefty));
             dialog.Initialize();
             return dialog;
         }
@@ -212,17 +192,21 @@ namespace YARG.Menu.Persistent
         /// Displays and returns a confirm delete dialog.
         /// </summary>
         /// <inheritdoc cref="ShowDialog{ListDialog}(ListDialog)"/>
-        public ColorPickerDialog ShowColorPickerDialog(Color initialColor, Action<Color> colorPickAction)
+        public ColorPickerDialog ShowColorPickerDialog(Color initialColor, Action<Color> colorPickAction,
+            bool allowTransparency = false)
         {
             var dialog = ShowDialog(_colorPickerDialog);
 
             dialog.Title.text = Localize.Key("Menu.Dialog.ColorPicker.Title");
-            dialog.Initialize(initialColor);
+            dialog.Initialize(initialColor, allowTransparency);
             dialog.ColorPickAction = colorPickAction;
 
             dialog.ClearButtons();
             dialog.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton, ClearDialog);
             dialog.AddDialogButton("Menu.Common.Apply", MenuData.Colors.ConfirmButton, () => _currentDialog.Submit());
+
+            // After the buttons exist so they can be placed last in nav order
+            dialog.InitializeNavigation();
 
             return dialog;
         }
@@ -231,6 +215,32 @@ namespace YARG.Menu.Persistent
         {
             var dialog = ShowDialog(_playAShowDialog);
             dialog.Initialize(menu);
+
+            return dialog;
+        }
+
+        public LibrarySearchDialog ShowLibrarySearchDialog(string title, Action<SongEntry> selectAction)
+        {
+            var dialog = ShowDialog(_librarySearchDialog);
+            dialog.Title.text = title;
+            dialog.SelectAction = selectAction;
+
+            dialog.ClearButtons();
+            dialog.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton, ClearDialog);
+            dialog.AddDialogButton("Menu.Common.Apply", MenuData.Colors.ConfirmButton, () => _currentDialog.Submit());
+
+            return dialog;
+        }
+
+        public ImageDialog ShowImageDialog(string title, string message, string path)
+        {
+            var dialog = ShowDialog(_imageDialog);
+            dialog.Title.text = title;
+            dialog.Message.text = message;
+            dialog.SetImage(path);
+
+            dialog.ClearButtons();
+            dialog.AddDialogButton("Menu.Common.Close", MenuData.Colors.ConfirmButton, ClearDialog);
 
             return dialog;
         }

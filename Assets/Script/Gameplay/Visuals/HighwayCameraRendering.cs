@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RendererUtils;
 using UnityEngine.Rendering.Universal;
@@ -44,8 +45,6 @@ namespace YARG.Gameplay.Visuals
 
         public RenderTexture HighwaysOutputTexture { get; private set; }
         public event Action<RenderTexture> OnHighwaysTextureCreated;
-        private RenderTexture              _highwaysAlphaTexture;
-        private RTHandle                   _highwaysAlphaTextureHandle;
         private ScriptableRenderPass       _fadeCalcPass;
         private bool                       _allowTextureRecreation = true;
         private bool                       _needsInitialization    = true;
@@ -69,13 +68,12 @@ namespace YARG.Gameplay.Visuals
         public static readonly int YargHighwayCamProjMatricesID = Shader.PropertyToID("_YargCamProjMatrices");
         public static readonly int YargCurveFactorsID = Shader.PropertyToID("_YargCurveFactors");
         public static readonly int YargFadeParamsID = Shader.PropertyToID("_YargFadeParams");
-        public static readonly int YargHighwaysAlphaTextureID = Shader.PropertyToID("_YargHighwaysAlphaMask");
 
         private void OnEnable()
         {
             _gameManager = FindAnyObjectByType<GameManager>();
             _renderCamera = GetComponent<Camera>();
-            _fadeCalcPass ??= new FadePass(this);
+            _fadeCalcPass ??= new FadePass();
             _horizontalOffsetPx = 0f;
             _scaleMultiplier = 1f;
 
@@ -117,7 +115,6 @@ namespace YARG.Gameplay.Visuals
             {
                 _renderCamera.targetTexture = HighwaysOutputTexture;
             }
-            ResetHighwayAlphaTexture();
             OnHighwaysTextureCreated?.Invoke(HighwaysOutputTexture);
         }
 
@@ -138,27 +135,10 @@ namespace YARG.Gameplay.Visuals
 
         private Vector2 CalculateFadeParams(int index, Vector3 trackPosition, float zeroFadePosition, float fadeSize)
         {
-            var worldZeroFadePosition = new Vector3(trackPosition.x, trackPosition.y, zeroFadePosition - fadeSize);
-            var worldFullFadePosition = new Vector3(trackPosition.x, trackPosition.y, zeroFadePosition);
-
-            // Use the individual highway camera instead of the main render camera
-            var highwayCamera = _cameras[index];
-            Plane farPlane = new Plane();
-
-            farPlane.SetNormalAndPosition(highwayCamera.transform.forward, worldZeroFadePosition);
-            var fadeEnd = Mathf.Abs(farPlane.GetDistanceToPoint(highwayCamera.transform.position));
-
-            farPlane.SetNormalAndPosition(highwayCamera.transform.forward, worldFullFadePosition);
-            var fadeStart = Mathf.Abs(farPlane.GetDistanceToPoint(highwayCamera.transform.position));
-
-            // Fix: fadeStart should be the smaller distance (closer to camera), fadeEnd should be larger
-            // Swap them if they're backwards
-            if (fadeStart > fadeEnd)
-            {
-                (fadeStart, fadeEnd) = (fadeEnd, fadeStart);
-            }
-
-            return new Vector2(fadeStart, fadeEnd);
+            // Tracks are always spawned at Z = 0, with Z increasing along the highway and
+            // we never rotate highways. Use fade parameters as simple threshold
+            // for elements' Z coordinate
+            return new Vector2(zeroFadePosition - fadeSize, zeroFadePosition);
         }
 
         private void RecalculateCameraBounds()
@@ -330,31 +310,6 @@ namespace YARG.Gameplay.Visuals
             UpdateCameraProjectionMatrices();
         }
 
-        private void ResetHighwayAlphaTexture()
-        {
-            if (_highwaysAlphaTextureHandle != null)
-            {
-                _highwaysAlphaTextureHandle.Release();
-                _highwaysAlphaTextureHandle = null;
-            }
-
-            if (_highwaysAlphaTexture != null)
-            {
-                _highwaysAlphaTexture.Release();
-            }
-
-            float scaling = 1.0f;
-            var descriptor = new RenderTextureDescriptor(
-                (int)(Screen.width * scaling), (int)(Screen.height * scaling),
-                RenderTextureFormat.RFloat)
-            {
-                mipCount = 0,
-            };
-            _highwaysAlphaTexture = new RenderTexture(descriptor);
-            _highwaysAlphaTextureHandle = RTHandles.Alloc(_highwaysAlphaTexture);
-            Shader.SetGlobalTexture(YargHighwaysAlphaTextureID, _highwaysAlphaTexture);
-        }
-
         private void OnDisable()
         {
             RenderPipelineManager.beginCameraRendering -= OnPreCameraRender;
@@ -365,13 +320,6 @@ namespace YARG.Gameplay.Visuals
                 HighwaysOutputTexture.Release();
                 HighwaysOutputTexture.DiscardContents();
                 HighwaysOutputTexture = null;
-            }
-            if (_highwaysAlphaTexture != null)
-            {
-                _highwaysAlphaTextureHandle?.Release();
-                _highwaysAlphaTextureHandle = null;
-                _highwaysAlphaTexture.Release();
-                _highwaysAlphaTexture = null;
             }
         }
 
@@ -409,16 +357,22 @@ namespace YARG.Gameplay.Visuals
             {
                 var camera = _cameras[i];
 
-                if (camera.orthographic)
-                    continue;
-
-                float multiplayerXOffset = GetMultiplayerXOffset(highwayIndex, HighwayCount(),
-                    -1f * SettingsManager.Settings.HighwayTiltMultiplier.Value);
-                OffsetLocalPosition(camera.transform, multiplayerXOffset);
+                // The vocal track is an orthographic camera but must not receive the
+                // multiplayer tilt offset, and must not be counted in highwayIndex
+                // (which indexes players only, matching HighwayCount()). Otherwise
+                // vocals shift sideways and players after the vocal slot get an
+                // off-by-one world offset vs their NDC tile.
+                bool isVocal = _vocalTrack != null && camera == _vocalTrack.GetTrackCamera();
+                if (!isVocal)
+                {
+                    float multiplayerXOffset = GetMultiplayerXOffset(highwayIndex, HighwayCount(),
+                        -1f * SettingsManager.Settings.HighwayTiltMultiplier.Value);
+                    OffsetLocalPosition(camera.transform, multiplayerXOffset);
+                    highwayIndex++;
+                }
 
                 _camViewMatrices[i] = camera.worldToCameraMatrix;
                 _camInvViewMatrices[i] = camera.cameraToWorldMatrix;
-                highwayIndex++;
             }
 
             Shader.SetGlobalMatrixArray(YargHighwayCamViewMatricesID, _camViewMatrices);
@@ -460,7 +414,24 @@ namespace YARG.Gameplay.Visuals
                 }
                 else
                 {
-                    projMatrix = GetModifiedProjectionMatrix(camera.projectionMatrix,
+                    // For orthographic cameras, build the projection matrix explicitly
+                    // with Matrix4x4.Ortho instead of using camera.projectionMatrix.
+                    // The post-projection NDC tiling in GetModifiedProjectionMatrix
+                    // performs clip.xy = clip.xy * scale + offset * clip.w, which requires
+                    // clip.w == 1 for ortho. Building the matrix here guarantees that
+                    // regardless of the convention camera.projectionMatrix returns
+                    // internally (this project also runs the matrix through
+                    // GL.GetGPUProjectionMatrix afterwards, same as the perspective path).
+                    if (camera.orthographic)
+                    {
+                        float halfHeight = camera.orthographicSize;
+                        float halfWidth = halfHeight * Math.Max(Screen.width, 0.001f) /
+                                          Math.Max(Screen.height, 0.001f);
+                        projMatrix = Matrix4x4.Ortho(
+                            -halfWidth, halfWidth, -halfHeight, halfHeight,
+                            camera.nearClipPlane, camera.farClipPlane);
+                    }
+                    projMatrix = GetModifiedProjectionMatrix(projMatrix,
                         highwayIndex, HighwayCount(), _laneScales[i], horizontalOffsetNdc);
                     highwayIndex++;
                 }
@@ -547,77 +518,116 @@ namespace YARG.Gameplay.Visuals
             return postProj * camProj; // HLSL-style: mul(postProj, proj)
         }
 
-        // Calculate Alpha mask for the highways rt
+        // Renders the highway fade mask and blends it into the alpha channel of the
+        // highways output render texture. Runs after post-processing so that UberPost
+        // has already written the final color and the scene alpha into the camera
+        // target, and so the fade no longer depends on post-processing being enabled.
         private sealed class FadePass : ScriptableRenderPass
         {
-            private readonly ProfilingSampler _profilingSampler = new ProfilingSampler("CalcFadeAlphaMask");
-            private readonly HighwayCameraRendering _highwayCameraRendering;
+            private static readonly ProfilingSampler s_MaskSampler  = new ProfilingSampler("CalcFadeAlphaMask");
+            private static readonly ProfilingSampler s_ApplySampler = new ProfilingSampler("ApplyFadeAlphaMask");
+
             private readonly Material               _material;
             private readonly ShaderTagId[]          _shaderTagIds = { new ShaderTagId("SRPDefaultUnlit"), new ShaderTagId("UniversalForward"), new ShaderTagId("UniversalForwardOnly") };
 
             public static readonly int LayerMask = ~(1 << UnityEngine.LayerMask.NameToLayer("FadeExclude"));
 
-            public FadePass(HighwayCameraRendering highCamRend)
+            public FadePass()
             {
-                _highwayCameraRendering = highCamRend;
-                renderPassEvent = RenderPassEvent.BeforeRendering;
+                // Must run after post-processing so that the final color (and its
+                // alpha output) has already been written into the camera target.
+                renderPassEvent = RenderPassEvent.AfterRendering;
                 _material = new Material(Shader.Find("HighwaysAlphaMask"));
             }
 
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
             {
-                using (var builder = renderGraph.AddRasterRenderPass<PassData>("CalcFadeAlphaMask", out var passData, _profilingSampler))
+                var resourceData  = frameData.Get<UniversalResourceData>();
+                var cameraData    = frameData.Get<UniversalCameraData>();
+                var renderingData = frameData.Get<UniversalRenderingData>();
+
+                // Pass 1: render the fade coverage mask into a transient R8 texture.
+                // Blending is max (Blend One One / BlendOp Max), which is what lets
+                // the vocal track (alpha = 1 everywhere) override the highway fade
+                // instead of the highway punching holes into it.
+                TextureHandle maskHandle;
+                using (var builder = renderGraph.AddRasterRenderPass<MaskPassData>("CalcFadeAlphaMask", out var maskData, s_MaskSampler))
                 {
-                    var resourceData = frameData.Get<UniversalResourceData>();
-                    var cameraData = frameData.Get<UniversalCameraData>();
-                    var renderingData = frameData.Get<UniversalRenderingData>();
+                    var descriptor = new TextureDesc(cameraData.cameraTargetDescriptor.width, cameraData.cameraTargetDescriptor.height)
+                    {
+                        colorFormat  = GraphicsFormat.R8_UNorm,
+                        clearBuffer = true,
+                        clearColor  = Color.clear,
+                        filterMode  = FilterMode.Bilinear,
+                        name        = "HighwaysAlphaMask",
+                    };
+                    maskHandle = renderGraph.CreateTexture(descriptor);
 
-                    passData.material = _material;
-
-                    var alphaTextureHandle = renderGraph.ImportTexture(_highwayCameraRendering._highwaysAlphaTextureHandle);
-
-                    builder.SetRenderAttachment(alphaTextureHandle, 0, AccessFlags.WriteAll);
-                    // We could allocate a different depth texture, however at this point
-                    // We do not need to preserve depth from the camera as we'll calc this as a very first thing
-                    builder.SetRenderAttachmentDepth(resourceData.activeDepthTexture, AccessFlags.WriteAll);
-
+                    // Write, not WriteAll: WriteAll implies Discard, which drops the
+                    // descriptor's clear. The transient is recycled from the graph's pool,
+                    // so a non-cleared mask would be max-blended on top of stale contents.
+                    builder.SetRenderAttachment(maskHandle, 0, AccessFlags.Write);
                     builder.AllowPassCulling(false);
 
                     // Create renderer list for transparents
                     var transparentDesc = new RendererListDesc(_shaderTagIds, renderingData.cullResults, cameraData.camera)
                     {
-                        renderQueueRange = RenderQueueRange.transparent,
-                        overrideMaterial = passData.material,
-                        layerMask = LayerMask,
+                        renderQueueRange          = RenderQueueRange.transparent,
+                        overrideMaterial          = _material,
+                        overrideMaterialPassIndex = 0,
+                        layerMask                 = LayerMask,
                     };
-                    passData.transparentRendererList = renderGraph.CreateRendererList(transparentDesc);
-                    builder.UseRendererList(passData.transparentRendererList);
+                    maskData.transparentRendererList = renderGraph.CreateRendererList(transparentDesc);
+                    builder.UseRendererList(maskData.transparentRendererList);
 
                     // Create renderer list for opaques
                     var opaqueDesc = new RendererListDesc(_shaderTagIds, renderingData.cullResults, cameraData.camera)
                     {
-                        renderQueueRange = RenderQueueRange.opaque,
-                        overrideMaterial = passData.material,
-                        layerMask = LayerMask,
+                        renderQueueRange          = RenderQueueRange.opaque,
+                        overrideMaterial          = _material,
+                        overrideMaterialPassIndex = 0,
+                        layerMask                 = LayerMask,
                     };
-                    passData.opaqueRendererList = renderGraph.CreateRendererList(opaqueDesc);
-                    builder.UseRendererList(passData.opaqueRendererList);
+                    maskData.opaqueRendererList = renderGraph.CreateRendererList(opaqueDesc);
+                    builder.UseRendererList(maskData.opaqueRendererList);
 
-                    builder.SetRenderFunc<PassData>((PassData data, RasterGraphContext context) =>
+                    builder.SetRenderFunc<MaskPassData>((MaskPassData data, RasterGraphContext context) =>
                     {
-                        // Clear both color and depth
-                        context.cmd.ClearRenderTarget(true, true, Color.clear);
                         context.cmd.DrawRendererList(data.transparentRendererList);
                         context.cmd.DrawRendererList(data.opaqueRendererList);
                     });
                 }
+
+                // Pass 2: min-blend the mask into the alpha channel of the camera
+                // target (ColorMask A + BlendOp Min), leaving the post-processed RGB
+                // untouched. finalAlpha = min(sceneAlpha, mask), which is what the
+                // old UberPP fork computed.
+                using (var builder = renderGraph.AddRasterRenderPass<ApplyPassData>("ApplyFadeAlphaMask", out var applyData, s_ApplySampler))
+                {
+                    applyData.material    = _material;
+                    applyData.maskTexture = maskHandle;
+
+                    builder.UseTexture(maskHandle, AccessFlags.Read);
+                    builder.SetRenderAttachment(resourceData.activeColorTexture, 0, AccessFlags.ReadWrite);
+                    builder.AllowPassCulling(false);
+
+                    builder.SetRenderFunc<ApplyPassData>((ApplyPassData data, RasterGraphContext context) =>
+                    {
+                        Blitter.BlitTexture(context.cmd, data.maskTexture, new Vector4(1f, 1f, 0f, 0f), data.material, 1);
+                    });
+                }
             }
 
-            private class PassData
+            private class MaskPassData
             {
-                public Material material;
                 public RendererListHandle transparentRendererList;
                 public RendererListHandle opaqueRendererList;
+            }
+
+            private class ApplyPassData
+            {
+                public Material material;
+                public TextureHandle maskTexture;
             }
         }
 
@@ -708,9 +718,31 @@ namespace YARG.Gameplay.Visuals
         /// <param name="x">The normalized position across the track width (0.0 is leftmost track edge. 1.0 is rightmost track edge)</param>
         /// <param name="y">The normalized position up the track (0.0 is the strikeline, 1.0 is zero fade position)</param>
         /// <returns>A Vector2 in screen pixels, or Vector2.zero if unavailable.</returns>
-        public Vector2? GetTrackPositionScreenSpaceRaised(int trackIndex, float x, float y)
+        public Vector2? GetTrackPositionScreenSpaceRaised(int trackIndex, float x, float y) =>
+            GetTrackPositionScreenSpace(trackIndex, x, y, _raisedRotations[trackIndex]);
+
+        /// <summary>
+        /// Calculates the screen x position where the track center line meets the bottom of the screen.
+        /// Uses the top point to determine the track's angle, projecting the slanted center line from the strike line down to screen Y = 0.
+        /// </summary>
+        /// <param name="trackIndex">The index of the highway to get the position for. 0 is leftmost highway</param>
+        /// <returns>The x position in screen pixels, or null if the track cannot be projected.</returns>
+        public float? GetTrackBottomScreenX(int trackIndex)
         {
-            return GetTrackPositionScreenSpace(trackIndex, x, y, _raisedRotations[trackIndex]);
+            var bottom = GetTrackPositionScreenSpaceRaised(trackIndex, x: 0.5f, y: 0f);
+            var top = GetTrackPositionScreenSpaceRaised(trackIndex, x: 0.5f, y: 1f);
+            if (!bottom.HasValue || !top.HasValue)
+            {
+                return null;
+            }
+
+            var direction = top.Value - bottom.Value;
+            if (Mathf.Approximately(direction.y, 0f))
+            {
+                return bottom.Value.x;
+            }
+
+            return bottom.Value.x - (bottom.Value.y * direction.x / direction.y);
         }
 
         /// <summary>

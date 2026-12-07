@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Themes;
@@ -35,10 +36,9 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private Transform _rightKickFretPosition;
 
-        public Dictionary<int, Fret> Frets => _frets;
-
         private readonly Dictionary<int, Fret> _frets = new();
         private readonly List<KickFret> _kickFrets = new();
+        private readonly List<(Fret Fret, int PrimaryColorIndex, int SecondaryColorIndex)> _colorBindings = new();
 
         private readonly List<int> _activeFrets  = new();
         private readonly List<int> _pulsingFrets = new();
@@ -56,7 +56,7 @@ namespace YARG.Gameplay.Visuals
          */
         #nullable enable
         public void Initialize(Dictionary<int, int> highwayOrdering, int laneCount, GameObject? kickFretPrefab,
-            IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style)
+            IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style, bool dualHalfFrets = false)
         {
             var derivedDictionary = new Dictionary<int, HighwayOrderingInfo>();
 
@@ -65,20 +65,30 @@ namespace YARG.Gameplay.Visuals
                 derivedDictionary.Add(noteType, new(position, noteType));
             }
 
-            Initialize(derivedDictionary, laneCount, kickFretPrefab, fretColorProvider, themePreset, style);
+            Initialize(derivedDictionary, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, dualHalfFrets);
         }
 
         public void Initialize(Dictionary<int, HighwayOrderingInfo> highwayOrdering, int laneCount,
             GameObject? kickFretPrefab, IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style)
         {
+            Initialize(highwayOrdering, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, false);
+        }
+
+        // Overload with dual-half fret support (for 6-fret guitar)
+        public void Initialize(Dictionary<int, HighwayOrderingInfo> highwayOrdering, int laneCount,
+            GameObject? kickFretPrefab, IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style,
+            bool dualHalfFrets)
+        {
             var fretPrefab = ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, style);
 
             _frets.Clear();
+            _colorBindings.Clear();
             foreach (var (noteType, highwayOrderingInfo) in highwayOrdering)
             {
+                // Check if position was already added (barre chords share the same physical fret object across lanes)
                 if (!_usedFretIndexes.Add(highwayOrderingInfo.Position))
                 {
-                    // Find the earlier highway ordering info with the same position
+                    // Find an earlier note type at this same position and reuse its fret component
                     foreach (var (otherNoteType, otherHighwayOrderingInfo) in highwayOrdering)
                     {
                         if (otherHighwayOrderingInfo.Position == highwayOrderingInfo.Position)
@@ -90,10 +100,8 @@ namespace YARG.Gameplay.Visuals
 
                     continue;
                 }
-
                 var fret = Instantiate(fretPrefab, transform);
                 fret.SetActive(true);
-
 
                 // Position
                 float x = _trackWidth / laneCount * highwayOrderingInfo.Position - _trackWidth / 2f + 1f / laneCount;
@@ -104,14 +112,66 @@ namespace YARG.Gameplay.Visuals
                 fret.transform.localScale = new Vector3(scale, 1f, 1f);
 
                 var fretComp = fret.GetComponent<Fret>();
-                fretComp.Initialize(
-                    fretColorProvider.GetFretColor(highwayOrderingInfo.ColorIndex),
-                    fretColorProvider.GetFretInnerColor(highwayOrderingInfo.ColorIndex),
-                    fretColorProvider.GetParticleColor(highwayOrderingInfo.ColorIndex),
-                    fretColorProvider.GetParticleColor((int)FiveFretGuitarFret.Open)
-                );
+
+                if (dualHalfFrets)
+                {
+                    // Primary = first fret (Black), Secondary = second fret (White)
+                    // Since enum order is Black1, White1, Black2, etc., first occurrence is Black
+                    var primaryColor = fretColorProvider.GetFretColor(highwayOrderingInfo.ColorIndex);
+                    var primaryInner = fretColorProvider.GetFretInnerColor(highwayOrderingInfo.ColorIndex);
+                    var primaryParticles = fretColorProvider.GetParticleColor(highwayOrderingInfo.ColorIndex);
+
+                    // Find secondary color (next fret in same position)
+                    int secondaryColorIndex = -1;
+                    foreach (var (otherNoteType, otherInfo) in highwayOrdering)
+                    {
+                        if (otherInfo.Position == highwayOrderingInfo.Position && otherNoteType != noteType)
+                        {
+                            secondaryColorIndex = otherInfo.ColorIndex;
+                            break;
+                        }
+                    }
+
+                    var secondaryColor = secondaryColorIndex != -1
+                        ? fretColorProvider.GetFretColor(secondaryColorIndex)
+                        : primaryColor;
+                    var secondaryInner = secondaryColorIndex != -1
+                        ? fretColorProvider.GetFretInnerColor(secondaryColorIndex)
+                        : primaryInner;
+                    var secondaryParticles = secondaryColorIndex != -1
+                        ? fretColorProvider.GetParticleColor(secondaryColorIndex)
+                        : primaryParticles;
+
+                    _colorBindings.Add((fretComp, highwayOrderingInfo.ColorIndex, secondaryColorIndex));
+                    fretComp.Initialize(
+                        primaryColor, primaryInner, primaryParticles,
+                        fretColorProvider.GetParticleColor((int)FiveFretGuitarFret.Open),
+                        secondaryColor, secondaryInner, secondaryParticles
+                    );
+                }
+                else
+                {
+                    _colorBindings.Add((fretComp, highwayOrderingInfo.ColorIndex, -1));
+                    fretComp.Initialize(
+                        fretColorProvider.GetFretColor(highwayOrderingInfo.ColorIndex),
+                        fretColorProvider.GetFretInnerColor(highwayOrderingInfo.ColorIndex),
+                        fretColorProvider.GetParticleColor(highwayOrderingInfo.ColorIndex),
+                        fretColorProvider.GetParticleColor((int)FiveFretGuitarFret.Open)
+                    );
+                }
 
                 _frets[noteType] = fretComp;
+
+                // Circular reuses the guitar fret's hit particles for drum hits (no themed
+                // drum particle set of its own) - give tom/cymbal hits a small boost there so
+                // they read more clearly. Matched only by particle name (see
+                // Fret.ApplyCircularDrumHitEffectTuning), so this is a no-op for every other
+                // theme/style.
+                if (style is VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums
+                    && themePreset.AssetBundleThemePath == "Themes/Circular")
+                {
+                    fretComp.ApplyCircularDrumHitEffectTuning();
+                }
             }
 
             _kickFrets.Clear();
@@ -149,12 +209,60 @@ namespace YARG.Gameplay.Visuals
         }
         #nullable restore
 
+        /// <summary>
+        /// Re-applies colors to the already-created frets, optionally remapping which
+        /// color index each fret uses. Used by the settings preview to reverse the fret
+        /// color order for lefty flip without rebuilding the fret array.
+        /// </summary>
+        public void RecolorFrets(IFretColorProvider fretColorProvider, Func<int, int> colorIndexRemap = null)
+        {
+            foreach (var (fret, primaryColorIndex, secondaryColorIndex) in _colorBindings)
+            {
+                int colorIndex = colorIndexRemap != null ? colorIndexRemap(primaryColorIndex) : primaryColorIndex;
+                var top = fretColorProvider.GetFretColor(colorIndex);
+                var inner = fretColorProvider.GetFretInnerColor(colorIndex);
+                var particles = fretColorProvider.GetParticleColor(colorIndex);
+                var openParticles = fretColorProvider.GetParticleColor((int)FiveFretGuitarFret.Open);
+
+                if (secondaryColorIndex >= 0)
+                {
+                    int secondaryIndex = colorIndexRemap != null ? colorIndexRemap(secondaryColorIndex) : secondaryColorIndex;
+                    fret.Initialize(top, inner, particles, openParticles,
+                        fretColorProvider.GetFretColor(secondaryIndex),
+                        fretColorProvider.GetFretInnerColor(secondaryIndex),
+                        fretColorProvider.GetParticleColor(secondaryIndex));
+                }
+                else
+                {
+                    fret.Initialize(top, inner, particles, openParticles);
+                }
+            }
+
+            foreach (var kickFret in _kickFrets)
+            {
+                kickFret.Initialize(fretColorProvider.GetFretColor(0));
+            }
+        }
+
         public void SetPressed(int index, bool pressed)
         {
             _frets[index].SetPressed(pressed);
         }
 
-        public void SetPressedDrum(int index, bool pressed, Fret.AnimType animType)
+        public void SetPressedSecondary(int index, bool pressed)
+        {
+            _frets[index].SetPressedSecondary(pressed, pressed ? 1f : 0f);
+        }
+
+        public void SetPressedSecondary(int index, bool pressed, float value)
+        {
+            _frets[index].SetPressedSecondary(pressed, value);
+        }
+
+        // Used for frets that can only receive a momentary input rather than being held. This includes all
+        // drum frets, as well as the dedicated open lane fret for 5F Guitar (no, holding the strum bar down
+        // doesn't count)
+        public void SetPressedImpulse(int index, bool pressed, Fret.AnimType animType)
         {
             _frets[index].SetPressedDrum(pressed, animType);
         }
@@ -168,6 +276,16 @@ namespace YARG.Gameplay.Visuals
         {
             _frets[index].PlayHitAnimation();
             _frets[index].PlayHitParticles();
+        }
+
+        /// <summary>
+        /// Plays the hit animation and particles with an explicit particle color
+        /// (six-fret colors the burst based on which note was hit).
+        /// </summary>
+        public void PlayHitAnimation(int index, Color particleColor)
+        {
+            _frets[index].PlayHitAnimation();
+            _frets[index].PlayHitParticles(particleColor);
         }
 
         public void PlayCodaHitAnimation(int index)
@@ -187,12 +305,25 @@ namespace YARG.Gameplay.Visuals
             _frets[index].PlayHitParticles();
         }
 
-        public void PlayOpenHitAnimation()
+        /// <summary>
+        /// Extra scale "pop" layered on top of a tom/cymbal hit's own Animator-driven jump -
+        /// see Fret.PlayDrumJumpBoost. Used only by Circular drums (see DrumsPlayer's
+        /// AnimateAction/AnimateFret), since Circular's shared FretHitGuitar.anim clip (used by
+        /// both guitar and drums) has too subtle a jump on its own to safely amplify without
+        /// also affecting guitar.
+        /// </summary>
+        public void PlayDrumJumpBoost(int index)
+        {
+            _frets[index].PlayDrumJumpBoost();
+        }
+
+
+        public void PlayFullWidthHitAnimation()
         {
             foreach (var (_, fret) in _frets)
             {
                 fret.PlayHitAnimation();
-                fret.PlayOpenHitParticles();
+                fret.PlayFullWidthHitParticles();
             }
         }
 
@@ -205,7 +336,55 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        public void PlayOpenMissAnimation()
+        /// <summary>
+        /// Used by Circular drums for a genuine overhit (pressing a pad with no note there at
+        /// all to hit - see DrumsPlayer.OnPadHit). Rather than the dedicated Miss Animator
+        /// trigger (which reads as far too subtle/invisible on Circular's shared controller),
+        /// this reuses the exact same Hit/CymbalHit trigger a genuine hit gets (see
+        /// DrumsPlayer.AnimateFret) so the player still gets clear movement feedback on
+        /// whichever pad they actually pressed - but deliberately skips the HitEffect flame
+        /// burst a real hit gets (<paramref name="isCymbal"/> only picks which Animator trigger
+        /// to use, never calls PlayHitParticles) and, via <paramref name="playParticles"/>,
+        /// optionally the separate MissEffect indicator particle too - so an overhit still reads
+        /// as clearly distinct from a correct hit.
+        /// </summary>
+        public void PlayOverhitAnimation(int index, bool isCymbal, bool playParticles)
+        {
+            if (!_frets.TryGetValue(index, out var fret))
+            {
+                return;
+            }
+
+            if (isCymbal)
+            {
+                fret.PlayCymbalHitAnimation();
+            }
+            else
+            {
+                fret.PlayHitAnimation();
+            }
+
+            if (playParticles)
+            {
+                fret.PlayMissParticles();
+            }
+        }
+
+        /// <summary>
+        /// Dimly lights up (or turns off) a single fret's inner part - see
+        /// Fret.SetOverhitPressed. Driven every frame by DrumsPlayer's own continuous
+        /// time-tracking (mirroring SetPressedImpulse's own correct-hit light-up), for a
+        /// tom/cymbal overhit (wrong pad) or wrong-timing kick hit.
+        /// </summary>
+        public void SetOverhitPressed(int index, bool pressed)
+        {
+            if (_frets.TryGetValue(index, out var fret))
+            {
+                fret.SetOverhitPressed(pressed);
+            }
+        }
+
+        public void PlayFullWidthMissAnimation()
         {
             foreach (var (_, fret) in _frets)
             {
@@ -220,6 +399,99 @@ namespace YARG.Gameplay.Visuals
             {
                 kick.PlayHitAnimation();
             }
+        }
+
+        /// <summary>
+        /// Makes every regular button fret jump (the same per-pad hit animation used for a
+        /// normal note hit), without any light-up/particle burst. Used by Circular's kick
+        /// animation on its own - both for a correct kick hit (layered under the full
+        /// PlayKickButtonBurst below) and, on its own, for a wrong-timing kick overhit, which
+        /// should show the same jump but skip the light-up/particles a correct hit gets.
+        /// </summary>
+        public void PlayKickButtonJump()
+        {
+            foreach (var (_, fret) in _frets)
+            {
+                fret.PlayHitAnimation();
+                fret.PlayCymbalHitAnimation();
+            }
+        }
+
+        /// <summary>
+        /// Makes every regular button fret jump (see PlayKickButtonJump above) and briefly flash
+        /// its own (dimmed/flattened) Sustain Effect. Used by Circular's kick animation to give
+        /// a whole-kit flash across the row, on top of the dedicated kick lane/flash arc.
+        /// Triggers both the tom and cymbal hit animations - a given fret only has one of the
+        /// two model variants active at a time (see Player.Profile.UseCymbalModels), so this
+        /// makes every fret jump regardless of which variant it's currently showing, without
+        /// FretArray needing to track each index's configured pad type.
+        /// </summary>
+        public void PlayKickButtonBurst(float duration)
+        {
+            PlayKickButtonJump();
+
+            foreach (var (_, fret) in _frets)
+            {
+                fret.PlayTimedEffectBurst(fret.ThemeBind.SustainEffect, duration);
+            }
+        }
+
+        /// <summary>
+        /// Combined world-space bounds of every button's own visible mesh(es). Used by Circular
+        /// to position its kick flash from the buttons' actual rendered geometry instead of a
+        /// guessed offset, since "underneath the buttons" means something different depending on
+        /// each theme's authored button scale/pivot, which this sidesteps entirely.
+        /// </summary>
+        public Bounds GetFretButtonWorldBounds()
+        {
+            var bounds = new Bounds();
+            var hasBounds = false;
+
+            foreach (var (_, fret) in _frets)
+            {
+                // MeshRenderer only - deliberately excludes ParticleSystemRenderer (the hit/
+                // sustain effect particles also living under the same fret), whose bounds only
+                // cover currently-alive particles and would otherwise skew/degenerate the result
+                // when idle, since no effect is playing while this is being measured at init.
+                foreach (var renderer in fret.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!hasBounds)
+                    {
+                        bounds = renderer.bounds;
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        bounds.Encapsulate(renderer.bounds);
+                    }
+                }
+            }
+
+            return bounds;
+        }
+
+        /// <summary>
+        /// The material used by one of the fret's own hit-effect particles, for reuse as a
+        /// known-good template by other runtime-created effects (e.g. Circular's kick ring
+        /// pulse). This guarantees an already-correctly-configured transparent/glowing shader
+        /// setup for whatever theme is active, instead of guessing at a brand new material/
+        /// shader from scratch with no Editor access to verify it renders as intended.
+        /// </summary>
+        public Material GetHitEffectTemplateMaterial()
+        {
+            foreach (var (_, fret) in _frets)
+            {
+                foreach (var particle in fret.ThemeBind.HitEffect.EffectParticles)
+                {
+                    var renderer = particle.GetComponent<ParticleSystemRenderer>();
+                    if (renderer != null && renderer.sharedMaterial != null)
+                    {
+                        return renderer.sharedMaterial;
+                    }
+                }
+            }
+
+            return null;
         }
 
         public void ResetAll()
