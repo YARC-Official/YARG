@@ -409,9 +409,6 @@ namespace YARG.Player
             }
         }
 
-        /// <summary>
-        /// Whether some profile has a saved entry for this very controller, not just for one of its model.
-        /// </summary>
         public static bool IsControllerRemembered(InputDevice device)
         {
             foreach (var profile in _profiles)

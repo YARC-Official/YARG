@@ -85,7 +85,7 @@ namespace YARG.Input
             _gameFocused = Application.isFocused;
             Application.focusChanged += OnFocusChange;
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
-            // Listens for new devices before we do, so a new controller's toast has its USB name
+            // On Linux, attempt to get device Serial before initializing
             LinuxDeviceIdentifier.Start();
 #endif
             InputSystem.onDeviceChange += OnDeviceChange;

@@ -96,9 +96,6 @@ namespace YARG.Input.Serialization
         // The hash of the description alone, where Hash is of the serial number as well
         public string? DescriptionHash;
 
-        /// <summary>
-        /// Whether this is for one device in particular, not for any of its model.
-        /// </summary>
         public bool HasSerial => DescriptionHash is not null;
 
         public SerializedInputDevice(string baseLayout, string layout, string hash, string? descriptionHash = null)
@@ -124,10 +121,6 @@ namespace YARG.Input.Serialization
             return Layout == device.layout && Hash == device.GetHash();
         }
 
-        /// <summary>
-        /// Whether this was saved for a device with the same description: the device itself, or another
-        /// of its model.
-        /// </summary>
         public bool MatchesDescription(InputDevice device)
         {
             return Layout == device.layout && (DescriptionHash ?? Hash) == device.GetDescriptionHash();

@@ -22,7 +22,6 @@ namespace YARG.Input
     /// the same model is which. A controller is matched to its joystick node in sysfs when there is only
     /// one it can be, and otherwise by a button press: the node that reported one at that moment.
     /// Until then the controller is unsettled, and its hash is not to be relied on.
-    /// Nothing is told about a version that some joystick other than these nodes has as well.
     /// </remarks>
     public static class LinuxDeviceIdentifier
     {
@@ -55,6 +54,8 @@ namespace YARG.Input
             public short Revents;
         }
 
+        // Mono can't interrupt a blocked FileStream.Read. poll() times out, which lets a reader thread stop.
+        // To get around this, we use libc natively. It ships with Mono, so we know the DLL is there.
         [DllImport("libc", EntryPoint = "poll")]
         private static extern int Poll(ref PollFd fds, UIntPtr count, int timeoutMilliseconds);
 
@@ -80,19 +81,17 @@ namespace YARG.Input
             }
         }
 
-        // By the node's path in sysfs
         private static readonly Dictionary<string, Node> _nodes = new();
         private static readonly Dictionary<InputDevice, bool> _wasPressed = new();
         private static readonly Dictionary<InputDevice, string?> _versions = new();
 
-        // How many joysticks of each version there are, USB or not
+        // By version, including joysticks that are not USB
         private static readonly Dictionary<string, int> _joystickCounts = new();
 
         private static readonly List<InputDevice> _unidentified = new();
         private static readonly List<InputDevice> _sameVersion = new();
         private static readonly List<Node> _free = new();
 
-        // Controllers whose USB device is still to be found out: by a press, or once sysfs has their joystick
         private static readonly HashSet<InputDevice> _unsettled = new();
         private static readonly List<InputDevice> _wasUnsettled = new();
 
@@ -144,10 +143,6 @@ namespace YARG.Input
             _nextScanTime = 0f;
         }
 
-        /// <summary>
-        /// Whether it is still to be found out which USB device the controller is, which would change
-        /// its hash.
-        /// </summary>
         public static bool IsUnsettled(InputDevice device)
         {
             return _unsettled.Contains(device) && !DeviceIdentity.HasUsbIdentity(device);
@@ -156,10 +151,9 @@ namespace YARG.Input
         /// <summary>
         /// Call when a button was pressed on a controller no player has, before acting on the press.
         /// </summary>
-        /// <param name="eventPtr">The event with the press, which is not in the controller's state yet.</param>
         /// <returns>
-        /// False if the press should be ignored: it did not tell which USB device the controller is, so
-        /// the profile that remembers the controller can't be found yet. A later press will tell.
+        /// False if the press should be ignored: the controller is still unsettled, so the profile that
+        /// remembers it can't be found yet.
         /// </returns>
         public static bool OnUnclaimedPress(InputDevice device, InputEventPtr eventPtr)
         {
@@ -218,9 +212,6 @@ namespace YARG.Input
             }
         }
 
-        /// <summary>
-        /// Call once per input update, after the devices' state has been updated.
-        /// </summary>
         public static void Update()
         {
             if (!_started)
@@ -246,8 +237,7 @@ namespace YARG.Input
                 Identify();
             }
 
-            // It will not be found out which USB device these are (their node did not show up, could not be
-            // read, or went away)
+            // These stay unidentified: their node did not show up, could not be read, or went away
             foreach (var device in _wasUnsettled)
             {
                 if (device.added && !_unsettled.Contains(device) && !DeviceIdentity.HasUsbIdentity(device))
@@ -282,7 +272,6 @@ namespace YARG.Input
                 return;
             }
 
-            // The controllers that only just had a button pressed
             InputDevice? pressed = null;
             int pressedCount = 0;
             foreach (var device in _unidentified)
@@ -329,7 +318,6 @@ namespace YARG.Input
 
                 if (_sameVersion.Count == 1 && _free.Count == 1)
                 {
-                    // It can only be this one
                     Bind(_sameVersion[0], _free[0]);
                     continue;
                 }
@@ -340,7 +328,6 @@ namespace YARG.Input
                     continue;
                 }
 
-                // One press, on one controller and on one node. Two at once say nothing; the next will.
                 if (pressed is not null && pressedCount == 1 && _sameVersion.Contains(pressed) &&
                     FindPressedNode(version) is { } match)
                 {
@@ -357,7 +344,7 @@ namespace YARG.Input
             }
         }
 
-        // The free node of this version that reported a press just now. None if more than one did.
+        // Null if more than one node reported a press
         private static Node? FindPressedNode(string? version)
         {
             long now = Stopwatch.GetTimestamp();
@@ -452,7 +439,6 @@ namespace YARG.Input
         // sysfs has it as four hex digits
         private static string? GetVersion(InputDevice device)
         {
-            // Asked every frame while a controller is unidentified
             if (_versions.TryGetValue(device, out string? cached))
             {
                 return cached;
@@ -497,7 +483,6 @@ namespace YARG.Input
 
                 foreach (string input in Directory.GetDirectories(inputs, "input*"))
                 {
-                    // Only joysticks, and the event node that carries their buttons
                     if (Directory.GetDirectories(input, "js*").Length == 0)
                     {
                         continue;
@@ -560,8 +545,7 @@ namespace YARG.Input
             }
         }
 
-        // Opened here and not on the reader's thread, so it is known at once whether the node can be read.
-        // A node that can't be is tried again with each scan.
+        // Opened here and not on the reader's thread, so it is known at once whether the node can be read
         private static void StartReading(Node node)
         {
             FileStream stream;
@@ -590,7 +574,6 @@ namespace YARG.Input
             }.Start();
         }
 
-        // Runs on its own thread until the node goes away
         private static void ReadPresses(Node node, FileStream stream)
         {
             try
@@ -607,8 +590,6 @@ namespace YARG.Input
 
                     while (!node.Gone)
                     {
-                        // A read waits for the next button press and nothing can interrupt it, so it is
-                        // only started once there is something to read
                         poll.Revents = 0;
                         if (Poll(ref poll, (UIntPtr) 1, POLL_TIMEOUT_MS) == 0)
                         {

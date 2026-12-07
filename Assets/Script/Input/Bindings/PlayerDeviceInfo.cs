@@ -591,7 +591,6 @@ namespace YARG.Input
             return controller.Serialize();
         }
 
-        // For a controller the profile lets go of but still remembers
         private void RestoreSerializedEntry(InputDevice controller)
         {
             // Ensure devices aren't serialized twice
@@ -609,9 +608,6 @@ namespace YARG.Input
             return FindSerializedIndex(controller) >= 0;
         }
 
-        /// <summary>
-        /// Whether there is a saved entry for this very controller, not just for one of its model.
-        /// </summary>
         public bool RemembersController(InputDevice controller)
         {
             return _unresolvedControllers.Any(dev => dev.MatchesDevice(controller));

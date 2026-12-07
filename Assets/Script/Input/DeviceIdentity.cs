@@ -12,7 +12,6 @@ namespace YARG.Input
     /// </summary>
     public static class DeviceIdentity
     {
-        // Controllers known to be a particular USB device (see LinuxDeviceIdentifier)
         private static readonly Dictionary<InputDevice, (string Name, string? Serial)> _usbIdentities = new();
 
         /// <summary>
@@ -24,9 +23,6 @@ namespace YARG.Input
 
         public static void ClearUsbIdentity(InputDevice device) => _usbIdentities.Remove(device);
 
-        /// <summary>
-        /// The serial number of the USB device a controller is. Null when that isn't known or it has none.
-        /// </summary>
         public static string? GetUsbSerial(InputDevice device)
         {
             return _usbIdentities.TryGetValue(device, out var usb) ? usb.Serial : null;
@@ -45,20 +41,11 @@ namespace YARG.Input
 #endif
         }
 
-        /// <summary>
-        /// Whether a USB device is a wireless receiver. Its name and serial number are its own, not those
-        /// of the controllers on it.
-        /// </summary>
         public static bool IsReceiver(string? product)
         {
             return product is not null && product.Contains("Receiver", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>
-        /// Says which USB device a controller is. It is named after that device, with the end of the serial
-        /// number so that two of the same model read differently, and the same way every session.
-        /// </summary>
-        /// <param name="serial">Null if the device has none, or none that is the controller's own.</param>
         public static void SetUsbIdentity(InputDevice device, string? product, string? serial)
         {
             string name = device.displayName;
