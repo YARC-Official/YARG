@@ -24,11 +24,11 @@ using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Player;
 using YARG.Song;
+using UnityEngine.SceneManagement;
 using Random = UnityEngine.Random;
 
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
-using UnityEngine.SceneManagement;
 #endif
 
 namespace YARG.Gameplay
@@ -74,6 +74,8 @@ namespace YARG.Gameplay
 
         // Null until the venue's BundleBackgroundManager exists: custom instruments register their bundles with it
         private CustomInstrumentResolver _customInstrumentResolver;
+
+        private bool IsGameplaySceneGone => this == null || !gameObject.scene.isLoaded;
 
 #if UNITY_EDITOR
         private          bool             _usingEditorVenue;
@@ -187,7 +189,7 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -202,7 +204,7 @@ namespace YARG.Gameplay
                 }
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -214,7 +216,7 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -227,7 +229,7 @@ namespace YARG.Gameplay
                     return;
                 }
 
-                if (this == null)
+                if (IsGameplaySceneGone)
                 {
                     return;
                 }
@@ -237,7 +239,7 @@ namespace YARG.Gameplay
                     return;
                 }
 
-                if (this == null)
+                if (IsGameplaySceneGone)
                 {
                     return;
                 }
@@ -478,10 +480,10 @@ namespace YARG.Gameplay
                 handle = Addressables.LoadAssetAsync<GameObject>(key);
                 await handle.Task;
 
-                if (this == null || handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null
+                if (IsGameplaySceneGone || handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null
                     || handle.Result.GetComponent<BundleBackgroundManager>() == null)
                 {
-                    if (this != null)
+                    if (!IsGameplaySceneGone)
                     {
                         YargLogger.LogFormatWarning("Failed to load addressable venue {0}", key);
                     }
@@ -496,7 +498,7 @@ namespace YARG.Gameplay
             }
             catch (Exception ex)
             {
-                if (this != null)
+                if (!IsGameplaySceneGone)
                 {
                     YargLogger.LogWarning($"Failed to load addressable venue {key}: {ex.Message}");
                 }
@@ -515,7 +517,10 @@ namespace YARG.Gameplay
             _source = VenueSource.Addressable;
 
             await LoadCustomAudioAssetsAddressable(key);
-            await LoadYargroundPrefab(handle.Result, gender);
+            if (!await LoadYargroundPrefab(handle.Result, gender))
+            {
+                return false;
+            }
 
             GameManager.CrowdEventHandler?.Start();
             return true;
@@ -549,9 +554,9 @@ namespace YARG.Gameplay
                 var bg = (GameObject) await bundle.LoadAssetAsync<GameObject>(
                     BackgroundHelper.BACKGROUND_PREFAB_PATH.ToLowerInvariant());
 
-                if (this == null || bg == null || bg.GetComponent<BundleBackgroundManager>() == null)
+                if (IsGameplaySceneGone || bg == null || bg.GetComponent<BundleBackgroundManager>() == null)
                 {
-                    if (this != null)
+                    if (!IsGameplaySceneGone)
                     {
                         YargLogger.LogFormatWarning("Venue bundle {0} is missing its background prefab", bundle.name);
                     }
@@ -568,39 +573,47 @@ namespace YARG.Gameplay
                 await LoadCustomAudioAssets(bg, bundle);
 
                 var gender = GameManager.Song.VocalGender;
-                await LoadYargroundPrefab(bg, gender, manager =>
+                var loaded = await LoadYargroundPrefab(bg, gender, manager =>
                 {
                     bundleTransferred = true;
                     manager.Bundle = bundle;
                     manager.ShaderBundles.Add(shaderBundle);
                     manager.BundleSection = section;
                 });
+
+                if (loaded)
+                {
+                    return true;
+                }
             }
             catch (Exception ex)
             {
                 YargLogger.LogWarning($"Failed to load venue bundle: {ex.Message}");
+            }
 
-                // Once the prefab manager holds the bundles, unloading here would free assets it is still using
-                if (!bundleTransferred)
+            // Once the prefab manager holds the bundles, unloading here would free assets it is still using
+            if (!bundleTransferred)
+            {
+                if (shaderBundle != null)
                 {
-                    if (shaderBundle != null)
-                    {
-                        shaderBundle.Unload(true);
-                    }
-
-                    bundle.Unload(true);
-                    section?.Dispose();
+                    shaderBundle.Unload(true);
                 }
 
+                bundle.Unload(true);
+                section?.Dispose();
+            }
+
+            return false;
+        }
+
+        private async UniTask<bool> LoadYargroundPrefab(GameObject bg, VocalGender gender,
+            Action<BundleBackgroundManager> callback = null)
+        {
+            if (IsGameplaySceneGone)
+            {
                 return false;
             }
 
-            return true;
-        }
-
-        private async UniTask LoadYargroundPrefab(GameObject bg, VocalGender gender,
-            Action<BundleBackgroundManager> callback = null)
-        {
             ShowVenue();
 
             var renderers = bg.GetComponentsInChildren<Renderer>(true);
@@ -617,6 +630,7 @@ namespace YARG.Gameplay
             }
 
             var bgInstance = Instantiate(bg);
+            SceneManager.MoveGameObjectToScene(bgInstance, gameObject.scene);
             var bundleBackgroundManager = bgInstance.GetComponent<BundleBackgroundManager>();
 
             callback?.Invoke(bundleBackgroundManager);
@@ -650,6 +664,8 @@ namespace YARG.Gameplay
             {
                 characterManager.Initialize(customSlots);
             }
+
+            return true;
         }
 
         // Loads all audio assets from the given locations
