@@ -47,7 +47,11 @@ namespace YARG.Menu
 
         public void Replays()
         {
-            MenuManager.Instance.PushMenu(MenuManager.Menu.History);
+            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary, false);
+
+            MusicLibraryMenu.LibraryMode = MusicLibraryMode.History;
+
+            menu.gameObject.SetActive(true);
         }
 
         public void Back()

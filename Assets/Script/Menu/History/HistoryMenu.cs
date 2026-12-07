@@ -104,47 +104,61 @@ namespace YARG.Menu.History
         {
             var list = new List<ViewType>();
 
-            // Add the first category
-            int categoryIndex = 0;
-            list.Add(new CategoryViewType(LocalizeTime(_categoryTimes[0])));
-
             List<PlayerScoreRecord> allPlayerScoreRecords = ScoreContainer.GetAllPlayerScoreRecords();
-            var gameIdToPlayerRecords = allPlayerScoreRecords
+            var gameIdToPlayerRecords = (allPlayerScoreRecords ?? new List<PlayerScoreRecord>())
                 .GroupBy(x => x.GameRecordId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            foreach (var record in ScoreContainer.GetAllGameRecords())
+            var records = ScoreContainer.GetAllGameRecords() ?? new List<GameRecord>();
+            list.AddRange(BuildHistoryRows(records.Where(record =>
             {
-                if (SettingsManager.Settings.MaxSongRating.Value < SongRating.None &&
-                    !SongContainer.SongsByHash.ContainsKey(HashWrapper.Create(record.SongChecksum)))
-                {
-                    // If we are doing a rating filter, we need to bowlderize the history menu in case the missing song has an explicit title
-                    continue;
-                }
+                var hash = HashWrapper.Create(record.SongChecksum);
+                return SettingsManager.Settings.MaxSongRating.Value >= SongRating.None ||
+                    SongContainer.SongsByHash.ContainsKey(hash);
+            }), gameIdToPlayerRecords));
+            return list;
+        }
 
-                // See if we should create a category (make sure to skip the ones that have nothing in them)
-                bool shouldCreateCategory = false;
+        private static IEnumerable<ViewType> BuildHistoryRows(IEnumerable<GameRecord> records,
+            Dictionary<int, List<PlayerScoreRecord>> gameIdToPlayerRecords)
+        {
+            int categoryIndex = 0;
+            int previousCategory = -1;
+            foreach (var record in records)
+            {
                 while (record.Date < _categoryTimes[categoryIndex].MinTime)
                 {
                     categoryIndex++;
-                    shouldCreateCategory = true;
                 }
 
-                // Create that category
-                if (shouldCreateCategory)
+                if (categoryIndex != previousCategory)
                 {
-                    string text = LocalizeTime(_categoryTimes[categoryIndex]);
-                    list.Add(new CategoryViewType(text));
+                    previousCategory = categoryIndex;
+                    yield return new CategoryViewType(
+                        Localize.Key("Menu.History.Time", _categoryTimes[categoryIndex].UnlocalizedName));
                 }
 
                 gameIdToPlayerRecords.TryGetValue(record.Id, out var playerScoreRecords);
-                list.Add(new ReplayViewType(record, playerScoreRecords));
+                yield return new ReplayViewType(record, playerScoreRecords);
             }
+        }
 
-            return list;
+        internal static IEnumerable<ViewType> BuildDailyHistoryRows(IEnumerable<GameRecord> records,
+            Dictionary<int, List<PlayerScoreRecord>> gameIdToPlayerRecords)
+        {
+            DateTime? previousDate = null;
+            foreach (var record in records)
+            {
+                var date = record.Date.Date;
+                if (date != previousDate)
+                {
+                    previousDate = date;
+                    yield return new CategoryViewType(date.ToShortDateString());
+                }
 
-            static string LocalizeTime((string, DateTime) input) =>
-                Localize.Key("Menu.History.Time", input.Item1);
+                gameIdToPlayerRecords.TryGetValue(record.Id, out var playerScoreRecords);
+                yield return new ReplayViewType(record, playerScoreRecords);
+            }
         }
 
         private List<ViewType> CreateImportedList()

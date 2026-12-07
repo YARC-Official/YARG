@@ -1781,6 +1781,7 @@ MonoBehaviour:
   _secondaryText:
   - {fileID: 3857492720537469890}
   _fullContainer: {fileID: 1808198194081170606}
+  _songLabels: {fileID: 4592998567371055210}
   _scoreContainer: {fileID: 8148793849658157979}
   _bandScore: {fileID: 174274804969855343}
   _starView: {fileID: 7583940501048090121}

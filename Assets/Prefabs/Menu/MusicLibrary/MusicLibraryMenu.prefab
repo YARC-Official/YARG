@@ -2781,31 +2781,43 @@ MonoBehaviour:
   _searchField: {fileID: 6141598002827579100}
   _subHeader: {fileID: 2557806454790739688}
   _sidebar: {fileID: 5958352451011471034}
+  _historyRowPrefab: {fileID: 4753457024697432023, guid: 170621276b777a744bd6c46aededed3f, type: 3}
   _popupMenu: {fileID: 8587405506642610385}
   _helpBarSpacer: {fileID: 757758303345910622}
   _modeSprites:
   - Quickplay: {fileID: 21300000, guid: c5201ccb219e20342adfc548baa6fd62, type: 3}
     Practice: {fileID: 21300000, guid: 631c5d2d8ffac4c49ad5f52675010b08, type: 3}
+    History: {fileID: 21300000, guid: 28fc069a9133468c9f9576e17db89279, type: 3}
   - Quickplay: {fileID: 21300000, guid: 39c873e18ca2e7340b55e7bff8cb7b2e, type: 3}
     Practice: {fileID: 21300000, guid: d9f375380552ab046afb88dfccd1c1e9, type: 3}
+    History: {fileID: 21300000, guid: 5f62375b4cb242e886f16d81239213ac, type: 3}
   - Quickplay: {fileID: 21300000, guid: 1d1676b47e9f31e489a52d8804289bfb, type: 3}
     Practice: {fileID: 21300000, guid: 6310573a98f8f64468432c8a5ffdd3ed, type: 3}
+    History: {fileID: 21300000, guid: 5af51d0ccea94a5a9013410bf8e53815, type: 3}
   - Quickplay: {fileID: 21300000, guid: e2192da8e97319446a16b8a92bf3e838, type: 3}
     Practice: {fileID: 21300000, guid: 6655e4cd67091f641beffefeaf190bfe, type: 3}
+    History: {fileID: 21300000, guid: d2a0952963b84477a49acaa12cbcfc0e, type: 3}
   - Quickplay: {fileID: 21300000, guid: 38b244b6a7be5ed4698898a0e862ba1e, type: 3}
     Practice: {fileID: 21300000, guid: 2ff2162b6323cff40af841d0f014da88, type: 3}
+    History: {fileID: 21300000, guid: 48eee7b6b147484995631164d4a043c3, type: 3}
   - Quickplay: {fileID: 21300000, guid: b96ac41a0d93818459ed3ac67bd7a48b, type: 3}
     Practice: {fileID: 21300000, guid: cc8f9a3a134f798438366344b85385bb, type: 3}
+    History: {fileID: 21300000, guid: 8f61e2b51855483ea4b1eaa2c5d1f0ae, type: 3}
   - Quickplay: {fileID: 21300000, guid: 9607c8fccc20fb142af0045d37d74152, type: 3}
     Practice: {fileID: 21300000, guid: 8270ae4b596ed2546b0d37957d924a39, type: 3}
+    History: {fileID: 21300000, guid: 971d491ab6c24acf8ebdfd9fb4571eb5, type: 3}
   - Quickplay: {fileID: 21300000, guid: dea4499115e37e246a12a7abc0689a50, type: 3}
     Practice: {fileID: 21300000, guid: e82ad982a2742034fa831498092c1ee4, type: 3}
+    History: {fileID: 21300000, guid: 17c750a8900a419a9622307e18a9c224, type: 3}
   - Quickplay: {fileID: 21300000, guid: a5398da3c96bb0d4ea6cca987969ea1c, type: 3}
     Practice: {fileID: 21300000, guid: f84b9ab134cffc0498b759170538b682, type: 3}
+    History: {fileID: 21300000, guid: 6110906b0c3c4852a493aa04ebbc4450, type: 3}
   - Quickplay: {fileID: 21300000, guid: b65c934f265ae514cb17b66a3382c49f, type: 3}
     Practice: {fileID: 21300000, guid: 49b81886d09960a43874623dc06e0a09, type: 3}
+    History: {fileID: 21300000, guid: 92567d39b2d94d798c249b0d2b8f5416, type: 3}
   - Quickplay: {fileID: 21300000, guid: b3de50b291f77bc42a9022ed57f06e82, type: 3}
     Practice: {fileID: 21300000, guid: 19325cbb415d45a45a0a3a4bca871300, type: 3}
+    History: {fileID: 21300000, guid: b60cdada1e4a4d01a00369b3763ab779, type: 3}
   _sortInfoHeaderPrimaryText: {fileID: 7173456613399233765}
   _sortInfoHeaderSongCountText: {fileID: 3509007690705291402}
   _sortInfoHeaderStarCountText: {fileID: 3962095324017665022}

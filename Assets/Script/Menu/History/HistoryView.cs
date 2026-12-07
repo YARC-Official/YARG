@@ -18,6 +18,8 @@ namespace YARG.Menu.History
         [Space]
         [SerializeField]
         private GameObject _fullContainer;
+        [SerializeField]
+        private RectTransform _songLabels;
 
         [Space]
         [SerializeField]
@@ -42,7 +44,35 @@ namespace YARG.Menu.History
 
         public override void Show(bool selected, ViewType viewType)
         {
+            ShowRow(selected, viewType, compact: false);
+        }
+
+        internal void ShowCompact(ViewType viewType)
+        {
+            ShowRow(false, viewType, compact: true);
+        }
+
+        private void ShowRow(bool selected, ViewType viewType, bool compact)
+        {
             base.Show(selected, viewType);
+
+            if (compact)
+            {
+                bool isCategory = viewType is CategoryViewType;
+                _songLabels.gameObject.SetActive(isCategory);
+                _songLabels.offsetMin = new Vector2(16, 0);
+                _songLabels.offsetMax = new Vector2(-12, 0);
+                SetIcon(null);
+
+                var score = (RectTransform) _scoreContainer.transform;
+                score.anchorMin = score.anchorMax = new Vector2(1, 0.5f);
+                score.anchoredPosition = new Vector2(-12, 0);
+                score.localScale = Vector3.one * 0.82f;
+
+                var instruments = (RectTransform) _instrumentsContainer.transform;
+                instruments.anchoredPosition = new Vector2(-405, 0);
+                instruments.localScale = Vector3.one * 0.65f;
+            }
 
             // Adjust height based on what is displayed
             if (viewType is CategoryViewType)
@@ -54,7 +84,7 @@ namespace YARG.Menu.History
                 gameObject.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 105);
             }
 
-            var replay = viewType as ReplayViewType;
+            var replay = compact ? null : viewType as ReplayViewType;
             replay?.LoadReplay();
             var replayVersion = replay?.ReplayVersion;
             var engineVersion = replay?.EngineVersion;

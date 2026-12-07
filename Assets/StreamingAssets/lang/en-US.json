@@ -613,6 +613,7 @@
             "AddedToShow": "Added To Show",
             "StartShow": "Start The Show",
             "MoreOptionsAndGoToSection": "<align=left>More Options<br><size=80%>(Hold) Go to Section...</size></align>",
+            "HoldGoToSection": "(Hold) Go to Section...",
             "MoreOptions": "More Options",
             "PlayAShow": {
                 "LongSong": "A Long Song",

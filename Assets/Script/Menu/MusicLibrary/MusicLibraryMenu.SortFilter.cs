@@ -180,10 +180,14 @@ namespace YARG.Menu.MusicLibrary
             var predicate = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
             bool inLibrary = !PlaylistMode && MenuState == MenuState.Library;
             bool shouldApplyFilters = inLibrary && predicate != null;
-            bool shouldShowFilteredCounts = inLibrary && (_searchField.IsSearching || predicate != null);
+            bool shouldShowFilteredCounts = inLibrary &&
+                (_searchField.IsSearching || predicate != null || LibraryMode == MusicLibraryMode.History);
 
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
+
+            if (LibraryMode == MusicLibraryMode.History)
+                _sortedSongs = ApplyFilterPredicate(_sortedSongs, HasHistoryForSong);
 
             if (shouldShowFilteredCounts)
             {
