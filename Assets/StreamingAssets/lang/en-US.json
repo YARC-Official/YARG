@@ -302,8 +302,8 @@
             "ResumeAfterFailInvalidate": "Score saving disabled: Resuming after failure invalidated score.",
             "TooManyPauses": "Score saving disabled: Too many pauses.",
             "ProfileLoadWarning": "{0} profile(s) could not be loaded by this version of YARG. They are kept and will be retried after an update, or can be removed from the profile list.",
-            "SettingsReset": "Your settings file could not be fully read, so some settings were reset. The original was backed up to \"{0}\".",
-            "SettingsNotSaved": "Your settings file could not be read or backed up, so settings changes will not be saved. Check the log for details.",
+            "SettingsReset": "Some settings couldn't be read and were reset. Old file backed up.",
+            "SettingsNotSaved": "Settings couldn't be read or backed up, so changes won't be saved.",
             "UnsupportedDevice": "Automatic profile creation is not supported for {0}!"
         },
         "Dialog": {

@@ -123,7 +123,7 @@ namespace YARG.Settings
             }
 
             YargLogger.LogFormatWarning("Backed up the unreadable settings file to {0}.", backupPath);
-            ToastManager.ToastWarning(() => Localize.KeyFormat("Menu.Toast.SettingsReset", backupPath));
+            ToastManager.ToastWarning(() => Localize.Key("Menu.Toast.SettingsReset"));
             return true;
         }
 
