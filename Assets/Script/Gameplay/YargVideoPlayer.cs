@@ -21,6 +21,8 @@ public class YargVideoPlayer : MonoBehaviour
 #if VLC_SUPPORTED
     [SerializeField] private LibVLCSharp.VLCMediaPlayer _vlcPlayer;
     private bool _usingVLC = false;
+    // The 180-degree flip happens in BlitContained rather than in VLCMediaPlayer; see TryInitializeVLC.
+    private bool _flipInBlit;
     // Latches prepareCompleted to one fire per Prepare() -- see OnVLCTextureResized.
     private bool _vlcPreparedFired = false;
     private VlcTimeWatch _timeWatch;
@@ -548,7 +550,7 @@ public class YargVideoPlayer : MonoBehaviour
         }
 
         float displayAspect = RefreshVlcDisplayAspect(source);
-        BlitContained(source, _targetTexture, displayAspect);
+        BlitContained(source, _targetTexture, displayAspect, _flipInBlit);
     }
 #endif
 
@@ -569,7 +571,7 @@ public class YargVideoPlayer : MonoBehaviour
         float sarDenominator = _unityVideoPlayer.pixelAspectRatioDenominator;
         float sar = SampleAspectRatio(sarNumerator, sarDenominator);
         float displayAspect = DisplayAspect(source, _unityVideoPlayer.width, _unityVideoPlayer.height, sar);
-        BlitContained(source, _targetTexture, displayAspect);
+        BlitContained(source, _targetTexture, displayAspect, false);
     }
 
     private static bool HasSource(Texture source) =>
@@ -692,7 +694,8 @@ public class YargVideoPlayer : MonoBehaviour
 
     // Centers source inside dest at its display aspect, black bars in the remainder.
     // Consumers map the whole texture onto a fixed rect, so unstretched fitting is required here.
-    private static void BlitContained(Texture source, RenderTexture dest, float displayAspect)
+    // flip rotates the picture 180 degrees, the flipTextureX/Y the VLC player would otherwise apply.
+    private static void BlitContained(Texture source, RenderTexture dest, float displayAspect, bool flip)
     {
         float destWidth = dest.width;
         float destHeight = dest.height;
@@ -720,7 +723,10 @@ public class YargVideoPlayer : MonoBehaviour
         GL.PushMatrix();
         // y-down: DrawTexture maps v=0 to the rect top, so y-up would flip the image.
         GL.LoadPixelMatrix(0, destWidth, destHeight, 0);
-        Graphics.DrawTexture(fitted, source);
+        if (flip)
+            Graphics.DrawTexture(fitted, source, new Rect(1f, 1f, -1f, -1f), 0, 0, 0, 0);
+        else
+            Graphics.DrawTexture(fitted, source);
         GL.PopMatrix();
         RenderTexture.active = previous;
     }
@@ -769,8 +775,16 @@ public class YargVideoPlayer : MonoBehaviour
         {
             _vlcPlayer.enabled = true;
             _vlcPlayer.playOnAwake = false;
-            _vlcPlayer.flipTextureX = true;
-            _vlcPlayer.flipTextureY = true;
+            // On Linux Vulkan, any flip makes vlc-unity copy each frame into a Texture2D and
+            // Graphics.Blit it into a second texture. Without one, the plugin writes straight into
+            // OutputTexture, and the flip rides along in our own blit.
+            _flipInBlit = (Application.platform is RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor) &&
+                SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Vulkan;
+            _vlcPlayer.flipTextureX = !_flipInBlit;
+            _vlcPlayer.flipTextureY = !_flipInBlit;
+            YargLogger.LogInfo(_flipInBlit
+                ? "[YargVideoPlayer] VLC output: direct Vulkan, flip in blit"
+                : "[YargVideoPlayer] VLC output: vlc-unity flip");
             _vlcPlayer.logPlayerActivity = false;
             _vlcPlayer.OnTextureResized += OnVLCTextureResized;
 
