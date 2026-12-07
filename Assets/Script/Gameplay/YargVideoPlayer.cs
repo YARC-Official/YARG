@@ -374,8 +374,7 @@ public class YargVideoPlayer : MonoBehaviour
         }
 #endif
         // Unity VideoPlayer path. Works identically on Windows (VLC compiled out) and
-        // on the VLC fallback path, so it must fully configure the player itself:
-        // SwitchToVideoPlayerFallback (which also set renderMode) is VLC-only.
+        // on the VLC fallback path, so it must fully configure the player itself.
         _unityVideoPlayer.url = _url;
         _unityVideoPlayer.renderMode = UnityRenderMode;
         ApplyUnityMode();
@@ -796,14 +795,6 @@ public class YargVideoPlayer : MonoBehaviour
                 throw new InvalidOperationException("VLC player failed initialization");
             }
 
-            if (LibVLCSharp.VLCMediaPlayer.LibVLC == null)
-            {
-                _usingVLC = false;
-                YargLogger.LogInfo("[YargVideoPlayer] VLC not available, using Unity VideoPlayer");
-                SwitchToVideoPlayerFallback();
-                return;
-            }
-
             _usingVLC = true;
             _timeWatch = new VlcTimeWatch(_vlcPlayer);
             _timeWatch.Start();
@@ -811,13 +802,13 @@ public class YargVideoPlayer : MonoBehaviour
         }
         catch (Exception ex)
         {
-            YargLogger.LogInfo("[YargVideoPlayer] VLC initialization failed, falling back to Unity VideoPlayer: " + ex.Message);
-            _usingVLC = false;
             if (_vlcPlayer != null)
             {
+                // It was already enabled above, so it would otherwise keep updating.
+                Destroy(_vlcPlayer);
                 _vlcPlayer = null;
             }
-            SwitchToVideoPlayerFallback();
+            FallBackToUnity("VLC initialization failed: " + ex.Message);
         }
     }
 
@@ -852,15 +843,13 @@ public class YargVideoPlayer : MonoBehaviour
         prepareCompleted?.Invoke(this);
     }
 
-    private void SwitchToVideoPlayerFallback()
+    private void FallBackToUnity(string reason)
     {
+        YargLogger.LogInfo($"[YargVideoPlayer] {reason}; using Unity VideoPlayer");
         _usingVLC = false;
         _unityVideoPlayer.enabled = true;
-        _unityVideoPlayer.url = _url;
-        _unityVideoPlayer.renderMode = UnityRenderMode;
-        ApplyUnityMode();
-        // prepareCompleted/seekCompleted are wired in Prepare() instead, so the Unity
-        // path stays identical whether we got here via fallback or via a VLC-less build.
+        // Prepare() configures the player, so the Unity path stays identical whether we got
+        // here via fallback or via a VLC-less build.
     }
 #endif
 
