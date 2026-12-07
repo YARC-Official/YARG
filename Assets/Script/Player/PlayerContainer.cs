@@ -411,15 +411,8 @@ namespace YARG.Player
 
         public static bool IsControllerRemembered(InputDevice device)
         {
-            foreach (var profile in _profiles)
-            {
-                if (BindingsContainer.GetDeviceInfoForProfile(profile).RemembersController(device))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return _profiles.Any(profile =>
+                BindingsContainer.GetDeviceInfoForProfile(profile).RemembersController(device));
         }
 
         private static void OnMicrophoneAdded(MicId id)
