@@ -808,7 +808,7 @@ namespace YARG.Menu.Overshell
         private void AddVocalChartChoices(bool isFirstScreen)
         {
             var leader = _session.VocalChartLeader(Model);
-            foreach (var preference in new[] { PartyVocalsChartPreference.Harmony, PartyVocalsChartPreference.Solo })
+            foreach (var preference in new[] { PartyVocalsChartPreference.Solo, PartyVocalsChartPreference.Harmony })
             {
                 bool selected = preference == leader.Player.Profile.PartyVocalsChartPreference;
                 if (leader != Model && !selected) continue;
