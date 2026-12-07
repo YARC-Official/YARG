@@ -30,6 +30,8 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private RectTransform _footerBackground;
 
+        private Canvas _canvas;
+
         private readonly OvershellSession _session = new();
 
         private Action _startSong;
@@ -41,9 +43,13 @@ namespace YARG.Menu.Overshell
         public bool IsOpen => _session.IsOpen;
         public bool IsEverywhere => _session.IsEverywhere;
 
+        /// <summary>Strip height in screen pixels (its canvas may be scaled).</summary>
+        public float StripHeightPixels => _footerBackground.rect.height * (_canvas != null ? _canvas.scaleFactor : 1f);
+
         private void Awake()
         {
             _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
+            _canvas = _footerBackground.GetComponentInParent<Canvas>();
             _strip.Initialize(_session);
             _session.BandStatusChanged += OnBandStatusChanged;
         }
@@ -127,8 +133,10 @@ namespace YARG.Menu.Overshell
             _footerBackground.gameObject.SetActive(stripVisible);
             if (HelpBar.Instance != null)
             {
-                HelpBar.Instance.SetBottomOffset(stripVisible ? JOIN_STRIP_HEIGHT : 0f);
+                HelpBar.Instance.SetBottomOffsetPixels(stripVisible ? StripHeightPixels : 0f);
             }
+
+            OvershellInset.SetStripVisible(stripVisible);
         }
 
         private void Subscribe()

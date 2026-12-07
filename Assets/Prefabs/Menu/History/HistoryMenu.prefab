@@ -120,6 +120,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3249620896243951336}
+  - component: {fileID: 3268516425758742030}
   m_Layer: 5
   m_Name: Content
   m_TagString: Untagged
@@ -1054,3 +1055,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e198e729a591458fbdaef6827418428d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &3268516425758742030
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1328902297093170595}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b46f8774e1b00d48b64c431be076fba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Overshell.OvershellInset
+  _margin: 0
+  _reserveHelpBar: 1
