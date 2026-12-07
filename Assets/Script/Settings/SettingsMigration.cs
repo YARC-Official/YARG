@@ -27,22 +27,22 @@ namespace YARG.Settings
             Enabled = 2
         }
 
-        internal static JObject Migrate(JObject settings, out bool canSave)
+        internal static JObject Migrate(JObject settings, out bool isSupported)
         {
-            canSave = true;
+            isSupported = true;
 
             if (!TryGetSettingsSchemaVersion(settings, out var version))
             {
-                canSave = false;
-                YargLogger.LogWarning("Settings file has an invalid schema version and will not be saved.");
+                isSupported = false;
+                YargLogger.LogWarning("Settings file has an invalid schema version and could not be fully loaded.");
                 return settings;
             }
 
             if (version > CURRENT_SETTINGS_SCHEMA_VERSION)
             {
-                canSave = false;
+                isSupported = false;
                 YargLogger.LogFormatWarning(
-                    "Settings file uses unsupported schema version {0} and will not be saved.", version);
+                    "Settings file uses unsupported schema version {0} and could not be fully loaded.", version);
                 return settings;
             }
 
@@ -55,9 +55,9 @@ namespace YARG.Settings
                         version = 1;
                         break;
                     default:
-                        canSave = false;
+                        isSupported = false;
                         YargLogger.LogFormatWarning(
-                            "Settings file has no migration for schema version {0} and will not be saved.", version);
+                            "Settings file has no migration for schema version {0} and could not be fully loaded.", version);
                         return settings;
                 }
             }

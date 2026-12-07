@@ -9,7 +9,9 @@ using YARG.Core.Audio;
 using YARG.Core.Logging;
 using YARG.Core.Utility;
 using YARG.Helpers;
+using YARG.Localization;
 using YARG.Menu.Filters;
+using YARG.Menu.Persistent;
 using YARG.Settings.Metadata;
 using YARG.Settings.Types;
 
@@ -342,8 +344,8 @@ namespace YARG.Settings
 
         public static void LoadSettings()
         {
-            _settingsCanBeSaved = true;
             bool settingsFileExists = File.Exists(SettingsFile);
+            bool settingsFileFullyLoaded = false;
 
             // Create settings container
             try
@@ -352,15 +354,17 @@ namespace YARG.Settings
                 _serializedSettings = null;
 
                 var settingsJson = JObject.Parse(text);
-                settingsJson = SettingsMigration.Migrate(settingsJson, out _settingsCanBeSaved);
+                settingsJson = SettingsMigration.Migrate(settingsJson, out settingsFileFullyLoaded);
                 Settings = JsonConvert.DeserializeObject<SettingContainer>(
                     settingsJson.ToString(Formatting.None), JsonSettings);
             }
             catch (Exception e)
             {
-                _settingsCanBeSaved = !settingsFileExists;
+                settingsFileFullyLoaded = false;
                 YargLogger.LogException(e, "Failed to load settings!");
             }
+
+            _settingsCanBeSaved = settingsFileFullyLoaded || !settingsFileExists || TryBackUpUnreadableSettings();
 
             // If null, recreate
             Settings ??= new SettingContainer();
@@ -397,8 +401,45 @@ namespace YARG.Settings
                 FiltersMenu.PrepareForSettingsSave();
                 var json = JObject.Parse(JsonConvert.SerializeObject(Settings, JsonSettings));
                 SettingsMigration.SetCurrentSchemaVersion(json);
-                File.WriteAllText(SettingsFile, json.ToString(Formatting.Indented));
+                AtomicProfileDataFile.TryWrite(
+                    path: SettingsFile,
+                    json: json.ToString(Formatting.Indented),
+                    verify: IsReadableSettingsFile);
             }
+        }
+
+        private static bool IsReadableSettingsFile(string path)
+        {
+            try
+            {
+                JObject.Parse(File.ReadAllText(path));
+                return true;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        private static bool TryBackUpUnreadableSettings()
+        {
+            string backupPath = Path.Combine(PathHelper.PersistentDataPath,
+                $"settings.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+
+            try
+            {
+                File.Copy(SettingsFile, backupPath);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to back up the unreadable settings file. Settings will not be saved.");
+                ToastManager.ToastWarning(() => Localize.Key("Menu.Toast.SettingsNotSaved"));
+                return false;
+            }
+
+            YargLogger.LogFormatWarning("Backed up the unreadable settings file to {0}.", backupPath);
+            ToastManager.ToastWarning(() => Localize.KeyFormat("Menu.Toast.SettingsReset", backupPath));
+            return true;
         }
 
         public static void DeleteSettings()
