@@ -479,32 +479,49 @@ namespace YARG.Menu.DifficultySelect
         public static string GetNoPlayableInstrumentsText(YargPlayer player)
         {
             var profile = player.Profile;
-            var deviceInfo = player.DeviceInfo;
-
-            if (!profile.IsBot)
+            if (profile.GameMode == GameMode.Vocals)
             {
-                if (profile.GameMode == GameMode.Vocals)
+                if (!profile.IsBot && !player.DeviceInfo.HasMicrophoneAssigned)
                 {
-                    if (!deviceInfo.HasMicrophoneAssigned)
-                    {
-                        return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
-                    }
+                    return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
                 }
-                else if (!deviceInfo.HasControllerAssigned)
+            }
+            else
+            {
+                string missingController = GetMissingControllerText(player);
+                if (missingController != null)
                 {
-                    return Localize.Key("Menu.DifficultySelect.Band.NoController");
-                }
-                else if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
-                {
-                    return Localize.KeyFormat(
-                        "Menu.DifficultySelect.Band.NoBindingsForMode",
-                        profile.GameMode.ToLocalizedName());
+                    return missingController;
                 }
             }
 
             return Localize.KeyFormat(
                 "Menu.DifficultySelect.Band.NoModeParts",
                 profile.GameMode.ToLocalizedName());
+        }
+
+        public static string GetMissingControllerText(YargPlayer player)
+        {
+            var profile = player.Profile;
+            var deviceInfo = player.DeviceInfo;
+            if (profile.IsBot || profile.GameMode == GameMode.Vocals)
+            {
+                return null;
+            }
+
+            if (!deviceInfo.HasControllerAssigned)
+            {
+                return Localize.Key("Menu.DifficultySelect.Band.NoController");
+            }
+
+            if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
+            {
+                return Localize.KeyFormat(
+                    "Menu.DifficultySelect.Band.NoBindingsForMode",
+                    profile.GameMode.ToLocalizedName());
+            }
+
+            return null;
         }
 
         /// <summary>
