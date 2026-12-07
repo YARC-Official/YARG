@@ -258,8 +258,12 @@ namespace YARG.Scores
 
         #region Query helper methods
 
-        private static string GetVocalSelectionSql(string table) =>
-            $"CASE WHEN {table}.Instrument = {(int) Instrument.PartyVocals} THEN {table}.VocalChartSelection END";
+        // Keep the SQL category identical to PlayerScoreRecord.GetEffectiveVocalChartSelection.
+        private static string GetVocalSelectionSql(string table) => $@"CASE
+            WHEN {table}.Instrument = {(int) Instrument.PartyVocals}
+                AND {table}.VocalChartSelection BETWEEN {(int) VocalChartSelection.Harmonies} AND {(int) VocalChartSelection.Harm3}
+                THEN {table}.VocalChartSelection
+            END";
 
         private static string BuildInstrumentInClause(IReadOnlyList<Instrument> instruments)
         {
@@ -380,6 +384,35 @@ namespace YARG.Scores
                 ORDER BY ps.Id;",
                 playerId
             );
+        }
+
+        public List<PlayerScoreWithChecksum> QueryUnclassifiedVocalScores()
+        {
+            return Query<PlayerScoreWithChecksum>(
+                @"SELECT ps.*, gr.SongChecksum
+                FROM PlayerScores ps
+                INNER JOIN GameRecords gr
+                    ON ps.GameRecordId = gr.Id
+                WHERE ps.Instrument = ?
+                    AND ps.VocalChartSelection IS NULL
+                    AND ps.VocalChartSource IS NULL",
+                (int) Instrument.PartyVocals
+            );
+        }
+
+        public void UpdateVocalChartSelections(IReadOnlyDictionary<int, VocalChartSelection> selectionsByScoreId)
+        {
+            _db.RunInTransaction(() =>
+            {
+                foreach (var pair in selectionsByScoreId)
+                {
+                    _db.Execute(
+                        "UPDATE PlayerScores SET VocalChartSelection = ? WHERE Id = ?",
+                        (int) pair.Value,
+                        pair.Key
+                    );
+                }
+            });
         }
 
         public List<PlayerScoreWithChecksum> QueryPlayerScoresInCurrentLibrary(

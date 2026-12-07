@@ -660,6 +660,37 @@ namespace YARG.Scores
             return ("," + instrumentKey + ",").Contains("," + needle + ",");
         }
 
+        public static void ClassifyFreeHarmonyScores()
+        {
+            try
+            {
+                var selectionsByScoreId = new Dictionary<int, VocalChartSelection>();
+                foreach (var score in _db.QueryUnclassifiedVocalScores())
+                {
+                    var selection = ResolveAvailableVocalSelection(HashWrapper.Create(score.SongChecksum),
+                        VocalChartSelection.Harmonies);
+                    if (selection.HasValue)
+                    {
+                        selectionsByScoreId[score.Id] = selection.Value;
+                    }
+                }
+
+                if (selectionsByScoreId.Count == 0)
+                {
+                    return;
+                }
+
+                _db.UpdateVocalChartSelections(selectionsByScoreId);
+                InvalidateScoreCache();
+                YargLogger.LogFormatDebug("Classified {0} Free Harmonies scores by their song's vocal charts.",
+                    selectionsByScoreId.Count);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to classify Free Harmonies scores.");
+            }
+        }
+
         public static void InvalidateScoreCache()
         {
             _currentPlayerId = Guid.Empty;

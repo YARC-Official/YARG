@@ -45,8 +45,17 @@ namespace YARG.Scores
         /// </remarks>
         public float? Percent { get; set; }
 
-        public VocalSelection? GetEffectiveVocalChartSelection() =>
-            Instrument == Instrument.PartyVocals ? VocalChartSelection : null;
+        public VocalSelection? GetEffectiveVocalChartSelection()
+        {
+            if (Instrument != Instrument.PartyVocals)
+            {
+                return null;
+            }
+
+            return VocalChartSelection is >= VocalSelection.Harmonies and <= VocalSelection.Harm3
+                ? VocalChartSelection
+                : null;
+        }
 
         public Instrument GetDisplayInstrument() =>
             GetEffectiveVocalChartSelection() == VocalSelection.Solo ? Instrument.Vocals : Instrument;
