@@ -27,23 +27,19 @@ namespace YARG.Settings
             Enabled = 2
         }
 
-        internal static JObject Migrate(JObject settings, out bool canSave)
+        internal static bool TryMigrate(JObject settings)
         {
-            canSave = true;
-
             if (!TryGetSettingsSchemaVersion(settings, out var version))
             {
-                canSave = false;
-                YargLogger.LogWarning("Settings file has an invalid schema version and will not be saved.");
-                return settings;
+                YargLogger.LogWarning("Settings file has an invalid schema version and could not be fully loaded.");
+                return false;
             }
 
             if (version > CURRENT_SETTINGS_SCHEMA_VERSION)
             {
-                canSave = false;
                 YargLogger.LogFormatWarning(
-                    "Settings file uses unsupported schema version {0} and will not be saved.", version);
-                return settings;
+                    "Settings file uses unsupported schema version {0} and could not be fully loaded.", version);
+                return false;
             }
 
             while (version < CURRENT_SETTINGS_SCHEMA_VERSION)
@@ -55,17 +51,16 @@ namespace YARG.Settings
                         version = 1;
                         break;
                     default:
-                        canSave = false;
                         YargLogger.LogFormatWarning(
-                            "Settings file has no migration for schema version {0} and will not be saved.", version);
-                        return settings;
+                            "Settings file has no migration for schema version {0} and could not be fully loaded.", version);
+                        return false;
                 }
             }
 
             SetCurrentSchemaVersion(settings);
             MigrateLegacyEffectsMode(settings);
             MigrateLegacyAutomaticPlaybackBuffer(settings);
-            return settings;
+            return true;
         }
 
         internal static void SetCurrentSchemaVersion(JObject settings)
