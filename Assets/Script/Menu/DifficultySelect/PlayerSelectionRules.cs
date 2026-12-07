@@ -453,13 +453,7 @@ namespace YARG.Menu.DifficultySelect
 
             if (IsVocalsInstrument(instrument))
             {
-                if (profile.IsBot && mode != GameMode.Vocals)
-                {
-                    return false;
-                }
-
-                mode = GameMode.Vocals;
-                return instrument == Instrument.PartyVocals &&
+                return mode == GameMode.Vocals && instrument == Instrument.PartyVocals &&
                     (profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned || canGetMicrophone);
             }
 
@@ -479,49 +473,32 @@ namespace YARG.Menu.DifficultySelect
         public static string GetNoPlayableInstrumentsText(YargPlayer player)
         {
             var profile = player.Profile;
-            if (profile.GameMode == GameMode.Vocals)
+            var deviceInfo = player.DeviceInfo;
+
+            if (!profile.IsBot)
             {
-                if (!profile.IsBot && !player.DeviceInfo.HasMicrophoneAssigned)
+                if (profile.GameMode == GameMode.Vocals)
                 {
-                    return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+                    if (!deviceInfo.HasMicrophoneAssigned)
+                    {
+                        return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+                    }
                 }
-            }
-            else
-            {
-                string missingController = GetMissingControllerText(player);
-                if (missingController != null)
+                else if (!deviceInfo.HasControllerAssigned)
                 {
-                    return missingController;
+                    return Localize.Key("Menu.DifficultySelect.Band.NoController");
+                }
+                else if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
+                {
+                    return Localize.KeyFormat(
+                        "Menu.DifficultySelect.Band.NoBindingsForMode",
+                        profile.GameMode.ToLocalizedName());
                 }
             }
 
             return Localize.KeyFormat(
                 "Menu.DifficultySelect.Band.NoModeParts",
                 profile.GameMode.ToLocalizedName());
-        }
-
-        public static string GetMissingControllerText(YargPlayer player)
-        {
-            var profile = player.Profile;
-            var deviceInfo = player.DeviceInfo;
-            if (profile.IsBot || profile.GameMode == GameMode.Vocals)
-            {
-                return null;
-            }
-
-            if (!deviceInfo.HasControllerAssigned)
-            {
-                return Localize.Key("Menu.DifficultySelect.Band.NoController");
-            }
-
-            if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
-            {
-                return Localize.KeyFormat(
-                    "Menu.DifficultySelect.Band.NoBindingsForMode",
-                    profile.GameMode.ToLocalizedName());
-            }
-
-            return null;
         }
 
         /// <summary>

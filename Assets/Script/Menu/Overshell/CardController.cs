@@ -722,32 +722,12 @@ namespace YARG.Menu.Overshell
         {
             var profile = Model.Player.Profile;
             bool isFirstScreen = Model.IsAtHome;
+            bool anyPlayable = false;
 
             var instruments = new List<Instrument>(_session.Instruments);
-            if (!instruments.Any(instrument => _session.CanPickInstrument(Model, instrument, out _)))
-            {
-                View.AddLabel(
-                    text: PlayerSelectionRules.GetNoPlayableInstrumentsText(Model.Player),
-                    wrapText: true,
-                    height: CardView.TWO_LINE_ROW_HEIGHT);
-                if (isFirstScreen)
-                {
-                    AddBandRows();
-                }
-
-                return;
-            }
-
-            string missingController = PlayerSelectionRules.GetMissingControllerText(Model.Player);
-            if (missingController != null)
-            {
-                View.AddLabel(
-                    text: missingController,
-                    textColor: WARNING_COLOR,
-                    wrapText: true);
-            }
 
             SortInstrumentsByNativeFirst(instruments, profile.GameMode);
+
             foreach (var instrument in instruments)
             {
                 if (!_session.CanPickInstrument(Model, instrument, out var mode))
@@ -755,6 +735,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
+                anyPlayable = true;
                 if (instrument == Instrument.PartyVocals)
                 {
                     AddVocalChartChoices(isFirstScreen);
@@ -769,6 +750,20 @@ namespace YARG.Menu.Overshell
                 {
                     View.MarkDefault(row);
                 }
+            }
+
+            if (anyPlayable)
+            {
+                return;
+            }
+
+            View.AddLabel(
+                text: PlayerSelectionRules.GetNoPlayableInstrumentsText(Model.Player),
+                wrapText: true,
+                height: CardView.TWO_LINE_ROW_HEIGHT);
+            if (isFirstScreen)
+            {
+                AddBandRows();
             }
         }
 
