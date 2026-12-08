@@ -84,10 +84,10 @@ namespace YARG.Input
 
             _gameFocused = Application.isFocused;
             Application.focusChanged += OnFocusChange;
-#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
             // On Linux, attempt to get device Serial before initializing
             LinuxDeviceIdentifier.Start();
-#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#elif UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
             WindowsDeviceIdentifier.Start();
 #endif
             InputSystem.onDeviceChange += OnDeviceChange;
@@ -129,9 +129,9 @@ namespace YARG.Input
             InputSystem.onAfterUpdate -= OnAfterUpdate;
 
             InputSystem.onDeviceChange -= OnDeviceChange;
-#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
             LinuxDeviceIdentifier.Stop();
-#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#elif UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
             WindowsDeviceIdentifier.Stop();
 #endif
         }
@@ -251,9 +251,9 @@ namespace YARG.Input
             }
             _playersToUpdate.Clear();
 
-#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
             LinuxDeviceIdentifier.Update();
-#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#elif UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
             WindowsDeviceIdentifier.Update();
 #endif
 
@@ -341,7 +341,7 @@ namespace YARG.Input
 
                 if (controlChanged)
                 {
-#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
                     // Which profile remembers the controller depends on which USB device it is, which this press
                     // may tell. If it does, a player that remembers the controller takes it right away.
                     if (buttonPressed &&
@@ -349,7 +349,7 @@ namespace YARG.Input
                     {
                         return;
                     }
-#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#elif UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
                     // The controller's USB device is looked for again if it wasn't found. If it is now, a player
                     // that remembers the controller takes it right away.
                     if (buttonPressed &&

@@ -34,9 +34,9 @@ namespace YARG.Input
         /// </summary>
         public static bool IsAwaitingIdentity(InputDevice device)
         {
-#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
             return LinuxDeviceIdentifier.IsUnsettled(device);
-#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#elif UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
             return WindowsDeviceIdentifier.IsUnsettled(device);
 #else
             return false;

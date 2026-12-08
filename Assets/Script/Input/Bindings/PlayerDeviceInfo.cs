@@ -581,9 +581,10 @@ namespace YARG.Input
             }
 
             // While it is not known which USB device the controller is, an entry with a serial number may
-            // be its own
-            if (!DeviceIdentity.HasUsbIdentity(controller) &&
-                _unresolvedControllers.Exists((dev) => dev.HasSerial && dev.MatchesDescription(controller)))
+            // be its own. Until that is settled, one without could not be taken either.
+            bool awaiting = DeviceIdentity.IsAwaitingIdentity(controller);
+            if (!DeviceIdentity.HasUsbIdentity(controller) && _unresolvedControllers.Exists(
+                (dev) => (dev.HasSerial || awaiting) && dev.MatchesDescription(controller)))
             {
                 return null;
             }

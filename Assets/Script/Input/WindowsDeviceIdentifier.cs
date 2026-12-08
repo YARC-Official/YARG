@@ -17,17 +17,15 @@ namespace YARG.Input
     /// <remarks>
     /// The input system only knows a controller's XInput slot. The Xbox 360 driver (xusb22) knows which USB
     /// device, with its serial number, each of its controllers is, and lights the player LED of the slot
-    /// XInput gave it. Asking the driver for each controller's LED therefore tells which slot it's in,
-    /// without a button press. The driver's requests are undocumented; the layouts are those used by
-    /// reimplementations of XInput.
-    /// While its LED may still tell, a controller is unsettled, and its hash is not to be relied on.
+    /// XInput gave it. Asking the driver for each controller's LED therefore tells which slot it's in.
     /// </remarks>
     public static class WindowsDeviceIdentifier
     {
         private const float SCAN_INTERVAL_SECONDS = 1f;
 
         // A new controller's LED may settle a moment after the controller shows up
-        private const int SCANS_PER_CONTROLLER = 5;
+        private const float SETTLE_SECONDS = 5f;
+        private const int PRESS_RETRIES = 3;
 
         private static readonly Guid GUID_DEVINTERFACE_XUSB = new("EC87F1E3-C13B-4100-B5F7-8B84D54260CB");
         private const uint IOCTL_XUSB_GET_INFORMATION = 0x80006000;
@@ -36,8 +34,9 @@ namespace YARG.Input
 
         private static readonly Regex _userIndexRegex = new(@"""userIndex""\s*:\s*(\d+)");
 
-        // The unsettled controllers
-        private static readonly Dictionary<InputDevice, int> _scansLeft = new();
+        // The unsettled controllers, and when to give up on each
+        private static readonly Dictionary<InputDevice, float> _giveUpTimes = new();
+        private static readonly Dictionary<InputDevice, int> _pressRetriesLeft = new();
         private static readonly List<InputDevice> _unidentified = new();
         private static readonly List<InputDevice> _wasUnsettled = new();
         private static readonly Dictionary<uint, UsbDevice> _bySlot = new();
@@ -51,7 +50,9 @@ namespace YARG.Input
 
         private static bool _started;
         private static float _nextScanTime;
-        private static int _driverControllers;
+
+        // Whether the driver may have a controller that none of ours is known to be
+        private static bool _anyUnmatched;
 
         public static void Start()
         {
@@ -67,7 +68,7 @@ namespace YARG.Input
             {
                 if (TryGetUserIndex(device, out _))
                 {
-                    _scansLeft[device] = SCANS_PER_CONTROLLER;
+                    _giveUpTimes[device] = Time.unscaledTime + SETTLE_SECONDS;
                 }
             }
 
@@ -85,12 +86,13 @@ namespace YARG.Input
 
             _started = false;
             InputSystem.onDeviceChange -= OnDeviceChange;
-            _scansLeft.Clear();
+            _giveUpTimes.Clear();
+            _pressRetriesLeft.Clear();
         }
 
         public static bool IsUnsettled(InputDevice device)
         {
-            return _scansLeft.ContainsKey(device);
+            return _giveUpTimes.ContainsKey(device);
         }
 
         /// <summary>
@@ -105,9 +107,18 @@ namespace YARG.Input
             }
 
             // The LED of a controller that was given up on may tell by now
-            if (_started && !DeviceIdentity.HasUsbIdentity(device) && TryGetUserIndex(device, out _) &&
-                _driverControllers > CountIdentified() && Time.unscaledTime >= _nextScanTime)
+            if (_anyUnmatched && Time.unscaledTime >= _nextScanTime &&
+                _pressRetriesLeft.TryGetValue(device, out int retriesLeft))
             {
+                if (retriesLeft > 1)
+                {
+                    _pressRetriesLeft[device] = retriesLeft - 1;
+                }
+                else
+                {
+                    _pressRetriesLeft.Remove(device);
+                }
+
                 ScanAndBind();
             }
 
@@ -121,45 +132,40 @@ namespace YARG.Input
                 case InputDeviceChange.Added when TryGetUserIndex(device, out _):
                     // The input system reuses a device object when a controller shows up in the same slot
                     DeviceIdentity.ClearUsbIdentity(device);
-                    _scansLeft[device] = SCANS_PER_CONTROLLER;
+                    _pressRetriesLeft.Remove(device);
+                    _giveUpTimes[device] = Time.unscaledTime + SETTLE_SECONDS;
                     _nextScanTime = 0f;
                     Update();
                     break;
                 case InputDeviceChange.Removed:
                     // The name is kept, for whoever still shows the unplugged controller
-                    _scansLeft.Remove(device);
+                    _giveUpTimes.Remove(device);
+                    _pressRetriesLeft.Remove(device);
                     break;
             }
         }
 
         public static void Update()
         {
-            if (!_started || _scansLeft.Count == 0 || Time.unscaledTime < _nextScanTime)
+            if (!_started || _giveUpTimes.Count == 0 || Time.unscaledTime < _nextScanTime)
             {
                 return;
             }
 
             ScanAndBind();
 
-            // Only worth waiting while the driver has a controller that none of ours is known to be
-            bool anyUnmatched = _driverControllers > CountIdentified();
-
             _wasUnsettled.Clear();
-            _wasUnsettled.AddRange(_scansLeft.Keys);
+            _wasUnsettled.AddRange(_giveUpTimes.Keys);
             foreach (var device in _wasUnsettled)
             {
-                if (!_scansLeft.TryGetValue(device, out int scansLeft))
+                // Only worth waiting for a controller the driver may have
+                if (_anyUnmatched && Time.unscaledTime < _giveUpTimes[device])
                 {
                     continue;
                 }
 
-                if (anyUnmatched && scansLeft > 1)
-                {
-                    _scansLeft[device] = scansLeft - 1;
-                    continue;
-                }
-
-                _scansLeft.Remove(device);
+                _giveUpTimes.Remove(device);
+                _pressRetriesLeft[device] = PRESS_RETRIES;
                 DeviceIdentity.NotifyIdentified(device);
             }
         }
@@ -168,10 +174,10 @@ namespace YARG.Input
         {
             _nextScanTime = Time.unscaledTime + SCAN_INTERVAL_SECONDS;
 
-            _driverControllers = 0;
+            int? driverControllers = null;
             try
             {
-                _driverControllers = Scan();
+                driverControllers = Scan();
             }
             catch (Exception e)
             {
@@ -192,6 +198,9 @@ namespace YARG.Input
             {
                 TryBind(device);
             }
+
+            // After a scan that failed there is no telling
+            _anyUnmatched = driverControllers is null || driverControllers > CountIdentified();
         }
 
         private static int CountIdentified()
@@ -208,22 +217,37 @@ namespace YARG.Input
             return count;
         }
 
-        // Returns how many controllers the driver could be asked about
+        // Returns how many controllers the driver has that one of ours may be
         private static int Scan()
         {
             _bySlot.Clear();
             _ambiguousSlots.Clear();
 
             int driverControllers = 0;
-            foreach (var usb in GetUsbDevices(GUID_DEVINTERFACE_XUSB))
+            var usbDevices = GetUsbDevices(GUID_DEVINTERFACE_XUSB);
+            foreach (var usb in usbDevices)
             {
-                if (!TryGetLedState(usb, out int led, out string details))
+                if (IsSerialShared(usb, usbDevices))
+                {
+                    LogOnce($"Xbox driver device {usb.InstanceId}: another of its model has the same serial " +
+                        "number; not using either");
+                    continue;
+                }
+
+                bool read = TryGetLedState(usb, out int led, out bool isReceiver, out string details);
+
+                // One that could not be read now may be read by the next scan
+                if (!isReceiver)
+                {
+                    driverControllers++;
+                }
+
+                if (!read)
                 {
                     LogOnce($"Xbox driver device {usb.InstanceId}: {details}");
                     continue;
                 }
 
-                driverControllers++;
                 bool hasSlot = TryGetSlotFromLed(led, out uint slot);
                 LogOnce($"Xbox driver device {usb.InstanceId}: {details}, LED state {led} " +
                     (hasSlot ? $"(slot {slot})" : "(no slot yet)"));
@@ -235,6 +259,22 @@ namespace YARG.Input
             }
 
             return driverControllers;
+        }
+
+        // Windows makes up an ID for the second of two devices with the same serial number, so which of the
+        // two has it would depend on the order they were plugged in
+        private static bool IsSerialShared(UsbDevice usb, List<UsbDevice> usbDevices)
+        {
+            foreach (var other in usbDevices)
+            {
+                if (other.VendorId == usb.VendorId && other.ProductId == usb.ProductId &&
+                    (other.Serial is null) != (usb.Serial is null))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void TryBind(InputDevice device)
@@ -261,7 +301,8 @@ namespace YARG.Input
                 $"(serial {serial ?? "none"})");
 
             // It is settled by the time anyone hears of it
-            _scansLeft.Remove(device);
+            _giveUpTimes.Remove(device);
+            _pressRetriesLeft.Remove(device);
             DeviceIdentity.SetUsbIdentity(device, usb.Product, serial);
         }
 
@@ -317,9 +358,10 @@ namespace YARG.Input
         }
 
         // The state of the player LED of a wired controller, which its driver lit
-        private static bool TryGetLedState(UsbDevice usb, out int state, out string details)
+        private static bool TryGetLedState(UsbDevice usb, out int state, out bool isReceiver, out string details)
         {
             state = 0;
+            isReceiver = false;
             var handle = CreateFile(usb.InterfacePath, GENERIC_READ | GENERIC_WRITE,
                 FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
             if (handle == INVALID_HANDLE_VALUE)
@@ -344,6 +386,7 @@ namespace YARG.Input
                 if (count != 1)
                 {
                     // A wireless receiver, with one USB device (and serial number) for several controllers
+                    isReceiver = true;
                     details = $"information {informationHex}, {count} controllers; not using it";
                     return false;
                 }
