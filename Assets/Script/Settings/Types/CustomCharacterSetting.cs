@@ -2,8 +2,6 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
-using UniVRM10;
-using YARG.Helpers;
 using YARG.Settings.Customization;
 using YARG.Venue.Characters;
 
@@ -52,7 +50,9 @@ namespace YARG.Settings.Types
             foreach (var file in Directory.GetFiles(folder, "*.yargchar"))
             {
                 _possibleValues.Add(file);
-                _fileToName[file] = Path.GetFileNameWithoutExtension(file);
+                _fileToName[file] = CharacterPackage.TryReadMetadata(file, out var metadata, out _)
+                    ? metadata.Name
+                    : Path.GetFileNameWithoutExtension(file);
             }
         }
 

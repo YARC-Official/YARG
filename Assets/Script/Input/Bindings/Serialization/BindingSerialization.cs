@@ -1,17 +1,23 @@
-﻿using System;
+﻿using DG.Tweening.Plugins.Core.PathCore;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
 using YARG.Audio;
 using YARG.Core;
-using YARG.Core.Logging;
 using YARG.Core.Audio;
+using YARG.Core.Logging;
+using YARG.Helpers;
+using YARG.Input.Bindings;
+using YARG.Menu.ProfileList;
+using static YARG.Input.Serialization.SerializedBindingsV4;
 
 #nullable enable
 
@@ -31,45 +37,72 @@ namespace YARG.Input.Serialization
 
     public class SerializedBindings
     {
-        public Dictionary<Guid, SerializedProfileBindings> Profiles = new();
+        public Dictionary<Guid, SerializedPlayerDeviceInfo> Profiles = new();
+        public Dictionary<Guid, SerializedReusableBindingSet> ReusableBindingSets = new();
+        internal VocalBindingSetMigration VocalSets = new();
     }
 
-    public class SerializedProfileBindings
+    public class SerializedPlayerDeviceInfo
     {
-        public List<SerializedInputDevice> Devices = new();
+        public List<SerializedInputDevice> Controllers = new();
         public List<SerializedMic> Microphones = new();
 
         // Legacy single microphone, only filled when loading v0-v2 files
         public SerializedMic? Microphone;
 
-        public Dictionary<GameMode, SerializedBindingCollection> ModeMappings = new();
-        public SerializedBindingCollection? MenuMappings;
+        public Dictionary<GameMode, SerializedModeMappingCollection> ModeMappings = new();
+        internal VocalBindingMigrationState? VocalBindings;
     }
 
-    public class SerializedBindingCollection
+    public class SerializedModeMappingCollection
     {
-        public Dictionary<string, SerializedControlBinding> Bindings = new();
+        public Dictionary<ControllerFamily, Guid> MappingsByControllerFamily = new();
     }
 
-    public class SerializedControlBinding
+    public class SerializedReusableBindingSet
+    {
+        public SerializedReusableBindingSet(string name, ControllerFamily family, GameMode mode, string description = "")
+        {
+            Name = name;
+            Family = family;
+            Mode = mode;
+            Description = description;
+        }
+
+        public string Name;
+        public string Description;
+        public Guid? Guid;
+        public int? Version;
+        public GameMode Mode;
+        public ControllerFamily Family;
+
+        // Key is binding name, like "FiveFret.Green" or "FourDrums.RedPad"
+        // These names come from BindingCollection.Templates.cs; they are YARG's, not PlasticBand's
+        public Dictionary<string, SerializedReusableControlBinding> Bindings = new();
+    }
+
+    public class SerializedReusableControlBinding
     {
         public Dictionary<string, string> Parameters = new();
-        public List<SerializedInputControl> Controls = new();
+        public List<SerializedSingleBinding> Controls = new();
     }
 
     public class SerializedInputDevice
     {
+        public string BaseLayout;
         public string Layout;
         public string Hash;
 
-        public SerializedInputDevice(string layout, string hash)
+        public SerializedInputDevice(string baseLayout, string layout, string hash)
         {
+            BaseLayout = baseLayout;
             Layout = layout;
             Hash = hash;
         }
 
         public SerializedInputDevice(InputDevice device)
         {
+            BaseLayout = LayoutHelper.LayoutStringToSourceLayout(device.layout);
             Layout = device.layout;
             Hash = device.GetHash();
         }
@@ -80,21 +113,28 @@ namespace YARG.Input.Serialization
         }
     }
 
-    public class SerializedInputControl
+    public class SerializedSingleBinding
     {
-        public SerializedInputDevice Device;
-        public string ControlPath;
+        public string SourceLayout;
+
+        public string ControlName;
+
         public Dictionary<string, string> Parameters = new();
 
-        public SerializedInputControl(SerializedInputDevice device, string path)
+        public SerializedSingleBinding(string controlName, string sourceLayout)
         {
-            Device = device;
-            ControlPath = path;
+            ControlName = controlName;
+            SourceLayout = sourceLayout;
         }
     }
 
     public static partial class BindingSerialization
     {
+        public const int CURRENT_VERSION = 5;
+        public const int STANDALONE_SET_VERSION = SerializedBindingsV4.VERSION;
+
+        public const string REPORT_ID_SUFFIX = "_ReportId";
+
         private static readonly SHA1 _hashAlgorithm = SHA1.Create();
         private static readonly Regex _xinputUserIndexRegex = new(@"\\""userIndex\\"":\s*\d,");
 
@@ -128,17 +168,23 @@ namespace YARG.Input.Serialization
             return hash;
         }
 
-        public static void SerializeBindings(SerializedBindings bindings, string bindingsPath)
+        public static bool SerializeBindings(SerializedBindings bindings, string bindingsPath, string? backupPath = null,
+            Func<string, bool>? validateBackupSource = null)
         {
             try
             {
-                var serialized = SerializeBindingsV3(bindings);
+                var serialized = new SerializedBindingsV5(bindings);
                 string bindingsJson = JsonConvert.SerializeObject(serialized, Formatting.Indented);
-                File.WriteAllText(bindingsPath, bindingsJson);
+                return AtomicDataFile.TryWrite(bindingsPath, bindingsJson,
+                    path => DeserializeBindings(path) is { } written &&
+                        written.Profiles.Count == bindings.Profiles.Count &&
+                        written.ReusableBindingSets.Count == bindings.ReusableBindingSets.Count, backupPath,
+                    validateBackupSource ?? (path => DeserializeBindings(path) is not null));
             }
             catch (Exception ex)
             {
                 YargLogger.LogException(ex, "Error while saving bindings!");
+                return false;
             }
         }
 
@@ -147,7 +193,9 @@ namespace YARG.Input.Serialization
             try
             {
                 if (!File.Exists(bindingsPath))
+                {
                     return null;
+                }
 
                 string bindingsJson = File.ReadAllText(bindingsPath);
                 var jObject = JObject.Parse(bindingsJson);
@@ -161,18 +209,63 @@ namespace YARG.Input.Serialization
 
                 var bindings = version switch
                 {
-                    0 => DeserializeBindingsV0(jObject),
+                    0 => DeserializeBindingsV0(jObject), 
                     1 => DeserializeBindingsV1(jObject),
                     2 => DeserializeBindingsV2(jObject),
                     3 => DeserializeBindingsV3(jObject),
+                    4 => DeserializeBindingsV4(jObject),
+                    5 => DeserializeBindingsV5(jObject),
                     _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
                 };
+
+                if (bindings is not null)
+                {
+                    MidiControlNameMigration.Apply(bindings);
+                }
 
                 return bindings;
             }
             catch (Exception ex)
             {
                 YargLogger.LogException(ex, "Error while loading bindings!");
+                return null;
+            }
+        }
+
+        public static SerializedReusableBindingSet? DeserializeImport(string importPath)
+        {
+            try
+            {
+                if (!File.Exists(importPath))
+                {
+                    return null;
+                }
+
+                var text = File.ReadAllText(importPath);
+                var jObject = JObject.Parse(text);
+
+                int version = jObject["Version"] switch
+                {
+                    null => 0,
+                    { Type: JTokenType.Integer } versionToken => (int) versionToken,
+                    { } unhandled => throw new InvalidDataException($"Invalid bindings version! Expected JSON type {JTokenType.Integer}, got {unhandled.Type}")
+                };
+
+                var deserialized = version switch {
+                    STANDALONE_SET_VERSION => DeserializeBindingSetV4(jObject),
+                    _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
+                };
+
+                if (deserialized is not null)
+                {
+                    MidiControlNameMigration.Apply(deserialized);
+                }
+
+                return deserialized;
+            }
+            catch (Exception ex)
+            {
+                YargLogger.LogException(ex, "Failed to import binding set.");
                 return null;
             }
         }

@@ -137,14 +137,15 @@ namespace YARG.Menu.ScoreScreen
         {
             _playerName.text = Player.Profile.Name;
 
-            _instrument.text = Player.Profile.CurrentInstrument.ToLocalizedName();
+            _instrument.text = Player.VocalSession?.EffectiveSelection.ToLocalizedName()
+                ?? Player.Profile.CurrentInstrument.ToLocalizedName();
             _difficulty.text = Player.Profile.CurrentDifficulty.ToDisplayName();
 
             if (_difficultyRing != null)
             {
-                _difficultyRing.SetInfo(Player.Profile.CurrentInstrument.ToResourceName(),
-                    Player.Profile.CurrentInstrument,
-                    GlobalVariables.State.CurrentSong[Player.Profile.CurrentInstrument]);
+                var chartInstrument = Player.VocalSession?.SourceInstrument ?? Player.Profile.CurrentInstrument;
+                _difficultyRing.SetInfo(chartInstrument.ToResourceName(), chartInstrument,
+                    GlobalVariables.State.CurrentSong[chartInstrument]);
             }
 
             // Set percent
@@ -220,27 +221,27 @@ namespace YARG.Menu.ScoreScreen
             if (enginePresetId == EnginePreset.Default.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.DefaultEngine"),
-                    ColoredPillElement.ColoredPillPreset.Default);
+                    ColoredPillElement.ColoredPillPreset.White);
             }
             else if (enginePresetId == EnginePreset.Casual.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.CasualEngine"),
-                    ColoredPillElement.ColoredPillPreset.CasualEngine);
+                    ColoredPillElement.ColoredPillPreset.Purple);
             }
             else if (enginePresetId == EnginePreset.Precision.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.PrecisionEngine"),
-                    ColoredPillElement.ColoredPillPreset.PrecisionEngine);
+                    ColoredPillElement.ColoredPillPreset.Yellow);
             }
             else if (enginePresetId == EnginePreset.SoloTaps.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.SoloTapsEngine"),
-                    ColoredPillElement.ColoredPillPreset.Default);
+                    ColoredPillElement.ColoredPillPreset.White);
             }
             else
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.CustomEnginePreset"),
-                    ColoredPillElement.ColoredPillPreset.CustomEngine);
+                    ColoredPillElement.ColoredPillPreset.SoftRed);
             }
 
             // Set engine preset icons

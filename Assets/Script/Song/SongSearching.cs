@@ -15,6 +15,7 @@ namespace YARG.Song
     public class SongSearching
     {
         private SortAttribute _sort;
+        private bool _showPercentDecimals;
         private SongCategory[] _baseList;
         private List<SearchNode> searches = new();
 
@@ -27,8 +28,10 @@ namespace YARG.Song
         {
             var filters = GetFilters(value.Split(';'));
             int filterIndex = 0;
+            bool showPercentDecimals = sort == SortAttribute.Percentage &&
+                SettingsManager.Settings.ShowPercentDecimals.Value;
 
-            if (_baseList != null && _sort == sort)
+            if (_baseList != null && _sort == sort && _showPercentDecimals == showPercentDecimals)
             {
                 int removeIndex = 0;
                 while (filterIndex < filters.Count && filterIndex < searches.Count)
@@ -77,6 +80,7 @@ namespace YARG.Song
             {
                 searches.Clear();
                 _sort = sort;
+                _showPercentDecimals = showPercentDecimals;
                 _baseList = SongContainer.GetSortedCategory(sort);
             }
 

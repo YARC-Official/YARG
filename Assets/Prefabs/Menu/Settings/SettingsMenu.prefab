@@ -1844,8 +1844,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 37.5}
-  m_SizeDelta: {x: 0, y: -75}
+  m_AnchoredPosition: {x: 0, y: 26.5}
+  m_SizeDelta: {x: 0, y: -53}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &5009541612151403793
 MonoBehaviour:
@@ -1868,6 +1868,7 @@ MonoBehaviour:
   _sectionPrefab: {fileID: 6676193465458098378, guid: a2b20cb475f7f73d09c0447112f52891, type: 3}
   _sectionsPanel: {fileID: 5935251663087250623}
   _previewPanel: {fileID: 4272444272040267689}
+  _previewHeader: {fileID: 3290183088993509762}
   _searchBar: {fileID: 578126539714680009}
   _previewContainerWorld: {fileID: 0}
   _previewContainerUI: {fileID: 1125194357925849411}

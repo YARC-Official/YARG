@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
@@ -44,6 +44,19 @@ namespace YARG.Settings
     {
         Sections,
         Pages,
+    }
+
+    public enum OvershellMode
+    {
+        Everywhere,
+        DifficultySelect,
+        Off,
+    }
+
+    public enum DateAddedSortMode
+    {
+        ChartFileDate,
+        ReleaseDate,
     }
 
     public enum SecondaryAlbumSortMode
@@ -103,6 +116,17 @@ namespace YARG.Settings
         Addressable
     }
 
+    public enum CustomInstrumentSource
+    {
+        // None means "the user did not specify a custom instrument"
+        None,
+        // Downloaded by the launcher, under the launcher's downloaded instruments folder
+        LauncherFile,
+        // A package chosen by the user from disk
+        LocalFile,
+        Addressable
+    }
+
     public enum ReverbMode
     {
         Performance = 0,
@@ -154,6 +178,86 @@ namespace YARG.Settings
         }
     }
 
+    public struct CustomInstrumentInfo : IEquatable<CustomInstrumentInfo>
+    {
+        public CustomInstrumentSource Source;
+        public string                 Identifier;
+
+        public bool Equals(CustomInstrumentInfo other)
+        {
+            return Source == other.Source && Identifier == other.Identifier;
+        }
+
+#nullable enable
+        public override bool Equals(object? obj)
+#nullable disable
+        {
+            return obj is CustomInstrumentInfo other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Source, Identifier);
+        }
+
+        public static bool operator == (CustomInstrumentInfo left, CustomInstrumentInfo right)
+        {
+            return left.Equals(right);
+        }
+
+        public static bool operator != (CustomInstrumentInfo left, CustomInstrumentInfo right)
+        {
+            return !left.Equals(right);
+        }
+    }
+
+    public enum VenueEntrySource
+    {
+        // None means "the user did not select a venue", i.e. random rotation
+        None,
+        Addressable,
+        LocalFile,
+        LauncherFile
+    }
+
+    public struct VenueSelectionInfo : IEquatable<VenueSelectionInfo>
+    {
+        public VenueEntrySource Source;
+        // Addressables primary key, or a path relative to the source's root folder.
+        public string           Identifier;
+
+        // Identifiers are paths or Addressables keys, whose casing is not stable across platforms
+        // and hand-authored venue hints, so compare them case-insensitively.
+        public bool Equals(VenueSelectionInfo other)
+        {
+            return Source == other.Source
+                && string.Equals(Identifier, other.Identifier, StringComparison.OrdinalIgnoreCase);
+        }
+
+#nullable enable
+        public override bool Equals(object? obj)
+#nullable disable
+        {
+            return obj is VenueSelectionInfo other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Source,
+                Identifier == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(Identifier));
+        }
+
+        public static bool operator == (VenueSelectionInfo left, VenueSelectionInfo right)
+        {
+            return left.Equals(right);
+        }
+
+        public static bool operator != (VenueSelectionInfo left, VenueSelectionInfo right)
+        {
+            return !left.Equals(right);
+        }
+    }
+
     public static partial class SettingsManager
     {
         public class SettingContainer
@@ -194,6 +298,13 @@ namespace YARG.Settings
             // and we want to enforce the constraint that kind be unique
             public Dictionary<CharacterType,CustomCharacterInfo> CustomCharacters = new();
             public List<CustomCharacterInfo> HiddenCharacters = new();
+
+            public Dictionary<CharacterType,CustomInstrumentInfo> CustomInstruments = new();
+
+            public VenueSelectionInfo PinnedVenue;
+            public List<VenueSelectionInfo> HiddenVenues = new();
+            // Opt-in random rotation for venues tagged "venue-no-random".
+            public List<VenueSelectionInfo> IncludedVenues = new();
 
             #endregion
 
@@ -268,7 +379,6 @@ namespace YARG.Settings
             public ToggleSetting ShowActiveBots { get; } = new(false, ShowActiveBotsCallback);
 
             public ToggleSetting ReconnectProfiles  { get; } = new(true);
-            public ToggleSetting AutoCreateProfiles { get; } = new(true);
 
             public ToggleSetting ReduceNoteSpeedByDifficulty { get; } = new(true);
 
@@ -388,6 +498,13 @@ namespace YARG.Settings
                     SongLengthLabelMode.LegacyLabels,
                 };
 
+            public DropdownSetting<DateAddedSortMode> DateAddedSort { get; }
+                = new(DateAddedSortMode.ChartFileDate, _ => RefreshSongs())
+                {
+                    DateAddedSortMode.ChartFileDate,
+                    DateAddedSortMode.ReleaseDate,
+                };
+
             public ToggleSetting EnablePlayAShow { get; } = new(true);
             public SliderSetting PlayAShowTimeout { get; } = new (10.0f, 1.0f, 30.0f);
             public ToggleSetting RequireAllDifficulties { get; } = new(true);
@@ -407,31 +524,43 @@ namespace YARG.Settings
                     GenrelizerMode.Off,
                 };
 
-            public DropdownSetting<HighScoreInfoMode> HighScoreInfo { get; }
-                = new(HighScoreInfoMode.Stars)
+            public ToggleSetting ShowHighScorePercent { get; } =
+                new(true, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
+
+            public ToggleSetting ShowHighScore { get; } =
+                new(false, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
+
+            public ToggleSetting ShowHighScoreStars { get; } =
+                new(true, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
+
+            public DropdownSetting<PerformanceCriteria> BestPlayBy { get; }
+                = new(PerformanceCriteria.Percentage, _ => RefreshBestPerformance())
                 {
-                    HighScoreInfoMode.Stars,
-                    HighScoreInfoMode.Score,
-                    HighScoreInfoMode.Off
+                    PerformanceCriteria.Percentage,
+                    PerformanceCriteria.Score,
                 };
 
-            public DropdownSetting<HighScoreHistoryMode> HighScoreHistory { get; }
-                = new(HighScoreHistoryMode.HighestPercentageDifficulty, _ =>
+            public DropdownSetting<PerformanceSearchArea> BestPlayFrom { get; }
+                = new(PerformanceSearchArea.HighestPlayedDifficulty, _ => RefreshBestPerformance())
                 {
-                    ScoreContainer.InvalidateScoreCache();
-                    SongContainer.InvalidateStarsCache();
-                    MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial);
-                })
-                {
-                    HighScoreHistoryMode.HighestPercentageOverall,
-                    HighScoreHistoryMode.HighestPercentageDifficulty,
-                    HighScoreHistoryMode.HighestPercentageCurrentDifficulty,
-                    HighScoreHistoryMode.HighestScoreOverall,
-                    HighScoreHistoryMode.HighestScoreDifficulty,
-                    HighScoreHistoryMode.HighestScoreCurrentDifficulty,
+                    PerformanceSearchArea.AllDifficulties,
+                    PerformanceSearchArea.HighestPlayedDifficulty,
+                    PerformanceSearchArea.CurrentDifficultyOnly,
                 };
 
-            public ToggleSetting ShowPercentDecimals { get; } = new(false);
+            // History modes are grouped by criteria, with three search areas per criterion.
+            internal HighScoreHistoryMode HighScoreHistory =>
+                (HighScoreHistoryMode) ((int) BestPlayBy.Value * 3 + (int) BestPlayFrom.Value);
+
+            private static void RefreshBestPerformance()
+            {
+                ScoreContainer.InvalidateScoreCache();
+                SongContainer.InvalidateStarsCache();
+                MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial);
+            }
+
+            public ToggleSetting ShowPercentDecimals { get; } =
+                new(false, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
 
             #endregion
 
@@ -490,18 +619,12 @@ namespace YARG.Settings
             public VolumeSetting VocalReverb { get; } =
                 new(0.25f, 1f, VocalReverbCallback);
 
-            private bool _automaticPlaybackBufferWasEnabled = true;
-
-            public ToggleSetting AutomaticPlaybackBuffer { get; }
-
             public IntSetting PlaybackBufferLength { get; }
                 = new(75, 0, GlobalAudioHandler.MaximumBufferLength,
                     GlobalAudioHandler.SetBufferLength);
 
             public SettingContainer()
             {
-                AutomaticPlaybackBuffer = new(true, AutomaticPlaybackBufferChanged);
-                PlaybackBufferLength.EditableWhen = () => !AutomaticPlaybackBuffer.Value;
                 MuteOnlyWhenAllPlayersMiss.EditableWhen = () => MuteOnMiss.Value != AudioFxMode.Off;
             }
 
@@ -874,6 +997,12 @@ namespace YARG.Settings
                 ? TempoEngine.YargStretch
                 : TempoEngine.BassFx;
             public ToggleSetting SaveScoresWithBots { get; } = new(false);
+            public DropdownSetting<OvershellMode> ShowOvershell { get; } = new(OvershellMode.Off)
+            {
+                OvershellMode.Everywhere,
+                OvershellMode.DifficultySelect,
+                OvershellMode.Off,
+            };
             public SliderSetting FontScaling { get; } = new(0f, 0f, 100f, FontScalingCallback);
 
             public DropdownSetting<AudioOutputMode> OutputMode { get; } = new(AudioOutputMode.Shared,
@@ -925,16 +1054,6 @@ namespace YARG.Settings
             #endregion
 
             #region Callbacks
-
-            private void AutomaticPlaybackBufferChanged(bool enabled)
-            {
-                var wasEnabled = _automaticPlaybackBufferWasEnabled;
-                _automaticPlaybackBufferWasEnabled = enabled;
-                if (IsInitialized && enabled && !wasEnabled)
-                {
-                    PlaybackBufferLength.Value = 0;
-                }
-            }
 
             private static void SetLogLevelCallback(LogLevel level)
             {
@@ -1164,7 +1283,7 @@ namespace YARG.Settings
             {
                 foreach (var player in PlayerContainer.Players)
                 {
-                    foreach (var mic in player.Bindings.Microphones)
+                    foreach (var mic in player.DeviceInfo.Microphones)
                     {
                         mic.SetMonitoringLevel(volume);
                     }
@@ -1175,7 +1294,7 @@ namespace YARG.Settings
             {
                 foreach (var player in PlayerContainer.Players)
                 {
-                    foreach (var mic in player.Bindings.Microphones)
+                    foreach (var mic in player.DeviceInfo.Microphones)
                     {
                         mic.SetReverbLevel(wet);
                     }

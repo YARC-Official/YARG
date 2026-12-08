@@ -5,9 +5,12 @@ using System.Globalization;
 using System.Linq;
 using Cysharp.Text;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Logging;
+using YARG.Menu.ProfileList;
 using YARG.Song;
+using YARG.Venue.Characters;
 
 namespace YARG.Localization
 {
@@ -95,7 +98,12 @@ namespace YARG.Localization
 
         public static string ToLocalizedName(this GameMode gameMode)
         {
-            return Key("Enum.GameMode", gameMode);
+            return Key("Enum.GameMode", gameMode == GameMode.PartyVocals ? GameMode.Vocals : gameMode);
+        }
+
+        public static string ToLocalizedNameShort(this GameMode gameMode)
+        {
+            return Key("Enum.GameMode.Short", gameMode == GameMode.PartyVocals ? GameMode.Vocals : gameMode);
         }
 
         public static string ToLocalizedName(this OpenLaneDisplayType openLaneDisplayType)
@@ -108,9 +116,41 @@ namespace YARG.Localization
             return Key("Enum.StarPowerActivationType", starPowerActivationType);
         }
 
+        public static string ToLocalizedNameSingularTitle(this ControllerFamily controllerFamily)
+        {
+            return Key("Enum.ControllerFamily.SingularTitle", controllerFamily);
+        }
+
+        public static string ToLocalizedNameSingularSentence(this ControllerFamily controllerFamily)
+        {
+            return Key("Enum.ControllerFamily.SingularSentence", controllerFamily);
+        }
+
+        public static string ToLocalizedNamePluralTitle(this ControllerFamily controllerFamily)
+        {
+            return Key("Enum.ControllerFamily.PluralTitle", controllerFamily);
+        }
+
+        public static string ToLocalizedNamePluralSentence(this ControllerFamily controllerFamily)
+        {
+            return Key("Enum.ControllerFamily.PluralSentence", controllerFamily);
+        }
+
         public static string ToLocalizedName(this Instrument instrument)
         {
-            return Key("Enum.Instrument", instrument);
+            return Key("Enum.Instrument", instrument == Instrument.PartyVocals ? Instrument.Vocals : instrument);
+        }
+
+        public static string ToLocalizedName(this VocalChartSelection selection)
+        {
+            return Key(selection == VocalChartSelection.Solo
+                ? "Menu.DifficultySelect.ChartSolo"
+                : "Menu.DifficultySelect.ChartHarmonies");
+        }
+
+        public static string ToLocalizedName(this VenueCharacter.CharacterType characterType)
+        {
+            return Key("Enum.CharacterType", characterType);
         }
 
         public static string ToLocalizedName(this Modifier modifier)

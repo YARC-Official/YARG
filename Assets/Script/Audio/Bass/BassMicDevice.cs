@@ -13,28 +13,45 @@ namespace YARG.Audio.BASS
     public sealed class BassMicDevice : MicDevice
     {
         private readonly IBassMicSource  _source;
+        private readonly int             _deviceId;
         private          BassMicAnalyzer _analyzer;
         private readonly object          _lifecycleLock = new();
         private          bool                 _disposed;
+        private          bool                 _analyzerAvailable;
 
-        internal BassMicDevice(IBassMicSource source) : base(source.DisplayName)
+        internal BassMicDevice(IBassMicSource source, InputDeviceInfo input) : base(source.DisplayName)
         {
             _source = source;
+            Id = input.Id;
+            _deviceId = input.DeviceId;
             _analyzer = CreateAnalyzer();
+            _analyzerAvailable = true;
             _source.InputChanged += RecreateAnalyzer;
         }
 
-        internal static BassMicDevice? Create(IBassMicSource source)
+        internal static BassMicDevice? Create(IBassMicSource source, InputDeviceInfo input)
         {
             try
             {
-                return new BassMicDevice(source);
+                return new BassMicDevice(source, input);
             }
             catch (Exception exception)
             {
                 YargLogger.LogException(exception, $"Failed to initialize microphone '{source.DisplayName}'");
                 source.Dispose();
                 return null;
+            }
+        }
+
+        public override bool IsConnected
+        {
+            get
+            {
+                lock (_lifecycleLock)
+                {
+                    // ASIO keeps ownership of its sources while restarting the driver.
+                    return !_disposed && (_source.IsRecovering || (_source.IsConnected && _analyzerAvailable && !_analyzer.HasFailed));
+                }
             }
         }
 
@@ -55,10 +72,12 @@ namespace YARG.Audio.BASS
                     return;
                 }
 
+                _analyzerAvailable = false;
                 _analyzer.Dispose();
                 try
                 {
                     _analyzer = CreateAnalyzer();
+                    _analyzerAvailable = true;
                 }
                 catch (Exception exception)
                 {
@@ -94,11 +113,18 @@ namespace YARG.Audio.BASS
             }
         }
 
+        public float TakePeakDecibels() => _analyzer.TakePeakDecibels();
+
         public override void SetMonitoringLevel(float volume) => _source.SetMonitoringLevel(volume);
 
         public override void SetReverbLevel(float wet) => _source.SetReverbLevel(wet);
 
-        public override SerializedMic Serialize() => new(_source.BaseName, _source.Channel);
+        public override MicId Id { get; }
+
+        public override bool MatchesInputDevice(InputDeviceInfo input) =>
+            (Id.EndpointId != null || _deviceId == input.DeviceId) && base.MatchesInputDevice(input);
+
+        public override SerializedMic Serialize() => new(Id);
 
         public override MicBufferInfo? GetBufferInfo() => _source.GetBufferInfo();
 

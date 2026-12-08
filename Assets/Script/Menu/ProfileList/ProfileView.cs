@@ -1,14 +1,18 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Linq;
 using Cysharp.Threading.Tasks;
+using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XInput;
 using UnityEngine.UI;
+using YARG.Core;
 using YARG.Core.Audio;
+using YARG.Core.Engine.Vocals;
 using YARG.Core.Game;
 using YARG.Core.Logging;
+using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Input;
 using YARG.Localization;
@@ -55,13 +59,13 @@ namespace YARG.Menu.ProfileList
         /// <summary>The set-aside record this view represents, or null for a normal profile row.</summary>
         public PlayerContainer.UnloadedProfile UnloadedRecord { get; private set; }
 
-        private ProfileListMenu _profileListMenu;
-        private ProfileSidebar  _profileSidebar;
+        private ProfilesMenu _profileListMenu;
+        private ProfileCenterPane  _profileCenterPane;
 
-        public void Init(ProfileListMenu menu, YargProfile profile, ProfileSidebar sidebar)
+        public void Init(ProfilesMenu menu, YargProfile profile, ProfileCenterPane centerPane)
         {
             _profileListMenu = menu;
-            _profileSidebar = sidebar;
+            _profileCenterPane = centerPane;
             UpdateDisplay(profile);
         }
 
@@ -69,10 +73,10 @@ namespace YARG.Menu.ProfileList
         /// Shows a set-aside profile record that this version of the game could
         /// not load. The row is inert except for its delete button.
         /// </summary>
-        public void InitUnloaded(ProfileListMenu menu, PlayerContainer.UnloadedProfile record, ProfileSidebar sidebar)
+        public void InitUnloaded(ProfilesMenu menu, PlayerContainer.UnloadedProfile record, ProfileCenterPane sidebar)
         {
             _profileListMenu = menu;
-            _profileSidebar = sidebar;
+            _profileCenterPane = sidebar;
             UnloadedRecord = record;
 
             _profileName.text = Localize.KeyFormat("Menu.ProfileList.UnloadedEntry", record.Name);
@@ -163,11 +167,11 @@ namespace YARG.Menu.ProfileList
                 // Unloaded records have nothing to show in the sidebar
                 if (UnloadedRecord is not null)
                 {
-                    _profileSidebar.HideContents();
+                    _profileCenterPane.HideContents();
                     return;
                 }
 
-                _profileSidebar.UpdateSidebar(Profile, this);
+                _profileCenterPane.UpdateCenterPane(Profile, this);
             }
         }
 
@@ -215,13 +219,13 @@ namespace YARG.Menu.ProfileList
         {
             if (Selected)
             {
-                _profileSidebar.HideContents();
+                _profileCenterPane.HideContents();
             }
 
             if (PlayerContainer.RemoveProfile(Profile))
             {
                 // Rebuild the list so emptied group headers disappear immediately
-                _profileListMenu.RefreshList();
+                _profileListMenu.RefreshProfileList();
             }
         }
 
@@ -239,96 +243,107 @@ namespace YARG.Menu.ProfileList
 
                     if (Selected)
                     {
-                        _profileSidebar.HideContents();
+                        _profileCenterPane.HideContents();
                     }
 
                     if (PlayerContainer.DeleteUnloadedProfile(UnloadedRecord))
                     {
                         // Rebuild the list so an emptied "Couldn't Load" group's
                         // header goes away immediately
-                        _profileListMenu.RefreshList();
+                        _profileListMenu.RefreshProfileList();
                     }
                 },
                 cancelColor: MenuData.Colors.BrightButton,
                 armDelaySeconds: 2f);
         }
 
-        public async UniTask<bool> PromptAddDevice()
+        public async UniTask<bool> PromptAddController()
         {
-            var dialog = DialogManager.Instance.ShowList("Add Device\n" +
-                "<alpha=#44><size=65%><line-height=50%>\nIf your device does not show up, try hitting a button/pad on " +
+            var dialog = DialogManager.Instance.ShowList("Add Controller\n" +
+                "<alpha=#44><size=65%><line-height=50%>\nIf your controller does not show up, try hitting a button/pad on " +
                 "it first, and then retry.</size>");
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
 
-            bool selectedDevice = false;
+            bool selectedController = false;
             bool xinputDialogShowing = false;
-            int inputDeviceCount = 0;
+            var listButtons = new List<(InputDevice controller, YARG.Menu.ColoredButton button, string text)>();
 
             // Add InputSystem devices immediately — fast, no probe
-            foreach (var device in InputSystem.devices)
+            foreach (var controller in InputSystem.devices)
             {
-                if (!device.enabled) continue;
-                if (PlayerContainer.IsDeviceTaken(device)) continue;
+                if (!controller.enabled)
+                {
+                    continue;
+                }
 
-                inputDeviceCount++;
+                var existingUser = PlayerContainer.GetControllerUser(controller);
+                if (existingUser == player)
+                {
+                    continue;
+                }
+
+                if (existingUser is null && MidiPortHelper.IsRedundantAllChannels(controller))
+                {
+                    continue;
+                }
+
+                var text = (existingUser is null) ?
+                    DeviceIdentity.GetName(controller) :
+                    Localize.KeyFormat("Menu.ProfileList.StealDevice", DeviceIdentity.GetName(controller), existingUser.Profile.Name);
+
                 // Only Windows awaits the XInput mode prompt. Non-Windows omits async to prevent CS1998 warning.
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                dialog.AddListButton(device.displayName, async () =>
+                var listButton = dialog.AddListButton(text, async () =>
 #else
-                dialog.AddListButton(device.displayName, () =>
+                var listButton = dialog.AddListButton(text, () =>
 #endif
                 {
-                    player.Bindings.AddDevice(device);
-                    if (!player.Bindings.ContainsBindingsForDevice(device))
+                    if (existingUser is not null)
                     {
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                        if (device is XInputController xinput)
-                        {
-                            xinputDialogShowing = true;
-                            var mode = await PromptGamepadMode(xinput);
-                            if (!mode.HasValue || !xinput.added)
-                            {
-                                return;
-                            }
-
-                            player.Bindings.SetDefaultBinds(xinput, mode.Value);
-                        }
-                        else
-#endif
-                        {
-                            player.Bindings.SetDefaultBinds(device);
-                        }
+                        existingUser.DeviceInfo.RemoveController(controller);
                     }
 
-                    selectedDevice = true;
+                    player.DeviceInfo.AddController(controller);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if (controller is XInputController xinput)
+                    {
+                        xinputDialogShowing = true;
+                        var mode = await PromptGamepadMode(xinput);
+                        if (!mode.HasValue || !xinput.added)
+                        {
+                            return;
+                        }
+
+                        var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, Profile.GameMode);
+                        player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
+                        player.DeviceInfo.SetMenuBindingsForController(controller, menu);
+                    }
+#endif
+
+                    selectedController = true;
                 });
+                listButtons.Add((controller, listButton, text));
             }
 
-            bool TryAddMicrophone(InputDeviceInfo device)
+            // While the list is up, a controller's entry lights up when a button is pressed on it, so
+            // that two of the same kind can be told apart
+            bool open = true;
+            dialog.WaitUntilClosed().ContinueWith(() => open = false).Forget();
+            while (open)
             {
-                var created = GlobalAudioHandler.CreateInputDevice(device);
-                if (created is null)
+                foreach (var (controller, listButton, text) in listButtons)
                 {
-                    YargLogger.LogFormatWarning("Failed to initialize microphone `{0}`.", device.DisplayName);
-                    DialogManager.Instance.ClearDialog();
-                    DialogManager.Instance.ShowMessage("Microphone Error",
-                        $"Failed to initialize microphone:\n\n{device.DisplayName}\n\nPlease try again or choose a different microphone.");
-                    return false;
+                    if (listButton == null)
+                    {
+                        continue;
+                    }
+
+                    bool pressed = controller.added && DeviceIdentity.IsAnyButtonPressed(controller);
+                    listButton.Text.text = pressed ? $"<color=#2DD9FE>\u25ba {text} \u25c4</color>" : text;
                 }
 
-                player.Bindings.AddMicrophone(created);
-                return true;
+                await UniTask.Yield();
             }
-
-            PopulateMicsAsync(dialog, inputDeviceCount, mic =>
-            {
-                if (TryAddMicrophone(mic))
-                {
-                    selectedDevice = true;
-                }
-            }).Forget();
-
-            await dialog.WaitUntilClosed();
 
             if (xinputDialogShowing)
             {
@@ -339,15 +354,61 @@ namespace YARG.Menu.ProfileList
 
             StatsManager.Instance.UpdateActivePlayers();
 
-            return selectedDevice;
+            return selectedController;
+        }
+
+        public async UniTask<bool> PromptAddMicrophone()
+        {
+            var dialog = DialogManager.Instance.ShowList("Add Microphone");
+            var player = PlayerContainer.GetPlayerFromProfile(Profile);
+
+            bool selectedMicrophone = false;
+
+            bool TryAssignMicrophone(InputDeviceInfo device, bool matchSavedBinding)
+            {
+                switch (MicrophoneClaim.TryClaim(player, device, matchSavedBinding))
+                {
+                    case MicrophoneClaimResult.Claimed:
+                        return true;
+                    case MicrophoneClaimResult.LimitReached:
+                        ShowMicrophoneLimitMessage();
+                        return false;
+                    case MicrophoneClaimResult.Failed:
+                        ShowMicrophoneErrorMessage(device);
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+
+            PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
+                selectedMicrophone = TryAssignMicrophone(mic, matchSavedBinding)).Forget();
+
+            await dialog.WaitUntilClosed();
+
+            StatsManager.Instance.UpdateActivePlayers();
+
+            return selectedMicrophone;
+        }
+
+        private static void ShowMicrophoneLimitMessage()
+        {
+            DialogManager.Instance.ShowMessage(GameMode.Vocals.ToLocalizedName(),
+                Localize.Key("Menu.DifficultySelect.PartyMicLimit"));
+        }
+
+        private static void ShowMicrophoneErrorMessage(InputDeviceInfo device)
+        {
+            DialogManager.Instance.ShowMessage("Microphone Error",
+                $"Failed to initialize microphone:\n\n{device.DisplayName}\n\nPlease try again or choose a different microphone.");
         }
 
         private static async UniTask PopulateMicsAsync(
             ListDialog dialog,
-            int inputDeviceCount,
-            Action<InputDeviceInfo> onMicSelected)
+            YargPlayer player,
+            Action<InputDeviceInfo, bool> onMicSelected)
         {
-            var placeholderButton = dialog.AddListButton("Scanning microphones...", () => { }, false);
+            var placeholderButton = dialog.AddListButton("Scanning microphones...", () => { }, closeOnClick: false);
             placeholderButton.DisableButton();
             var ct = dialog.GetCancellationTokenOnDestroy();
 
@@ -374,15 +435,34 @@ namespace YARG.Menu.ProfileList
                 return;
             }
 
+            var inputsBySavedId = mics.ToLookup(mic => mic.Id);
+            var connectedIds = mics.Select(m => m.Id).ToArray();
+            int addedCount = 0;
             foreach (var mic in mics)
             {
-                var localMic = mic;
-                dialog.AddListButton(localMic.DisplayName, () => onMicSelected(localMic));
+                bool matchSavedBinding = inputsBySavedId[mic.Id].Count() == 1;
+                var existingUser = PlayerContainer.GetMicrophoneUser(mic, matchSavedBinding, out _);
+                if (existingUser == player)
+                {
+                    continue;
+                }
+
+                string name = MicrophoneWatcher.GetDisplayName(mic.DisplayName, mic.Id, connectedIds);
+                var text = (existingUser is null)
+                    ? name
+                    : Localize.KeyFormat("Menu.ProfileList.StealDevice", name, existingUser.Profile.Name);
+
+                dialog.AddListButton(text, () =>
+                {
+                    DialogManager.Instance.ClearDialog();
+                    onMicSelected(mic, matchSavedBinding);
+                }, closeOnClick: false);
+                addedCount++;
             }
 
-            if (inputDeviceCount == 0 && mics.Count == 0)
+            if (addedCount == 0)
             {
-                var btn = dialog.AddListButton("No devices found", () => { }, false);
+                var btn = dialog.AddListButton("No devices found", () => { }, closeOnClick: false);
                 btn.DisableButton();
             }
         }
@@ -422,66 +502,6 @@ namespace YARG.Menu.ProfileList
             return mode;
         }
 
-        public async UniTask<bool> PromptRemoveDevice()
-        {
-            var dialog = DialogManager.Instance.ShowListWithSettings("Remove Device");
-            var player = PlayerContainer.GetPlayerFromProfile(Profile);
-
-            bool devicesAvailable = false;
-            bool selectedDevice = false;
-            bool clearBinds = false;
-
-            dialog.AddToggleSetting("Clear Binds for Device", false, (value) => clearBinds = value);
-
-            // Add available devices
-            foreach (var device in InputSystem.devices)
-            {
-                if (!player.Bindings.ContainsDevice(device)) continue;
-
-                devicesAvailable = true;
-                dialog.AddListButton(device.displayName, () =>
-                {
-                    if (clearBinds)
-                    {
-                        player.Bindings.ClearBindingsForDevice(device);
-
-                        // Remove cleared XInput devices from prompt cache
-                        if (device is XInputController xinput)
-                        {
-                            _xinputGamepads.Remove(xinput);
-                        }
-                    }
-
-                    player.Bindings.RemoveDevice(device);
-                    selectedDevice = true;
-                });
-            }
-
-            // Add the microphones
-            foreach (var mic in player.Bindings.Microphones)
-            {
-                devicesAvailable = true;
-                dialog.AddListButton(mic.DisplayName, () =>
-                {
-                    player.Bindings.RemoveMicrophone(mic);
-                    selectedDevice = true;
-                });
-            }
-
-            if (devicesAvailable)
-            {
-                await dialog.WaitUntilClosed();
-                // Update active players to show the "No input device" icons if appropriate.
-                StatsManager.Instance.UpdateActivePlayers();
-            }
-            else
-            {
-                DialogManager.Instance.ClearDialog();
-            }
-
-            return selectedDevice;
-        }
-
         public void ConnectButtonAction()
         {
             if (_profileListMenu.CanConnectProfile)
@@ -509,19 +529,19 @@ namespace YARG.Menu.ProfileList
                 return;
             }
 
-            if (!Profile.IsBot && player.Bindings.Empty)
+            if (!Profile.IsBot && player.DeviceInfo.HasNoDevices)
             {
                 // Prompt the user to select a device
-                if (!await PromptAddDevice())
+                if (!await PromptAddController())
                 {
                     // Don't leak player when cancelling
                     PlayerContainer.DisposePlayer(player);
-                    _profileListMenu.RefreshList(Profile);
+                    _profileListMenu.RefreshProfileList(Profile);
                     return;
                 }
             }
 
-            _profileListMenu.RefreshList(Profile);
+            _profileListMenu.RefreshProfileList(Profile);
         }
 
         public void Disconnect()
@@ -537,7 +557,7 @@ namespace YARG.Menu.ProfileList
             }
 
             PlayerContainer.DisposePlayer(player);
-            _profileListMenu.RefreshList();
+            _profileListMenu.RefreshProfileList();
         }
 
         public void MoveUp()

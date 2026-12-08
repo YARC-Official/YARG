@@ -1,14 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 using YARG.Core.Audio;
 using YARG.Core.Logging;
-using YARG.Core.Utility;
-using YARG.Helpers;
 using YARG.Menu.Filters;
 using YARG.Settings.Metadata;
 using YARG.Settings.Types;
@@ -17,29 +12,6 @@ namespace YARG.Settings
 {
     public static partial class SettingsManager
     {
-        private static readonly JsonSerializerSettings JsonSettings = new()
-        {
-            Formatting = Formatting.Indented,
-            Converters = new List<JsonConverter>
-            {
-                new JsonUnityColorConverter(),
-                new JsonColorConverter(),
-                new JsonVector2Converter()
-            }
-        };
-
-        /// <summary>
-        /// Holds settings needed before the full settings list has been loaded.
-        /// </summary>
-        private sealed class StartupSettingValues
-        {
-            public string OutputDevice { get; set; }
-        }
-
-        private static string _serializedSettings;
-
-        private static bool _settingsCanBeSaved = true;
-
         public static string OutputDeviceAtStartup { get; private set; } = "Default";
 
         public static SettingContainer Settings { get; private set; }
@@ -85,7 +57,6 @@ namespace YARG.Settings
 
                 new HeaderMetadata("Other"),
                 nameof(Settings.ReconnectProfiles),
-                nameof(Settings.AutoCreateProfiles),
                 nameof(Settings.ShowCursorTimer),
                 nameof(Settings.PauseOnDeviceDisconnect),
                 nameof(Settings.PauseOnFocusLoss),
@@ -106,8 +77,11 @@ namespace YARG.Settings
                 nameof(Settings.ShowFavoriteButton),
                 nameof(Settings.DifficultyRings),
                 nameof(Settings.NavigationJumpDistance),
-                nameof(Settings.HighScoreInfo),
-                nameof(Settings.HighScoreHistory),
+                nameof(Settings.ShowHighScorePercent),
+                nameof(Settings.ShowHighScore),
+                nameof(Settings.ShowHighScoreStars),
+                nameof(Settings.BestPlayBy),
+                nameof(Settings.BestPlayFrom),
                 nameof(Settings.ShowPercentDecimals),
                 new HeaderMetadata("SortingAndFiltering"),
                 nameof(Settings.MaxSongRating),
@@ -119,6 +93,7 @@ namespace YARG.Settings
                 nameof(Settings.SecondarySourceSort),
                 nameof(Settings.SecondaryIntensitySort),
                 nameof(Settings.SongLengthLabels),
+                nameof(Settings.DateAddedSort),
                 new HeaderMetadata("PlayAShow"),
                 nameof(Settings.EnablePlayAShow),
                 nameof(Settings.PlayAShowTimeout),
@@ -147,7 +122,6 @@ namespace YARG.Settings
                 nameof(Settings.MetronomeVolume),
 
                 new HeaderMetadata("Customization"),
-                nameof(Settings.AutomaticPlaybackBuffer),
                 nameof(Settings.PlaybackBufferLength),
 
                 new HeaderMetadata("Input"),
@@ -285,6 +259,7 @@ namespace YARG.Settings
                 nameof(Settings.RB3EBroadcastIP),
 
             },
+            new ToastHistoryTab("ToastHistory", icon: "History"),
             new MetadataTab("Debug", icon: "Debug")
             {
                 nameof(Settings.InputDeviceLogging),
@@ -297,6 +272,7 @@ namespace YARG.Settings
                 nameof(Settings.BandComboTypeSetting),
                 nameof(Settings.DataStreamEnable),
                 nameof(Settings.SaveScoresWithBots),
+                nameof(Settings.ShowOvershell),
                 new HeaderMetadata("Accessibility"),
                 nameof(Settings.FontScaling),
                 new HeaderMetadata("OutputConfiguration"),
@@ -317,21 +293,9 @@ namespace YARG.Settings
             AllSettingsTabs.InsertRange(0, DisplayedSettingsTabs);
         }
 
-        private static string SettingsFile => Path.Combine(PathHelper.PersistentDataPath, "settings.json");
-
         public static void LoadStartupSettings()
         {
-            try
-            {
-                _serializedSettings = File.ReadAllText(SettingsFile);
-                var startupSettings = JsonConvert.DeserializeObject<StartupSettingValues>(_serializedSettings);
-                OutputDeviceAtStartup = startupSettings?.OutputDevice ?? "Default";
-            }
-            catch
-            {
-                // Full settings load reports file and JSON errors during normal startup.
-                OutputDeviceAtStartup = "Default";
-            }
+            OutputDeviceAtStartup = SettingsFile.ReadOutputDevice();
         }
 
         private static bool IsWindows() => Application.platform is RuntimePlatform.WindowsPlayer or
@@ -341,28 +305,7 @@ namespace YARG.Settings
 
         public static void LoadSettings()
         {
-            _settingsCanBeSaved = true;
-            bool settingsFileExists = File.Exists(SettingsFile);
-
-            // Create settings container
-            try
-            {
-                string text = _serializedSettings ?? File.ReadAllText(SettingsFile);
-                _serializedSettings = null;
-
-                var settingsJson = JObject.Parse(text);
-                settingsJson = SettingsMigration.Migrate(settingsJson, out _settingsCanBeSaved);
-                Settings = JsonConvert.DeserializeObject<SettingContainer>(
-                    settingsJson.ToString(Formatting.None), JsonSettings);
-            }
-            catch (Exception e)
-            {
-                _settingsCanBeSaved = !settingsFileExists;
-                YargLogger.LogException(e, "Failed to load settings!");
-            }
-
-            // If null, recreate
-            Settings ??= new SettingContainer();
+            Settings = SettingsFile.Load() ?? new SettingContainer();
 
             AudioOutputMode outputMode = GlobalAudioHandler.GetOutputMode(Settings.OutputDevice.Value);
             Settings.OutputMode.SetValueWithoutNotify(outputMode);
@@ -391,25 +334,16 @@ namespace YARG.Settings
         {
             // If the game tries to save the settings before they are loaded, it can wipe the settings file
             // (such as closing the game before they load)
-            if (SettingContainer.IsInitialized && Settings is not null && _settingsCanBeSaved)
+            if (SettingContainer.IsInitialized && Settings is not null)
             {
                 FiltersMenu.PrepareForSettingsSave();
-                var json = JObject.Parse(JsonConvert.SerializeObject(Settings, JsonSettings));
-                SettingsMigration.SetCurrentSchemaVersion(json);
-                File.WriteAllText(SettingsFile, json.ToString(Formatting.Indented));
+                SettingsFile.Save(Settings);
             }
         }
 
         public static void DeleteSettings()
         {
-            try
-            {
-                File.Delete(SettingsFile);
-            }
-            catch (Exception e)
-            {
-                YargLogger.LogException(e, "Failed to delete settings!");
-            }
+            SettingsFile.Delete();
         }
 
         public static ISettingType GetSettingByName(string name)

@@ -77,7 +77,7 @@ namespace YARG.Gameplay.Player
                     var timeBetweenLyrics = StaticPhraseHelpers.GetTimeBetweenLyrics(newLeftmostPhrase, currentLeftmostPhrase);
 
                     // Factor in the shift duration here, so that we don't go from gap to phrase in the middle of a phrase-to-gap shift
-                    if (newLeftmostPhrase.Time > time + StaticLyricConstants.LARGE_GAP_THRESHOLD + StaticPhraseHelpers.STATIC_LYRIC_SHIFT_DURATION)
+                    if (newLeftmostPhrase.Lyrics[0].Time > time + StaticLyricConstants.LARGE_GAP_THRESHOLD + StaticPhraseHelpers.STATIC_LYRIC_SHIFT_DURATION)
                     {
                         _inGap = true;
 
