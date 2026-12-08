@@ -41,18 +41,18 @@ playback limit).
 
 ### Linux
 
-- libVLC 4.x development files (headers + pkg-config file `libvlc.pc`). This is
-  an unreleased branch, so you most likely have to build libVLC itself from
-  source first.
+- squashfs-tools (`unsquashfs`)
+- `7z`/`7zz` (p7zip), or `unzip`
+- gl, egl, x11, gbm and libdrm development files (vlc-unity's renderers)
 
-vlc-unity contains a helper script that builds libvlc in the same Docker image
-its CI uses:
-
-```sh
-cd vlc-unity
-./build-libvlc-linux.sh
-# Output: ./linux-x86_64/linux-install/
-```
+VideoLAN publishes no Linux libVLC SDK. Its only Linux nightly is a daily snap
+(`artifacts.videolan.org/vlc/nightly-snap/`) that ships `libvlc`, `libvlccore`
+and a `libvlc.pc`, but an empty `include/`. So `vlc/build.sh` downloads the
+snap pinned by `LINUX_SNAP_URL` into `vlc/sdk/` and extracts only libvlc and
+libvlccore. It takes libvlc's headers from the win64 SDK of the same commit;
+they don't vary by platform. It then writes its own
+`vlc/sdk/linux-x86_64/lib/pkgconfig/libvlc.pc` pointing at both. No libVLC
+install or build is needed.
 
 ### macOS
 
@@ -101,16 +101,13 @@ desktop-specific code paths in LibVLCSharp.
 
 ## libVLCUnityPlugin.so (Linux)
 
-The native plugin is built with meson against the libVLC built above:
+The native plugin is built with meson against the nightly snap's libvlc (see
+*Prerequisites › Linux*). After `vlc/build.sh` has fetched it:
 
 ```sh
 cd vlc-unity
 
-# Fix up the prefix inside libvlc.pc so pkg-config resolves the local build
-sed -i "1s|.*|prefix=$(pwd)/linux-x86_64/linux-install|" \
-    linux-x86_64/linux-install/lib/pkgconfig/libvlc.pc
-
-PKG_CONFIG_PATH=$(pwd)/linux-x86_64/linux-install/lib/pkgconfig \
+PKG_CONFIG_PATH=$(pwd)/../sdk/linux-x86_64/lib/pkgconfig \
     meson setup build_linux_x86_64 --buildtype release \
     -Dfatal_warnings=false -Dwatermark=false
 ninja -C build_linux_x86_64
@@ -181,7 +178,8 @@ Everything above is automated by `vlc/build.sh`, which:
    missing `libvlc_unity_has_retired_renderers` export) and must be kept
    when upstream moves.
 5. Writes the used commits to `vlc/BUILT_WITH` (including
-   `libvlc-macos-sdk=` / `libvlc-win64-sdk=` when those plugins were built)
+   `libvlc-macos-sdk=` / `libvlc-win64-sdk=` / `libvlc-linux-snap=` when
+   those plugins were built)
 6. Stages and commits everything as `Updating vlc assets`, with the exact
    hashes and a changelog against the previously built commits
    (obtained by comparing against `vlc/BUILT_WITH`)
@@ -194,10 +192,14 @@ Windows host leaves `Assets/Plugins/vlc/Linux/` untouched.
 ./vlc/build.sh --no-commit  # build + import, leave changes staged
 ```
 
-The script does not build libVLC itself. On Linux it links against the libvlc
-4.x dev files available to pkg-config; on macOS and Windows it links against
-the downloaded SDKs. Runtime still needs libvlc 4 next to the plugin (or on
-the system library path).
+The script does not build libVLC itself. Every plugin links against nightlies
+of one libVLC commit, `VLC_SDK_COMMIT`: the macOS and win64 SDKs, and on Linux
+the nightly snap plus the win64 SDK's headers. The script refuses to run if
+any pinned URL is from another commit. To move to a newer nightly, pick one
+date whose `nightly-snap`, `nightly-macos-arm64`, `nightly-macos-x86_64` and
+`nightly-win64` folders all carry the same commit, and update all five URLs
+together. Runtime still needs libvlc 4 next to the plugin (or on the system
+library path).
 
 ## Running a Linux standalone build on a libVLC 4 nightly
 
