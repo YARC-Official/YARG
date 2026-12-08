@@ -42,6 +42,9 @@ namespace YARG.Gameplay.Visuals
         private bool _groove;
         private bool _starpower;
 
+        // Whether the groove or star power sunburst is currently showing
+        public bool IsGlowing => _groove || _starpower;
+
         private const float TRANSITION_DURATION = 0.433f;
 
         private void Awake()

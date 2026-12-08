@@ -46,6 +46,7 @@ namespace YARG.Gameplay.Visuals
         private MeshRenderer _meshRenderer;
         private Material     _material;
         private Color         _color;
+        private float         _intensity = 1f;
         private Coroutine     _pulseCoroutine;
 
         private static readonly int _emissionColor = Shader.PropertyToID("_EmissionColor");
@@ -100,10 +101,14 @@ namespace YARG.Gameplay.Visuals
         /// <summary>
         /// Expands from a small starting radius up to <paramref name="maxRadius"/> while fading
         /// out, over <paramref name="duration"/> seconds. Safe to call again before a previous
-        /// pulse finishes - it simply restarts.
+        /// pulse finishes - it simply restarts. <paramref name="intensity"/> scales this pulse's
+        /// brightness (not its alpha) - the pulse is additive, so it needs more over a bright
+        /// background than over a dark one to read the same.
         /// </summary>
-        public void PlayPulse(float duration, float maxRadius)
+        public void PlayPulse(float duration, float maxRadius, float intensity = 1f)
         {
+            _intensity = intensity;
+
             if (_pulseCoroutine != null)
             {
                 StopCoroutine(_pulseCoroutine);
@@ -139,8 +144,8 @@ namespace YARG.Gameplay.Visuals
 
         private void ApplyAlpha(float alpha)
         {
-            var c = _color;
-            c.a *= alpha;
+            var c = _color * _intensity;
+            c.a = _color.a * alpha;
 
             _material.color = c;
             if (_material.HasProperty(_emissionColor))
