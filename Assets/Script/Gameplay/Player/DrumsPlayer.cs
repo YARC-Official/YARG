@@ -40,8 +40,8 @@ namespace YARG.Gameplay.Player
         // Brightness of the central kick ring pulse, which is additive: it's dimmed on the plain
         // dark highway, where it stood out too much, and boosted while the groove/star power
         // sunburst is lit, where it was washed out.
-        private const float KICK_RING_INTENSITY      = 0.8f;
-        private const float KICK_RING_GLOW_INTENSITY = 1.6f;
+        private const float KICK_RING_INTENSITY      = 0.7f;
+        private const float KICK_RING_GLOW_INTENSITY = 1.3f;
         private static readonly Fret.AnimType[] AnimTypes = (Fret.AnimType[]) Enum.GetValues(typeof(Fret.AnimType));
 
         // Key is a FourLaneDrumPad or FiveLaneDrumPad
