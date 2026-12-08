@@ -8,7 +8,9 @@
 #   - Assets/VLCUnity/Internal   (C# sources shipped with vlc-unity)
 #
 # Native plugins:
-#   Linux  — host build, links against system libvlc 4.x via pkg-config
+#   Linux  — host build, links against the pinned VLC 4 nightly snap's libvlc
+#            (VideoLAN ships no Linux SDK, and the snap has no headers, so
+#            they come from the same-commit win64 SDK)
 #   Darwin — downloads VLC 4 macOS SDK nightlies, builds a universal dylib
 #   Windows x86_64 is always cross-built with mingw-w64 when the toolchain
 #   is available (from Linux or macOS). Never pass -Dwatermark=true; that is
@@ -39,8 +41,8 @@ PROVENANCE="$VLC_DIR/BUILT_WITH"
 CHANGELOG_DEPTH=500
 
 # Pinned upstream versions. libVLC 4 is unreleased and its API changes between
-# nightlies, so LibVLCSharp, vlc-unity and the libVLC SDK must come from the
-# same era and move together: a libvlc that lacks a function LibVLCSharp.dll
+# nightlies, so LibVLCSharp, vlc-unity and the libVLC nightlies (VLC_SDK_COMMIT
+# below) must come from the same era and move together: a libvlc that lacks a function LibVLCSharp.dll
 # imports only fails when that function is first called. Check a new libvlc with
 #   strings Assets/Plugins/vlc/LibVLCSharp.dll | grep -E '^libvlc_[a-z0-9_]+$' | sort -u > wanted
 #   nm -D --defined-only <libvlc> | awk '{print $3}' | sort -u > have
@@ -54,17 +56,27 @@ VLC_UNITY_COMMIT="5f3bb75e51ab79f4020c6d5ef0c9749ce4f2bb3b"
 # Never enable the Videolabs trial watermark / 60s limiter.
 MESON_OPTS=(-Dfatal_warnings=false -Dwatermark=false)
 
-# VLC 4.x SDK nightlies (same upstream commit across OS/arch).
+# VLC 4.x nightlies: every platform's artifact must come from the same
+# upstream commit, VLC_SDK_COMMIT. VideoLAN builds each platform daily, but
+# the folder timestamps differ per platform, so each URL is spelled out
+# (pick one date's folder from each of nightly-snap, nightly-macos-arm64,
+# nightly-macos-x86_64 and nightly-win64 under artifacts.videolan.org/vlc/).
 # Downloaded as needed; not committed (see .gitignore vlc/sdk/).
-# Bump these together when fetching a newer libvlc than vlc/BUILT_WITH.
-VLC_SDK_COMMIT="169ec94f"
-MACOS_SDK_ARM64_URL="https://artifacts.videolan.org/vlc/nightly-macos-arm64/20260923-0414/vlc-macos-sdk-4.0.0-dev-arm64-169ec94f.tar.gz"
-MACOS_SDK_X64_URL="https://artifacts.videolan.org/vlc/nightly-macos-x86_64/20260923-0414/vlc-macos-sdk-4.0.0-dev-intel64-169ec94f.tar.gz"
-WIN64_SDK_7Z_URL="https://artifacts.videolan.org/vlc/nightly-win64/20260923-0423/vlc-4.0.0-dev-win64-169ec94f.7z"
-WIN64_SDK_ZIP_URL="https://artifacts.videolan.org/vlc/nightly-win64/20260923-0423/vlc-4.0.0-dev-win64-169ec94f.zip"
+VLC_SDK_COMMIT="277d9be7"
+LINUX_SNAP_URL="https://artifacts.videolan.org/vlc/nightly-snap/20261207-0436/vlc_4.0.0-dev-40209-g277d9be723_amd64.snap"
+MACOS_SDK_ARM64_URL="https://artifacts.videolan.org/vlc/nightly-macos-arm64/20261207-0413/vlc-macos-sdk-4.0.0-dev-arm64-277d9be7.tar.gz"
+MACOS_SDK_X64_URL="https://artifacts.videolan.org/vlc/nightly-macos-x86_64/20261207-0411/vlc-macos-sdk-4.0.0-dev-intel64-277d9be7.tar.gz"
+WIN64_SDK_7Z_URL="https://artifacts.videolan.org/vlc/nightly-win64/20261207-0426/vlc-4.0.0-dev-win64-277d9be7.7z"
+WIN64_SDK_ZIP_URL="https://artifacts.videolan.org/vlc/nightly-win64/20261207-0426/vlc-4.0.0-dev-win64-277d9be7.zip"
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
+
+# A partial bump would build plugins against different libVLC commits.
+for url in "$LINUX_SNAP_URL" "$MACOS_SDK_ARM64_URL" "$MACOS_SDK_X64_URL" \
+        "$WIN64_SDK_7Z_URL" "$WIN64_SDK_ZIP_URL"; do
+    [[ "$url" == *"$VLC_SDK_COMMIT"* ]] || die "nightly URL is not from VLC_SDK_COMMIT $VLC_SDK_COMMIT: $url"
+done
 
 # Homebrew tools (meson, ninja, pkg-config, mingw) live here on macOS.
 if [[ "$HOST_OS" == Darwin ]]; then
@@ -76,6 +88,7 @@ prev_libvlcsharp="$(sed -n 's/^libvlcsharp=//p' "$PROVENANCE" 2>/dev/null || tru
 prev_vlc_unity="$(sed -n 's/^vlc-unity=//p' "$PROVENANCE" 2>/dev/null || true)"
 prev_macos_sdk="$(sed -n 's/^libvlc-macos-sdk=//p' "$PROVENANCE" 2>/dev/null || true)"
 prev_win64_sdk="$(sed -n 's/^libvlc-win64-sdk=//p' "$PROVENANCE" 2>/dev/null || true)"
+prev_linux_snap="$(sed -n 's/^libvlc-linux-snap=//p' "$PROVENANCE" 2>/dev/null || true)"
 
 have_mingw=false
 command -v x86_64-w64-mingw32-g++ >/dev/null && have_mingw=true
@@ -90,10 +103,10 @@ done
 case "$HOST_OS" in
     Linux)
         command -v strip >/dev/null || die "strip not found in PATH"
-        pkg-config --exists libvlc || die "libvlc 4.x dev files not found via pkg-config \
-(adjust PKG_CONFIG_PATH or install libvlc-dev 4.x)"
-        pkg-config --atleast-version=4 libvlc || die "libvlc 4.x required, \
-found: $(pkg-config --modversion libvlc)"
+        # The nightly snap is a squashfs image; libvlc's headers come from the win64 SDK archive.
+        command -v unsquashfs >/dev/null || die "unsquashfs not found in PATH (install squashfs-tools)"
+        command -v 7zz >/dev/null || command -v 7z >/dev/null || command -v unzip >/dev/null \
+            || die "7z, 7zz or unzip is needed to extract libvlc's headers from the win64 SDK"
         ;;
     Darwin)
         for tool in clang lipo install_name_tool strip; do
@@ -158,6 +171,7 @@ dotnet build "$LIBVLCSHARP_DIR/src/LibVLCSharp/LibVLCSharp.csproj" -c Release \
 # ---------------------------------------------------------------------------
 macos_sdk_hash=""
 win64_sdk_hash=""
+linux_snap_hash=""
 built_windows=false
 
 set_pc_prefix() {
@@ -167,13 +181,52 @@ set_pc_prefix() {
     mv "$tmp" "$pc"
 }
 
+# Size the server reports for url, or empty when it can't be reached (offline).
+remote_size() {
+    curl -sIL --max-time 20 "$1" 2>/dev/null \
+        | tr -d '\r' | awk 'tolower($1) == "content-length:" { size = $2 } END { print size }'
+}
+
+# A local copy is usable when it's complete: its size matches the server's.
+# Offline, any existing copy is trusted.
+complete_copy() {
+    local file="$1" expected="$2"
+    [[ -f "$file" ]] || return 1
+    [[ -z "$expected" ]] && return 0
+    [[ "$(wc -c < "$file" | tr -d ' ')" == "$expected" ]]
+}
+
+# Fetch url to dest, reusing a complete copy already at dest or in the user's
+# downloads folder (matched by the URL's file name, as a browser saves it).
 download() {
     local url="$1" dest="$2"
+    local name expected dir
+    name="$(basename "$url")"
+    expected="$(remote_size "$url")"
     mkdir -p "$(dirname "$dest")"
-    if [[ ! -f "$dest" ]]; then
-        log "Downloading $(basename "$url")"
-        curl -L --fail --retry 3 -o "$dest" "$url"
+
+    if complete_copy "$dest" "$expected"; then
+        return
     fi
+    rm -f "$dest"
+
+    local dirs=()
+    command -v xdg-user-dir >/dev/null && dirs+=("$(xdg-user-dir DOWNLOAD 2>/dev/null || true)")
+    dirs+=("$HOME/Downloads")
+    for dir in "${dirs[@]}"; do
+        [[ -n "$dir" && "$dir" != "$HOME" ]] || continue
+        if complete_copy "$dir/$name" "$expected"; then
+            log "Using already-downloaded $dir/$name"
+            # A hard link costs no space; across filesystems, copy.
+            ln -f "$dir/$name" "$dest" 2>/dev/null || cp "$dir/$name" "$dest"
+            return
+        fi
+    done
+
+    log "Downloading $name"
+    # Into a .part file, so an interrupted download is never mistaken for a complete one.
+    curl -L --fail --retry 3 -o "$dest.part" "$url"
+    mv "$dest.part" "$dest"
 }
 
 write_darwin_cross_file() {
@@ -245,12 +298,63 @@ build_macos_arch() {
     strip -x "$dylib"
 }
 
+# VideoLAN's only Linux nightly is a snap: libvlc/libvlccore and a libvlc.pc
+# with a CI prefix, but an empty include/. Link against its libraries, with
+# headers from the same-commit win64 SDK (libvlc's headers don't vary by
+# platform), through a libvlc.pc of our own.
+fetch_linux_snap() {
+    local dest="$1"
+    local libdir="$dest/snap/usr/lib"
+    local win64="$VLC_DIR/sdk/win64"
+
+    # Cheap when already extracted; also re-points the win64 libvlc.pc at this checkout.
+    fetch_win64_sdk "$win64"
+    [[ -f "$win64/include/vlc/vlc.h" ]] || die "win64 SDK has no include/vlc/vlc.h"
+
+    if [[ ! -e "$libdir/libvlc.so" || ! -f "$libdir/pkgconfig/libvlc.pc" ]]; then
+        local snap="$VLC_DIR/sdk/$(basename "$LINUX_SNAP_URL")"
+        download "$LINUX_SNAP_URL" "$snap"
+        log "Extracting libvlc from $(basename "$snap")"
+        rm -rf "$dest"
+        mkdir -p "$dest"
+        unsquashfs -q -f -d "$dest/snap" "$snap" \
+            'usr/lib/libvlc.so*' 'usr/lib/libvlccore.so*' usr/lib/pkgconfig/libvlc.pc >/dev/null
+        [[ -e "$libdir/libvlc.so" ]] || die "$(basename "$snap") has no usr/lib/libvlc.so"
+    fi
+
+    local version
+    version="$(sed -n 's/^Version: *//p' "$libdir/pkgconfig/libvlc.pc")"
+    [[ -n "$version" ]] || die "$(basename "$LINUX_SNAP_URL") has no libvlc.pc version"
+
+    # Paths relative to this file (${pcfiledir}), so one vlc/sdk works wherever the checkout
+    # is mounted (host or container). Rewritten on every run.
+    local pc="$dest/lib/pkgconfig/libvlc.pc"
+    mkdir -p "$(dirname "$pc")"
+    cat > "$pc" <<EOF
+libdir=\${pcfiledir}/../../snap/usr/lib
+includedir=\${pcfiledir}/../../../win64/include
+
+Name: LibVLC control API
+Description: VLC media player external control library (nightly snap $VLC_SDK_COMMIT)
+Version: $version
+Cflags: -I\${includedir}
+Libs: -L\${libdir} -lvlc
+EOF
+}
+
 build_plugin_linux() {
+    local sdk="$VLC_DIR/sdk/linux-x86_64"
+    fetch_linux_snap "$sdk"
+
     log "Building libVLCUnityPlugin.so"
     cd "$VLC_UNITY_DIR"
-    meson setup build_linux_x86_64 --buildtype release "${MESON_OPTS[@]}"
+    rm -rf build_linux_x86_64
+    # PKG_CONFIG_PATH, not PKG_CONFIG_LIBDIR: gl, egl, x11, gbm and libdrm still come from the system.
+    PKG_CONFIG_PATH="$sdk/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+        meson setup build_linux_x86_64 --buildtype release "${MESON_OPTS[@]}"
     ninja -C build_linux_x86_64
     strip --strip-unneeded build_linux_x86_64/PluginSource/libVLCUnityPlugin.so
+    linux_snap_hash="$VLC_SDK_COMMIT"
 }
 
 build_plugin_macos() {
@@ -442,6 +546,11 @@ rm -rf "$OUT"
     elif [[ -n "$prev_win64_sdk" ]]; then
         echo "libvlc-win64-sdk=$prev_win64_sdk"
     fi
+    if [[ -n "$linux_snap_hash" ]]; then
+        echo "libvlc-linux-snap=$linux_snap_hash"
+    elif [[ -n "$prev_linux_snap" ]]; then
+        echo "libvlc-linux-snap=$prev_linux_snap"
+    fi
 } > "$PROVENANCE"
 
 cd "$ROOT"
@@ -469,6 +578,9 @@ trap 'rm -f "$MSG"' EXIT
     fi
     if [[ -n "$win64_sdk_hash" ]]; then
         echo "libvlc win64 SDK: $win64_sdk_hash"
+    fi
+    if [[ -n "$linux_snap_hash" ]]; then
+        echo "libvlc Linux snap: $linux_snap_hash"
     fi
     if [[ -n "$libvlcsharp_changes" ]]; then
         echo
