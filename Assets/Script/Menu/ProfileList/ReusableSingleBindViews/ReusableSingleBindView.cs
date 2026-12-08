@@ -16,6 +16,9 @@ namespace YARG.Menu.ProfileList
 {
     public abstract class ReusableSingleBindView : MonoBehaviour
     {
+        [SerializeField]
+        protected GameObject _dummyControllerWarning;
+
         public ReusableBindGroup BindGroup { get; protected set; }
     }
 
@@ -104,6 +107,7 @@ namespace YARG.Menu.ProfileList
             _controlDropdown.interactable = _interactable;
             _deleteButton.interactable = _interactable;
             _recordButton.interactable = _interactable && _centerPane.DummyController is not null;
+            _dummyControllerWarning?.SetActive(_centerPane.DummyController is null);
 
             _centerPane.DummyControllerChanged += OnDummyControllerChanged;
         }
@@ -112,6 +116,12 @@ namespace YARG.Menu.ProfileList
         {
             _centerPane.DummyControllerChanged -= OnDummyControllerChanged;
             BindGroup.Unlocked -= OnUnlocked;
+
+            if (_dummyInputControl is not null)
+            {
+                OnDummyInputControlChanged(_dummyInputControl, null);
+                _dummyInputControl = null;
+            }
         }
 
         protected virtual void PopulateControlDropdown()
@@ -166,6 +176,7 @@ namespace YARG.Menu.ProfileList
         private void OnDummyControllerChanged()
         {
             _recordButton.interactable = _interactable && _centerPane.DummyController is not null;
+            _dummyControllerWarning?.SetActive(_centerPane.DummyController is null);
             UpdateDummyInputControl();
         }
 
@@ -233,7 +244,17 @@ namespace YARG.Menu.ProfileList
 
         private void UpdateDummyInputControl()
         {
+            var previous = _dummyInputControl;
             _dummyInputControl = SingleBinding?.FindControl(_centerPane.DummyController);
+
+            if (_dummyInputControl != previous)
+            {
+                OnDummyInputControlChanged(previous, _dummyInputControl);
+            }
+        }
+
+        protected virtual void OnDummyInputControlChanged(InputControl previous, InputControl current)
+        {
         }
 
         protected class DropdownControl

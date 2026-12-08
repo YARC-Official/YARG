@@ -1,3 +1,4 @@
+﻿using System.Linq;
 using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
@@ -6,9 +7,12 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XInput;
 using UnityEngine.UI;
+using YARG.Core;
 using YARG.Core.Audio;
+using YARG.Core.Engine.Vocals;
 using YARG.Core.Game;
 using YARG.Core.Logging;
+using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Input;
 using YARG.Localization;
@@ -262,6 +266,7 @@ namespace YARG.Menu.ProfileList
 
             bool selectedController = false;
             bool xinputDialogShowing = false;
+            var listButtons = new List<(InputDevice controller, YARG.Menu.ColoredButton button, string text)>();
 
             // Add InputSystem devices immediately — fast, no probe
             foreach (var controller in InputSystem.devices)
@@ -277,15 +282,20 @@ namespace YARG.Menu.ProfileList
                     continue;
                 }
 
+                if (existingUser is null && MidiPortHelper.IsRedundantAllChannels(controller))
+                {
+                    continue;
+                }
+
                 var text = (existingUser is null) ?
-                    controller.displayName :
-                    Localize.KeyFormat("Menu.ProfileList.StealDevice", controller.displayName, existingUser.Profile.Name);
+                    DeviceIdentity.GetName(controller) :
+                    Localize.KeyFormat("Menu.ProfileList.StealDevice", DeviceIdentity.GetName(controller), existingUser.Profile.Name);
 
                 // Only Windows awaits the XInput mode prompt. Non-Windows omits async to prevent CS1998 warning.
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                dialog.AddListButton(text, async () =>
+                var listButton = dialog.AddListButton(text, async () =>
 #else
-                dialog.AddListButton(text, () =>
+                var listButton = dialog.AddListButton(text, () =>
 #endif
                 {
                     if (existingUser is not null)
@@ -312,9 +322,28 @@ namespace YARG.Menu.ProfileList
 
                     selectedController = true;
                 });
+                listButtons.Add((controller, listButton, text));
             }
 
-            await dialog.WaitUntilClosed();
+            // While the list is up, a controller's entry lights up when a button is pressed on it, so
+            // that two of the same kind can be told apart
+            bool open = true;
+            dialog.WaitUntilClosed().ContinueWith(() => open = false).Forget();
+            while (open)
+            {
+                foreach (var (controller, listButton, text) in listButtons)
+                {
+                    if (listButton == null)
+                    {
+                        continue;
+                    }
+
+                    bool pressed = controller.added && DeviceIdentity.IsAnyButtonPressed(controller);
+                    listButton.Text.text = pressed ? $"<color=#2DD9FE>\u25ba {text} \u25c4</color>" : text;
+                }
+
+                await UniTask.Yield();
+            }
 
             if (xinputDialogShowing)
             {
@@ -335,35 +364,25 @@ namespace YARG.Menu.ProfileList
 
             bool selectedMicrophone = false;
 
-            bool TryAddMicrophone(InputDeviceInfo device)
+            bool TryAssignMicrophone(InputDeviceInfo device, bool matchSavedBinding)
             {
-                var created = GlobalAudioHandler.CreateInputDevice(device);
-                if (created is null)
+                switch (MicrophoneClaim.TryClaim(player, device, matchSavedBinding))
                 {
-                    YargLogger.LogFormatWarning("Failed to initialize microphone `{0}`.", device.DisplayName);
-                    DialogManager.Instance.ClearDialog();
-                    DialogManager.Instance.ShowMessage("Microphone Error",
-                        $"Failed to initialize microphone:\n\n{device.DisplayName}\n\nPlease try again or choose a different microphone.");
-                    return false;
+                    case MicrophoneClaimResult.Claimed:
+                        return true;
+                    case MicrophoneClaimResult.LimitReached:
+                        ShowMicrophoneLimitMessage();
+                        return false;
+                    case MicrophoneClaimResult.Failed:
+                        ShowMicrophoneErrorMessage(device);
+                        return false;
+                    default:
+                        return false;
                 }
-
-                player.DeviceInfo.AddMicrophone(created);
-                return true;
             }
 
-            PopulateMicsAsync(dialog, player, mic =>
-            {
-                var claimant = PlayerContainer.GetMicrophoneUser(mic.Id);
-                if (claimant is not null && claimant != player)
-                {
-                    claimant.DeviceInfo.RemoveMicrophone(mic.Id);
-                }
-
-                if (TryAddMicrophone(mic))
-                {
-                    selectedMicrophone = true;
-                }
-            }).Forget();
+            PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
+                selectedMicrophone = TryAssignMicrophone(mic, matchSavedBinding)).Forget();
 
             await dialog.WaitUntilClosed();
 
@@ -372,10 +391,22 @@ namespace YARG.Menu.ProfileList
             return selectedMicrophone;
         }
 
+        private static void ShowMicrophoneLimitMessage()
+        {
+            DialogManager.Instance.ShowMessage(GameMode.Vocals.ToLocalizedName(),
+                Localize.Key("Menu.DifficultySelect.PartyMicLimit"));
+        }
+
+        private static void ShowMicrophoneErrorMessage(InputDeviceInfo device)
+        {
+            DialogManager.Instance.ShowMessage("Microphone Error",
+                $"Failed to initialize microphone:\n\n{device.DisplayName}\n\nPlease try again or choose a different microphone.");
+        }
+
         private static async UniTask PopulateMicsAsync(
             ListDialog dialog,
             YargPlayer player,
-            Action<InputDeviceInfo> onMicSelected)
+            Action<InputDeviceInfo, bool> onMicSelected)
         {
             var placeholderButton = dialog.AddListButton("Scanning microphones...", () => { }, closeOnClick: false);
             placeholderButton.DisableButton();
@@ -404,21 +435,28 @@ namespace YARG.Menu.ProfileList
                 return;
             }
 
+            var inputsBySavedId = mics.ToLookup(mic => mic.Id);
+            var connectedIds = mics.Select(m => m.Id).ToArray();
             int addedCount = 0;
             foreach (var mic in mics)
             {
-                var existingUser = PlayerContainer.GetMicrophoneUser(mic.Id);
+                bool matchSavedBinding = inputsBySavedId[mic.Id].Count() == 1;
+                var existingUser = PlayerContainer.GetMicrophoneUser(mic, matchSavedBinding, out _);
                 if (existingUser == player)
                 {
                     continue;
                 }
 
+                string name = MicrophoneWatcher.GetDisplayName(mic.DisplayName, mic.Id, connectedIds);
                 var text = (existingUser is null)
-                    ? mic.DisplayName
-                    : Localize.KeyFormat("Menu.ProfileList.StealDevice", mic.DisplayName, existingUser.Profile.Name);
+                    ? name
+                    : Localize.KeyFormat("Menu.ProfileList.StealDevice", name, existingUser.Profile.Name);
 
-                var localMic = mic;
-                dialog.AddListButton(text, () => onMicSelected(localMic));
+                dialog.AddListButton(text, () =>
+                {
+                    DialogManager.Instance.ClearDialog();
+                    onMicSelected(mic, matchSavedBinding);
+                }, closeOnClick: false);
                 addedCount++;
             }
 

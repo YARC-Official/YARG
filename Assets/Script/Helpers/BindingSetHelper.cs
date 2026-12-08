@@ -14,6 +14,8 @@ namespace YARG.Helpers
 {
     public static class BindingSetHelper
     {
+        private const string MIDI_PITCH_BEND_PATH = "pitchBend";
+
         private static readonly Dictionary<(ControllerFamily, BindingType), HashSet<string>> _allowedControlPathCache = new();
 
         public static (List<YargProfile> allUsers, List<YargProfile> activeUsers) GetUsersOfBindingSet(ReusableBindingSet bindingSet)
@@ -74,11 +76,22 @@ namespace YARG.Helpers
         // but Tilt is okay, because it's an axis in its own right
         public static bool IsControlValidForButton(ControlItemInfo control)
         {
+            // MIDI CCs can be bound to buttons, but pitch bend rests at its center and would read as held
+            if (control.Layout is LayoutStrings.MIDI_AXIS)
+            {
+                return !IsMidiPitchBend(control);
+            }
+
             return control.Layout is
                 LayoutStrings.BUTTON or
-                LayoutStrings.MIDI_NOTE or
+                LayoutStrings.MIDI_BUTTON or
                 LayoutStrings.KEY
                 || (control.Layout is LayoutStrings.AXIS && control.ParentPath is null);
+        }
+
+        private static bool IsMidiPitchBend(ControlItemInfo control)
+        {
+            return string.Equals(control.ControlPath, MIDI_PITCH_BEND_PATH, StringComparison.OrdinalIgnoreCase);
         }
 
         public static HashSet<string> GetAllowedControlPaths(ControllerFamily family, BindingType bindingType)

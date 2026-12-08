@@ -12,6 +12,8 @@ namespace YARG.Menu.ProfileList
     {
         [SerializeField]
         protected ReusableBindHeader _header;
+        [SerializeField]
+        protected GameObject _dummyControllerWarning;
 
         protected ReusableBindingSet _bindingSet;
         public BindingSetsCenterPane CenterPane { get; protected set; }
@@ -75,13 +77,17 @@ namespace YARG.Menu.ProfileList
             _header.BindingsClicked += ToggleBindingsDrawer;
             _header.SettingsClicked += ToggleSettingsDrawer;
 
+            _dummyControllerWarning?.SetActive(CenterPane.DummyController is null);
+
             _bindingList.SetDrawerWithoutRebuild(true);
             _settingsList.SetDrawerWithoutRebuild(false);
             _header.SetSettingsButtonActive(false);
             _header.SetArrowOpen(true);
             CenterPane.HandednessChanged += RefreshHandedness;
+            CenterPane.DummyControllerChanged += OnDummyControllerChanged;
             _settingsPanel.Unlocked += OnUnlocked;
             RefreshBindings();
+
         }
 
         public void OnDestroy()
@@ -89,6 +95,7 @@ namespace YARG.Menu.ProfileList
             _header.BindingsClicked -= ToggleBindingsDrawer;
             _header.SettingsClicked -= ToggleSettingsDrawer;
             CenterPane.HandednessChanged -= RefreshHandedness;
+            CenterPane.DummyControllerChanged -= OnDummyControllerChanged;
             _settingsPanel.Unlocked -= OnUnlocked;
         }
 
@@ -183,6 +190,11 @@ namespace YARG.Menu.ProfileList
         private void RefreshHandedness(bool lefty)
         {
             _header.RefreshHandedness(lefty);
+        }
+
+        private void OnDummyControllerChanged()
+        {
+            _dummyControllerWarning?.SetActive(CenterPane.DummyController is null);
         }
     }
 }

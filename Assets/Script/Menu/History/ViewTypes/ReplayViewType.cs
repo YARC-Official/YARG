@@ -1,7 +1,9 @@
-﻿using System.Collections.Generic;
+﻿using YARG.Core;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using YARG.Core.Chart;
 using YARG.Core.Logging;
 using YARG.Core.Replays;
 using YARG.Core.Replays.Analyzer;
@@ -21,6 +23,20 @@ namespace YARG.Menu.History
 #nullable enable
     public class ReplayViewType : ViewType
     {
+        public enum ReplayLoadError
+        {
+            None,
+            NoReplayGenerated,
+            ReplayFileNotFound,
+            MetadataOnly,
+            InvalidVersion,
+            DataMismatch,
+            FileNotFound,
+            NotAReplay,
+            Corrupted,
+            HashMismatch,
+            Unknown
+        }
         public override BackgroundType Background => BackgroundType.Normal;
         private const   string         BASE_LOCALIZATION_KEY = "Menu.Dialog.ReplayMenu";
 
@@ -28,8 +44,11 @@ namespace YARG.Menu.History
         public override bool UseFullContainer => true;
 
         // Non-readonly as we may find it later
-        private ReplayInfo? _entry;
+        private          ReplayInfo? _entry;
         private readonly GameRecord? _record;
+        public           int?        ReplayVersion => _entry?.ReplayVersion;
+        public           int?        EngineVersion => _entry?.EngineVersion;
+        public           ReplayLoadError LoadError { get; private set; }
 
         private readonly SongEntry? _songEntry;
         private readonly string _songName;
@@ -95,9 +114,11 @@ namespace YARG.Menu.History
                 return;
             }
 
-            _entry ??= LoadReplay("Cannot Play Replay");
+            LoadReplay();
+
             if (_entry == null)
             {
+                DialogManager.Instance.ShowMessage("Cannot Play Replay", GetReplayLoadErrorDescription(LoadError));
                 return;
             }
 
@@ -118,6 +139,17 @@ namespace YARG.Menu.History
             LoadIntoReplay(_entry, _songEntry);
         }
 
+        private static SongChart? LoadReplayChart(SongEntry song, ReplayInfo entry)
+        {
+            var chart = song.LoadChart();
+            if (entry.CensorshipEnabled)
+            {
+                chart?.ApplyCensorship();
+            }
+
+            return chart;
+        }
+
         // Analyze Replay Button
         public override void AnalyzeReplayClick()
         {
@@ -129,22 +161,19 @@ namespace YARG.Menu.History
                 return;
             }
 
-            _entry ??= LoadReplay("Cannot Analyze Replay");
+            LoadReplay();
+
             if (_entry == null)
             {
+                DialogManager.Instance.ShowMessage("Cannot Analyze Replay", GetReplayLoadErrorDescription(LoadError));
                 return;
             }
 
-            var chart = _songEntry.LoadChart();
+            var chart = LoadReplayChart(_songEntry, _entry);
             if (chart == null)
             {
                 YargLogger.LogError("Failed to load chart");
                 return;
-            }
-
-            if (_entry.CensorshipEnabled)
-            {
-                chart.ApplyCensorship();
             }
 
             var replayOptions = new ReplayReadOptions { KeepFrameTimes = GlobalVariables.VerboseReplays };
@@ -175,9 +204,11 @@ namespace YARG.Menu.History
 
         public override void ViewScoreCardClick()
         {
-            _entry ??= LoadReplay("Cannot load replay.");
+            LoadReplay();
+
             if (_entry == null)
             {
+                DialogManager.Instance.ShowMessage("Cannot load replay.", GetReplayLoadErrorDescription(LoadError));
                 return;
             }
 
@@ -191,7 +222,7 @@ namespace YARG.Menu.History
 
             GlobalVariables.State.SetPlaybackSong(_songEntry);
             GlobalVariables.State.CurrentReplay = _entry;
-            var chart = _songEntry.LoadChart();
+            var chart = LoadReplayChart(_songEntry, _entry);
             if (chart == null)
             {
                 YargLogger.LogError("Failed to load chart");
@@ -222,19 +253,20 @@ namespace YARG.Menu.History
             {
                 var playerResult = results[i];
                 var playerEntry = _entry.Stats[i];
-                bool isHighScore;
-                if (_gameInfo.PlayerScoreRecords == null)
+                bool isHighScore = false;
+                var records = _gameInfo.PlayerScoreRecords;
+                if (!playerEntry.IsReplayPlayer && records?.Count == _entry.Stats.Length && !records[i].IsReplay)
                 {
-                    // Imported replays do not have PlayerScoreRecords
-                    isHighScore = false;
+                    var record = records[i];
+                    var currentHighScore = ScoreContainer.GetHighScoreForSelection(_entry.SongChecksum,
+                        record.PlayerId, record.Instrument, record.GetEffectiveVocalChartSelection(), false);
+                    isHighScore = currentHighScore?.GameRecordId == record.GameRecordId;
                 }
-                else
+
+                var replayPlayer = new YargPlayer(playerResult.Frame, data);
+                if (replayPlayer.Profile.GameMode is GameMode.Vocals or GameMode.PartyVocals)
                 {
-                    var playerScoreRecord = _gameInfo.PlayerScoreRecords[i];
-                    var currentHighScore = ScoreContainer.GetHighScore(_entry.SongChecksum, playerScoreRecord.PlayerId,
-                        playerResult.Frame.Profile.CurrentInstrument, false);
-                    isHighScore = currentHighScore != null &&
-                        playerScoreRecord.GameRecordId == currentHighScore.GameRecordId;
+                    replayPlayer.VocalSession = VocalReplaySessionResolver.Resolve(chart, _entry, playerResult.Frame);
                 }
 
                 playerScoreCards[i] = new PlayerScoreCard
@@ -242,7 +274,7 @@ namespace YARG.Menu.History
                     // If it's null, technically it is a high score but who knows what the hell happened so don't show that
                     // This compares ids, so imported replays should never be the high score.
                     IsHighScore = isHighScore,
-                    Player = new YargPlayer(playerResult.Frame, data),
+                    Player = replayPlayer,
                     Stats = playerResult.ResultStats,
                     IsReplay = playerEntry.IsReplayPlayer
                 };
@@ -262,9 +294,11 @@ namespace YARG.Menu.History
 
         public void ExportReplay()
         {
-            _entry ??= LoadReplay("Cannot Export Replay");
+            LoadReplay();
+
             if (_entry == null)
             {
+                DialogManager.Instance.ShowMessage("Cannot Export Replay", GetReplayLoadErrorDescription(LoadError));
                 return;
             }
 
@@ -274,15 +308,17 @@ namespace YARG.Menu.History
 
         public override void PlayWithReplayClick()
         {
+            LoadReplay();
+
             if (_songEntry == null)
             {
                 DialogManager.Instance.ShowMessage("Unavailable Song", "A song compatible with the selected play is not present in your library! Most likely deleted!");
                 return;
             }
 
-            _entry ??= LoadReplay("Cannot Play Replay");
             if (_entry == null)
             {
+                DialogManager.Instance.ShowMessage("Cannot Play Replay", GetReplayLoadErrorDescription(LoadError));
                 return;
             }
 
@@ -293,19 +329,24 @@ namespace YARG.Menu.History
         {
             return _gameInfo;
         }
-        //TODO: This method needs to be localized
-        private ReplayInfo? LoadReplay(string messageBoxTitle)
+
+        public void LoadReplay()
         {
-            if (_record == null)
+            if (_entry is not null)
             {
-                YargLogger.LogDebug("Do not use this function with a non-gamerecord view");
-                return null;
+                return;
             }
 
-            if (_record.ReplayFileName == null)
+            if (_record is null)
             {
-                DialogManager.Instance.ShowMessage(messageBoxTitle, "This playthrough did not generate an accompanying replay!");
-                return null;
+                YargLogger.LogDebug("Do not use this function with a non-gamerecord view");
+                return;
+            }
+
+            if (_record.ReplayFileName is null)
+            {
+                LoadError = ReplayLoadError.NoReplayGenerated; // This playthrough did not generate an accompanying replay!
+                return;
             }
 
             // Get the replay path, mirroring the serialization code
@@ -313,39 +354,60 @@ namespace YARG.Menu.History
 
             if (!File.Exists(path))
             {
-                DialogManager.Instance.ShowMessage(messageBoxTitle, "The replay for this song does not exist! It has probably been deleted!");
-                return null;
+                LoadError = ReplayLoadError.ReplayFileNotFound; //The replay for this song does not exist! It has probably been deleted!
+                return;
             }
 
             // Read
             var (result, entry) = ReplayIO.TryReadMetadata(path);
             if (result != ReplayReadResult.Valid)
             {
-                string message = result switch
+                LoadError = result switch
                 {
-                    ReplayReadResult.MetadataOnly => "The replay for this song cannot be played with this version of YARG",
-                    ReplayReadResult.InvalidVersion => "The replay for this song has an invalid version and is most likely corrupted or *very* out of date",
-                    ReplayReadResult.DataMismatch => "The replay data for this song does not match the expected data.",
-                    ReplayReadResult.FileNotFound => "The replay for this song does not exist! It has probably been deleted!",
-                    ReplayReadResult.NotAReplay => "A file was found, but it is not a replay.",
-                    ReplayReadResult.Corrupted => "The replay for this song is corrupted (checksum does not match)",
-                    _ => "The replay for this song is most likely corrupted, or out of date!"
+                    ReplayReadResult.MetadataOnly =>
+                        ReplayLoadError.MetadataOnly, // The replay for this song cannot be played with this version of YARG
+                    ReplayReadResult.InvalidVersion =>
+                        ReplayLoadError.InvalidVersion, // The replay for this song has an invalid version and is most likely corrupted or *very* out of date
+                    ReplayReadResult.DataMismatch =>
+                        ReplayLoadError.DataMismatch, // The replay data for this song does not match the expected data.
+                    ReplayReadResult.FileNotFound =>
+                        ReplayLoadError.FileNotFound, // The replay for this song does not exist! It has probably been deleted!
+                    ReplayReadResult.NotAReplay =>
+                        ReplayLoadError.NotAReplay, // A file was found, but it is not a replay.
+                    ReplayReadResult.Corrupted =>
+                        ReplayLoadError.Corrupted, // The replay for this song is corrupted (checksum does not match)
+                    _ => ReplayLoadError.Unknown, // The replay for this song is most likely corrupted, or out of date!
                 };
-
-                DialogManager.Instance.ShowMessage(messageBoxTitle, message);
-                return null;
+                return;
             }
 
             // Compare hashes
             var databaseHash = HashWrapper.Create(_record.ReplayChecksum);
             if (!entry.ReplayChecksum.Equals(databaseHash))
             {
-                DialogManager.Instance.ShowMessage(messageBoxTitle, "The replay's hash does not match the hash present in the database! Was the database modified?");
-                return null;
+                LoadError = ReplayLoadError.HashMismatch; // The replay's hash does not match the hash present in the database! Was the database modified?
+                return;
             }
 
             ReplayContainer.AddEntry(entry);
-            return entry;
+            _entry = entry;
+        }
+        private static string GetReplayLoadErrorDescription(ReplayLoadError error)
+        {
+            return error switch
+            {
+                ReplayLoadError.NoReplayGenerated => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "NoReplayGenerated"),
+                ReplayLoadError.ReplayFileNotFound => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "ReplayFileNotFound"),
+                ReplayLoadError.MetadataOnly => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "MetadataOnly"),
+                ReplayLoadError.InvalidVersion => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "InvalidVersion"),
+                ReplayLoadError.DataMismatch => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "DataMismatch"),
+                ReplayLoadError.FileNotFound => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "FileNotFound"),
+                ReplayLoadError.NotAReplay => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "NotAReplay"),
+                ReplayLoadError.Corrupted => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "Corrupted"),
+                ReplayLoadError.HashMismatch => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "HashMismatch"),
+                ReplayLoadError.None => string.Empty,
+                _ => Localize.Key(BASE_LOCALIZATION_KEY, "ReplayLoadError", "Unknown")
+            };
         }
     }
 }

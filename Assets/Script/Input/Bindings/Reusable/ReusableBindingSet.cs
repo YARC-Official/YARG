@@ -56,10 +56,11 @@ namespace YARG.Input.Bindings
 
         public ReusableBindingSet(SerializedReusableBindingSet serialized)
         {
-            Name = BindingsContainer.GetNameWithNumber(serialized.Name, serialized.Family, serialized.Mode);
+            var name = SanitizeName(serialized.Name);
+            Name = BindingsContainer.GetNameWithNumber(name, serialized.Family, serialized.Mode);
             Guid = serialized.Guid ?? Guid.NewGuid();
             Mode = serialized.Mode;
-            Description = serialized.Description ?? string.Empty;
+            Description = serialized.Description?.Replace("\r", "") ?? string.Empty;
             ControllerFamily = serialized.Family;
 
             var template = ReusableBindingSetTemplates.GetTemplate(Mode);
@@ -109,7 +110,7 @@ namespace YARG.Input.Bindings
             return new SerializedReusableBindingSet(Name, ControllerFamily, Mode)
             {
                 Guid = export ? null : Guid, // When exporting, don't include a GUID; we'll make a fresh one on import
-                Version = export ? BindingSerialization.CURRENT_VERSION : null, // But DO include a version number, since we'll deserialize this in a vacuum
+                Version = export ? BindingSerialization.STANDALONE_SET_VERSION : null, // But DO include a version number, since we'll deserialize this in a vacuum
                 Bindings = serializedBindings,
                 Description = Description ?? string.Empty
             };
@@ -136,6 +137,16 @@ namespace YARG.Input.Bindings
         {
             _bindings[key].Changed -= NotifyChanged;
             _bindings.Remove(key);
+        }
+
+        /// <summary>
+        /// Strips line breaks from a binding set name. TextMeshPro renders a carriage return by moving
+        /// back to the start of the current line, so a stray one makes the rest of the name overlap.
+        /// Names migrated from older profiles can contain one inherited from the profile name.
+        /// </summary>
+        public static string SanitizeName(string name)
+        {
+            return name?.Replace("\r", "").Replace("\n", "") ?? string.Empty;
         }
     }
 }

@@ -1,4 +1,4 @@
-{
+﻿{
     "Language": {
         "Name": "English",
         "Region": "United States",
@@ -9,6 +9,13 @@
         }
     },
     "Enum": {
+        "CharacterType": {
+            "Bass": "Bass",
+            "Guitar": "Guitar",
+            "Drums": "Drums",
+            "Vocals": "Vocals",
+            "Keys": "Keys"
+        },
         "Difficulty": {
             "Beginner": "Beginner",
             "Easy": "Easy",
@@ -27,6 +34,7 @@
             "ProKeys": "Keys (5-Lane, Pro)",
             "Menu": "Menu Navigation",
             "Vocals": "Vocals",
+            "PartyVocals": "Party Vocals",
             "Short": {
                 "FiveFretGuitar": "5F Guitar",
                 "SixFretGuitar": "6F Guitar",
@@ -36,6 +44,7 @@
                 "ProGuitar": "Pro Guitar",
                 "ProKeys": "Keys",
                 "Vocals": "Vocals",
+                "PartyVocals": "Party Vocals",
 				"Menu": "menu navigation"
             }
         },
@@ -49,6 +58,7 @@
             "SixFretBass": "Bass (6-Fret)",
             "SixFretRhythm": "Rhythm (6-Fret)",
             "SixFretCoopGuitar": "Co-op (6-Fret)",
+            "SixLaneKeys": "Keys (6-Lane)",
             "FourLaneDrums": "4-Lane Drums",
             "ProDrums": "Pro Drums",
             "FiveLaneDrums": "5-Lane Drums",
@@ -60,7 +70,7 @@
             "ProKeys": "Pro Keys",
             "Vocals": "Vocals",
             "Harmony": "Harmony",
-            "PartyVocals": "Free Harmonies",
+            "PartyVocals": "Party Vocals",
             "Dj": "DJ",
             "Band": "Band"
         },
@@ -106,6 +116,7 @@
             "SixFretBass": "Bass (6-Fret)",
             "SixFretRhythm": "Rhythm (6-Fret)",
             "SixFretCoop": "Co-op (6-Fret)",
+            "SixLaneKeys": "Keys (6-Lane)",
             "FourLaneDrums": "Drums (4-Lane)",
             "ProDrums": "Pro Drums",
             "FiveLaneDrums": "Drums (5-Lane)",
@@ -291,6 +302,8 @@
             "ResumeAfterFailInvalidate": "Score saving disabled: Resuming after failure invalidated score.",
             "TooManyPauses": "Score saving disabled: Too many pauses.",
             "ProfileLoadWarning": "{0} profile(s) could not be loaded by this version of YARG. They are kept and will be retried after an update, or can be removed from the profile list.",
+            "SettingsReset": "Some settings couldn't be read and were reset. Old file backed up.",
+            "SettingsNotSaved": "Settings couldn't be read or backed up, so changes won't be saved.",
             "UnsupportedDevice": "Automatic profile creation is not supported for {0}!"
         },
         "Dialog": {
@@ -337,10 +350,29 @@
                 "UnavailableSong": {
                     "Title": "Unavailable Song",
                     "Description": "A song compatible with the selected play is not present in your library! Most likely deleted!"
+                },
+                "ReplayLoadError": {
+                    "NoReplayGenerated": "This playthrough did not generate an accompanying replay!",
+                    "ReplayFileNotFound": "The replay for this song does not exist! It has probably been deleted!",
+                    "MetadataOnly": "The replay for this song cannot be played with this version of YARG",
+                    "InvalidVersion": "The replay for this song has an invalid version and is most likely corrupted or *very* out of date",
+                    "DataMismatch": "The replay data for this song does not match the expected data.",
+                    "FileNotFound": "The replay for this song does not exist! It has probably been deleted!",
+                    "NotAReplay": "A file was found, but it is not a replay.",
+                    "Corrupted": "The replay for this song is corrupted (checksum does not match)",
+                    "HashMismatch": "The replay's hash does not match the hash present in the database! Was the database modified?",
+                    "Unknown": "The replay for this song is most likely corrupted, or out of date!"
                 }
             }
         },
         "DifficultySelect": {
+            "WarningMissingBoundMicrophones": "{0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup.",
+            "ChartFallback": "(fallback)",
+            "ChartFollowing": "(following {0})",
+            "PartyMicLimit": "Vocals supports up to seven microphones per profile.",
+            "ChartHarmonies": "Harmonies",
+            "ChartSolo": "Solo",
+            "ChartUnavailable": "Selected vocal chart unavailable",
             "Instrument": "Instrument",
             "Difficulty": "Difficulty",
             "Harmony": "Harmony",
@@ -357,7 +389,37 @@
             "Disconnect": "Disconnect",
             "Done": "Done",
             "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu."
+            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu.",
+            "Band": {
+                "Title": "Select Difficulty",
+                "JoinPrompt": "Press to Join",
+                "Full": "Full ({0} of {0})",
+                "ChooseProfile": "Choose Profile",
+                "NoPlayableInstruments": "No playable instruments",
+                "NoMicrophone": "No microphone assigned",
+                "Microphones": "Microphones",
+                "MicrophoneCount": "{0} connected",
+                "MicrophoneCountMissing": "{0} connected, {1} missing",
+                "MissingMicrophone": "Missing",
+                "TapMicrophone": "Tap on mics to add them",
+                "OtherPlayerAddingMicrophones": "Another player is adding mics",
+                "SelectMicrophone": "Select a mic to remove it",
+                "NoMicrophonesConnected": "No microphones connected",
+                "NoController": "No controller assigned",
+                "NoBindingsForMode": "No bindings for {0}",
+                "NoModeParts": "No {0} parts",
+                "Ready": "Ready",
+                "Unready": "Unready",
+                "SitOut": "Skip This Song",
+                "SittingOut": "Skipping This Song",
+                "DropOut": "Drop Out",
+                "Position": "Position",
+                "Settings": "Settings",
+                "TrackSettingsHint": "Applies to highway instruments only",
+                "MoveLeft": "Move Left",
+                "MoveRight": "Move Right",
+                "Part": "Part {0}"
+            }
         },
         "GameModes": {
             "Options": {
@@ -371,6 +433,29 @@
         },
         "History": {
             "Name": "History",
+            "ReplayVersions": {
+                "4-0": "v0.12.0-v0.12.1",
+                "5-0": "v0.12.2-v0.12.6",
+                "6-0": "Nightly b2809-b2814",
+                "7-1": "Nightly b2818-b2828",
+                "7-2": "Nightly b2834-b3000",
+                "8-3": "v0.13.0-v0.13.2",
+                "9-4": "v0.14.0",
+                "10-4": "Nightly b3430-b3458",
+                "11-4": "Nightly b3461-b3658",
+                "12-4": "Nightly b3661-b3663",
+                "13-4": "Nightly b3669-b3739",
+                "14-4": "Nightly b3741-b3765",
+                "15-5": "v0.15.0",
+                "16-5": "Nightly b3880-b3912",
+                "17-5": "Nightly b3913-b3954",
+                "18-5": "Nightly b3957-b4132",
+                "19-6": "Nightly b4135-b4396",
+                "19-7": "Nightly b4409-b4429",
+                "21-9": "Nightly b4435-Current",
+                "Unknown": "Unknown version",
+                "Current": "Current version"
+            },
             "Time": {
                 "Today": "Today",
                 "Yesterday": "Yesterday",
@@ -437,6 +522,7 @@
                 },
                 "NoPart": "No Part",
                 "Percentage": {
+                    "FullCombo": "Full Combo",
                     "100": "100%",
                     "90": "90 - 99%",
                     "80": "80 - 89%",
@@ -637,14 +723,62 @@
         },
         "ProfileInfo": {
             "Name": "Profile Overview",
+            "ProfileHeader": "Profile",
+            "SwapSide": "Swap Side",
             "Stats": {
                 "SongPlays": "{0:N0} Song Plays",
-                "TotalScore": "Total Score",
-                "TotalStarsEarned": "Total Stars Earned",
-                "FullCombos": "Full Combos"
+                "SongsOwned": "Songs Owned",
+                "TotalSongPlays": "Lifetime Song Plays",
+                "LifetimeScore": "Lifetime Score",
+                "LifetimeStars": "Lifetime Stars",
+                "LifetimeFullCombos": "Lifetime Full Combos",
+                "TotalTimePlayed": "Total Time Played",
+                "FavoriteSong": "Favorite Song",
+                "FavoriteArtist": "Favorite Artist",
+                "FavoriteGenre": "Favorite Genre",
+                "FavoriteSource": "Favorite Source",
+                "FavoriteEngine": "Favorite Engine",
+                "AverageStars": "Average Stars",
+                "AveragePercentage": "Average Percentage",
+                "LongestFullComboStreak": "Longest Full Combo Streak",
+                "AllSongsScore": "All Songs Score",
+                "StarsEarned": "Stars Earned",
+                "OfficialSetlistScore": "YARG Official Setlist Score",
+                "ExpertGoldStarSongs": "Expert Gold Star Songs",
+                "ExpertFullCombos": "Expert Full Combos",
+                "UnknownCustomEngine": "Unknown Custom Engine",
+                "TotalTimePlayedValue": "{0} h {1} m",
+                "FavoriteSongValue": "{0} - {1}",
+                "LongestFullComboStreakValue": "{0:N0} Notes",
+                "ProgressValue": "{0:N0} / {1:N0} ({2})"
+            },
+            "Instruments": {
+                "FiveFretGuitar": "5-Fret Guitar",
+                "FiveFretBass": "5-Fret Bass",
+                "FiveFretRhythm": "5-Fret Rhythm",
+                "FiveFretCoopGuitar": "5-Fret Co-op Guitar",
+                "Keys": "Keys",
+                "SixFretGuitar": "6-Fret Guitar",
+                "SixFretBass": "6-Fret Bass",
+                "SixFretRhythm": "6-Fret Rhythm",
+                "SixFretCoopGuitar": "6-Fret Co-op Guitar",
+                "FourLaneDrums": "4-Lane Drums",
+                "ProDrums": "Pro Drums",
+                "FiveLaneDrums": "5-Lane Drums",
+                "EliteDrums": "Elite Drums",
+                "AggregateDrums": "Aggregate Drums",
+                "AggregateVocals": "Aggregate Vocals",
+                "ProGuitar17Fret": "Pro Guitar (17 Fret)",
+                "ProGuitar22Fret": "Pro Guitar (22 Fret)",
+                "ProBass17Fret": "Pro Bass (17 Fret)",
+                "ProBass22Fret": "Pro Bass (22 Fret)",
+                "ProKeys": "Pro Keys",
+                "Vocals": "Vocals",
+                "Harmony": "Harmonies"
             }
         },
         "ProfileList": {
+            "MissingMicrophone": "{0} (not connected)",
             "Name": "Profiles\n& Devices",
             "ActiveProfiles": "Active Profiles",
             "AddBot": "Add Bot",
@@ -885,6 +1019,10 @@
                         "LeftyFlip": {
                             "Title": "Lefty Flip",
                             "Text": "Reorient guitar and drum charts for left-handed gameplay."
+                        },
+                        "MenuControl": {
+                            "Title": "Menu Control",
+                            "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
                         "EnginePreset": {
                             "Title": "Engine Preset",
@@ -1195,15 +1333,116 @@
                 "NoCharacters": "No characters available",
                 "NoCharactersSubtext": "Go online or download some .yargchar files",
                 "UnspecifiedAuthor": "Unspecified Author",
+                "Assign": "Assign",
+                "AssignedToSlot": "Assigned to the {0} slot",
+                "AssignedToPlayer": "Assigned to {0}",
+                "NothingToUnset": "No custom characters are assigned",
+                "UnsetGlobal": "Cleared the {0} slot",
+                "UnsetPlayer": "Cleared {0}'s character",
                 "Hide": "Hide",
                 "Unhide": "Unhide",
-                "Unset": "Unset"
+                "Unset": "Unset",
+                "Popup": {
+                    "Header": {
+                        "AssignToSlot": "Assign to Slot",
+                        "ChooseTarget": "Assign To",
+                        "ChooseTargetUnset": "Unset...",
+                        "ChoosePlayerUnset": "Unset Player",
+                        "UnsetFromSlot": "Unset from Slot"
+                    },
+                    "Item": {
+                        "Guitar": "Guitar",
+                        "Vocals": "Vocals",
+                        "Bass": "Bass",
+                        "Global": "Global",
+                        "PlayerPreference": "Player",
+                        "Player": "Player: {0}"
+                    }
+                }
             },
             "Options": {
                 "Character": "Characters",
+                "Venue": "Venues",
                 "Back": "Main Menu"
             },
-            "MessageOfTheDay": "Here you can set your content preferences and preview certain available custom content. For now, you can only select a custom vocal character, but in the future you will be able to select venues and possibly some other things.\n\nAs always, feedback is welcome and appreciated!"
+            "VenueSelect": {
+                "Title": "Venues",
+                "NoVenues": "No venues available",
+                "NoVenuesSubtext": "Enable remote content, or drop .yarground files into the venue folder",
+                "UnspecifiedAuthor": "Unspecified Author",
+                "Summary": "{0} of {1} enabled",
+                "SummaryPinned": "{0} of {1} enabled  ·  Pinned: {2}",
+                "Filters": {
+                    "All": "All",
+                    "Remote": "Remote",
+                    "Local": "Local",
+                    "Disabled": "Disabled"
+                },
+                "Sources": {
+                    "Remote": "Remote",
+                    "Launcher": "Launcher",
+                    "Local": "Local"
+                },
+                "States": {
+                    "InRandomRotation": "In Random Rotation",
+                    "Pinned": "Pinned",
+                    "HintOnly": "Hint Only",
+                    "Disabled": "Disabled"
+                },
+                "Actions": {
+                    "Pin": "Pin",
+                    "Unpin": "Unpin",
+                    "Disable": "Disable",
+                    "Enable": "Enable",
+                    "IncludeInRandom": "Include in Random",
+                    "RestoreHintOnly": "Restore Hint Only",
+                    "OpenFolder": "Open Venue Folder",
+                    "Filter": "Filter"
+                },
+                "Banners": {
+                    "GlobalDisabled": "Global backgrounds are disabled in Settings — pinned and random venues will not be used during gameplay",
+                    "RemoteDisabled": "Remote venues are hidden because Allow Remote Content is disabled or you are offline",
+                    "EmptyPool": "No venues are enabled for random rotation — gameplay will fall back to the default venue"
+                }
+            },
+            "InstrumentSelect": {
+                "Title": "Instruments",
+                "NoInstruments": "No instruments available",
+                "NoInstrumentsSubtext": "Enable remote content, or drop .yarginst files into the instrument folder",
+                "UnspecifiedAuthor": "Unspecified Author",
+                "Summary": "{0} available",
+                "Filters": {
+                    "All": "All",
+                    "Remote": "Remote",
+                    "Local": "Local"
+                },
+                "Sources": {
+                    "Remote": "Remote",
+                    "Launcher": "Launcher",
+                    "Local": "Local"
+                },
+                "Actions": {
+                    "Assign": "Assign",
+                    "Unset": "Unset",
+                    "OpenFolder": "Open Instrument Folder",
+                    "Filter": "Filter"
+                },
+                "Banners": {
+                    "RemoteDisabled": "Remote instruments are hidden because Allow Remote Content is disabled or you are offline"
+                },
+                "Popup": {
+                    "Header": {
+                        "ChooseTarget": "Assign To",
+                        "ChooseTargetUnset": "Unset...",
+                        "ChoosePlayerUnset": "Unset Player"
+                    },
+                    "Item": {
+                        "Global": "Global",
+                        "PlayerPreference": "Player"
+                    }
+                }
+            },
+            "MessageOfTheDay": "Here you can set your content preferences and preview certain available custom content. You can select your vocal character, and choose which venues appear during gameplay.\n\nAs always, feedback is welcome and appreciated!"
         },
         "Filters": {
             "OptionsHeader": "Options",
@@ -1361,8 +1600,11 @@
             "PointsResult": "{0:N0}\nPOINTS"
         },
         "Vocals": {
+            "MicrophonesAvailable": "{0} of {1} microphones available",
             "Performance": {
                 "Awesome": "AWESOME!",
+                "DoubleAwesome": "DOUBLE AWESOME!",
+                "TripleAwesome": "TRIPLE AWESOME!",
                 "Awful": "AWFUL",
                 "Good": "GOOD",
                 "Messy": "MESSY",
@@ -1688,6 +1930,7 @@
             "ProKeys": "For Keys Gameplay",
             "ProGuitar": "For Pro Guitar Gameplay",
             "Vocals": "For Vocal Gameplay",
+            "PartyVocals": "For Party Vocal Gameplay",
             "NotRecommended": "Not Recommended"
         },
         "Hardcoded": "Built-In",
@@ -2272,6 +2515,15 @@
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
             },
+            "ShowOvershell": {
+                "Name": "Show Overshell",
+                "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
+                "Dropdown": {
+                    "Everywhere": "Everywhere",
+                    "DifficultySelect": "Difficulty Select",
+                    "Off": "Off"
+                }
+            },
             "SfxVolume": {
                 "Name": "SFX Volume",
                 "PauseName": "SFX",
@@ -2587,10 +2839,6 @@
                 "Name": "DMX Pulse Duration (MS)",
                 "Description": "How long a DMX channel stays on after receiving a trigger, in milliseconds. Increase this value if lights are not firing reliably. Set to 0 to disable pulse stretching entirely."
             },
-            "AutomaticPlaybackBuffer": {
-                "Name": "Automatic Buffer Setting",
-                "Description": "Automatically increases the playback buffer by 1 millisecond for each audio underrun."
-            },
             "PlaybackBufferLength": {
                 "Name": "Playback Buffer Length",
                 "Description": "The size of the song playback read-ahead buffer, in milliseconds. Set to 0 to use the minimum size. Larger buffers provide more stability, but increase latency."
@@ -2641,7 +2889,7 @@
             },
             "AllowRemoteContent": {
                 "Name": "Allow Remote Content",
-                "Description": "Allows YARG to download and use content from remote sources. (Does not affect OpenSource and Genrelizer, requires restart to take effect)"
+                "Description": "Allows YARG to download and use content from remote sources. (Does not affect OpenSource and Genrelizer)"
             },
             "WrapAroundNavigation": {
                 "Name": "Wrap-Around Navigation",
@@ -3227,16 +3475,16 @@
                     "Name": "Open HOPO Note Star Power"
                 },
                 "LeadVocals": {
-                    "Name": "Lead Vocals"
+                    "Name": "Solo Vocals"
                 },
                 "Harmony1": {
-                    "Name": "HARM1"
+                    "Name": "Harmony 1"
                 },
                 "Harmony2": {
-                    "Name": "HARM2"
+                    "Name": "Harmony 2"
                 },
                 "Harmony3": {
-                    "Name": "HARM3"
+                    "Name": "Harmony 3"
                 }
             },
             "EnginePreset": {
