@@ -367,10 +367,39 @@ public class YargVideoPlayer : MonoBehaviour
             _vlcPreparedFired = false;
             _vlcDisplayAspect = 0f;
             _vlcStopRequested = false;
-            _ = _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
+            PrepareVlc();
             return;
         }
 #endif
+        PrepareUnity();
+    }
+
+#if VLC_SUPPORTED
+    // OpenAsync throws inside its task when libvlc lacks a function LibVLCSharp needs (a libvlc
+    // from another API era), so observe it and fall back to Unity's player instead of never starting.
+    private async void PrepareVlc()
+    {
+        try
+        {
+            await _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
+        }
+        catch (Exception ex)
+        {
+            // Destroyed while the open was in flight (leaving the song): nothing to fall back for.
+            if (this == null)
+            {
+                return;
+            }
+
+            YargLogger.LogFormatWarning("[YargVideoPlayer] VLC failed to open the video, falling back to Unity VideoPlayer: {0}", ex);
+            SwitchToVideoPlayerFallback();
+            PrepareUnity();
+        }
+    }
+#endif
+
+    private void PrepareUnity()
+    {
         // Unity VideoPlayer path. Works identically on Windows (VLC compiled out) and
         // on the VLC fallback path, so it must fully configure the player itself:
         // SwitchToVideoPlayerFallback (which also set renderMode) is VLC-only.

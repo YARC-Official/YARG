@@ -14,8 +14,9 @@
 #   is available (from Linux or macOS). Never pass -Dwatermark=true; that is
 #   the Videolabs trial build (60s limit + overlay).
 #
-# The upstream commits used are persisted in vlc/BUILT_WITH and the result is
-# committed with a changelog against the previously built commits.
+# LibVLCSharp, vlc-unity and the libVLC SDK nightlies are pinned below; the
+# commits used are persisted in vlc/BUILT_WITH and the result is committed
+# with a changelog against the previously built commits.
 #
 # Usage: ./vlc/build.sh [--no-commit]
 
@@ -36,6 +37,19 @@ VLC_UNITY_DIR="$VLC_DIR/vlc-unity"
 
 PROVENANCE="$VLC_DIR/BUILT_WITH"
 CHANGELOG_DEPTH=500
+
+# Pinned upstream versions. libVLC 4 is unreleased and its API changes between
+# nightlies, so LibVLCSharp, vlc-unity and the libVLC SDK must come from the
+# same era and move together: a libvlc that lacks a function LibVLCSharp.dll
+# imports only fails when that function is first called. Check a new libvlc with
+#   strings Assets/Plugins/vlc/LibVLCSharp.dll | grep -E '^libvlc_[a-z0-9_]+$' | sort -u > wanted
+#   nm -D --defined-only <libvlc> | awk '{print $3}' | sort -u > have
+#   comm -23 wanted have   # only libvlc_unity_* and enum names may remain
+# LibVLCSharp must be on master (flat `LibVLCSharp.*` namespace, which the
+# Assets/VLCUnity/ sources are written against); 3.x restructured it into
+# `LibVLCSharp.Shared.*`, which does not compile against vlc-unity.
+LIBVLCSHARP_COMMIT="71e10c001d53b147ac12ab5af954e22e3c6b3e80"
+VLC_UNITY_COMMIT="5f3bb75e51ab79f4020c6d5ef0c9749ce4f2bb3b"
 
 # Never enable the Videolabs trial watermark / 60s limiter.
 MESON_OPTS=(-Dfatal_warnings=false -Dwatermark=false)
@@ -95,14 +109,13 @@ esac
 # Shallow checkouts
 # ---------------------------------------------------------------------------
 clone_shallow() {
-    local url="$1" dir="$2" branch="${3:-}"
-    log "Cloning $url (depth 1${branch:+, branch $branch})"
+    local url="$1" dir="$2" commit="$3"
+    log "Cloning $url @ ${commit:0:9} (depth 1)"
     rm -rf "$dir"
-    if [[ -n "$branch" ]]; then
-        git clone --quiet --depth 1 --branch "$branch" "$url" "$dir"
-    else
-        git clone --quiet --depth 1 "$url" "$dir"
-    fi
+    git init --quiet "$dir"
+    git -C "$dir" remote add origin "$url"
+    git -C "$dir" fetch --quiet --depth 1 origin "$commit"
+    git -C "$dir" checkout --quiet --detach FETCH_HEAD
 }
 
 # Widen the shallow history just enough to diff against the previously built
@@ -118,12 +131,8 @@ changes_since() {
     ) 2>/dev/null || echo "(changes since $prev not available: outside fetched history)"
 }
 
-# LibVLCSharp: use the master branch (like vlc-unity's CI does) — it keeps the
-# flat `LibVLCSharp.*` namespace the Assets/VLCUnity/ sources are written
-# against. The default branch (3.x) restructured the sources into
-# `LibVLCSharp.Shared.*`, which does not compile against vlc-unity.
-clone_shallow "$LIBVLCSHARP_URL" "$LIBVLCSHARP_DIR" master
-clone_shallow "$VLC_UNITY_URL" "$VLC_UNITY_DIR"
+clone_shallow "$LIBVLCSHARP_URL" "$LIBVLCSHARP_DIR" "$LIBVLCSHARP_COMMIT"
+clone_shallow "$VLC_UNITY_URL" "$VLC_UNITY_DIR" "$VLC_UNITY_COMMIT"
 
 libvlcsharp_hash="$(git -C "$LIBVLCSHARP_DIR" rev-parse HEAD)"
 vlc_unity_hash="$(git -C "$VLC_UNITY_DIR" rev-parse HEAD)"
