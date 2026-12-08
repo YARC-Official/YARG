@@ -175,8 +175,11 @@ Everything above is automated by `vlc/build.sh`, which:
    `vlc-unity/Assets/VLCUnity/Internal` (+ asmdef) into `Assets/VLCUnity/`
 4. Re-applies `vlc/patches/*.patch` onto the imported C# sources. Those
    patches are the YARG fixes (tolerate a missing native plugin, and a
-   missing `libvlc_unity_has_retired_renderers` export) and must be kept
-   when upstream moves.
+   missing `libvlc_unity_has_retired_renderers` export; decode in software
+   with `--codec=avcodec` on Linux + NVIDIA, whose nvdec interop freezes on
+   the first frame outside VLC's own window) and must be kept when upstream
+   moves. A YARG change to `Assets/VLCUnity/` that isn't in a patch is lost
+   on the next import.
 5. Writes the used commits to `vlc/BUILT_WITH` (including
    `libvlc-macos-sdk=` / `libvlc-win64-sdk=` / `libvlc-linux-snap=` when
    those plugins were built)
