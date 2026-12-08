@@ -102,7 +102,9 @@ done
 
 case "$HOST_OS" in
     Linux)
-        command -v strip >/dev/null || die "strip not found in PATH"
+        for tool in strip readelf; do
+            command -v "$tool" >/dev/null || die "$tool not found in PATH"
+        done
         # The nightly snap is a squashfs image; libvlc's headers come from the win64 SDK archive.
         command -v unsquashfs >/dev/null || die "unsquashfs not found in PATH (install squashfs-tools)"
         command -v 7zz >/dev/null || command -v 7z >/dev/null || command -v unzip >/dev/null \
@@ -353,7 +355,21 @@ build_plugin_linux() {
     PKG_CONFIG_PATH="$sdk/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
         meson setup build_linux_x86_64 --buildtype release "${MESON_OPTS[@]}"
     ninja -C build_linux_x86_64
-    strip --strip-unneeded build_linux_x86_64/PluginSource/libVLCUnityPlugin.so
+
+    # The build-dir library's RUNPATH also holds the snap's libdir from pkg-config, an absolute
+    # path on this machine (or in the container). Installing rewrites it to vlc-unity's
+    # install_rpath ($ORIGIN), so ship the staged copy.
+    rm -rf build_linux_x86_64/stage
+    meson install -C build_linux_x86_64 --no-rebuild --quiet --destdir "$PWD/build_linux_x86_64/stage"
+    local staged
+    staged="$(find build_linux_x86_64/stage -name libVLCUnityPlugin.so -type f | head -n1)"
+    [[ -n "$staged" ]] || die "meson install did not stage libVLCUnityPlugin.so"
+    cp "$staged" "$VLC_UNITY_DIR/libVLCUnityPlugin.so"
+    strip --strip-unneeded "$VLC_UNITY_DIR/libVLCUnityPlugin.so"
+
+    local runpath
+    runpath="$(readelf -d "$VLC_UNITY_DIR/libVLCUnityPlugin.so" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p')"
+    [[ "$runpath" == '$ORIGIN' ]] || die "libVLCUnityPlugin.so RUNPATH is '$runpath', expected \$ORIGIN"
     linux_snap_hash="$VLC_SDK_COMMIT"
 }
 
@@ -489,7 +505,7 @@ install -m 644 "$OUT/LibVLCSharp.dll" "$ROOT/Assets/Plugins/vlc/LibVLCSharp.dll"
 case "$HOST_OS" in
     Linux)
         install -d "$ROOT/Assets/Plugins/vlc/Linux/x86_64"
-        install -m 644 "$VLC_UNITY_DIR/build_linux_x86_64/PluginSource/libVLCUnityPlugin.so" \
+        install -m 644 "$VLC_UNITY_DIR/libVLCUnityPlugin.so" \
             "$ROOT/Assets/Plugins/vlc/Linux/x86_64/libVLCUnityPlugin.so"
         ;;
     Darwin)
