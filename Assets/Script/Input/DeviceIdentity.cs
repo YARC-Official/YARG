@@ -36,6 +36,8 @@ namespace YARG.Input
         {
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             return LinuxDeviceIdentifier.IsUnsettled(device);
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            return WindowsDeviceIdentifier.IsUnsettled(device);
 #else
             return false;
 #endif

@@ -87,6 +87,8 @@ namespace YARG.Input
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             // On Linux, attempt to get device Serial before initializing
             LinuxDeviceIdentifier.Start();
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            WindowsDeviceIdentifier.Start();
 #endif
             InputSystem.onDeviceChange += OnDeviceChange;
 
@@ -129,6 +131,8 @@ namespace YARG.Input
             InputSystem.onDeviceChange -= OnDeviceChange;
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             LinuxDeviceIdentifier.Stop();
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            WindowsDeviceIdentifier.Stop();
 #endif
         }
 
@@ -249,6 +253,8 @@ namespace YARG.Input
 
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             LinuxDeviceIdentifier.Update();
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            WindowsDeviceIdentifier.Update();
 #endif
 
             // Remove any devices that happened to be actually disabled
@@ -340,6 +346,14 @@ namespace YARG.Input
                     // may tell. If it does, a player that remembers the controller takes it right away.
                     if (buttonPressed &&
                         (!LinuxDeviceIdentifier.OnUnclaimedPress(device, eventPtr) || _registeredDevices.Contains(device)))
+                    {
+                        return;
+                    }
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    // The controller's USB device is looked for again if it wasn't found. If it is now, a player
+                    // that remembers the controller takes it right away.
+                    if (buttonPressed &&
+                        (!WindowsDeviceIdentifier.OnUnclaimedPress(device) || _registeredDevices.Contains(device)))
                     {
                         return;
                     }
