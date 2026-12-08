@@ -453,13 +453,7 @@ namespace YARG.Menu.DifficultySelect
 
             if (IsVocalsInstrument(instrument))
             {
-                if (profile.IsBot && mode != GameMode.Vocals)
-                {
-                    return false;
-                }
-
-                mode = GameMode.Vocals;
-                return instrument == Instrument.PartyVocals &&
+                return mode == GameMode.Vocals && instrument == Instrument.PartyVocals &&
                     (profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned || canGetMicrophone);
             }
 

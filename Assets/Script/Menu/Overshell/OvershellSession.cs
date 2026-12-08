@@ -336,9 +336,17 @@ namespace YARG.Menu.Overshell
             {
                 ReturnFromVocals(card, fallback.Value);
             }
-            else if (!IsEverywhere && TryAutoSelectInstrument(card))
+            else if (!IsEverywhere)
             {
-                CollectOptions(card);
+                if (TryAutoSelectInstrument(card) || card.Phase == CardPhase.NeedsMicrophone)
+                {
+                    CollectOptions(card);
+                }
+
+                if (card.Phase == CardPhase.NeedsMicrophone)
+                {
+                    card.Reset(CardReadiness.Open, CardPhase.Playing);
+                }
             }
 
             if (!IsEverywhere) RefreshVocalCards(card);
@@ -989,6 +997,12 @@ namespace YARG.Menu.Overshell
             {
                 CollectOptions(card);
                 card.Reset(CardReadiness.Open, CardPhase.Playing);
+                return;
+            }
+
+            if (card.Player.IsMissingMicrophone && _instruments.Contains(Instrument.PartyVocals))
+            {
+                card.Reset(CardReadiness.Open, CardPhase.NeedsMicrophone);
                 return;
             }
 

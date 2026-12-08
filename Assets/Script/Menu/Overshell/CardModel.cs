@@ -31,6 +31,7 @@ namespace YARG.Menu.Overshell
     internal enum CardPhase
     {
         Joining,
+        NeedsMicrophone,
         PickingInstrument,
         SittingOut,
         Playing,
@@ -159,6 +160,7 @@ namespace YARG.Menu.Overshell
             var home = Phase switch
             {
                 CardPhase.Joining           => CardScreen.ProfilePicker,
+                CardPhase.NeedsMicrophone   => CardScreen.Microphones,
                 CardPhase.PickingInstrument => CardScreen.Instrument,
                 CardPhase.SittingOut        => CardScreen.SittingOut,
                 _                           => CardScreen.Main,
