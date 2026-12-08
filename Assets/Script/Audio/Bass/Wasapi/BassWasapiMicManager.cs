@@ -18,6 +18,7 @@ namespace YARG.Audio.BASS.Wasapi
         private readonly WasapiNotifyProcedure                 _notifyProcedure;
         private readonly BassAudioRouter                       _router;
         private          bool                                  _notificationsRegistered;
+        private          bool                                  _disposed;
         private          BassWasapiOutput?                     _output;
 
         public BassWasapiMicManager(BassAudioRouter router)
@@ -28,6 +29,7 @@ namespace YARG.Audio.BASS.Wasapi
 
         public void Dispose()
         {
+            _disposed = true;
             _output = null;
             UnregisterNotifications();
 
@@ -81,12 +83,7 @@ namespace YARG.Audio.BASS.Wasapi
 
                     for (int channel = 0; channel < channelCount; channel++)
                     {
-                        if (_captures.TryGetValue(i, out var capture) && capture.IsChannelClaimed(channel))
-                        {
-                            continue;
-                        }
-
-                        result.Add(new InputDeviceInfo(i, baseName, channel, channelCount));
+                        result.Add(new InputDeviceInfo(i, baseName, channel, channelCount, info.ID));
                     }
                 }
             }
@@ -132,7 +129,7 @@ namespace YARG.Audio.BASS.Wasapi
                 return null;
             }
 
-            var mic = BassMicDevice.Create(source);
+            var mic = BassMicDevice.Create(source, device);
             if (mic == null)
             {
                 source.Dispose();
@@ -154,6 +151,8 @@ namespace YARG.Audio.BASS.Wasapi
 
                 for (int i = 0; BassWasapi.GetDeviceInfo(i, out var devInfo); i++)
                 {
+                    if (_captures.TryGetValue(i, out var capture) && capture.IsChannelClaimed(requested.Channel))
+                        continue;
                     if (devInfo.MatchesRequested(i, requested, out resolved))
                     {
                         return true;
@@ -187,11 +186,16 @@ namespace YARG.Audio.BASS.Wasapi
 
         private void OnWasapiNotify(WasapiNotificationType notify, int device, IntPtr user)
         {
-            _output?.OnWasapiNotify(notify, device);
-            foreach (var capture in _captures.Values)
+            // Native notifications can race capture creation/release. The registry is main-thread owned.
+            UnityMainThreadCallback.QueueEvent(() =>
             {
-                capture.OnWasapiNotify(notify, device);
-            }
+                if (_disposed) return;
+                _output?.OnWasapiNotify(notify, device);
+                foreach (var capture in _captures.Values)
+                {
+                    capture.OnWasapiNotify(notify, device);
+                }
+            });
         }
 
         private void ReleaseMic(int deviceId, int channel, BassWasapiMicCapture capture)
@@ -245,9 +249,10 @@ namespace YARG.Audio.BASS.Wasapi
                 bool nameMatches = string.IsNullOrEmpty(requested.Name) ||
                     string.Equals(displayName, requested.Name, StringComparison.OrdinalIgnoreCase);
 
-                if (nameMatches && requested.Channel.IsValidChannel(channelCount))
+                bool matches = requested.Id.EndpointId == null ? nameMatches : requested.Id.EndpointId == info.ID;
+                if (matches && requested.Channel.IsValidChannel(channelCount))
                 {
-                    resolved = new InputDeviceInfo(deviceId, displayName, requested.Channel, channelCount);
+                    resolved = new InputDeviceInfo(deviceId, displayName, requested.Channel, channelCount, info.ID);
                     return true;
                 }
             }

@@ -28,6 +28,14 @@ namespace YARG.Menu
         [SerializeField]
         private Image[] _starImages;
 
+        public void SetStarsVisible(bool visible)
+        {
+            foreach (var star in _starImages)
+            {
+                star.enabled = visible;
+            }
+        }
+
         public void SetStars(StarAmount stars)
         {
             if (stars == StarAmount.None)

@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using ManagedBass;
 using YARG.Core.Audio;
 using YARG.Core.Logging;
@@ -9,8 +10,24 @@ namespace YARG.Audio.BASS
 {
     internal sealed class BassMicManager
     {
+        private readonly struct DeviceKey : IEquatable<DeviceKey>
+        {
+            public readonly int    Id;
+            public readonly string Name;
+
+            public DeviceKey(int id, string name)
+            {
+                Id = id;
+                Name = name;
+            }
+
+            public bool Equals(DeviceKey other) => Id == other.Id && string.Equals(Name, other.Name, StringComparison.Ordinal);
+            public override bool Equals(object? obj) => obj is DeviceKey other && Equals(other);
+            public override int GetHashCode() => HashCode.Combine(Id, StringComparer.Ordinal.GetHashCode(Name));
+        }
+
         private readonly Dictionary<int, BassMicrophoneCapture> _captures             = new();
-        private readonly Dictionary<(int Id, string Name), int> _channelCountByDevice = new();
+        private readonly Dictionary<DeviceKey, int>             _channelCountByDevice = new();
         private readonly object                                 _lock                 = new();
         private readonly BassAudioRouter                        _router;
 
@@ -21,19 +38,36 @@ namespace YARG.Audio.BASS
 
         public MicDevice? CreateMic(InputDeviceInfo requestedDevice)
         {
+            var timing = Stopwatch.StartNew();
             if (!TryResolveRequestedDevice(requestedDevice, out var device))
             {
                 return null;
             }
 
+            long resolveMs = timing.ElapsedMilliseconds;
             int channelCount = GetChannelCount(device.DeviceId, device.Name);
+            long probeMs = timing.ElapsedMilliseconds - resolveMs;
 
             if (!IsChannelInRange(device, channelCount))
             {
                 return null;
             }
 
-            return TryCreateClaimedMic(device, channelCount);
+            var microphone = TryCreateClaimedMic(device, channelCount);
+            if (microphone != null)
+                YargLogger.LogFormatInfo("Microphone opened [{0}] '{1}' channel {2}: resolve {3} ms, probe {4} ms, setup {5} ms",
+                    device.DeviceId, device.Name, device.Channel, resolveMs, probeMs,
+                    timing.ElapsedMilliseconds - resolveMs - probeMs);
+            return microphone;
+        }
+
+        public static bool IsSoundServerInput(InputDeviceInfo device)
+        {
+#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
+            return Bass.RecordGetDeviceInfo(device.DeviceId, out var info) && IsLinuxSoundServerDevice(info);
+#else
+            return false;
+#endif
         }
 
         public List<InputDeviceInfo> GetAllDevices()
@@ -42,14 +76,15 @@ namespace YARG.Audio.BASS
 
             RemoveMissingDevices(devices);
             WarmChannelCounts(devices);
-            SnapshotState(out var channelCounts, out var claimedChannels);
+            var channelCounts = SnapshotChannelCounts();
 
-            return BuildAvailableInputs(devices, channelCounts, claimedChannels);
+            return BuildAvailableInputs(devices, channelCounts);
         }
 
         private MicDevice? TryCreateClaimedMic(InputDeviceInfo device, int channelCount)
         {
             BassMicrophoneCapture? capture;
+            var timing = Stopwatch.StartNew();
 
             lock (_lock)
             {
@@ -73,33 +108,56 @@ namespace YARG.Audio.BASS
                 }
             }
 
-            string displayName = channelCount > 1 ? $"{device.Name} - Channel {device.Channel + 1}" : device.Name;
-            BassSharedMicSource? source = null;
+            long captureMs = timing.ElapsedMilliseconds;
+            // Keep capture alive until the monitor takes ownership. Native startup can block;
+            // finish it before the playing output mixer can pull from this recording stream.
+            capture.AddListener();
             try
             {
-                source = new BassSharedMicSource(capture, device.Name, displayName, device.Channel, _router,
-                    () => ReleaseMic(device.DeviceId, device.Channel, capture));
-            }
-            catch (Exception exception)
-            {
-                YargLogger.LogException(exception, $"Failed to create mic '{displayName}'");
-                ReleaseMic(device.DeviceId, device.Channel, capture);
-                return null;
-            }
+                if (!capture.Start())
+                {
+                    ReleaseMic(device.DeviceId, device.Channel, capture);
+                    return null;
+                }
+                long startMs = timing.ElapsedMilliseconds - captureMs;
 
-            if (!source.IsValid || !capture.Start())
-            {
-                source.Dispose();
-                return null;
-            }
+                string displayName = channelCount > 1 ? $"{device.Name} - Channel {device.Channel + 1}" : device.Name;
+                BassSharedMicSource? source;
+                try
+                {
+                    source = new BassSharedMicSource(capture, device.Name, displayName, device.Channel, _router,
+                        () => ReleaseMic(device.DeviceId, device.Channel, capture));
+                }
+                catch (Exception exception)
+                {
+                    YargLogger.LogException(exception, $"Failed to create mic '{displayName}'");
+                    ReleaseMic(device.DeviceId, device.Channel, capture);
+                    return null;
+                }
 
-            var mic = BassMicDevice.Create(source);
-            if (mic == null)
-            {
-                source.Dispose();
-            }
+                long signalMs = timing.ElapsedMilliseconds - captureMs - startMs;
+                if (!source.IsValid)
+                {
+                    source.Dispose();
+                    return null;
+                }
 
-            return mic;
+                var mic = BassMicDevice.Create(source, device);
+                if (mic == null)
+                {
+                    source.Dispose();
+                }
+
+                if (mic != null)
+                    YargLogger.LogFormatInfo("Microphone setup [{0}]: capture {1} ms, start {2} ms, signal/monitor {3} ms, analyzer {4} ms",
+                        device.DeviceId, captureMs, startMs, signalMs,
+                        timing.ElapsedMilliseconds - captureMs - startMs - signalMs);
+                return mic;
+            }
+            finally
+            {
+                capture.RemoveListener();
+            }
         }
 
         private BassMicrophoneCapture? FindOrCreateCapture(int deviceId, int channels)
@@ -141,16 +199,16 @@ namespace YARG.Audio.BASS
 
         private void RemoveMissingDevices(List<(int Id, DeviceInfo Info)> devices)
         {
-            var present = new HashSet<(int Id, string Name)>();
+            var present = new HashSet<DeviceKey>();
 
             foreach (var device in devices)
             {
-                present.Add((device.Id, device.Info.Name));
+                present.Add(new DeviceKey(device.Id, device.Info.Name));
             }
 
             lock (_lock)
             {
-                var keys = new List<(int Id, string Name)>(_channelCountByDevice.Keys);
+                var keys = new List<DeviceKey>(_channelCountByDevice.Keys);
 
                 foreach (var key in keys)
                 {
@@ -164,7 +222,7 @@ namespace YARG.Audio.BASS
 
         private int GetChannelCount(int deviceId, string name)
         {
-            var key = (deviceId, name);
+            var key = new DeviceKey(deviceId, name);
 
             lock (_lock)
             {
@@ -199,44 +257,40 @@ namespace YARG.Audio.BASS
             }
         }
 
-        private void SnapshotState(out Dictionary<(int Id, string Name), int> channelCounts,
-            out HashSet<(int DeviceId, int Channel)> claimedChannels)
+        private Dictionary<DeviceKey, int> SnapshotChannelCounts()
         {
             lock (_lock)
             {
-                channelCounts = new Dictionary<(int Id, string Name), int>(_channelCountByDevice);
-                claimedChannels = new HashSet<(int DeviceId, int Channel)>();
-
-                foreach (var entry in _captures)
-                {
-                    for (int channel = 0; channel < entry.Value.Channels; channel++)
-                    {
-                        if (entry.Value.IsChannelClaimed(channel))
-                        {
-                            claimedChannels.Add((entry.Key, channel));
-                        }
-                    }
-                }
+                return new Dictionary<DeviceKey, int>(_channelCountByDevice);
             }
         }
 
-        private static bool TryResolveRequestedDevice(InputDeviceInfo requested, out InputDeviceInfo resolved)
+        private bool TryResolveRequestedDevice(InputDeviceInfo requested, out InputDeviceInfo resolved)
         {
-            if (requested.DeviceId >= 0)
+            foreach (var device in FindUsableDevices())
             {
-                resolved = requested;
-                return true;
+                var candidate = new InputDeviceInfo(device.Id, device.Info.Name, requested.Channel,
+                    requested.ChannelCount, GetPersistentEndpointId(device.Info));
+                if (requested.Id.MatchesInput(candidate.Id) &&
+                    (requested.Id.EndpointId != null || requested.DeviceId < 0 || requested.DeviceId == device.Id))
+                {
+                    if (requested.Id.EndpointId == null && requested.DeviceId < 0)
+                    {
+                        // Name-only lookups can match several physical devices.
+                        lock (_lock)
+                        {
+                            if (_captures.TryGetValue(device.Id, out var capture) &&
+                                capture.IsChannelClaimed(requested.Channel)) continue;
+                        }
+                        if (!IsChannelInRange(candidate, GetChannelCount(device.Id, candidate.Name))) continue;
+                    }
+                    resolved = candidate;
+                    return true;
+                }
             }
 
-            int foundId = FindDeviceIdByName(requested.Name);
-            if (foundId < 0)
-            {
-                resolved = default;
-                return false;
-            }
-
-            resolved = new InputDeviceInfo(foundId, requested.Name, requested.Channel, requested.ChannelCount);
-            return true;
+            resolved = default;
+            return false;
         }
 
         private static bool IsChannelInRange(InputDeviceInfo device, int channelCount)
@@ -264,6 +318,16 @@ namespace YARG.Audio.BASS
             }
 
             return list;
+        }
+
+        private static string? GetPersistentEndpointId(DeviceInfo info)
+        {
+#if UNITY_EDITOR_OSX || UNITY_EDITOR_WIN || (!UNITY_EDITOR && (UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN))
+            return info.Driver;
+#else
+            // ALSA addresses can be reassigned to a different sound card after reconnecting.
+            return null;
+#endif
         }
 
         private static bool IsUsableDevice(DeviceInfo info)
@@ -323,39 +387,22 @@ namespace YARG.Audio.BASS
             driver.StartsWith(device + ":", StringComparison.OrdinalIgnoreCase);
 #endif
 
-        private static int FindDeviceIdByName(string name)
-        {
-            foreach (var device in FindUsableDevices())
-            {
-                if (device.Info.Name == name)
-                {
-                    return device.Id;
-                }
-            }
-
-            return -1;
-        }
-
         private static List<InputDeviceInfo> BuildAvailableInputs(List<(int Id, DeviceInfo Info)> devices,
-            Dictionary<(int Id, string Name), int> channelCounts, HashSet<(int DeviceId, int Channel)> claimedChannels)
+            Dictionary<DeviceKey, int> channelCounts)
         {
             var available = new List<InputDeviceInfo>();
 
             foreach (var device in devices)
             {
-                if (!channelCounts.TryGetValue((device.Id, device.Info.Name), out int channels))
+                if (!channelCounts.TryGetValue(new DeviceKey(device.Id, device.Info.Name), out int channels))
                 {
                     continue;
                 }
 
                 for (int channel = 0; channel < channels; channel++)
                 {
-                    if (claimedChannels.Contains((device.Id, channel)))
-                    {
-                        continue;
-                    }
-
-                    available.Add(new InputDeviceInfo(device.Id, device.Info.Name, channel, channels));
+                    available.Add(new InputDeviceInfo(device.Id, device.Info.Name, channel, channels,
+                        GetPersistentEndpointId(device.Info)));
                 }
             }
 

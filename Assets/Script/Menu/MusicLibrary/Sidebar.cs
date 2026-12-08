@@ -11,6 +11,7 @@ using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Core.Utility;
 using YARG.Helpers.Extensions;
+using YARG.Helpers.UI;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Settings;
@@ -21,6 +22,7 @@ namespace YARG.Menu.MusicLibrary
 {
     public class Sidebar : MonoBehaviour
     {
+
         [SerializeField]
         private Transform _difficultyRingsTopContainer;
         [SerializeField]
@@ -46,6 +48,8 @@ namespace YARG.Menu.MusicLibrary
         private RawImage _albumCoverSmall;
         [SerializeField]
         private Image _sourceBackground;
+        [SerializeField]
+        private Image _charterBackground;
         [SerializeField]
         private HelpBarButton _playButton;
 
@@ -210,6 +214,7 @@ namespace YARG.Menu.MusicLibrary
             _album.text = string.Empty;
 
             _sourceBackground.enabled = false;
+            _charterBackground.enabled = false;
 
             _difficultiesDisplay.SetActive(false);
             _playButton.DisableButton();
@@ -280,6 +285,8 @@ namespace YARG.Menu.MusicLibrary
             {
                 _sourceBackground.enabled = true;
                 _sourceBackground.sprite = icon;
+                _charterBackground.enabled = true;
+                _charterBackground.sprite = icon;
             }
 
             _playButton.EnableButton();
@@ -392,6 +399,7 @@ namespace YARG.Menu.MusicLibrary
             label.fontSize = baseFontSize;
         }
 
+        // TODO: This kinda sucks - make it more extensible
         private void UpdateDifficulties(SongEntry entry)
         {
             // Make sure the display is visible
@@ -489,7 +497,16 @@ namespace YARG.Menu.MusicLibrary
             {
                 _difficultyRings[7].SetInfo("eliteDrums", Instrument.EliteDrums, entry[Instrument.EliteDrums]);
             }
-            _difficultyRings[8].SetInfo("realKeys", Instrument.ProKeys, entry[Instrument.ProKeys]);
+
+            if (entry.HasInstrument(Instrument.SixLaneKeys) && !entry.HasInstrument(Instrument.ProKeys))
+            {
+                _difficultyRings[8].SetInfo("keys6", Instrument.SixLaneKeys, entry[Instrument.SixLaneKeys]);
+            }
+            else
+            {
+                _difficultyRings[8].SetInfo("realKeys", Instrument.ProKeys, entry[Instrument.ProKeys]);
+            }
+
             _difficultyRings[9].SetInfo("band", Instrument.Band, entry[Instrument.Band]);
             return;
 

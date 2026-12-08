@@ -120,6 +120,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3249620896243951336}
+  - component: {fileID: 3268516425758742030}
   m_Layer: 5
   m_Name: Content
   m_TagString: Untagged
@@ -145,8 +146,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: -42.499985}
-  m_SizeDelta: {x: 0, y: -234.99997}
+  m_AnchoredPosition: {x: 0, y: -53.5}
+  m_SizeDelta: {x: 0, y: -213}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &1731608351740115684
 GameObject:
@@ -267,6 +268,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   <Menu>k__BackingField: 7
   <HideBelow>k__BackingField: 1
+  <SupportsOvershell>k__BackingField: 1
 --- !u!114 &2297200881685797724
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1053,3 +1055,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e198e729a591458fbdaef6827418428d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &3268516425758742030
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1328902297093170595}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b46f8774e1b00d48b64c431be076fba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Overshell.OvershellInset
+  _margin: 0
+  _reserveHelpBar: 1

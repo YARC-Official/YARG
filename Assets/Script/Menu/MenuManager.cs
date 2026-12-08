@@ -2,6 +2,12 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using YARG.Menu.Filters;
+using YARG.Menu.Overshell;
+using YARG.Menu.Persistent;
+using YARG.Menu.Settings;
+using YARG.Player;
+using YARG.Settings;
 
 namespace YARG.Menu
 {
@@ -21,6 +27,8 @@ namespace YARG.Menu
             CareerList,
             Career,
             GameModes,
+            VenueSelect,
+            InstrumentSelect,
         }
 
         /// <summary>
@@ -33,6 +41,8 @@ namespace YARG.Menu
             Menu.History,
             Menu.Content,
             Menu.Career,
+            Menu.VenueSelect,
+            Menu.InstrumentSelect,
         };
 
         /// <summary>
@@ -40,10 +50,33 @@ namespace YARG.Menu
         /// </summary>
         private static Menu _lastOpenMenu = Menu.None;
 
+        [SerializeField]
+        private OvershellMenu _overshell;
+
         private Dictionary<Menu, MenuObject> _menus;
+        private MenuObject _overshellHost;
+        private bool _isSettingsOpen;
+        private bool _isFiltersOpen;
 
         private readonly Stack<Menu> _openMenus = new();
         private Coroutine _reactivateCoroutine;
+
+        /// <summary>
+        /// True when the overshell setting shows the band strip on every menu that supports it.
+        /// </summary>
+        public static bool IsOvershellEverywhere => SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Everywhere;
+
+        /// <summary>
+        /// True when the overshell setting is not off, so players join through the band strip.
+        /// </summary>
+        public static bool IsOvershellEnabled => SettingsManager.Settings.ShowOvershell.Value != OvershellMode.Off;
+
+        /// <summary>
+        /// True when no players are connected and the overshell is off, so the player must add one elsewhere.
+        /// </summary>
+        public static bool NeedsPlayers => PlayerContainer.Players.Count <= 0 && !IsOvershellEnabled;
+
+        public OvershellMenu Overshell => _overshell;
 
         protected override void SingletonAwake()
         {
@@ -63,8 +96,23 @@ namespace YARG.Menu
             }
         }
 
+        private void OnEnable()
+        {
+            SettingsManager.Settings.ShowOvershell.OnChange += OnOvershellSettingChanged;
+            SettingsMenu.OpenStateChanged += OnSettingsOpenStateChanged;
+            FiltersMenu.OpenStateChanged += OnFiltersOpenStateChanged;
+            RefreshOvershell();
+        }
+
         private void OnDisable()
         {
+            SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
+            SettingsMenu.OpenStateChanged -= OnSettingsOpenStateChanged;
+            FiltersMenu.OpenStateChanged -= OnFiltersOpenStateChanged;
+            if (_overshell != null)
+            {
+                SetOvershellHost(null);
+            }
             _lastOpenMenu = Menu.None;
 
             // Set the last open menu to the first instance of the allowed menu
@@ -108,6 +156,7 @@ namespace YARG.Menu
 
             // ... and push it onto the stack
             _openMenus.Push(menu);
+            RefreshOvershell();
 
             return newMenu;
         }
@@ -136,6 +185,66 @@ namespace YARG.Menu
             {
                 throw new InvalidOperationException($"Failed to open menu {newMenuEnum}.");
             }
+
+            RefreshOvershell();
+        }
+
+        private void OnOvershellSettingChanged(OvershellMode _)
+        {
+            RefreshOvershell();
+        }
+
+        private void OnSettingsOpenStateChanged(bool isOpen)
+        {
+            _isSettingsOpen = isOpen;
+            RefreshOvershell();
+        }
+
+        private void OnFiltersOpenStateChanged(bool isOpen)
+        {
+            _isFiltersOpen = isOpen;
+            RefreshOvershell();
+        }
+
+        public void RefreshOvershell()
+        {
+            SetOvershellHost(FindOvershellHost());
+            _overshell.SetHidden(_isSettingsOpen || _isFiltersOpen);
+        }
+
+        private MenuObject FindOvershellHost()
+        {
+            if (!IsOvershellEverywhere)
+            {
+                return null;
+            }
+
+            if (!_openMenus.TryPeek(out var top) || !_menus.TryGetValue(top, out var menu))
+            {
+                return null;
+            }
+
+            bool canHost = menu.SupportsOvershell && menu.gameObject.activeInHierarchy;
+            return canHost ? menu : null;
+        }
+
+        private void SetOvershellHost(MenuObject host)
+        {
+            if (host == _overshellHost)
+            {
+                return;
+            }
+
+            if (_overshell.IsEverywhere)
+            {
+                _overshell.Close();
+            }
+
+            _overshellHost = host;
+            if (host != null)
+            {
+                _overshell.OpenEverywhere();
+            }
         }
 
         // Disables the current menu without popping it from the stack
@@ -145,6 +254,8 @@ namespace YARG.Menu
             {
                 currentMenu.gameObject.SetActive(false);
             }
+
+            RefreshOvershell();
         }
 
         public void ReactivateCurrentMenu(bool forceRefreshIfActive = true)
@@ -189,6 +300,7 @@ namespace YARG.Menu
             }
 
             menuObject.SetActive(true);
+            RefreshOvershell();
             _reactivateCoroutine = null;
         }
     }

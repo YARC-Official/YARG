@@ -46,6 +46,7 @@ namespace YARG.Menu.Persistent
         private readonly Color _darkCoolGrey = new(123 / 255f, 127 / 255f, 154 / 255f, 0.05f);
 
         private bool _clickable = true;
+        private bool _disabledOutlined = true;
         private bool _isPointerOver;
         private ButtonState _defaultState = ButtonState.NONE;
 
@@ -55,7 +56,7 @@ namespace YARG.Menu.Persistent
         private Sprite _defaultButtonIcon;
         private bool _directionalIconVertical;
         private bool IsPointerHolding => _entry?.HasHoldHandler == true && _holdTracker?.IsHolding == true;
-        private bool IsDisabledState => _currentState == ButtonState.DISABLED;
+        public bool IsDisabledState => _currentState == ButtonState.DISABLED;
 
         public enum ButtonState
         {
@@ -65,6 +66,8 @@ namespace YARG.Menu.Persistent
             HOLD,
             DISABLED,
         }
+
+        public MenuAction? Action => _entry?.Action;
 
         public void SetInfoFromSchemeEntry(NavigationScheme.Entry entry, bool clickable = true)
         {
@@ -107,6 +110,7 @@ namespace YARG.Menu.Persistent
             _buttonImage.rectTransform.anchoredPosition = _buttonImagePosition;
             _buttonImage.rectTransform.sizeDelta = _buttonImageSize;
             _buttonHoldFill.color = _buttonFillColor;
+            _currentState = ButtonState.NONE;
             ApplyState(_defaultState);
         }
 
@@ -158,7 +162,13 @@ namespace YARG.Menu.Persistent
                 return;
             }
 
-            if (_entry?.HasHoldHandler == true)
+            if (_entry?.ShowHeldState == true)
+            {
+                // Modifier entries use the navigation hold tracker so chords can query their
+                // physical held state, but intentionally show no timed progress animation.
+                ApplyState(ButtonState.HOLD);
+            }
+            else if (_entry?.HasHoldHandler == true)
             {
                 _holdTracker.StartHolding();
                 ApplyState(ButtonState.HOLD);
@@ -187,8 +197,9 @@ namespace YARG.Menu.Persistent
             _entry?.InvokeHoldOffHandler();
         }
 
-        public void DisableButton()
+        public void DisableButton(bool outlined = true)
         {
+            _disabledOutlined = outlined;
             _clickable = false;
             ClearHoldState();
             ApplyState(ButtonState.DISABLED);
@@ -291,8 +302,9 @@ namespace YARG.Menu.Persistent
                     _buttonText.color = Color.white;
                     break;
                 case ButtonState.DISABLED:
-                    _buttonBackground.color = _darkCoolGrey;
-                    _buttonOutline.color = _darkCoolGrey;
+                    var disabledBackground = _disabledOutlined ? _darkCoolGrey : _maskableClear;
+                    _buttonBackground.color = disabledBackground;
+                    _buttonOutline.color = disabledBackground;
                     _buttonImage.color = _coolGrey;
                     _buttonLabel.color = _coolGrey;
                     _buttonText.color = _coolGrey;
@@ -305,6 +317,12 @@ namespace YARG.Menu.Persistent
         {
             if (IsDisabledState)
             {
+                return;
+            }
+
+            if (_entry?.ShowHeldState == true)
+            {
+                HandleControllerHeldState();
                 return;
             }
 
@@ -346,6 +364,22 @@ namespace YARG.Menu.Persistent
             else if (_buttonHoldFill.fillAmount > 0f || _currentState == ButtonState.HOLD)
             {
                 _buttonHoldFill.fillAmount = 0f;
+                ApplyState(_isPointerOver ? ButtonState.HOVER : _defaultState);
+            }
+        }
+
+        private void HandleControllerHeldState()
+        {
+            if (!_entry.HasValue) return;
+
+            _buttonHoldFill.fillAmount = 0f;
+            bool isHeld = Navigator.Instance.IsActionHeld(_entry.Value.Action);
+            if (isHeld && _currentState != ButtonState.HOLD)
+            {
+                ApplyState(ButtonState.HOLD);
+            }
+            else if (!isHeld && _currentState == ButtonState.HOLD)
+            {
                 ApplyState(_isPointerOver ? ButtonState.HOVER : _defaultState);
             }
         }

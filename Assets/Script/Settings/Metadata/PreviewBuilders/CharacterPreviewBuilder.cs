@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -8,6 +9,7 @@ using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Menu.Settings;
 using YARG.Settings.Preview;
+using YARG.Venue.Characters;
 
 namespace YARG.Settings.Metadata
 {
@@ -67,42 +69,12 @@ namespace YARG.Settings.Metadata
                 _characterPrefab = null;
             }
 
-            AssetBundle bundle = null;
-
-            if (!string.IsNullOrEmpty(CharacterFile))
+            if (TryLoadCharacterPrefab(out var bundles))
             {
-                bundle = AssetBundle.LoadFromFile(CharacterFile);
-            }
-
-            if (bundle != null)
-            {
-                _characterPrefab =
-                    bundle.LoadAsset<GameObject>(BackgroundHelper.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-
-                if (_characterPrefab == null)
-                {
-                    bundle.Unload(true);
-                }
-            }
-
-            AssetBundle shaderBundle = null;
-            // It is expected that the character bundle may not have loaded
-            if (_characterPrefab != null)
-            {
-                // Replace shaders if necessary
-                shaderBundle = LoadMetalShaders(bundle, _characterPrefab);
                 _characterInstance = _previewScriptInstance.Initialize(_characterPrefab);
             }
 
-            if (shaderBundle != null)
-            {
-                shaderBundle.Unload(false);
-            }
-
-            if (bundle != null)
-            {
-                bundle.Unload(false);
-            }
+            ReleaseBundles(bundles);
 
             return UniTask.CompletedTask;
         }
@@ -133,13 +105,10 @@ namespace YARG.Settings.Metadata
 
             // Show the raw image
             var previewTexture = go.GetComponentInChildren<RawImage>();
-            previewTexture.texture = CameraPreviewTexture.PreviewTexture;
             previewTexture.color = Color.white;
 
-            // Size raw image
-            var rect = previewTexture.rectTransform.ToViewportSpaceCentered(v: false, scale: 0.9f);
-            rect.y = 0f;
-            previewTexture.uvRect = rect;
+            // Bind the preview texture and keep it sized as the panel layout and window change
+            previewTexture.gameObject.AddComponent<PreviewTextureFitter>();
         }
 
         public static void ChangeCharacter(string path)
@@ -152,20 +121,7 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
-            AssetBundle bundle = null;
-            AssetBundle shaderBundle = null;
-
-            if (!string.IsNullOrEmpty(CharacterFile))
-            {
-                bundle = AssetBundle.LoadFromFile(CharacterFile);
-                if (bundle == null)
-                {
-                    YargLogger.LogFormatError("Failed to load character bundle from {0}", CharacterFile);
-                    return;
-                }
-                _characterPrefab = bundle.LoadAsset<GameObject>(BackgroundHelper.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-            }
-            else
+            if (string.IsNullOrEmpty(CharacterFile))
             {
                 // Despawn the character preview
                 _previewScriptInstance.Disable();
@@ -175,18 +131,11 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
-            if (_characterPrefab == null)
+            if (!TryLoadCharacterPrefab(out var bundles))
             {
-                YargLogger.LogError("Failed to load character from bundle!");
-                if (bundle != null)
-                {
-                    bundle.Unload(true);
-                }
-
+                ReleaseBundles(bundles);
                 return;
             }
-
-            shaderBundle = LoadMetalShaders(bundle, _characterPrefab);
 
             if (_previewWorld == null)
             {
@@ -208,20 +157,43 @@ namespace YARG.Settings.Metadata
 
             _uiScriptInstance.Initialize(_characterInstance);
 
-            if (shaderBundle != null)
-            {
-                shaderBundle.Unload(false);
-            }
-
-            if (bundle != null)
-            {
-                bundle.Unload(false);
-            }
+            ReleaseBundles(bundles);
         }
 
-        private static AssetBundle LoadMetalShaders(AssetBundle bundle, GameObject bg)
+        private static bool TryLoadCharacterPrefab(out List<AssetBundle> bundles)
         {
-            return BackgroundHelper.LoadMetalShaders(bundle, bg, BackgroundHelper.ExportType.Character);
+            _characterPrefab = null;
+            bundles = null;
+
+            if (string.IsNullOrEmpty(CharacterFile))
+            {
+                return false;
+            }
+
+            bundles = new List<AssetBundle>();
+            var result = CharacterPrefabLoader.Load(CharacterFile, bundles);
+
+            if (result.Error != null)
+            {
+                YargLogger.LogWarning(result.Error);
+                return false;
+            }
+
+            _characterPrefab = result.Prefab;
+            return true;
+        }
+
+        private static void ReleaseBundles(List<AssetBundle> bundles)
+        {
+            if (bundles == null)
+            {
+                return;
+            }
+
+            foreach (var bundle in bundles)
+            {
+                bundle?.Unload(false);
+            }
         }
     }
 }

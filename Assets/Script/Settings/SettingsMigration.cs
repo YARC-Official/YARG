@@ -1,15 +1,20 @@
 using System;
 using Newtonsoft.Json.Linq;
 using YARG.Core.Logging;
+using YARG.Scores;
 
 namespace YARG.Settings
 {
     internal static class SettingsMigration
     {
-        internal const int CURRENT_SETTINGS_SCHEMA_VERSION = 2;
+        internal const int CURRENT_SETTINGS_SCHEMA_VERSION = 5;
 
         private const string SETTINGS_SCHEMA_VERSION_PROPERTY = "SettingsSchemaVersion";
         private const string LEGACY_CROWD_FX_SETTING = "UseCrowdFx";
+        private const string LEGACY_AUTOMATIC_PLAYBACK_BUFFER_SETTING = "AutomaticPlaybackBuffer";
+
+        private const string PLAYBACK_BUFFER_LENGTH_SETTING =
+            nameof(SettingsManager.SettingContainer.PlaybackBufferLength);
 
         private const string CROWD_CHEERING_SETTING = nameof(SettingsManager.SettingContainer.UseCrowdCheering);
         private const string CROWD_IDLE_SETTING = nameof(SettingsManager.SettingContainer.UseCrowdIdle);
@@ -30,23 +35,19 @@ namespace YARG.Settings
             Enabled = 2
         }
 
-        internal static JObject Migrate(JObject settings, out bool canSave)
+        internal static bool TryMigrate(JObject settings)
         {
-            canSave = true;
-
             if (!TryGetSettingsSchemaVersion(settings, out var version))
             {
-                canSave = false;
-                YargLogger.LogWarning("Settings file has an invalid schema version and will not be saved.");
-                return settings;
+                YargLogger.LogWarning("Settings file has an invalid schema version and could not be fully loaded.");
+                return false;
             }
 
             if (version > CURRENT_SETTINGS_SCHEMA_VERSION)
             {
-                canSave = false;
                 YargLogger.LogFormatWarning(
-                    "Settings file uses unsupported schema version {0} and will not be saved.", version);
-                return settings;
+                    "Settings file uses unsupported schema version {0} and could not be fully loaded.", version);
+                return false;
             }
 
             while (version < CURRENT_SETTINGS_SCHEMA_VERSION)
@@ -59,19 +60,31 @@ namespace YARG.Settings
                         break;
                     case 1:
                         MigrateSettingsV1ToV2(settings);
+                        MigrateHighScoreDisplay(settings);
+                        MigrateHighScoreHistory(settings);
                         version = 2;
                         break;
+                    // Schema versions 2 through 4 were used by prerelease builds of the
+                    // score-context changes. Re-run the idempotent migration so settings
+                    // from any of those builds remain writable after updating.
+                    case 2:
+                    case 3:
+                    case 4:
+                        MigrateHighScoreDisplay(settings);
+                        MigrateHighScoreHistory(settings);
+                        version++;
+                        break;
                     default:
-                        canSave = false;
                         YargLogger.LogFormatWarning(
-                            "Settings file has no migration for schema version {0} and will not be saved.", version);
-                        return settings;
+                            "Settings file has no migration for schema version {0} and could not be fully loaded.", version);
+                        return false;
                 }
             }
 
             SetCurrentSchemaVersion(settings);
             MigrateLegacyEffectsMode(settings);
-            return settings;
+            MigrateLegacyAutomaticPlaybackBuffer(settings);
+            return true;
         }
 
         internal static void SetCurrentSchemaVersion(JObject settings)
@@ -120,6 +133,48 @@ namespace YARG.Settings
             {
                 settings[propertyName] = raw + 1;
             }
+        }
+
+        private static void MigrateHighScoreDisplay(JObject settings)
+        {
+            const string legacySetting = "HighScoreInfo";
+            if (settings.TryGetValue(legacySetting, out var token) &&
+                (token.Type is JTokenType.Integer or JTokenType.String) &&
+                Enum.TryParse<LegacyHighScoreDisplay>(token.ToString(), true, out var mode) &&
+                Enum.IsDefined(typeof(LegacyHighScoreDisplay), mode))
+            {
+                SetIfMissing(settings, nameof(SettingsManager.SettingContainer.ShowHighScorePercent), true);
+                SetIfMissing(settings, nameof(SettingsManager.SettingContainer.ShowHighScore), mode == LegacyHighScoreDisplay.Score);
+                SetIfMissing(settings, nameof(SettingsManager.SettingContainer.ShowHighScoreStars), mode == LegacyHighScoreDisplay.Stars);
+            }
+
+            settings.Remove(legacySetting);
+        }
+
+        private static void MigrateHighScoreHistory(JObject settings)
+        {
+            const string legacySetting = "HighScoreHistory";
+            if (settings.TryGetValue(legacySetting, out var token) &&
+                (token.Type is JTokenType.Integer or JTokenType.String) &&
+                Enum.TryParse<HighScoreHistoryMode>(token.ToString(), true, out var mode) &&
+                Enum.IsDefined(typeof(HighScoreHistoryMode), mode))
+            {
+                const string criteria = nameof(SettingsManager.SettingContainer.BestPlayBy);
+                const string searchArea = nameof(SettingsManager.SettingContainer.BestPlayFrom);
+                if (!settings.ContainsKey(criteria))
+                    settings[criteria] = (int) mode / 3;
+                if (!settings.ContainsKey(searchArea))
+                    settings[searchArea] = (int) mode % 3;
+            }
+
+            settings.Remove(legacySetting);
+        }
+
+        private enum LegacyHighScoreDisplay
+        {
+            Stars = 0,
+            Score = 1,
+            Off = 2,
         }
 
         private static void MigrateLegacyCrowdSettings(JObject settings)
@@ -188,6 +243,24 @@ namespace YARG.Settings
             }
 
             settings[EFFECTS_MODE_SETTING] = (int) EffectsMode.Performance;
+        }
+
+        // The automatic buffer only ever grew, so a buffer it managed may be far larger than needed.
+        // Drop it so the default applies; a buffer the player set by hand is kept.
+        private static void MigrateLegacyAutomaticPlaybackBuffer(JObject settings)
+        {
+            if (!settings.TryGetValue(LEGACY_AUTOMATIC_PLAYBACK_BUFFER_SETTING, out var token))
+            {
+                return;
+            }
+
+            settings.Remove(LEGACY_AUTOMATIC_PLAYBACK_BUFFER_SETTING);
+
+            bool wasAutomatic = token.Type == JTokenType.Boolean && (bool) token;
+            if (wasAutomatic)
+            {
+                settings.Remove(PLAYBACK_BUFFER_LENGTH_SETTING);
+            }
         }
 
         private static bool TryGetInteger(JToken token, out long value)

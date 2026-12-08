@@ -2,7 +2,6 @@
 using System;
 using ManagedBass;
 using ManagedBass.Fx;
-using YARG.Core.Audio;
 using YARG.Core.Logging;
 using YARG.Settings;
 
@@ -14,6 +13,8 @@ namespace YARG.Audio.BASS
     /// </summary>
     internal abstract class BassTempoStream : IDisposable
     {
+        private Func<int, ChannelAttribute, float, bool>? _attributeWriter;
+
         internal abstract int Handle { get; }
         internal virtual double CommandDelay => 0;
 
@@ -31,10 +32,17 @@ namespace YARG.Audio.BASS
             return new BassFxTempoStream(handle);
         }
 
-        internal abstract void SetSpeed(float speed, bool shiftPitch);
+        internal abstract void SetSpeed(float speed, float pitch);
         internal abstract void ResetPosition();
         internal virtual void Prime() { }
         internal abstract bool TryGetPositionSeconds(long positionBytes, out double position);
+
+        internal void SetAttributeWriter(Func<int, ChannelAttribute, float, bool>? writer) =>
+            _attributeWriter = writer;
+
+        protected bool SetAttribute(ChannelAttribute attribute, float value) =>
+            _attributeWriter?.Invoke(Handle, attribute, value) == true ||
+            Bass.ChannelSetAttribute(Handle, attribute, value);
 
         internal void SetDevice(int deviceId) => BassX.Check(
             Bass.ChannelSetDevice(Handle, deviceId),
@@ -45,6 +53,7 @@ namespace YARG.Audio.BASS
         private sealed class BassFxTempoStream : BassTempoStream
         {
             private bool _disposed;
+            private float _pitch = 1f;
             private readonly int _handle;
 
             public BassFxTempoStream(int handle)
@@ -54,17 +63,17 @@ namespace YARG.Audio.BASS
 
             internal override int Handle => _handle;
 
-            internal override void SetSpeed(float speed, bool shiftPitch)
+            internal override void SetSpeed(float speed, float pitch)
             {
                 float relativeSpeed = (speed * 100) - 100;
-                if (!Bass.ChannelSetAttribute(Handle, ChannelAttribute.Tempo, relativeSpeed))
+                if (!SetAttribute(ChannelAttribute.Tempo, relativeSpeed))
                 {
                     YargLogger.LogFormatError("Failed to set channel speed: {0}!", Bass.LastError);
                 }
 
-                if (GlobalAudioHandler.IsChipmunkSpeedup && shiftPitch)
+                if (pitch != _pitch)
                 {
-                    SetChipmunking(speed);
+                    SetPitch(pitch);
                 }
             }
 
@@ -103,14 +112,17 @@ namespace YARG.Audio.BASS
                 BassX.Check(Bass.StreamFree(Handle), $"free tempo stream {Handle}");
             }
 
-            private void SetChipmunking(float speed)
+            private void SetPitch(float pitch)
             {
-                double accurateSemitoneShift = 12 * Math.Log(speed, 2);
+                double accurateSemitoneShift = 12 * Math.Log(pitch, 2);
                 float finalSemitoneShift = (float) Math.Clamp(accurateSemitoneShift, -60, 60);
-                if (!Bass.ChannelSetAttribute(Handle, ChannelAttribute.Pitch, finalSemitoneShift))
+                if (!SetAttribute(ChannelAttribute.Pitch, finalSemitoneShift))
                 {
                     YargLogger.LogFormatError("Failed to set channel pitch: {0}!", Bass.LastError);
+                    return;
                 }
+
+                _pitch = pitch;
             }
         }
 
@@ -127,16 +139,8 @@ namespace YARG.Audio.BASS
             internal override int Handle => _stretch.StreamHandle;
             internal override double CommandDelay => _stretch.CommandDelay;
 
-            internal override void SetSpeed(float speed, bool shiftPitch)
-            {
-                float pitch = 1f;
-                if (GlobalAudioHandler.IsChipmunkSpeedup && shiftPitch)
-                {
-                    pitch = Math.Clamp(speed, 1f / 32f, 32f);
-                }
-
-                _stretch.SetSpeed(speed, pitch);
-            }
+            internal override void SetSpeed(float speed, float pitch) =>
+                _stretch.SetSpeed(speed, Math.Clamp(pitch, 1f / 32f, 32f));
 
             internal override void ResetPosition()
             {
