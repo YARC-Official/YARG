@@ -47,8 +47,9 @@ namespace YARG.Input
         private readonly List<InputDevice> _controllers = new();
         private readonly HashSet<InputDevice> _sessionControllers = new();
 
-        // The entries of controllers that were matched without their serial number, to save them with it
-        private readonly Dictionary<InputDevice, SerializedInputDevice> _heldEntries = new();
+        // The entry each controller was matched by. One with a serial number is saved as it is while the
+        // controller's own is not known.
+        private readonly Dictionary<InputDevice, SerializedInputDevice> _takenEntries = new();
         private readonly Dictionary<InputDevice, ReusableBindingSet> _selectedGameplayBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeGameplayRuntimeBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeMenuRuntimeBindings = new();
@@ -397,7 +398,7 @@ namespace YARG.Input
                 return false;
 
             _sessionControllers.Remove(controller);
-            _heldEntries.Remove(controller);
+            _takenEntries.Remove(controller);
             _selectedGameplayBindings.Remove(controller);
 
             NotifyControllerRemoved(controller);
@@ -564,27 +565,30 @@ namespace YARG.Input
             var entry = _unresolvedControllers[index];
             _unresolvedControllers.RemoveAt(index);
 
-            if (entry.HasSerial && DeviceIdentity.GetUsbSerial(controller) is null)
+            // The entry it was matched by until now is another controller's
+            if (_takenEntries.Remove(controller, out var previous))
             {
-                _heldEntries[controller] = entry;
+                _unresolvedControllers.Add(previous);
             }
 
+            _takenEntries[controller] = entry;
             return true;
         }
 
         // Null if an unresolved entry stands for the controller
         private SerializedInputDevice GetEntryToSave(InputDevice controller)
         {
-            if (_heldEntries.TryGetValue(controller, out var held))
+            if (_takenEntries.TryGetValue(controller, out var taken))
             {
-                return held;
+                return taken.HasSerial && DeviceIdentity.GetUsbSerial(controller) is null
+                    ? taken
+                    : controller.Serialize();
             }
 
-            // While it is not known which USB device the controller is, an entry with a serial number may
-            // be its own. Until that is settled, one without could not be taken either.
-            bool awaiting = DeviceIdentity.IsAwaitingIdentity(controller);
-            if (!DeviceIdentity.HasUsbIdentity(controller) && _unresolvedControllers.Exists(
-                (dev) => (dev.HasSerial || awaiting) && dev.MatchesDescription(controller)))
+            // No entry could be taken until it is settled which USB device the controller is, so one of
+            // its model may be its own
+            if (DeviceIdentity.IsAwaitingIdentity(controller) &&
+                _unresolvedControllers.Exists((dev) => dev.MatchesDescription(controller)))
             {
                 return null;
             }
@@ -601,7 +605,7 @@ namespace YARG.Input
                 _unresolvedControllers.Add(entry);
             }
 
-            _heldEntries.Remove(controller);
+            _takenEntries.Remove(controller);
         }
 
         public bool MatchesController(InputDevice controller)
@@ -694,6 +698,8 @@ namespace YARG.Input
                 RestoreSerializedEntry(controller);
             }
 
+            _takenEntries.Remove(controller);
+
             NotifyControllerRemoved(controller);
         }
 
@@ -708,16 +714,21 @@ namespace YARG.Input
                 return;
             }
 
-            if (DeviceIdentity.HasUsbIdentity(controller) && _heldEntries.Remove(controller, out var held))
+            if (_takenEntries.TryGetValue(controller, out var taken))
             {
-                if (held.MatchesDevice(controller))
+                // Nothing new is known about it, or what is known agrees with its entry
+                if (!DeviceIdentity.HasUsbIdentity(controller) || taken.MatchesDevice(controller))
                 {
                     return;
                 }
 
-                // The entry it was matched by turns out to be another controller's
-                _unresolvedControllers.Add(held);
-                _sessionControllers.Add(controller);
+                if (taken.HasSerial)
+                {
+                    // The entry it was matched by turns out to be another controller's
+                    _takenEntries.Remove(controller);
+                    _unresolvedControllers.Add(taken);
+                    _sessionControllers.Add(controller);
+                }
             }
 
             // An entry that could not be matched before is still here
@@ -1130,7 +1141,7 @@ namespace YARG.Input
 
             _controllers.Clear();
             _sessionControllers.Clear();
-            _heldEntries.Clear();
+            _takenEntries.Clear();
         }
 
 #nullable enable

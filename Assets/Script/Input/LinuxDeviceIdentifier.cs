@@ -44,6 +44,7 @@ namespace YARG.Input
         private const ushort ABS_HAT_LAST = 0x17;
 
         private const short POLLIN = 1;
+        private const int EINTR = 4;
         private const int POLL_TIMEOUT_MS = 500;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -56,7 +57,7 @@ namespace YARG.Input
 
         // Mono can't interrupt a blocked FileStream.Read. poll() times out, which lets a reader thread stop.
         // To get around this, we use libc natively. It ships with Mono, so we know the DLL is there.
-        [DllImport("libc", EntryPoint = "poll")]
+        [DllImport("libc", EntryPoint = "poll", SetLastError = true)]
         private static extern int Poll(ref PollFd fds, UIntPtr count, int timeoutMilliseconds);
 
         private sealed class Node
@@ -603,9 +604,22 @@ namespace YARG.Input
                     while (!node.Gone)
                     {
                         poll.Revents = 0;
-                        if (Poll(ref poll, (UIntPtr) 1, POLL_TIMEOUT_MS) == 0)
+                        int ready = Poll(ref poll, (UIntPtr) 1, POLL_TIMEOUT_MS);
+                        if (ready < 0 && Marshal.GetLastWin32Error() != EINTR)
+                        {
+                            break;
+                        }
+
+                        // It timed out, or a signal cut the wait short
+                        if (ready <= 0)
                         {
                             continue;
+                        }
+
+                        // An error or a hang-up with nothing to read: the controller was unplugged
+                        if ((poll.Revents & POLLIN) == 0)
+                        {
+                            break;
                         }
 
                         int read = stream.Read(buffer, 0, buffer.Length);
