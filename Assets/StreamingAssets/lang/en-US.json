@@ -408,6 +408,7 @@
                 "NoController": "No controller assigned",
                 "NoBindingsForMode": "No bindings for {0}",
                 "NoModeParts": "No {0} parts",
+                "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
                 "SitOut": "Skip This Song",

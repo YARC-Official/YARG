@@ -523,38 +523,22 @@ namespace YARG.Menu.Overshell
         private void AddSongRows()
         {
             var profile = Model.Player.Profile;
-            if (Model.Player.IsMissingMicrophone)
+            string readyBlocker = Model.IsReady ? null : _session.GetReadyBlocker(Model);
+            if (readyBlocker != null)
             {
-                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoMicrophone"), textColor: WARNING_COLOR);
+                View.AddLabel(readyBlocker, textColor: WARNING_COLOR, wrapText: true);
             }
-            else if (Model.ShowsNoControllerWarning)
+            else
             {
-                View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.NoController"), textColor: WARNING_COLOR);
+                AddMissingMicrophonesWarning();
+                string readyKey = Model.IsReady ? "Unready" : "Ready";
+                var readyRow = View.AddButton(
+                    body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
+                    picked: ToggleReady,
+                    style: CardRowStyle.Ready,
+                    focusKey: READY_KEY);
+                View.MarkDefault(readyRow);
             }
-
-            if (profile.GameMode == GameMode.Vocals)
-            {
-                if (PlayerSelectionRules.ExceedsVocalMicLimit(Model.Player))
-                    View.AddLabel(Localize.Key("Menu.DifficultySelect.PartyMicLimit"), textColor: WARNING_COLOR);
-                else if (!_session.CanReadyVocals(Model))
-                    View.AddLabel(Localize.Key("Menu.DifficultySelect.ChartUnavailable"), textColor: WARNING_COLOR);
-                else if (!profile.IsBot && !Model.Player.IsReplay && Model.Player.DeviceInfo.UnresolvedMicrophones.Count > 0)
-                {
-                    var devices = Model.Player.DeviceInfo;
-                    View.AddLabel(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
-                        devices.Microphones.Count, devices.Microphones.Count + devices.UnresolvedMicrophones.Count,
-                        string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name))), textColor: WARNING_COLOR);
-                }
-            }
-
-            string readyKey = Model.IsReady ? "Unready" : "Ready";
-            var readyRow = View.AddButton(
-                body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
-                picked: ToggleReady,
-                enabled: Model.IsReady || _session.CanReady(Model),
-                style: CardRowStyle.Ready,
-                focusKey: READY_KEY);
-            View.MarkDefault(readyRow);
 
             AddInstrumentRow(profile);
 
@@ -576,6 +560,21 @@ namespace YARG.Menu.Overshell
                 screen: CardScreen.Adjustments,
                 enabled: !Model.IsReady,
                 height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
+        }
+
+        private void AddMissingMicrophonesWarning()
+        {
+            var player = Model.Player;
+            var devices = player.DeviceInfo;
+            if (player.Profile.GameMode != GameMode.Vocals || player.Profile.IsBot || player.IsReplay ||
+                devices.UnresolvedMicrophones.Count == 0)
+            {
+                return;
+            }
+
+            View.AddLabel(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
+                devices.Microphones.Count, devices.Microphones.Count + devices.UnresolvedMicrophones.Count,
+                string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name))), textColor: WARNING_COLOR);
         }
 
         private void AddBandRows()
