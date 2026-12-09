@@ -2179,7 +2179,7 @@
             },
             "VocalFontScaling": {
                 "Name": "Vocal Font Scaling",
-                "Description": "Increases the size of lyrics shown on the vocal highway by up to 200%. May not work with harmonies."
+                "Description": "Scales vocal lyrics from 1x (normal size) to 3x."
             },
             "FullscreenMode": {
                 "Name": "Fullscreen Mode",
