@@ -1155,14 +1155,19 @@ namespace YARG.Menu.Overshell
         private void PickInputMode(GameMode mode)
         {
             _session.ChangeInputMode(Model, mode);
-            if (!Model.Player.IsMissingMicrophone)
+            if (Model.Player.IsMissingMicrophone)
+            {
+                Model.Pop();
+                PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
+            }
+            else if (Model.Screen == CardScreen.InputMode)
             {
                 PopScreen();
-                return;
             }
-
-            Model.Pop();
-            PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
+            else
+            {
+                ShowChangedScreen();
+            }
         }
 
         private void BuildPresetOptions(CustomContent container, Guid current, Action<Guid> pick,

@@ -315,8 +315,14 @@ namespace YARG.Menu.Overshell
 
             if (!IsEverywhere)
             {
-                TryAutoSelectInstrument(card);
-                CollectOptions(card);
+                if (TryAutoSelectInstrument(card) || card.Player.IsMissingMicrophone)
+                {
+                    CollectOptions(card);
+                }
+                else if (card.HasChosenInstrument)
+                {
+                    card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
+                }
             }
 
             FiltersMenu.ResetIntensityFiltersForProfile(profile);
