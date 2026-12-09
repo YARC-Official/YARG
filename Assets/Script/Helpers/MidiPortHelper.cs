@@ -6,8 +6,8 @@ namespace YARG.Helpers
 {
     /// <summary>
     /// Decides how the devices Minis creates for one MIDI port (an "All Channels" device plus one per channel
-    /// that has sent data) are offered to players. Channel devices are preferred; "All Channels" is only offered
-    /// when the port sends on two or more channels, or when a profile already has it bound.
+    /// that has sent data) are offered to players. Channel devices are preferred: "All Channels" is hidden from the
+    /// controller list only when the port has sent on exactly one channel, and only joins when a profile has it bound.
     /// </summary>
     public static class MidiPortHelper
     {
@@ -40,7 +40,7 @@ namespace YARG.Helpers
 
         public static bool IsRedundantAllChannels(InputDevice device)
         {
-            return device is MidiDevice midiDevice && IsAllChannels(midiDevice) && CountChannels(midiDevice) < 2;
+            return device is MidiDevice midiDevice && IsAllChannels(midiDevice) && CountChannels(midiDevice) == 1;
         }
 
         private static int CountChannels(MidiDevice allChannels)
