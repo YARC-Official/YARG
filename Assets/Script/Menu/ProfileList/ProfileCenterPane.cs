@@ -60,6 +60,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _canControlMenusToggle;
         [SerializeField]
+        private Toggle _canControlOvershellToggle;
+        [SerializeField]
         private Toggle _rangeDisabledToggle;
         [SerializeField]
         private TMP_Dropdown _openLaneDisplayTypeDropdown;
@@ -227,6 +229,7 @@ namespace YARG.Menu.ProfileList
             _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
             _leftyFlipToggle.isOn = profile.LeftyFlip;
             _canControlMenusToggle.isOn = profile.CanControlMenus;
+            _canControlOvershellToggle.isOn = profile.CanControlOvershell;
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
@@ -507,6 +510,11 @@ namespace YARG.Menu.ProfileList
         public void ChangeCanControlMenus()
         {
             Profile.CanControlMenus = _canControlMenusToggle.isOn;
+        }
+
+        public void ChangeCanControlOvershell()
+        {
+            Profile.CanControlOvershell = _canControlOvershellToggle.isOn;
         }
 
         public void ChangeRangeDisabled()

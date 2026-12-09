@@ -1010,6 +1010,10 @@
                             "Title": "Menu Control",
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
+                        "OvershellControl": {
+                            "Title": "Overshell Control",
+                            "Text": "Allow this profile's controllers to open and use their overshell outside of song selection. When off, the overshell can still be used with a mouse."
+                        },
                         "EnginePreset": {
                             "Title": "Engine Preset",
                             "Text": "Select a set of parameters to control gameplay engine behavior. The available options depend on your Input Mode."

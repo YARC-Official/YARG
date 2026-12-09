@@ -47,6 +47,7 @@ namespace YARG.Helpers.Extensions
                 (ProfileSettingStrings.ROCK_METER_PRESET, null),
                 (ProfileSettingStrings.INPUT_CALIBRATION, null),
                 (ProfileSettingStrings.MENU_CONTROL, null),
+                (ProfileSettingStrings.OVERSHELL_CONTROL, null),
             };
 
             List<(string setting, string? overrideText)> unconditionallyValidInAllModesExceptVocals = new()

@@ -243,7 +243,7 @@ namespace YARG.Menu.Overshell
             }
 
             var card = _strip.CardOf(_session.FindCard(context.Player));
-            if (card == null)
+            if (card == null || !context.Player.Profile.CanControlOvershell)
             {
                 return BlocksMenuExit(context.Action);
             }

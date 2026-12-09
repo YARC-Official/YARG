@@ -20,6 +20,7 @@ namespace YARG.Assets.Script.Helpers
         public const string INPUT_CALIBRATION = "Input Calibration";
         public const string NOTE_SPEED_AND_HIGHWAY_LENGTH = "Note Speed and Highway Length";
         public const string MENU_CONTROL = "Menu Control";
+        public const string OVERSHELL_CONTROL = "Overshell Control";
 
         // GameMode-specific
         public const string MICROPHONES                             = "Microphones";
