@@ -75,6 +75,8 @@ namespace YARG.Gameplay
         // Null until the venue's BundleBackgroundManager exists: custom instruments register their bundles with it
         private CustomInstrumentResolver _customInstrumentResolver;
 
+        private bool _charactersReady;
+
         private bool IsGameplaySceneGone => this == null || !gameObject.scene.isLoaded;
 
 #if UNITY_EDITOR
@@ -657,6 +659,7 @@ namespace YARG.Gameplay
 
             var hint = GameManager.Song.VocalCharacterHint;
             var customSlots = await LoadCharacters(bgInstance, hint, gender);
+            _charactersReady = true;
 
             // Initialize CharacterManager, if it exists (must happen after every slot has been swapped)
             var characterManager = bgInstance.GetComponentInChildren<CharacterManager>();
@@ -786,7 +789,7 @@ namespace YARG.Gameplay
             var token = this.GetCancellationTokenOnDestroy();
             await UniTask
                 .WaitUntil(
-                    () => VenueCameraRenderer.IsRendered,
+                    () => VenueCameraRenderer.IsRendered && _charactersReady,
                     cancellationToken: token
                 )
                 .SuppressCancellationThrow();
