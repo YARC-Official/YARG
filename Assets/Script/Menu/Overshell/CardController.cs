@@ -540,13 +540,17 @@ namespace YARG.Menu.Overshell
                 View.MarkDefault(readyRow);
             }
 
-            AddInstrumentRow(profile);
+            var instruments = GetPickableInstruments();
+            if (instruments.Count > 0)
+            {
+                AddInstrumentRow(profile, instruments);
 
-            AddScreenRow(
-                header: Localize.Key("Menu.DifficultySelect.Difficulty"),
-                body: profile.CurrentDifficulty.ToLocalizedName(),
-                screen: CardScreen.Difficulty,
-                enabled: !Model.IsReady && Model.Difficulties.Count > 0);
+                AddScreenRow(
+                    header: Localize.Key("Menu.DifficultySelect.Difficulty"),
+                    body: profile.CurrentDifficulty.ToLocalizedName(),
+                    screen: CardScreen.Difficulty,
+                    enabled: !Model.IsReady && Model.Difficulties.Count > 0);
+            }
 
             string adjustments = PlayerSelectionRules.BuildAdjustmentsSummary(
                 profile: profile,
@@ -605,22 +609,18 @@ namespace YARG.Menu.Overshell
                 style: CardRowStyle.Small);
         }
 
-        private void AddInstrumentRow(YargProfile profile)
+        private List<Instrument> GetPickableInstruments()
         {
-            var instruments = new List<Instrument>();
-            foreach (var instrument in _session.Instruments)
-            {
-                if (!_session.CanPickInstrument(Model, instrument, out _))
-                {
-                    continue;
-                }
+            return _session.Instruments
+                .Where(instrument => _session.CanPickInstrument(Model, instrument, out _))
+                .ToList();
+        }
 
-                instruments.Add(instrument);
-            }
-
+        private void AddInstrumentRow(YargProfile profile, List<Instrument> instruments)
+        {
             SortInstrumentsByNativeFirst(instruments, profile.GameMode);
 
-            bool showRings = _ringTemplate != null && instruments.Count > 0;
+            bool showRings = _ringTemplate != null;
             float height = CardView.TWO_LINE_ROW_HEIGHT;
             if (showRings)
             {
