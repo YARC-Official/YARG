@@ -5,10 +5,11 @@ using YARG.Player;
 namespace YARG.Helpers
 {
     /// <summary>
-    /// Decides how the devices Minis creates for one MIDI port (an "All Channels" device plus one per channel
-    /// that has sent data) are offered to players. Channel devices are preferred: "All Channels" is hidden from the
-    /// controller list only when the port has sent on exactly one channel, and only joins when a profile has it bound.
-    /// A player never gets both "All Channels" and a channel device of the same port, since every note would arrive twice.
+    /// Decides which of the devices Minis creates for one MIDI port (an "All Channels" device plus one per channel
+    /// that has sent data) joins when the port is played, since every note arrives on both. "All Channels" joins
+    /// unless one of the port's channel devices is in use or bound to a profile, so a port is only split by channel
+    /// when someone chose to. A player never gets both "All Channels" and a channel device of the same port, since
+    /// every note would arrive twice.
     /// </summary>
     public static class MidiPortHelper
     {
@@ -22,26 +23,24 @@ namespace YARG.Helpers
                 return device;
             }
 
+            string portName = GetPortName(midiDevice);
             if (IsAllChannels(midiDevice))
             {
-                bool isWanted = PlayerContainer.GetProfileForDevice(midiDevice) != null;
-                return isWanted && !IsAnyChannelTaken(midiDevice) ? midiDevice : null;
+                return IsAnyChannelClaimed(portName) ? null : midiDevice;
             }
 
-            var allChannels = FindAllChannels(midiDevice);
+            var allChannels = FindAllChannels(portName);
             if (allChannels == null)
             {
                 return midiDevice;
             }
 
-            bool isAllChannelsInUse = PlayerContainer.IsControllerTaken(allChannels) ||
-                PlayerContainer.GetProfileForDevice(allChannels) != null;
-            return isAllChannelsInUse ? null : midiDevice;
-        }
+            if (PlayerContainer.IsControllerTaken(allChannels))
+            {
+                return null;
+            }
 
-        public static bool IsRedundantAllChannels(InputDevice device)
-        {
-            return device is MidiDevice midiDevice && IsAllChannels(midiDevice) && CountChannels(midiDevice) == 1;
+            return IsAnyChannelClaimed(portName) ? midiDevice : null;
         }
 
         public static bool OverlapsPlayerDevice(InputDevice device, YargPlayer player)
@@ -64,27 +63,16 @@ namespace YARG.Helpers
             return false;
         }
 
-        private static int CountChannels(MidiDevice allChannels)
+        private static bool IsAnyChannelClaimed(string portName)
         {
-            string portName = GetPortName(allChannels);
-            int count = 0;
             foreach (var sibling in MidiDevice.all)
             {
-                if (!IsAllChannels(sibling) && GetPortName(sibling) == portName)
+                if (IsAllChannels(sibling) || GetPortName(sibling) != portName)
                 {
-                    count++;
+                    continue;
                 }
-            }
 
-            return count;
-        }
-
-        private static bool IsAnyChannelTaken(MidiDevice allChannels)
-        {
-            string portName = GetPortName(allChannels);
-            foreach (var sibling in MidiDevice.all)
-            {
-                if (!IsAllChannels(sibling) && GetPortName(sibling) == portName && PlayerContainer.IsControllerTaken(sibling))
+                if (PlayerContainer.IsControllerTaken(sibling) || PlayerContainer.GetProfileForDevice(sibling) != null)
                 {
                     return true;
                 }
@@ -93,9 +81,8 @@ namespace YARG.Helpers
             return false;
         }
 
-        private static MidiDevice FindAllChannels(MidiDevice channelDevice)
+        private static MidiDevice FindAllChannels(string portName)
         {
-            string portName = GetPortName(channelDevice);
             foreach (var sibling in MidiDevice.all)
             {
                 if (IsAllChannels(sibling) && GetPortName(sibling) == portName)

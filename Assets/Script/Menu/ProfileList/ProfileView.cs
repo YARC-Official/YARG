@@ -282,11 +282,6 @@ namespace YARG.Menu.ProfileList
                     continue;
                 }
 
-                if (existingUser is null && MidiPortHelper.IsRedundantAllChannels(controller))
-                {
-                    continue;
-                }
-
                 if (MidiPortHelper.OverlapsPlayerDevice(controller, player))
                 {
                     continue;
