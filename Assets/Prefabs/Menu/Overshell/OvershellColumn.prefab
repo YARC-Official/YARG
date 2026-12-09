@@ -609,11 +609,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
       propertyPath: m_margin.w
-      value: 3
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
       propertyPath: m_margin.y
-      value: -3
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
       propertyPath: m_fontSizeMax
@@ -621,6 +621,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1733193709474975698, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
       propertyPath: m_fontSizeMin
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 2714627089144553637, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
+      propertyPath: m_Padding.m_Bottom
       value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 3495659768709413917, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
