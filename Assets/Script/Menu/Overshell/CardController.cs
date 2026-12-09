@@ -893,14 +893,6 @@ namespace YARG.Menu.Overshell
         private void BuildAccessibility()
         {
             var profile = Model.Player.Profile;
-            if (PlayerSelectionRules.SupportsLeftyFlip(profile.GameMode))
-            {
-                View.AddToggle(
-                    label: Localize.Key("Menu.DifficultySelect.LeftyFlip"),
-                    isOn: () => profile.LeftyFlip,
-                    toggled: on => profile.LeftyFlip = on);
-            }
-
             if (PlayerSelectionRules.SupportsRangeShifts(profile.GameMode))
             {
                 View.AddToggle(
@@ -962,6 +954,14 @@ namespace YARG.Menu.Overshell
         private void BuildSettings()
         {
             var profile = Model.Player.Profile;
+            if (PlayerSelectionRules.SupportsLeftyFlip(profile.GameMode))
+            {
+                View.AddToggle(
+                    label: Localize.Key("Menu.DifficultySelect.LeftyFlip"),
+                    isOn: () => profile.LeftyFlip,
+                    toggled: on => profile.LeftyFlip = on);
+            }
+
 
             if (profile.GameMode != GameMode.Vocals)
             {

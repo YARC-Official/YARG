@@ -592,7 +592,7 @@ namespace YARG.Menu.DifficultySelect
                 UpdateForPlayer();
             });
 
-            if (HasAccessibilityOptions(profile, _possibleModifiers))
+            if (SupportsLeftyFlip(profile.GameMode) || HasAccessibilityOptions(profile, _possibleModifiers))
             {
                 CreateItem(LocalizeHeader("Accessibility"),
                     BuildAccessibilitySummary(profile, _possibleModifiers),

@@ -163,8 +163,7 @@ namespace YARG.Menu.DifficultySelect
         /// Returns true if the profile has anything to show in the Accessibility menu.
         /// </summary>
         public static bool HasAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
-            => SupportsLeftyFlip(profile.GameMode)
-                || SupportsRangeShifts(profile.GameMode)
+            => SupportsRangeShifts(profile.GameMode)
                 || possibleModifiers.Any(IsAccessibilityModifier);
 
         /// <summary>
@@ -307,11 +306,6 @@ namespace YARG.Menu.DifficultySelect
         private static void AddAccessibilityLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
             List<string> lines)
         {
-            if (SupportsLeftyFlip(profile.GameMode) && profile.LeftyFlip)
-            {
-                lines.Add(LocalizeHeader("LeftyFlip"));
-            }
-
             bool areRangeShiftsOff = !profile.RangeEnabled || profile.IsModifierActive(Modifier.RangeCompress);
             if (SupportsRangeShifts(profile.GameMode) && areRangeShiftsOff)
             {
