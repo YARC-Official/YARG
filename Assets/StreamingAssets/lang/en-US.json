@@ -1012,7 +1012,7 @@
                         },
                         "OvershellControl": {
                             "Title": "Overshell Control",
-                            "Text": "Allow this profile's controllers to open and use their overshell outside of song selection. When off, the overshell can still be used with a mouse."
+                            "Text": "Allow this profile's controllers to open and use their overshell. When off, the overshell can still be used with a mouse."
                         },
                         "EnginePreset": {
                             "Title": "Engine Preset",
