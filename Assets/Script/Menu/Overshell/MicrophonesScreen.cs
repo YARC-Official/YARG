@@ -37,18 +37,9 @@ namespace YARG.Menu.Overshell
         public static string Summarize(YargPlayer player)
         {
             var deviceInfo = player.DeviceInfo;
-            int connected = deviceInfo.Microphones.Count;
-            int missing = deviceInfo.UnresolvedMicrophones.Count;
-            if (connected == 0)
-            {
-                return missing > 0
-                    ? Localize.KeyFormat((KEY_PREFIX, "MicrophoneCountMissingOnly"), missing)
-                    : Localize.Key(KEY_PREFIX, "NoMicrophones");
-            }
-
-            return missing > 0
-                ? Localize.KeyFormat((KEY_PREFIX, "MicrophoneCountMissing"), connected, missing)
-                : Localize.KeyFormat((KEY_PREFIX, "MicrophoneCount"), connected);
+            return deviceInfo.Microphones.Count == 0
+                ? Localize.Key(KEY_PREFIX, "NoMicrophones")
+                : Localize.KeyFormat((KEY_PREFIX, "MicrophoneCount"), deviceInfo.Microphones.Count);
         }
 
         public void Build(Action done)
