@@ -59,8 +59,9 @@ namespace YARG.Input.Bindings
 
         private static List<ReusableSingleButtonBindingConfig> GENERAL_MIDI_RIDES = new()
         {
+            new (ControllerFamily.MidiDevice, "note051"), // "Ride Cymbal 1"
             new (ControllerFamily.MidiDevice, "note053"), // "Ride Bell"
-            new (ControllerFamily.MidiDevice, "note059"), // "Ride Cymbal"
+            new (ControllerFamily.MidiDevice, "note059"), // "Ride Cymbal 2"
         };
 
 
