@@ -287,6 +287,11 @@ namespace YARG.Menu.ProfileList
                     continue;
                 }
 
+                if (MidiPortHelper.OverlapsPlayerDevice(controller, player))
+                {
+                    continue;
+                }
+
                 var text = (existingUser is null) ?
                     DeviceIdentity.GetName(controller) :
                     Localize.KeyFormat("Menu.ProfileList.StealDevice", DeviceIdentity.GetName(controller), existingUser.Profile.Name);

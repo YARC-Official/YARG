@@ -8,6 +8,7 @@ namespace YARG.Helpers
     /// Decides how the devices Minis creates for one MIDI port (an "All Channels" device plus one per channel
     /// that has sent data) are offered to players. Channel devices are preferred: "All Channels" is hidden from the
     /// controller list only when the port has sent on exactly one channel, and only joins when a profile has it bound.
+    /// A player never gets both "All Channels" and a channel device of the same port, since every note would arrive twice.
     /// </summary>
     public static class MidiPortHelper
     {
@@ -41,6 +42,26 @@ namespace YARG.Helpers
         public static bool IsRedundantAllChannels(InputDevice device)
         {
             return device is MidiDevice midiDevice && IsAllChannels(midiDevice) && CountChannels(midiDevice) == 1;
+        }
+
+        public static bool OverlapsPlayerDevice(InputDevice device, YargPlayer player)
+        {
+            if (device is not MidiDevice midiDevice)
+            {
+                return false;
+            }
+
+            string portName = GetPortName(midiDevice);
+            foreach (var sibling in MidiDevice.all)
+            {
+                if (IsAllChannels(sibling) != IsAllChannels(midiDevice) && GetPortName(sibling) == portName &&
+                    PlayerContainer.GetControllerUser(sibling) == player)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static int CountChannels(MidiDevice allChannels)
