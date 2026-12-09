@@ -592,12 +592,6 @@ namespace YARG.Menu.Overshell
                 enabled: !Model.IsReady,
                 focusKey: settingsKey);
 
-            string positionKey = nameof(CardScreen.Position);
-            View.AddButton(
-                body: Localize.Key("Menu.DifficultySelect.Band.Position"),
-                picked: () => PushScreen(CardScreen.Position, positionKey),
-                focusKey: positionKey);
-
             AddDropOutRow();
         }
 
@@ -1021,6 +1015,13 @@ namespace YARG.Menu.Overshell
             }
 
             AddSettingRow(CardScreen.InputMode);
+
+            string positionKey = nameof(CardScreen.Position);
+            View.AddButton(
+                body: Localize.Key("Menu.DifficultySelect.Band.Position"),
+                picked: () => PushScreen(CardScreen.Position, positionKey),
+                focusKey: positionKey);
+
             AddDoneRow();
         }
 
