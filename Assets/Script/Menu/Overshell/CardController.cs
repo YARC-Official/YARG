@@ -552,7 +552,7 @@ namespace YARG.Menu.Overshell
                     enabled: !Model.IsReady && Model.Difficulties.Count > 0);
             }
 
-            string adjustments = PlayerSelectionRules.BuildAdjustmentsSummary(
+            string adjustments = PlayerSelectionRules.BuildCardAdjustmentsSummary(
                 profile: profile,
                 possibleModifiers: Model.Modifiers,
                 excusableModifiers: Model.ExcusableModifiers,
@@ -857,11 +857,11 @@ namespace YARG.Menu.Overshell
                 body: PlayerSelectionRules.BuildModifierSummary(profile, Model.Modifiers, Model.ExcusableModifiers),
                 screen: CardScreen.Modifiers);
 
-            if (PlayerSelectionRules.HasAccessibilityOptions(profile, Model.Modifiers))
+            if (PlayerSelectionRules.HasCardAccessibilityOptions(profile, Model.Modifiers))
             {
                 AddScreenRow(
                     header: Localize.Key("Menu.DifficultySelect.Accessibility"),
-                    body: PlayerSelectionRules.BuildAccessibilitySummary(profile, Model.Modifiers),
+                    body: PlayerSelectionRules.BuildCardAccessibilitySummary(profile, Model.Modifiers),
                     screen: CardScreen.Accessibility);
             }
 

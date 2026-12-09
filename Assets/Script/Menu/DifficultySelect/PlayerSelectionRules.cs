@@ -163,8 +163,10 @@ namespace YARG.Menu.DifficultySelect
         /// Returns true if the profile has anything to show in the Accessibility menu.
         /// </summary>
         public static bool HasAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
-            => SupportsRangeShifts(profile.GameMode)
-                || possibleModifiers.Any(IsAccessibilityModifier);
+            => SupportsLeftyFlip(profile.GameMode) || HasCardAccessibilityOptions(profile, possibleModifiers);
+
+        public static bool HasCardAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
+            => SupportsRangeShifts(profile.GameMode) || possibleModifiers.Any(IsAccessibilityModifier);
 
         /// <summary>
         /// Returns the instrument's localized name, appending a mode tag when <paramref name="gameMode"/> differs
@@ -237,11 +239,18 @@ namespace YARG.Menu.DifficultySelect
         {
             var lines = new List<string>();
             AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
-            if (HasAccessibilityOptions(profile, possibleModifiers))
-            {
-                AddAccessibilityLines(profile, possibleModifiers, lines);
-            }
+            AddLeftyFlipLine(profile, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
+            optionCount = lines.Count;
+            return JoinOrNone(lines);
+        }
 
+        public static string BuildCardAdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
+            Modifier excusableModifiers, out int optionCount)
+        {
+            var lines = new List<string>();
+            AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
             optionCount = lines.Count;
             return JoinOrNone(lines);
         }
@@ -264,6 +273,14 @@ namespace YARG.Menu.DifficultySelect
         /// Summary body for the Adjustments menu's Accessibility row.
         /// </summary>
         public static string BuildAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
+        {
+            var lines = new List<string>();
+            AddLeftyFlipLine(profile, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
+            return JoinOrNone(lines);
+        }
+
+        public static string BuildCardAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
         {
             var lines = new List<string>();
             AddAccessibilityLines(profile, possibleModifiers, lines);
@@ -300,6 +317,14 @@ namespace YARG.Menu.DifficultySelect
                 case OpenLaneDisplayType.IfChartContainsOpens:
                     lines.Add(LocalizeHeader("OpenLaneWhenCharted"));
                     break;
+            }
+        }
+
+        private static void AddLeftyFlipLine(YargProfile profile, List<string> lines)
+        {
+            if (SupportsLeftyFlip(profile.GameMode) && profile.LeftyFlip)
+            {
+                lines.Add(LocalizeHeader("LeftyFlip"));
             }
         }
 
