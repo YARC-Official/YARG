@@ -129,7 +129,7 @@ namespace YARG.Menu.Overshell
 
     /// <summary>
     /// Meters microphones for cards showing their Microphones screen: the mics each of those players holds, plus
-    /// every free connected mic. When at least one card is listening, every free mic that gets tapped is added to the
+    /// every free connected mic. Metered mics are not monitored, so taps are seen on the meters but not heard. When at least one card is listening, every free mic that gets tapped is added to the
     /// first listening card's player, so a group can tap their mics at once and all of them get added; double-tapping a
     /// mic another player holds takes it from them, unless that player is ready. A mic that only hears a tap on
     /// another mic, or that is another channel of a mic already held, is never added (channels of one device within
@@ -442,7 +442,7 @@ namespace YARG.Menu.Overshell
             if (player.DeviceInfo.Microphones.Find(mic => mic.MatchesInputDevice(input)) is BassMicDevice held)
             {
                 tapped.HandTo(held);
-                StartRecording(held);
+                StartMetering(held);
             }
             else
             {
@@ -487,12 +487,13 @@ namespace YARG.Menu.Overshell
 
         private void Open(MicLevel level)
         {
-            StartRecording(level.Device);
+            StartMetering(level.Device);
             _levels.Add(level);
         }
 
-        private static void StartRecording(MicDevice device)
+        private static void StartMetering(MicDevice device)
         {
+            device.SetMonitoringLevel(0f);
             device.ClearOutputQueue();
             device.IsRecordingOutput = true;
         }
@@ -508,6 +509,7 @@ namespace YARG.Menu.Overshell
 
             level.Device.IsRecordingOutput = false;
             level.Device.ClearOutputQueue();
+            level.Device.SetMonitoringLevel(SettingsManager.Settings.VocalMonitoring.Value);
         }
     }
 }

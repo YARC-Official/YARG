@@ -31,6 +31,8 @@ namespace YARG.Menu.Overshell
 
         private YargPlayer Player => _model.Player;
         private bool IsFull => Player.DeviceInfo.MicrophoneCount >= VocalsEngineParameters.MAX_PARTY_MIC_COUNT;
+        private bool IsListeningForTaps => !IsFull && MicrophoneWatcher.Connected.Count > 0 &&
+            _session.Microphones.IsTapOwner(_model) && _session.Microphones.HasFreeMicrophones;
 
         public static string Summarize(YargPlayer player)
         {
@@ -55,6 +57,11 @@ namespace YARG.Menu.Overshell
             foreach (var saved in Player.DeviceInfo.UnresolvedMicrophones)
             {
                 AddMissingRow(saved);
+            }
+
+            if (IsListeningForTaps)
+            {
+                _view.AddLabel(Localize.Key(KEY_PREFIX, "ListeningForTaps"));
             }
 
             var doneRow = _view.AddButton(
@@ -98,10 +105,9 @@ namespace YARG.Menu.Overshell
                 return Localize.Key(KEY_PREFIX, "NoMicrophonesConnected");
             }
 
-            var microphones = _session.Microphones;
-            bool isTapOwner = microphones.IsTapOwner(_model);
+            bool isTapOwner = _session.Microphones.IsTapOwner(_model);
             var lines = new List<string>();
-            if (isTapOwner && microphones.HasFreeMicrophones)
+            if (IsListeningForTaps)
             {
                 lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
             }

@@ -402,6 +402,7 @@
                 "MicrophoneCountMissing": "{0} connected, {1} missing",
                 "MissingMicrophone": "Missing",
                 "TapMicrophone": "Tap on mics to add them",
+                "ListeningForTaps": "Listening for taps...",
                 "OtherPlayerAddingMicrophones": "Another player is adding mics",
                 "SelectMicrophone": "Select a mic to remove it",
                 "NoMicrophonesConnected": "No microphones connected",
