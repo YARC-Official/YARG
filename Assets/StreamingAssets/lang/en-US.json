@@ -400,6 +400,8 @@
                 "Microphones": "Microphones",
                 "MicrophoneCount": "{0} connected",
                 "MicrophoneCountMissing": "{0} connected, {1} missing",
+                "MicrophoneCountMissingOnly": "{0} missing",
+                "NoMicrophones": "No microphones",
                 "MissingMicrophone": "Missing",
                 "TapMicrophone": "Tap on mics to add them",
                 "ListeningForTaps": "Listening for taps...",
