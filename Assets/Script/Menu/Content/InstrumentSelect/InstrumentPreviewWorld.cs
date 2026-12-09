@@ -16,8 +16,8 @@ namespace YARG.Menu.Content.InstrumentSelect
         private const float TURN_SPEED = 20f;
         private const float FLOATING_VIEW_PITCH = 45f;
         private const float CHARACTER_VIEW_PITCH = 10f;
-        private const float FRAMING_MARGIN = 1.04f;
-        private const float SUBJECT_HEIGHT_FRACTION = 0.76f;
+        private const float FRAMING_MARGIN = 1.0f;
+        private const float SUBJECT_HEIGHT_FRACTION = 1f;
 
         [SerializeField]
         private Transform _characterContainer;
