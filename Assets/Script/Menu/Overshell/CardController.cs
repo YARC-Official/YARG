@@ -516,7 +516,7 @@ namespace YARG.Menu.Overshell
             var row = View.AddProfileButton(profile, () => ChooseProfile(profile));
             if (profile == Model.Player.Profile)
             {
-                View.MarkCurrent(row);
+                View.MarkDefault(row);
             }
         }
 
