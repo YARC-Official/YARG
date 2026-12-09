@@ -21,7 +21,10 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private TextMeshProUGUI _percentText;
 
-        private static readonly Color FcGold = new(1, 208 / 255f, 41 / 255f);
+        /// <remarks>
+        /// Public so other UI (e.g. the score screen leaderboard) can reuse the same "full combo" gold.
+        /// </remarks>
+        public static readonly Color FcGold = new(1, 208 / 255f, 41 / 255f);
 
 
         public static float GetDisplayWidth(bool showPercent) =>
