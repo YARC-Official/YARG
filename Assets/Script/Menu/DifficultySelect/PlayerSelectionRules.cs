@@ -461,14 +461,13 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Returns true if the player can pick <paramref name="instrument"/>, along with the game mode they would
-        /// use for it.
+        /// Returns true if the player can pick <paramref name="instrument"/> on this song.
         /// </summary>
         public static bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument,
-            bool canGetMicrophone, out GameMode mode)
+            bool canGetMicrophone)
         {
             var profile = player.Profile;
-            mode = profile.GameMode;
+            var mode = profile.GameMode;
 
             if (IsVocalsInstrument(instrument))
             {

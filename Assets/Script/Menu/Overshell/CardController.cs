@@ -606,7 +606,7 @@ namespace YARG.Menu.Overshell
         private List<Instrument> GetPickableInstruments()
         {
             return _session.Instruments
-                .Where(instrument => _session.CanPickInstrument(Model, instrument, out _))
+                .Where(instrument => _session.CanPickInstrument(Model, instrument))
                 .ToList();
         }
 
@@ -723,7 +723,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var instrument in instruments)
             {
-                if (!_session.CanPickInstrument(Model, instrument, out var mode))
+                if (!_session.CanPickInstrument(Model, instrument))
                 {
                     continue;
                 }
@@ -736,7 +736,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 var row = View.AddButton(
-                    body: PlayerSelectionRules.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, mode),
+                    body: PlayerSelectionRules.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
                     picked: () => PickInstrument(instrument),
                     height: CardView.TWO_LINE_ROW_HEIGHT);
                 if (instrument == profile.CurrentInstrument && !isFirstScreen)
@@ -788,8 +788,8 @@ namespace YARG.Menu.Overshell
 
         private void PickVocalChart(PartyVocalsChartPreference preference)
         {
-            _session.PickInstrument(Model, Instrument.PartyVocals, preference);
-            if (Model.Player.IsMissingMicrophone)
+            bool picked = _session.PickInstrument(Model, Instrument.PartyVocals, preference);
+            if (picked && Model.Player.IsMissingMicrophone)
             {
                 PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
                 return;
@@ -838,14 +838,14 @@ namespace YARG.Menu.Overshell
 
         private void LeaveMicrophones()
         {
-            _session.FinishMicrophoneSetup(Model);
-            if (Model.Screen == CardScreen.Microphones)
+            bool navigatedHome = _session.FinishMicrophoneSetup(Model);
+            if (navigatedHome)
             {
-                PopScreen();
+                ShowChangedScreen();
             }
             else
             {
-                ShowChangedScreen();
+                PopScreen();
             }
         }
 
@@ -961,7 +961,6 @@ namespace YARG.Menu.Overshell
                     isOn: () => profile.LeftyFlip,
                     toggled: on => profile.LeftyFlip = on);
             }
-
 
             if (profile.GameMode != GameMode.Vocals)
             {
@@ -1154,19 +1153,19 @@ namespace YARG.Menu.Overshell
 
         private void PickInputMode(GameMode mode)
         {
-            _session.ChangeInputMode(Model, mode);
-            if (Model.Player.IsMissingMicrophone)
+            var outcome = _session.ChangeInputMode(Model, mode);
+            if (outcome == InputModeOutcome.NeedsMicrophones)
             {
                 Model.Pop();
                 PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
             }
-            else if (Model.Screen == CardScreen.InputMode)
+            else if (outcome == InputModeOutcome.InstrumentChoiceOpened)
             {
-                PopScreen();
+                ShowChangedScreen();
             }
             else
             {
-                ShowChangedScreen();
+                PopScreen();
             }
         }
 
