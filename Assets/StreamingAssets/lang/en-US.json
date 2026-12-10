@@ -2866,7 +2866,7 @@
             },
             "ReconnectProfiles": {
                 "Name": "Reconnect Profiles",
-                "Description": "At startup, reconnect previously connected profiles."
+                "Description": "At startup, reconnect previously connected profiles. Only applies when the Overshell is off."
             },
             "DMXDimmerValues": {
                 "Name": "DMX Master Dimmer Values",

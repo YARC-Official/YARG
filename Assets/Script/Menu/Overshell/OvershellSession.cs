@@ -665,11 +665,38 @@ namespace YARG.Menu.Overshell
             SyncSeating(SeatingChange.Joined);
         }
 
-        public IEnumerable<YargProfile> ChoosableProfiles =>
-            PlayerContainer.Profiles.Where(profile => !_seats.Exists(card => card?.Join.CreatedProfile == profile));
+        public IEnumerable<YargProfile> ChoosableProfilesFor(CardModel chooser) =>
+            PlayerContainer.Profiles.Where(profile => IsChoosable(chooser, profile));
+
+        private bool IsChoosable(CardModel chooser, YargProfile profile)
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat == null || seat == chooser)
+                {
+                    continue;
+                }
+
+                bool createdForJoin = seat.Join.CreatedProfile == profile;
+                bool heldByController = !seat.IsJoining && seat.Player.Profile == profile &&
+                    seat.Player.DeviceInfo.HasControllerAssigned;
+                if (createdForJoin || heldByController)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         public bool ChooseProfile(CardModel card, YargProfile profile)
         {
+            if (!IsChoosable(card, profile))
+            {
+                RefreshProfilePickers(changed: null);
+                return false;
+            }
+
             if (profile != card.Player.Profile && !TrySwapProfile(card, profile))
             {
                 return false;
@@ -691,9 +718,21 @@ namespace YARG.Menu.Overshell
             }
 
             SyncSeating(SeatingChange.ProfileChanged);
+            RefreshProfilePickers(card);
             PlayerContainer.SaveProfiles();
             BindingsContainer.SaveBindings();
             return true;
+        }
+
+        private void RefreshProfilePickers(CardModel changed)
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat != changed && seat.IsJoining)
+                {
+                    CardChanged?.Invoke(seat);
+                }
+            }
         }
 
         public void Disconnect(CardModel card)
@@ -886,12 +925,11 @@ namespace YARG.Menu.Overshell
 
         private void VacateCard(CardModel card)
         {
-            bool isBot = card.Player.Profile.IsBot;
-            var controllers = card.Player.DeviceInfo.Controllers;
-            var device = controllers.Count > 0 ? controllers[0] : null;
+            bool wasJoining = card.IsJoining;
+            var device = card.Join.Device;
             ReleasePlayer(card);
 
-            if (!isBot && _joiner.TryRejoinWithNewProfile(card, device))
+            if (wasJoining && _joiner.TryRejoinWithNewProfile(card, device))
             {
                 CardChanged?.Invoke(card);
                 return;

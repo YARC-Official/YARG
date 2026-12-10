@@ -472,7 +472,7 @@ namespace YARG.Menu.Overshell
 
         private void BuildProfilePicker()
         {
-            foreach (var profile in _session.ChoosableProfiles
+            foreach (var profile in _session.ChoosableProfilesFor(Model)
                 .Where(profile => !profile.IsBot)
                 .OrderByDescending(profile => profile.LastUsed)
                 .ThenBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -480,7 +480,7 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(profile);
             }
 
-            if (_session.ChoosableProfiles.Any(profile => profile.IsBot))
+            if (_session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot))
             {
                 string key = nameof(CardScreen.BotPicker);
                 var botsRow = View.AddButton(
@@ -498,7 +498,7 @@ namespace YARG.Menu.Overshell
 
         private void BuildBotPicker()
         {
-            foreach (var profile in _session.ChoosableProfiles
+            foreach (var profile in _session.ChoosableProfilesFor(Model)
                 .Where(profile => profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
             {
