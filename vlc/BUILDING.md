@@ -42,7 +42,7 @@ playback limit).
 ### Linux
 
 - squashfs-tools (`unsquashfs`)
-- `7z`/`7zz` (p7zip), or `unzip`
+- `7z`/`7zz` (p7zip), or `bsdtar` (libarchive), to read the win64 nightly's `.7z`
 - gl, egl, x11, gbm and libdrm development files (vlc-unity's renderers)
 
 VideoLAN publishes no Linux libVLC SDK. Its only Linux nightly is a daily snap
