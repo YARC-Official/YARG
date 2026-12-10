@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Minis;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.LowLevel;
@@ -13,7 +14,8 @@ namespace YARG.Input
     /// buttons go down and back up together, within a few milliseconds, several times in a row; two people pressing
     /// at once never stay in step that long. The device that reacted later is the copy, unless a player owns it and
     /// not the other one. A device is never marked as a copy of a device that is already a copy, so one device of
-    /// every mirrored group always remains.
+    /// every mirrored group always remains. MIDI devices are left out: a port's All Channels device repeats every
+    /// channel device on purpose, and <see cref="YARG.Helpers.MidiPortHelper"/> decides which of them can join.
     /// </summary>
     internal sealed class MirroredDeviceDetector
     {
@@ -74,6 +76,11 @@ namespace YARG.Input
 
         public void Observe(InputEventPtr eventPtr, InputDevice device, double time)
         {
+            if (device is MidiDevice)
+            {
+                return;
+            }
+
             var state = GetState(device);
             bool isHeld = IsAnyButtonHeld(state.Buttons, eventPtr);
             if (isHeld == state.IsHeld)
