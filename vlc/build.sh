@@ -67,14 +67,25 @@ LINUX_SNAP_URL="https://artifacts.videolan.org/vlc/nightly-snap/20261207-0436/vl
 MACOS_SDK_ARM64_URL="https://artifacts.videolan.org/vlc/nightly-macos-arm64/20261207-0413/vlc-macos-sdk-4.0.0-dev-arm64-277d9be7.tar.gz"
 MACOS_SDK_X64_URL="https://artifacts.videolan.org/vlc/nightly-macos-x86_64/20261207-0411/vlc-macos-sdk-4.0.0-dev-intel64-277d9be7.tar.gz"
 WIN64_SDK_7Z_URL="https://artifacts.videolan.org/vlc/nightly-win64/20261207-0426/vlc-4.0.0-dev-win64-277d9be7.7z"
-WIN64_SDK_ZIP_URL="https://artifacts.videolan.org/vlc/nightly-win64/20261207-0426/vlc-4.0.0-dev-win64-277d9be7.zip"
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
 
+# Prints a libarchive tar (reads .7z): macOS's tar, or bsdtar on Linux.
+have_bsdtar() {
+    local t
+    for t in bsdtar tar; do
+        if command -v "$t" >/dev/null && "$t" --version 2>/dev/null | grep -q bsdtar; then
+            command -v "$t"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # A partial bump would build plugins against different libVLC commits.
 for url in "$LINUX_SNAP_URL" "$MACOS_SDK_ARM64_URL" "$MACOS_SDK_X64_URL" \
-        "$WIN64_SDK_7Z_URL" "$WIN64_SDK_ZIP_URL"; do
+        "$WIN64_SDK_7Z_URL"; do
     [[ "$url" == *"$VLC_SDK_COMMIT"* ]] || die "nightly URL is not from VLC_SDK_COMMIT $VLC_SDK_COMMIT: $url"
 done
 
@@ -107,8 +118,8 @@ case "$HOST_OS" in
         done
         # The nightly snap is a squashfs image; libvlc's headers come from the win64 SDK archive.
         command -v unsquashfs >/dev/null || die "unsquashfs not found in PATH (install squashfs-tools)"
-        command -v 7zz >/dev/null || command -v 7z >/dev/null || command -v unzip >/dev/null \
-            || die "7z, 7zz or unzip is needed to extract libvlc's headers from the win64 SDK"
+        command -v 7zz >/dev/null || command -v 7z >/dev/null || have_bsdtar >/dev/null \
+            || die "7z, 7zz or bsdtar is needed to extract libvlc's headers from the win64 SDK"
         ;;
     Darwin)
         for tool in clang lipo install_name_tool strip; do
@@ -183,6 +194,16 @@ set_pc_prefix() {
     mv "$tmp" "$pc"
 }
 
+# An extracted SDK records the libVLC commit it came from, so moving VLC_SDK_COMMIT
+# re-extracts it instead of silently building against the previous nightly.
+sdk_is_current() {
+    [[ "$(cat "$1/.sdk-commit" 2>/dev/null)" == "$VLC_SDK_COMMIT" ]]
+}
+
+mark_sdk_current() {
+    echo "$VLC_SDK_COMMIT" > "$1/.sdk-commit"
+}
+
 # Size the server reports for url, or empty when it can't be reached (offline).
 remote_size() {
     curl -sIL --max-time 20 "$1" 2>/dev/null \
@@ -254,11 +275,12 @@ EOF
 fetch_macos_sdk() {
     local url="$1" dest="$2" tarball="$3"
     download "$url" "$tarball"
-    if [[ ! -f "$dest/lib/pkgconfig/libvlc.pc" ]]; then
+    if ! sdk_is_current "$dest" || [[ ! -f "$dest/lib/pkgconfig/libvlc.pc" ]]; then
         log "Extracting $(basename "$tarball")"
         rm -rf "$dest"
         mkdir -p "$dest"
         tar -xzf "$tarball" -C "$dest"
+        mark_sdk_current "$dest"
     fi
     set_pc_prefix "$dest/lib/pkgconfig/libvlc.pc" "$(cd "$dest" && pwd)"
 }
@@ -313,7 +335,7 @@ fetch_linux_snap() {
     fetch_win64_sdk "$win64"
     [[ -f "$win64/include/vlc/vlc.h" ]] || die "win64 SDK has no include/vlc/vlc.h"
 
-    if [[ ! -e "$libdir/libvlc.so" || ! -f "$libdir/pkgconfig/libvlc.pc" ]]; then
+    if ! sdk_is_current "$dest" || [[ ! -e "$libdir/libvlc.so" || ! -f "$libdir/pkgconfig/libvlc.pc" ]]; then
         local snap="$VLC_DIR/sdk/$(basename "$LINUX_SNAP_URL")"
         download "$LINUX_SNAP_URL" "$snap"
         log "Extracting libvlc from $(basename "$snap")"
@@ -322,6 +344,7 @@ fetch_linux_snap() {
         unsquashfs -q -f -d "$dest/snap" "$snap" \
             'usr/lib/libvlc.so*' 'usr/lib/libvlccore.so*' usr/lib/pkgconfig/libvlc.pc >/dev/null
         [[ -e "$libdir/libvlc.so" ]] || die "$(basename "$snap") has no usr/lib/libvlc.so"
+        mark_sdk_current "$dest"
     fi
 
     local version
@@ -412,7 +435,7 @@ PY
 
 fetch_win64_sdk() {
     local dest="$1" archive
-    if [[ -f "$dest/lib/pkgconfig/libvlc.pc" ]]; then
+    if sdk_is_current "$dest" && [[ -f "$dest/lib/pkgconfig/libvlc.pc" ]]; then
         set_pc_prefix "$dest/lib/pkgconfig/libvlc.pc" "$(cd "$dest" && pwd)"
         return
     fi
@@ -420,18 +443,16 @@ fetch_win64_sdk() {
     mkdir -p "$dest"
     local tmp
     tmp="$(mktemp -d)"
+    # Only the .7z carries sdk/; the nightly's .zip has none.
+    archive="$VLC_DIR/sdk/vlc-4.0.0-dev-win64-${VLC_SDK_COMMIT}.7z"
+    download "$WIN64_SDK_7Z_URL" "$archive"
+    log "Extracting $(basename "$archive")"
     if command -v 7zz >/dev/null || command -v 7z >/dev/null; then
-        local sevenz
-        sevenz="$(command -v 7zz || command -v 7z)"
-        archive="$VLC_DIR/sdk/vlc-4.0.0-dev-win64-${VLC_SDK_COMMIT}.7z"
-        download "$WIN64_SDK_7Z_URL" "$archive"
-        log "Extracting $(basename "$archive")"
-        "$sevenz" x -y -o"$tmp" "$archive" "vlc-4.0.0-dev/sdk/*" >/dev/null
+        "$(command -v 7zz || command -v 7z)" x -y -o"$tmp" "$archive" "vlc-4.0.0-dev/sdk/*" >/dev/null
+    elif have_bsdtar >/dev/null; then
+        "$(have_bsdtar)" -xf "$archive" -C "$tmp" vlc-4.0.0-dev/sdk
     else
-        archive="$VLC_DIR/sdk/vlc-4.0.0-dev-win64-${VLC_SDK_COMMIT}.zip"
-        download "$WIN64_SDK_ZIP_URL" "$archive"
-        log "Extracting $(basename "$archive")"
-        unzip -q "$archive" "vlc-4.0.0-dev/sdk/*" -d "$tmp"
+        die "7z, 7zz or bsdtar is needed to extract the win64 SDK"
     fi
     # Nightly layout: vlc-4.0.0-dev/sdk/{include,lib}
     local sdk_src
@@ -439,6 +460,7 @@ fetch_win64_sdk() {
     [[ -n "$sdk_src" ]] || die "win64 archive did not contain an sdk/ directory"
     mv "$sdk_src"/* "$dest/"
     rm -rf "$tmp"
+    mark_sdk_current "$dest"
     set_pc_prefix "$dest/lib/pkgconfig/libvlc.pc" "$(cd "$dest" && pwd)"
 }
 
