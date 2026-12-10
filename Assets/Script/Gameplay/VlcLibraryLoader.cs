@@ -18,7 +18,7 @@ using Debug = UnityEngine.Debug;
 
 /// <summary>
 /// Creates the process-wide <c>VLCMediaPlayer.LibVLC</c> from YARG code, so the vendored vlc-unity
-/// files stay unmodified. Nothing in the repo ships a libvlc. On Mac and Windows it finds a libVLC 4
+/// files stay as upstream ships them (apart from vlc/patches). Nothing in the repo ships a libvlc. On Mac and Windows it finds a libVLC 4
 /// install (the VlcLibraryPath setting, then standard install locations) and preloads it, which is
 /// what binds LibVLCSharp's imports. On Linux libvlc binds at launch from the library path, so the
 /// player relaunches itself with the setting's folder there (RelaunchWithLibVlcPath), and this
@@ -177,7 +177,7 @@ public static class VlcLibraryLoader
         typeof(VLCUnityLogger).GetMethod("HookLibVLC", BindingFlags.NonPublic | BindingFlags.Static);
 
     // Mac/Windows: vlc-unity's OnLoad runs before the first scene, when its plugin can't load yet
-    // (the plugin links libvlc, which isn't loaded until TryPreload), so it throws before setting
+    // (the plugin links libvlc, which isn't loaded until TryPreload), so it gives up before setting
     // the colour space (read by the D3D11 renderer). Its renderer-cleanup pump is replaced by
     // ScheduleRendererCleanup.
     private static void CompleteVlcUnityOnLoad()

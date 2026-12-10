@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 #if UNITY_EDITOR
@@ -25,7 +26,20 @@ public static class TrialNotice
 
     [DllImport(UnityPlugin, CallingConvention = CallingConvention.Cdecl, EntryPoint = "libvlc_unity_is_trial")]
     [return: MarshalAs(UnmanagedType.I1)]
-    static extern bool IsTrial();
+    static extern bool IsTrialNative();
+
+    // Treat a plugin that can't load (no libVLC 4 found) as not a trial instead of throwing.
+    static bool IsTrial()
+    {
+        try
+        {
+            return IsTrialNative();
+        }
+        catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
 
     private const string STORE_URL = "https://videolabs.io/store/unity/";
 

@@ -54,7 +54,15 @@ namespace LibVLCSharp
             Debug.Log("[VLC] Set VLC_PLUGIN_PATH to " + pluginPath);
 #endif
           //  Debug.Log("UnityEngine.QualitySettings.activeColorSpace: " + PlayerColorSpace);
-            SetColorSpace(PlayerColorSpace);
+            try
+            {
+                SetColorSpace(PlayerColorSpace);
+            }
+            catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
+            {
+                // The plugin links libvlc, so it can't load before libVLC 4 is found.
+                return;
+            }
 #if UNITY_ANDROID || UNITY_IOS || UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX || UNITY_EMBEDDED_LINUX
             GL.IssuePluginEvent(GetRenderEventFunc(), 1);
 #endif
