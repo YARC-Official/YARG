@@ -30,8 +30,6 @@ namespace YARG.Menu.Career
     {
         protected override int ExtraListViewPadding => 16;
 
-        private const float RESET_HOLD_SECONDS = 1f;
-
         private static int _lastSelectedIndex;
 
         private CareerPreset _career;
@@ -224,10 +222,7 @@ namespace YARG.Menu.Career
                     hide: !SubstituteOffered()),
                 new NavigationScheme.Entry(MenuAction.Left, "Menu.Career.ChangeGig", () => StepGig(-1)),
                 new NavigationScheme.Entry(MenuAction.Right, "Menu.Career.ChangeGig", () => StepGig(1)),
-                new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Reset",
-                    () => { }, // a tap does nothing, only holding resets
-                    holdSeconds: RESET_HOLD_SECONDS,
-                    onHoldHandler: ResetCareer),
+                new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.NextGig", () => StepGig(1)),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back",
                     Back, hide: true),
             };
@@ -646,29 +641,6 @@ namespace YARG.Menu.Career
         {
             _lastSelectedIndex = SelectedIndex;
             _progressDirty = true;
-        }
-
-        private void ResetCareer()
-        {
-            if (_career is null)
-            {
-                return;
-            }
-
-            if (_careerSaveId <= 0)
-            {
-                ToastManager.ToastInformation(Localize.Key("Menu.Career.NothingToReset"));
-                return;
-            }
-
-            ScoreContainer.Careers?.SoftDeleteSave(_careerSaveId);
-
-            ApplyProgress(Evaluate(_career, 0));
-            _lastSelectedIndex = 0;
-            SelectedIndex = 0;
-            RequestViewListUpdate();
-
-            ToastManager.ToastSuccess(Localize.Key("Menu.Career.ResetDone"));
         }
 
         private void CheckUnlocks()

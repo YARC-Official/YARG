@@ -271,7 +271,7 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Left/Right: the previous or next gig along the route.
+        /// Left/Right: the previous or next gig along the route. Next from the last gig goes back to the first.
         /// </summary>
         private void StepGig(int direction)
         {
@@ -283,6 +283,11 @@ namespace YARG.Menu.Career
             var gigs = _evaluation.Tiers.Select(tier => tier.TierId).ToList();
             var index = gigs.IndexOf(SelectedGig() ?? Guid.Empty);
             var next = index + direction;
+            if (next == gigs.Count)
+            {
+                next = 0;
+            }
+
             if (index >= 0 && next >= 0 && next < gigs.Count)
             {
                 SelectGig(gigs[next]);
