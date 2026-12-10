@@ -70,15 +70,6 @@ namespace YARG
             // Load sources and genre mappings concurrently
             await UpdateSourcesAndGenres(context);
 
-            // Auto connect profiles, using the same order that they were previously connected.
-            if (SettingsManager.Settings.ReconnectProfiles.Value)
-            {
-                PlayerContainer.AutoConnectProfiles();
-            }
-            else
-            {
-                PlayerContainer.ClearProfileOrder();
-            }
 
             MicrophoneWatcher.Start();
 

@@ -302,38 +302,22 @@ namespace YARG.Input
 
             if (!_registeredDevices.Contains(device))
             {
-                // Don't ask me why, but we get events with no controls changed, so we have to check that there
-                // was a change in addition to checking if it was a noisy control that did change
-                bool controlChanged = false;
                 bool buttonPressed = false;
-
                 foreach (var control in eventPtr.EnumerateChangedControls())
                 {
-                    if (control.noisy || control is not ButtonControl button)
-                    {
-                        continue;
-                    }
-                    controlChanged = true;
-
-                    if (button.IsValueConsideredPressed(button.ReadValueFromEvent(eventPtr)))
+                    if (!control.noisy && control is ButtonControl button &&
+                        button.IsValueConsideredPressed(button.ReadValueFromEvent(eventPtr)))
                     {
                         buttonPressed = true;
                         break;
                     }
                 }
 
-                if (controlChanged)
+                if (buttonPressed)
                 {
-                    bool hasUnclaimedDeviceHandler = _unclaimedDeviceHandlers.Count > 0;
-                    if (!hasUnclaimedDeviceHandler)
-                    {
-                        eventPtr.handled = PlayerContainer.TryConnectProfile(device);
-                    }
-                    else if (buttonPressed)
-                    {
-                        var activeHandler = _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1];
-                        eventPtr.handled = activeHandler(device);
-                    }
+                    eventPtr.handled = _unclaimedDeviceHandlers.Count > 0
+                        ? _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device)
+                        : PlayerContainer.TryConnectProfile(device);
                 }
             }
 
