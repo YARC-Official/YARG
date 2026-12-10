@@ -557,21 +557,12 @@ namespace YARG.Menu.Overshell
 
         private void FitToggleCentering()
         {
-            bool centeredOnRow = true;
-            foreach (var row in _rows)
-            {
-                if (row.Toggle != null && !row.Toggle.FitsCenteredOnRow())
-                {
-                    centeredOnRow = false;
-                }
-            }
-
+            bool centeredOnRow = _rows.TrueForAll(row => row.Toggle == null || row.Toggle.FitsCenteredOnRow());
             foreach (var row in _rows)
             {
                 if (row.Toggle != null)
                 {
-                    row.Toggle.SetCenteredOnRow(
-                        centeredOnRow: centeredOnRow);
+                    row.Toggle.SetCenteredOnRow(centeredOnRow);
                 }
             }
         }

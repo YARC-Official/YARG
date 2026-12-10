@@ -46,8 +46,7 @@ namespace YARG.Menu.Overshell
         {
             _heldMeters.Clear();
 
-            bool isListeningForTaps = IsListeningForTaps;
-            string prompt = ChoosePrompt(isListeningForTaps);
+            string prompt = ChoosePrompt();
             if (prompt != null)
             {
                 _view.AddLabel(
@@ -65,7 +64,7 @@ namespace YARG.Menu.Overshell
                 AddMissingRow(saved);
             }
 
-            if (isListeningForTaps)
+            if (IsListeningForTaps)
             {
                 _view.AddLabel(Localize.Key(KEY_PREFIX, "ListeningForTaps"));
             }
@@ -88,7 +87,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private string ChoosePrompt(bool isListeningForTaps)
+        private string ChoosePrompt()
         {
             if (IsFull)
             {
@@ -102,7 +101,7 @@ namespace YARG.Menu.Overshell
 
             bool isTapOwner = _session.Microphones.IsTapOwner(_model);
             var lines = new List<string>();
-            if (isListeningForTaps)
+            if (IsListeningForTaps)
             {
                 lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
             }

@@ -25,9 +25,7 @@ namespace YARG.Menu.DifficultySelect
         }
 
         private Action<bool> _activeChangedCallback;
-        private bool _isTitleCentered;
-        private bool _centeredOnRow;
-        private bool _hasCenteredOnRowDecision;
+        private bool _isTitleCenteredOnRow;
 
         private const float TITLE_FONT_SIZE_MIN = 4f;
         private const float SWITCH_WIDTH = 75f;
@@ -50,14 +48,11 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Centers the title across the whole row while the switch stays on the right.
+        /// Centers the title text. Whether it centers across the whole row is decided by <see cref="SetCenteredOnRow"/>.
         /// </summary>
         public void CenterTitle()
         {
-            _isTitleCentered = true;
-            _hasCenteredOnRowDecision = false;
             _title.horizontalAlignment = HorizontalAlignmentOptions.Center;
-            FitToWidth();
         }
 
         public bool FitsCenteredOnRow()
@@ -68,14 +63,19 @@ namespace YARG.Menu.DifficultySelect
                 return false;
             }
 
-            float switchInset = (SWITCH_MARGIN + SWITCH_WIDTH + TITLE_GAP) * GetScale(width);
-            return CanCenterOnRow(width, switchInset);
+            float unbounded = float.PositiveInfinity;
+            float titleWidth = _title.GetPreferredValues(_title.text, unbounded, unbounded).x;
+            if (_title.fontSize > 0f)
+            {
+                titleWidth *= _title.fontSizeMax / _title.fontSize;
+            }
+
+            return titleWidth <= width - 2f * GetSwitchInset(GetScale(width));
         }
 
         public void SetCenteredOnRow(bool centeredOnRow)
         {
-            _centeredOnRow = centeredOnRow;
-            _hasCenteredOnRowDecision = true;
+            _isTitleCenteredOnRow = centeredOnRow;
             FitToWidth();
         }
 
@@ -104,24 +104,12 @@ namespace YARG.Menu.DifficultySelect
                 FitSwitch(uncheckedToggle, scale);
             }
 
-            float rightInset = (SWITCH_MARGIN + SWITCH_WIDTH + TITLE_GAP) * scale;
-            float leftInset = TITLE_MARGIN * scale;
-
-            if (_isTitleCentered && IsCenteredOnRow(width, rightInset))
-            {
-                leftInset = rightInset;
-            }
+            float rightInset = GetSwitchInset(scale);
+            float leftInset = _isTitleCenteredOnRow ? rightInset : TITLE_MARGIN * scale;
 
             var title = _title.rectTransform;
             title.offsetMin = new Vector2(leftInset, title.offsetMin.y);
             title.offsetMax = new Vector2(-rightInset, title.offsetMax.y);
-        }
-
-        private bool IsCenteredOnRow(float rowWidth, float switchInset)
-        {
-            return _hasCenteredOnRowDecision
-                ? _centeredOnRow
-                : CanCenterOnRow(rowWidth, switchInset);
         }
 
         private static float GetScale(float width)
@@ -129,22 +117,9 @@ namespace YARG.Menu.DifficultySelect
             return Mathf.Min(1f, width * SWITCH_WIDTH_SHARE / SWITCH_WIDTH);
         }
 
-        private bool CanCenterOnRow(float rowWidth, float switchInset)
+        private static float GetSwitchInset(float scale)
         {
-            if (!_isTitleCentered)
-            {
-                return false;
-            }
-
-            float centeredWidth = rowWidth - 2f * switchInset;
-            float unbounded = float.PositiveInfinity;
-            float titleWidth = _title.GetPreferredValues(_title.text, unbounded, unbounded).x;
-            if (_title.fontSize > 0f)
-            {
-                titleWidth *= _title.fontSizeMax / _title.fontSize;
-            }
-
-            return titleWidth <= centeredWidth;
+            return (SWITCH_MARGIN + SWITCH_WIDTH + TITLE_GAP) * scale;
         }
 
         private static void FitSwitch(RectTransform toggle, float scale)

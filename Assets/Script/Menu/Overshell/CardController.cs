@@ -838,15 +838,9 @@ namespace YARG.Menu.Overshell
 
         private void LeaveMicrophones()
         {
-            bool navigatedHome = _session.FinishMicrophoneSetup(Model);
-            if (navigatedHome)
-            {
-                ShowChangedScreen();
-            }
-            else
-            {
-                PopScreen();
-            }
+            _session.FinishMicrophoneSetup(Model);
+            Model.Pop();
+            ShowChangedScreen();
         }
 
         private void BuildAdjustments()
@@ -1153,19 +1147,15 @@ namespace YARG.Menu.Overshell
 
         private void PickInputMode(GameMode mode)
         {
-            var outcome = _session.ChangeInputMode(Model, mode);
-            if (outcome == InputModeOutcome.NeedsMicrophones)
+            _session.ChangeInputMode(Model, mode);
+            Model.Pop();
+            if (Model.Player.IsMissingMicrophone)
             {
-                Model.Pop();
                 PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
-            }
-            else if (outcome == InputModeOutcome.InstrumentChoiceOpened)
-            {
-                ShowChangedScreen();
             }
             else
             {
-                PopScreen();
+                ShowChangedScreen();
             }
         }
 

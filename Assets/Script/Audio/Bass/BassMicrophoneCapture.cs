@@ -147,11 +147,11 @@ namespace YARG.Audio.BASS
 
                 Bass.CurrentRecordingDevice = deviceId;
                 int devicePeriod = Bass.GetConfig(Configuration.DevicePeriod);
-                var capture = CreateCapture(deviceId, channels, devicePeriod, ownsDevice, out var lastError);
+                var capture = CreateCapture(deviceId, channels, devicePeriod, ownsDevice);
 #if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
                 if (capture == null && channels == 2)
                 {
-                    capture = CreateCapture(deviceId, 1, devicePeriod, ownsDevice, out lastError);
+                    capture = CreateCapture(deviceId, 1, devicePeriod, ownsDevice);
                 }
 #endif
                 if (capture != null)
@@ -159,6 +159,7 @@ namespace YARG.Audio.BASS
                     return capture;
                 }
 
+                var error = Bass.LastError;
                 if (ownsDevice)
                 {
                     FreeOwnedDevice(deviceId);
@@ -166,54 +167,48 @@ namespace YARG.Audio.BASS
 
                 string deviceName = Bass.RecordGetDeviceInfo(deviceId, out var info) ? info.Name : "unknown";
                 YargLogger.LogFormatError("Failed to create recording for device [{0}] ({1}): {2}",
-                    deviceId, deviceName, lastError);
+                    deviceId, deviceName, error);
                 return null;
             });
         }
 
         private static BassMicrophoneCapture? CreateCapture(int deviceId, int channels, int devicePeriod,
-            bool ownsDevice, out Errors lastError)
+            bool ownsDevice)
         {
-            lastError = Errors.OK;
             foreach (int sampleRate in PreferredSampleRates)
             {
                 var capture = CreateAtRate(deviceId, channels, sampleRate, devicePeriod, BassFlags.Float,
-                    ownsDevice, out var error);
+                    ownsDevice);
                 if (capture != null)
                 {
                     return capture;
                 }
 
-                lastError = error;
                 capture = CreateAtRate(deviceId, channels, sampleRate, devicePeriod, BassFlags.Default,
-                    ownsDevice, out error);
+                    ownsDevice);
                 if (capture != null)
                 {
                     return capture;
                 }
-
-                lastError = error;
             }
 
             return null;
         }
 
         private static BassMicrophoneCapture? CreateAtRate(int deviceId, int channels, int sampleRate,
-            int devicePeriod, BassFlags captureFlags, bool ownsDevice, out Errors lastError)
+            int devicePeriod, BassFlags captureFlags, bool ownsDevice)
         {
             bool isFloatCapture = captureFlags.HasFlag(BassFlags.Float);
             int microphoneHandle = Bass.RecordStart(sampleRate, channels, captureFlags | BassFlags.RecordPause,
                 devicePeriod, null, IntPtr.Zero);
             if (microphoneHandle == 0)
             {
-                lastError = Bass.LastError;
                 YargLogger.LogFormatTrace("Failed to create recording at {0} Hz / {1} ch ({2}): {3}",
                     sampleRate, channels, isFloatCapture ? "float" : "native format",
-                    lastError);
+                    Bass.LastError);
                 return null;
             }
 
-            lastError = Errors.OK;
             return new BassMicrophoneCapture(deviceId, channels, microphoneHandle, ownsDevice, sampleRate);
         }
 

@@ -29,13 +29,6 @@ namespace YARG.Menu.Overshell
         ProfileChanged,
     }
 
-    internal enum InputModeOutcome
-    {
-        NoNavigation,
-        InstrumentChoiceOpened,
-        NeedsMicrophones,
-    }
-
     /// <summary>
     /// Whether the band can start the song, and what the Confirm prompt shows.
     /// </summary>
@@ -305,52 +298,49 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public InputModeOutcome ChangeInputMode(CardModel card, GameMode mode)
+        public void ChangeInputMode(CardModel card, GameMode mode)
         {
             var profile = card.Player.Profile;
-            var outcome = InputModeOutcome.NoNavigation;
-            if (profile.GameMode != mode)
+            if (profile.GameMode == mode)
             {
-                RememberModeBeforeVocals(card, mode);
-                SetGameMode(card.Player, mode);
-                ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
+                return;
+            }
 
-                if (!IsEverywhere)
+            RememberModeBeforeVocals(card, mode);
+            SetGameMode(card.Player, mode);
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
+
+            if (!IsEverywhere)
+            {
+                if (TryAutoSelectInstrument(card) || card.Player.IsMissingMicrophone)
                 {
-                    if (TryAutoSelectInstrument(card) || card.Player.IsMissingMicrophone)
-                    {
-                        CollectOptions(card);
-                    }
-                    else if (card.HasChosenInstrument)
-                    {
-                        OpenInstrumentChoice(card);
-                        outcome = InputModeOutcome.InstrumentChoiceOpened;
-                    }
+                    CollectOptions(card);
                 }
-
-                FiltersMenu.ResetIntensityFiltersForProfile(profile);
-                if (!IsEverywhere)
+                else if (card.HasChosenInstrument)
                 {
-                    RefreshVocalCards(card);
+                    OpenInstrumentChoice(card);
                 }
             }
 
-            return card.Player.IsMissingMicrophone ? InputModeOutcome.NeedsMicrophones : outcome;
+            FiltersMenu.ResetIntensityFiltersForProfile(profile);
+            if (!IsEverywhere)
+            {
+                RefreshVocalCards(card);
+            }
         }
 
-        public bool FinishMicrophoneSetup(CardModel card)
+        public void FinishMicrophoneSetup(CardModel card)
         {
             var fallback = card.ModeBeforeVocals;
             card.ModeBeforeVocals = null;
             if (card.Player.Profile.GameMode != GameMode.Vocals)
             {
-                return false;
+                return;
             }
 
-            bool navigatedHome = false;
             if (!card.Player.DeviceInfo.HasMicrophoneAssigned && fallback.HasValue)
             {
-                navigatedHome = ReturnFromVocals(card, fallback.Value);
+                ReturnFromVocals(card, fallback.Value);
             }
             else if (!IsEverywhere)
             {
@@ -358,7 +348,6 @@ namespace YARG.Menu.Overshell
                 if (card.Phase == CardPhase.NeedsMicrophone)
                 {
                     CollectOptionsAndPlay(card);
-                    navigatedHome = true;
                 }
                 else if (autoSelected)
                 {
@@ -372,7 +361,6 @@ namespace YARG.Menu.Overshell
             }
 
             NotifyBandStatusChanged();
-            return navigatedHome;
         }
 
         public void RemoveMicrophone(CardModel card, MicDevice device)
@@ -471,7 +459,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool ReturnFromVocals(CardModel card, VocalsFallback fallback)
+        private void ReturnFromVocals(CardModel card, VocalsFallback fallback)
         {
             var profile = card.Player.Profile;
             SetGameMode(card.Player, fallback.Mode);
@@ -480,7 +468,7 @@ namespace YARG.Menu.Overshell
             FiltersMenu.ResetIntensityFiltersForProfile(profile);
             if (IsEverywhere)
             {
-                return false;
+                return;
             }
 
             if (TryAutoSelectInstrument(card))
@@ -491,8 +479,6 @@ namespace YARG.Menu.Overshell
             {
                 OpenInstrumentChoice(card);
             }
-
-            return true;
         }
 
         private void RefreshVocalCards(CardModel changed)
