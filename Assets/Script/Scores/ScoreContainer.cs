@@ -381,9 +381,9 @@ namespace YARG.Scores
         /// <param name="allowCacheUpdate">Sets whether all high scores for this player and instrument should be cached. Set this to true when fetching a large number of high scores for the same player and instrument
         /// (such as when displaying high scores on the Music Library). Set this to false when fetching multiple high scores for different players in a row.</param>
         /// <returns>The highest score for the provided song, player and instrument, or null if no high score exists.</returns>
-        public static PlayerScoreRecord GetHighScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true, Instrument? vocalChartSource = null)
+        public static PlayerScoreRecord GetHighScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true)
             => GetHighScoreForSelection(songChecksum, playerId, instrument,
-                ResolveScoreSelection(songChecksum, playerId, instrument, vocalChartSource), allowCacheUpdate);
+                ResolveScoreSelection(songChecksum, playerId, instrument), allowCacheUpdate);
 
         public static PlayerScoreRecord GetHighScoreForSelection(HashWrapper songChecksum, Guid playerId,
             Instrument instrument, VocalChartSelection? selection, bool allowCacheUpdate = true)
@@ -407,11 +407,11 @@ namespace YARG.Scores
             return BandHighScores.GetValueOrDefault(songChecksum);
         }
 
-        public static PlayerScoreRecord GetPreferredHighScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true, Instrument? vocalChartSource = null)
+        public static PlayerScoreRecord GetPreferredHighScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true)
         {
             return UseHighestScore
-                ? GetHighScore(songChecksum, playerId, instrument, allowCacheUpdate, vocalChartSource)
-                : GetBestPercentageScore(songChecksum, playerId, instrument, allowCacheUpdate, vocalChartSource);
+                ? GetHighScore(songChecksum, playerId, instrument, allowCacheUpdate)
+                : GetBestPercentageScore(songChecksum, playerId, instrument, allowCacheUpdate);
         }
 
         public static PlayerScoreRecord GetPreferredHighScoreForSelection(HashWrapper songChecksum, Guid playerId,
@@ -475,9 +475,9 @@ namespace YARG.Scores
         /// <param name="allowCacheUpdate">Sets whether all high scores for this player and instrument should be cached. Set this to true when fetching a large number of high scores for the same player and instrument
         /// (such as when displaying high scores on the Music Library). Set this to false when fetching multiple high scores for different players in a row.</param>
         /// <returns>The highest score percentage for the provided song, player and instrument, or null if no high score exists.</returns>
-        public static PlayerScoreRecord GetBestPercentageScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true, Instrument? vocalChartSource = null)
+        public static PlayerScoreRecord GetBestPercentageScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true)
             => GetBestPercentageScoreForSelection(songChecksum, playerId, instrument,
-                ResolveScoreSelection(songChecksum, playerId, instrument, vocalChartSource), allowCacheUpdate);
+                ResolveScoreSelection(songChecksum, playerId, instrument), allowCacheUpdate);
 
         public static PlayerScoreRecord GetBestPercentageScoreForSelection(HashWrapper songChecksum, Guid playerId,
             Instrument instrument, VocalChartSelection? selection, bool allowCacheUpdate = true)
@@ -637,13 +637,10 @@ namespace YARG.Scores
             => PlayerContainer.GetPartyVocalsChartPreference() == PartyVocalsChartPreference.Solo
                 ? VocalChartSelection.Solo : VocalChartSelection.Harmonies;
 
-        private static VocalChartSelection? ResolveScoreSelection(HashWrapper song, Guid playerId, Instrument instrument,
-            Instrument? recordedSource)
+        private static VocalChartSelection? ResolveScoreSelection(HashWrapper song, Guid playerId, Instrument instrument)
         {
             if (instrument != Instrument.PartyVocals)
                 return null;
-            if (recordedSource.HasValue)
-                return PlayerScoreRecord.SelectionForSource(recordedSource);
             if (PlayerContainer.GetProfileById(playerId) == null)
                 return null;
 
@@ -674,6 +671,37 @@ namespace YARG.Scores
 
             string needle = ((int) instrument).ToString();
             return ("," + instrumentKey + ",").Contains("," + needle + ",");
+        }
+
+        public static void ClassifyFreeHarmonyScores()
+        {
+            try
+            {
+                var selectionsByScoreId = new Dictionary<int, VocalChartSelection>();
+                foreach (var score in _db.QueryUnclassifiedVocalScores())
+                {
+                    var selection = ResolveAvailableVocalSelection(HashWrapper.Create(score.SongChecksum),
+                        VocalChartSelection.Harmonies);
+                    if (selection.HasValue)
+                    {
+                        selectionsByScoreId[score.Id] = selection.Value;
+                    }
+                }
+
+                if (selectionsByScoreId.Count == 0)
+                {
+                    return;
+                }
+
+                _db.UpdateVocalChartSelections(selectionsByScoreId);
+                InvalidateScoreCache();
+                YargLogger.LogFormatDebug("Classified {0} Free Harmonies scores by their song's vocal charts.",
+                    selectionsByScoreId.Count);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to classify Free Harmonies scores.");
+            }
         }
 
         public static void InvalidateScoreCache()

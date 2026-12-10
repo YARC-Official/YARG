@@ -136,7 +136,7 @@ namespace YARG.Menu.MusicLibrary
                 Score = playerScoreRecord.Score,
                 Difficulty = playerScoreRecord.Difficulty,
                 Percent = playerScoreRecord.GetPercent(),
-                Instrument = playerScoreRecord.Instrument,
+                Instrument = playerScoreRecord.GetDisplayInstrument(),
                 IsFc = playerScoreRecord.IsFc,
             };
         }
