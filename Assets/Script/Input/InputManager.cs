@@ -134,7 +134,8 @@ namespace YARG.Input
 
         /// <summary>
         /// Adds a handler for button presses on devices no player owns, replacing automatic profile connection while
-        /// any handler is registered. The most recently added handler is active.
+        /// any handler is registered. The most recently added handler is active. Presses that look like they come from
+        /// a device copying another device are not passed to handlers.
         /// </summary>
         public static void AddUnclaimedDeviceHandler(Func<InputDevice, bool> handler)
         {
@@ -322,10 +323,10 @@ namespace YARG.Input
                     }
                 }
 
-                if (buttonPressed && !_mirrorDetector.ShouldIgnorePress(device, inputTime))
+                if (buttonPressed)
                 {
                     eventPtr.handled = _unclaimedDeviceHandlers.Count > 0
-                        ? _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device)
+                        ? TryHandleUnclaimedPress(device, inputTime)
                         : PlayerContainer.TryConnectProfile(device);
                 }
             }
@@ -356,6 +357,16 @@ namespace YARG.Input
             }
             _previousEventTimes[device] = eventPtr.time;
 #endif
+        }
+
+        private static bool TryHandleUnclaimedPress(InputDevice device, double inputTime)
+        {
+            if (_mirrorDetector.ShouldIgnorePress(device, inputTime))
+            {
+                return false;
+            }
+
+            return _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device);
         }
 
         private static bool HasBoundProfile(InputDevice device)
