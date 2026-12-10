@@ -106,7 +106,7 @@ namespace YARG.Menu.Overshell
             times.Add(time);
         }
 
-        public bool HasUnsettledPress(IEnumerable<InputDevice> devices, double now)
+        public bool HasUnsettledPress(List<InputDevice> devices, double now)
         {
             foreach (var device in devices)
             {
