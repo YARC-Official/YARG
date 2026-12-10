@@ -54,8 +54,8 @@ public class YargVideoPlayer : MonoBehaviour
         ":dav1d-thread-frames=1",
         // With direct rendering, libavcodec's VP9 decoder holds its reference frames in libVLC's
         // picture pool. After a seek it waits on that pool forever, so no picture is shown again and
-        // releasing the player (leaving the song) deadlocks joining the decoder. Costs one copy per
-        // software-decoded frame.
+        // releasing the player (leaving the song) deadlocks joining the decoder. A larger vmem
+        // picture count doesn't help. Costs one copy per software-decoded frame.
         ":avcodec-dr=0",
         ":low-delay",
         // libVLC maps its first picture after a seek to "now + input caching" in wall time while
@@ -461,7 +461,7 @@ public class YargVideoPlayer : MonoBehaviour
             YargLogger.LogFormatWarning("[YargVideoPlayer] Stopping the failed VLC player threw: {0}", ex.Message);
         }
 
-        SwitchToVideoPlayerFallback();
+        FallBackToUnity("VLC failed to open the video");
         PrepareUnity();
     }
 #endif
@@ -469,8 +469,7 @@ public class YargVideoPlayer : MonoBehaviour
     private void PrepareUnity()
     {
         // Unity VideoPlayer path. Works identically on Windows (VLC compiled out) and
-        // on the VLC fallback path, so it must fully configure the player itself:
-        // SwitchToVideoPlayerFallback (which also set renderMode) is VLC-only.
+        // on the VLC fallback path, so it must fully configure the player itself.
         _unityVideoPlayer.url = _url;
         _unityVideoPlayer.renderMode = UnityRenderMode;
         ApplyUnityMode();
@@ -922,9 +921,7 @@ public class YargVideoPlayer : MonoBehaviour
     {
         if (_vlc == null)
         {
-            _usingVLC = false;
-            YargLogger.LogInfo("[YargVideoPlayer] VLC not available, using Unity VideoPlayer");
-            SwitchToVideoPlayerFallback();
+            FallBackToUnity("VLC not available");
             return;
         }
 
@@ -941,14 +938,6 @@ public class YargVideoPlayer : MonoBehaviour
                 throw new InvalidOperationException("VLC player failed initialization");
             }
 
-            if (LibVLCSharp.VLCMediaPlayer.LibVLC == null)
-            {
-                _usingVLC = false;
-                YargLogger.LogInfo("[YargVideoPlayer] VLC not available, using Unity VideoPlayer");
-                SwitchToVideoPlayerFallback();
-                return;
-            }
-
             _usingVLC = true;
             _timeWatch = new VlcTimeWatch(_vlc);
             _timeWatch.Start();
@@ -956,15 +945,10 @@ public class YargVideoPlayer : MonoBehaviour
         }
         catch (Exception ex)
         {
-            YargLogger.LogInfo("[YargVideoPlayer] VLC initialization failed, falling back to Unity VideoPlayer: " + ex.Message);
-            _usingVLC = false;
-            if (_vlc != null)
-            {
-                // It was already enabled above, so it would otherwise keep updating.
-                Destroy(_vlc.component);
-                _vlc = null;
-            }
-            SwitchToVideoPlayerFallback();
+            // It was already enabled above, so it would otherwise keep updating.
+            Destroy(_vlc.component);
+            _vlc = null;
+            FallBackToUnity("VLC initialization failed: " + ex.Message);
         }
     }
 
@@ -1000,15 +984,13 @@ public class YargVideoPlayer : MonoBehaviour
         prepareCompleted?.Invoke(this);
     }
 
-    private void SwitchToVideoPlayerFallback()
+    private void FallBackToUnity(string reason)
     {
+        YargLogger.LogInfo($"[YargVideoPlayer] {reason}; using Unity VideoPlayer");
         _usingVLC = false;
         _unityVideoPlayer.enabled = true;
-        _unityVideoPlayer.url = _url;
-        _unityVideoPlayer.renderMode = UnityRenderMode;
-        ApplyUnityMode();
-        // prepareCompleted/seekCompleted are wired in Prepare() instead, so the Unity
-        // path stays identical whether we got here via fallback or via a VLC-less build.
+        // PrepareUnity configures the player, so the Unity path stays identical whether we got
+        // here via fallback or via a VLC-less build.
     }
 #endif
 
