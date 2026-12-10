@@ -64,7 +64,8 @@ namespace YARG.Input
 
         private static readonly MirroredDeviceDetector _mirrorDetector = new(
             isClaimed: _registeredDevices.Contains,
-            hasBoundProfile: HasBoundProfile
+            hasBoundProfile: HasBoundProfile,
+            onCopyFound: OnMirroredDeviceFound
         );
 
         private static DefaultKeyboardMenuBindings _defaultKeyboardMenuBindings;
@@ -84,7 +85,6 @@ namespace YARG.Input
             InputSystem.pollingFrequency = SettingsManager.Settings.InputPollingFrequency.Value;
 
             InputSystem.onEvent += OnEvent;
-            _mirrorDetector.CopyFound += OnMirroredDeviceFound;
 
             InputSystem.onBeforeUpdate += OnBeforeUpdate;
             InputSystem.onAfterUpdate += OnAfterUpdate;
@@ -125,7 +125,6 @@ namespace YARG.Input
             _defaultKeyboardMenuBindings = null;
 
             InputSystem.onEvent -= OnEvent;
-            _mirrorDetector.CopyFound -= OnMirroredDeviceFound;
 
             InputSystem.onBeforeUpdate -= OnBeforeUpdate;
             InputSystem.onAfterUpdate -= OnAfterUpdate;
@@ -310,7 +309,7 @@ namespace YARG.Input
 
             _mirrorDetector.Observe(eventPtr, device, inputTime);
 
-            if (!_registeredDevices.Contains(device) && !_mirrorDetector.IsCopy(device))
+            if (!_registeredDevices.Contains(device))
             {
                 bool buttonPressed = false;
                 foreach (var control in eventPtr.EnumerateChangedControls())
@@ -323,7 +322,7 @@ namespace YARG.Input
                     }
                 }
 
-                if (buttonPressed && !_mirrorDetector.IsLikelyCopyPress(device, inputTime))
+                if (buttonPressed && !_mirrorDetector.ShouldIgnorePress(device, inputTime))
                 {
                     eventPtr.handled = _unclaimedDeviceHandlers.Count > 0
                         ? _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device)

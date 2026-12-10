@@ -104,9 +104,9 @@ namespace YARG.Menu.Overshell
         {
             var profile = card.Player.Profile;
             DisposePlayer(card.Player);
-            if (_createdProfiles.Contains(profile))
+            if (_createdProfiles.Remove(profile))
             {
-                RemoveCreatedProfile(profile);
+                PlayerContainer.RemoveProfile(profile);
                 PlayerContainer.SaveProfiles();
             }
         }

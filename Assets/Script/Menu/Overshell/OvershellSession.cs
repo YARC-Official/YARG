@@ -559,10 +559,7 @@ namespace YARG.Menu.Overshell
 
         public void QueueMirroredDevice(InputDevice device)
         {
-            if (!_mirroredDevices.Contains(device))
-            {
-                _mirroredDevices.Add(device);
-            }
+            _mirroredDevices.Add(device);
         }
 
         public void ProcessQueuedDevices()
@@ -577,10 +574,17 @@ namespace YARG.Menu.Overshell
             foreach (var device in _mirroredDevices)
             {
                 _pendingJoins.Remove(device);
-                if (TryDropMirroredDevice(device))
+
+                var player = PlayerContainer.GetControllerUser(device);
+                var card = player == null ? null : FindCard(player);
+                if (card == null || card.Player.DeviceInfo.Controllers.Count > 1)
                 {
-                    anyDropped = true;
+                    continue;
                 }
+
+                _joiner.DiscardMirroredPlayer(card);
+                Unseat(card);
+                anyDropped = true;
             }
 
             _mirroredDevices.Clear();
@@ -955,21 +959,6 @@ namespace YARG.Menu.Overshell
             Unseat(card);
             SyncSeating(SeatingChange.Left);
             return false;
-        }
-
-        private bool TryDropMirroredDevice(InputDevice device)
-        {
-            var player = PlayerContainer.GetControllerUser(device);
-            var card = player == null ? null : FindCard(player);
-            bool playerHasOtherControllers = card != null && card.Player.DeviceInfo.Controllers.Count > 1;
-            if (card == null || playerHasOtherControllers)
-            {
-                return false;
-            }
-
-            _joiner.DiscardMirroredPlayer(card);
-            Unseat(card);
-            return true;
         }
 
         private void VacateCard(CardModel card)

@@ -28,15 +28,55 @@ namespace YARG.Input
 
         private sealed class DeviceState
         {
-            public readonly ButtonControl[] Buttons;
-            public bool IsHeld;
-            public int EdgeCount;
-            public double LastEdgeTime;
-            public double LastPressTime = double.NegativeInfinity;
+            private readonly ButtonControl[] _buttons;
 
-            public DeviceState(ButtonControl[] buttons)
+            public bool IsHeld { get; private set; }
+            public int EdgeCount { get; private set; }
+            public double LastEdgeTime { get; private set; }
+            public double LastPressTime { get; private set; } = double.NegativeInfinity;
+
+            public DeviceState(InputDevice device)
             {
-                Buttons = buttons;
+                _buttons = device.allControls
+                    .OfType<ButtonControl>()
+                    .Where(button => !button.synthetic && !button.noisy)
+                    .ToArray();
+            }
+
+            public bool TryAddEdge(InputEventPtr eventPtr, double time)
+            {
+                bool isAnyHeld = false;
+                bool anyWentDown = false;
+                foreach (var button in _buttons)
+                {
+                    bool wasPressed = button.isPressed;
+                    bool isPressed = button.ReadValueFromEvent(eventPtr, out float value)
+                        ? button.IsValueConsideredPressed(value)
+                        : wasPressed;
+                    isAnyHeld |= isPressed;
+                    anyWentDown |= isPressed && !wasPressed;
+                }
+
+                if (anyWentDown)
+                {
+                    LastPressTime = time;
+                }
+
+                if (isAnyHeld == IsHeld)
+                {
+                    return false;
+                }
+
+                IsHeld = isAnyHeld;
+                EdgeCount++;
+                LastEdgeTime = time;
+                return true;
+            }
+
+            public bool SharesLatestEdge(DeviceState other)
+            {
+                return other.EdgeCount > 0 && other.IsHeld == IsHeld &&
+                    Math.Abs(LastEdgeTime - other.LastEdgeTime) <= MIRROR_WINDOW_SECONDS;
             }
         }
 
@@ -58,18 +98,6 @@ namespace YARG.Input
             public override int GetHashCode() => HashCode.Combine(Lower.deviceId, Upper.deviceId);
         }
 
-        private readonly struct ButtonScan
-        {
-            public readonly bool IsAnyHeld;
-            public readonly bool AnyWentDown;
-
-            public ButtonScan(bool isAnyHeld, bool anyWentDown)
-            {
-                IsAnyHeld = isAnyHeld;
-                AnyWentDown = anyWentDown;
-            }
-        }
-
         private sealed class Streak
         {
             public int LowerEdgeCount;
@@ -82,19 +110,25 @@ namespace YARG.Input
         private readonly HashSet<InputDevice> _copies = new();
         private readonly Predicate<InputDevice> _isClaimed;
         private readonly Predicate<InputDevice> _hasBoundProfile;
+        private readonly Action<InputDevice> _onCopyFound;
 
-        public event Action<InputDevice> CopyFound;
-
-        public MirroredDeviceDetector(Predicate<InputDevice> isClaimed, Predicate<InputDevice> hasBoundProfile)
+        public MirroredDeviceDetector(
+            Predicate<InputDevice> isClaimed,
+            Predicate<InputDevice> hasBoundProfile,
+            Action<InputDevice> onCopyFound)
         {
             _isClaimed = isClaimed;
             _hasBoundProfile = hasBoundProfile;
+            _onCopyFound = onCopyFound;
         }
 
-        public bool IsCopy(InputDevice device) => _copies.Contains(device);
-
-        public bool IsLikelyCopyPress(InputDevice device, double time)
+        public bool ShouldIgnorePress(InputDevice device, double time)
         {
+            if (_copies.Contains(device))
+            {
+                return true;
+            }
+
             foreach (var other in _devices)
             {
                 if (other.Key == device || Math.Abs(time - other.Value.LastPressTime) > SIMULTANEOUS_PRESS_SECONDS)
@@ -118,26 +152,20 @@ namespace YARG.Input
                 return;
             }
 
-            var state = GetState(device);
-            var scan = ScanButtons(state.Buttons, eventPtr);
-            if (scan.AnyWentDown)
+            if (!_devices.TryGetValue(device, out var state))
             {
-                state.LastPressTime = time;
+                state = new DeviceState(device);
+                _devices.Add(device, state);
             }
 
-            bool isHeld = scan.IsAnyHeld;
-            if (isHeld == state.IsHeld)
+            if (!state.TryAddEdge(eventPtr, time))
             {
                 return;
             }
 
-            state.IsHeld = isHeld;
-            state.EdgeCount++;
-            state.LastEdgeTime = time;
-
             foreach (var other in _devices)
             {
-                if (other.Key != device && IsSameEdge(state, other.Value))
+                if (other.Key != device && state.SharesLatestEdge(other.Value))
                 {
                     RecordMatch(later: device, earlier: other.Key);
                 }
@@ -153,17 +181,6 @@ namespace YARG.Input
             {
                 _streaks.Remove(pair);
             }
-        }
-
-        private DeviceState GetState(InputDevice device)
-        {
-            if (!_devices.TryGetValue(device, out var state))
-            {
-                state = new DeviceState(FindPhysicalButtons(device));
-                _devices.Add(device, state);
-            }
-
-            return state;
         }
 
         private void RecordMatch(InputDevice later, InputDevice earlier)
@@ -200,7 +217,7 @@ namespace YARG.Input
             }
 
             _copies.Add(copy);
-            CopyFound?.Invoke(copy);
+            _onCopyFound(copy);
         }
 
         private InputDevice ChooseCopy(InputDevice later, InputDevice earlier)
@@ -218,43 +235,6 @@ namespace YARG.Input
             }
 
             return later;
-        }
-
-        private static bool IsSameEdge(DeviceState state, DeviceState other)
-        {
-            return other.EdgeCount > 0 && other.IsHeld == state.IsHeld &&
-                Math.Abs(state.LastEdgeTime - other.LastEdgeTime) <= MIRROR_WINDOW_SECONDS;
-        }
-
-        private static ButtonScan ScanButtons(ButtonControl[] buttons, InputEventPtr eventPtr)
-        {
-            bool isAnyHeld = false;
-            bool anyWentDown = false;
-            foreach (var button in buttons)
-            {
-                bool wasPressed = button.isPressed;
-                bool isPressed = button.ReadValueFromEvent(eventPtr, out float value)
-                    ? button.IsValueConsideredPressed(value)
-                    : wasPressed;
-                isAnyHeld |= isPressed;
-                anyWentDown |= isPressed && !wasPressed;
-            }
-
-            return new ButtonScan(isAnyHeld, anyWentDown);
-        }
-
-        private static ButtonControl[] FindPhysicalButtons(InputDevice device)
-        {
-            var buttons = new List<ButtonControl>();
-            foreach (var control in device.allControls)
-            {
-                if (control is ButtonControl button && !button.synthetic && !button.noisy)
-                {
-                    buttons.Add(button);
-                }
-            }
-
-            return buttons.ToArray();
         }
     }
 }
