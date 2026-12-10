@@ -69,7 +69,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _session.StartPendingJoins();
+            _session.ProcessQueuedDevices();
             _session.TickMicrophones();
             _strip.TickMicrophones();
         }
@@ -142,6 +142,7 @@ namespace YARG.Menu.Overshell
         private void Subscribe()
         {
             InputManager.AddUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
+            InputManager.MirroredDeviceFound += _session.QueueMirroredDevice;
             PlayerContainer.PlayerAdded += _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _session.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged += _session.OnConnectedMicrophonesChanged;
@@ -155,6 +156,7 @@ namespace YARG.Menu.Overshell
         private void Unsubscribe()
         {
             InputManager.RemoveUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
+            InputManager.MirroredDeviceFound -= _session.QueueMirroredDevice;
             PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged -= _session.OnConnectedMicrophonesChanged;

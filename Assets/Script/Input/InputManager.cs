@@ -29,6 +29,7 @@ namespace YARG.Input
 
         public static event Action<InputDevice> DeviceAdded;
         public static event Action<InputDevice> DeviceRemoved;
+        public static event Action<InputDevice> MirroredDeviceFound;
 
         public static event MenuInputEvent MenuInput;
 
@@ -61,6 +62,8 @@ namespace YARG.Input
 
         private static HashSet<InputDevice> _registeredDevices = new();
 
+        private static readonly MirroredDeviceDetector _mirrorDetector = new(_registeredDevices.Contains);
+
         private static DefaultKeyboardMenuBindings _defaultKeyboardMenuBindings;
 
         // We do this song and dance of tracking focus changes manually rather than setting
@@ -78,6 +81,7 @@ namespace YARG.Input
             InputSystem.pollingFrequency = SettingsManager.Settings.InputPollingFrequency.Value;
 
             InputSystem.onEvent += OnEvent;
+            _mirrorDetector.CopyFound += OnMirroredDeviceFound;
 
             InputSystem.onBeforeUpdate += OnBeforeUpdate;
             InputSystem.onAfterUpdate += OnAfterUpdate;
@@ -118,6 +122,7 @@ namespace YARG.Input
             _defaultKeyboardMenuBindings = null;
 
             InputSystem.onEvent -= OnEvent;
+            _mirrorDetector.CopyFound -= OnMirroredDeviceFound;
 
             InputSystem.onBeforeUpdate -= OnBeforeUpdate;
             InputSystem.onAfterUpdate -= OnAfterUpdate;
@@ -300,7 +305,9 @@ namespace YARG.Input
                 return;
             }
 
-            if (!_registeredDevices.Contains(device))
+            _mirrorDetector.Observe(eventPtr, device, inputTime);
+
+            if (!_registeredDevices.Contains(device) && !_mirrorDetector.IsCopy(device))
             {
                 bool buttonPressed = false;
                 foreach (var control in eventPtr.EnumerateChangedControls())
@@ -349,6 +356,12 @@ namespace YARG.Input
 #endif
         }
 
+        private static void OnMirroredDeviceFound(InputDevice device)
+        {
+            YargLogger.LogFormatInfo("Ignoring {0}, which copies the input of another device", device.displayName);
+            MirroredDeviceFound?.Invoke(device);
+        }
+
         private static void OnFocusChange(bool focused)
         {
             _gameFocused = focused;
@@ -357,6 +370,11 @@ namespace YARG.Input
 
         private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
+            if (change == InputDeviceChange.Removed)
+            {
+                _mirrorDetector.Forget(device);
+            }
+
             if (SuppressDeviceToasts)
             {
                 return;

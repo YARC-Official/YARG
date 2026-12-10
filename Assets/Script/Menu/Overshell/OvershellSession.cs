@@ -65,6 +65,7 @@ namespace YARG.Menu.Overshell
         private readonly OvershellMicrophones _microphones;
         private readonly List<CardModel> _seats = new();
         private readonly List<InputDevice> _pendingJoins = new();
+        private readonly List<InputDevice> _mirroredDevices = new();
         private readonly List<Instrument> _instruments = new();
 
         private SessionMode _mode;
@@ -556,7 +557,40 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void StartPendingJoins()
+        public void QueueMirroredDevice(InputDevice device)
+        {
+            if (!_mirroredDevices.Contains(device))
+            {
+                _mirroredDevices.Add(device);
+            }
+        }
+
+        public void ProcessQueuedDevices()
+        {
+            DropMirroredDevices();
+            StartPendingJoins();
+        }
+
+        private void DropMirroredDevices()
+        {
+            bool anyDropped = false;
+            foreach (var device in _mirroredDevices)
+            {
+                _pendingJoins.Remove(device);
+                if (TryDropMirroredDevice(device))
+                {
+                    anyDropped = true;
+                }
+            }
+
+            _mirroredDevices.Clear();
+            if (anyDropped)
+            {
+                SyncSeating(SeatingChange.Left);
+            }
+        }
+
+        private void StartPendingJoins()
         {
             bool anyJoined = false;
             foreach (var device in _pendingJoins)
@@ -921,6 +955,21 @@ namespace YARG.Menu.Overshell
             Unseat(card);
             SyncSeating(SeatingChange.Left);
             return false;
+        }
+
+        private bool TryDropMirroredDevice(InputDevice device)
+        {
+            var player = PlayerContainer.GetControllerUser(device);
+            var card = player == null ? null : FindCard(player);
+            bool playerHasOtherControllers = card != null && card.Player.DeviceInfo.Controllers.Count > 1;
+            if (card == null || playerHasOtherControllers)
+            {
+                return false;
+            }
+
+            _joiner.DiscardMirroredPlayer(card);
+            Unseat(card);
+            return true;
         }
 
         private void VacateCard(CardModel card)

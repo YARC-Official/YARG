@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine.InputSystem;
 using YARG.Core;
@@ -30,6 +31,8 @@ namespace YARG.Menu.Overshell
             GameMode.ProGuitar,
             GameMode.Vocals,
         };
+
+        private readonly HashSet<YargProfile> _createdProfiles = new();
 
         public bool IsSuppressingPlayerEvents { get; private set; }
 
@@ -93,7 +96,18 @@ namespace YARG.Menu.Overshell
             DisposePlayer(card.Player);
             if (card.Join.CreatedProfile != null)
             {
-                PlayerContainer.RemoveProfile(card.Join.CreatedProfile);
+                RemoveCreatedProfile(card.Join.CreatedProfile);
+            }
+        }
+
+        public void DiscardMirroredPlayer(CardModel card)
+        {
+            var profile = card.Player.Profile;
+            DisposePlayer(card.Player);
+            if (_createdProfiles.Contains(profile))
+            {
+                RemoveCreatedProfile(profile);
+                PlayerContainer.SaveProfiles();
             }
         }
 
@@ -124,7 +138,7 @@ namespace YARG.Menu.Overshell
             {
                 if (join.CreatedProfile != null)
                 {
-                    PlayerContainer.RemoveProfile(join.CreatedProfile);
+                    RemoveCreatedProfile(join.CreatedProfile);
                 }
 
                 return null;
@@ -164,7 +178,13 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static YargProfile CreateNewProfile(InputDevice device)
+        private void RemoveCreatedProfile(YargProfile profile)
+        {
+            _createdProfiles.Remove(profile);
+            PlayerContainer.RemoveProfile(profile);
+        }
+
+        private YargProfile CreateNewProfile(InputDevice device)
         {
             var mode = GameMode.FiveFretGuitar;
             if (device != null)
@@ -193,6 +213,7 @@ namespace YARG.Menu.Overshell
             }
 
             PlayerContainer.AddProfile(profile);
+            _createdProfiles.Add(profile);
             return profile;
         }
     }
