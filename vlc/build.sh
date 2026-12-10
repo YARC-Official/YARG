@@ -411,6 +411,15 @@ cp "$VLC_UNITY_DIR/Assets/VLCUnity/VLCUnity.asmdef" "$ROOT/Assets/VLCUnity/"
 cp "$VLC_UNITY_DIR/Assets/VLCUnity/VLCUnity.asmdef.meta" "$ROOT/Assets/VLCUnity/"
 cp "$VLC_UNITY_DIR/Assets/VLCUnity/Internal.meta" "$ROOT/Assets/VLCUnity/"
 
+# Re-apply YARG's patches onto the imported sources. Patches are against the
+# imported tree (Assets/VLCUnity/...), not the gitignored checkout.
+if compgen -G "$VLC_DIR/patches/*.patch" > /dev/null; then
+    log "Applying vlc/patches"
+    for patch in "$VLC_DIR"/patches/*.patch; do
+        git -C "$ROOT" apply --whitespace=nowarn "$patch"
+    done
+fi
+
 rm -rf "$OUT"
 
 # ---------------------------------------------------------------------------
@@ -438,7 +447,7 @@ rm -rf "$OUT"
 } > "$PROVENANCE"
 
 cd "$ROOT"
-git add Assets/VLCUnity Assets/Plugins/vlc vlc/BUILT_WITH vlc/build.sh vlc/BUILDING.md
+git add Assets/VLCUnity Assets/Plugins/vlc vlc/BUILT_WITH vlc/build.sh vlc/BUILDING.md vlc/patches
 
 if $NO_COMMIT; then
     log "--no-commit: changes staged, not committed"
