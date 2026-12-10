@@ -173,12 +173,16 @@ Everything above is automated by `vlc/build.sh`, which:
    `vlc/sdk/` as needed.
 3. Copies the binaries to `Assets/Plugins/vlc/` and mirrors
    `vlc-unity/Assets/VLCUnity/Internal` (+ asmdef) into `Assets/VLCUnity/`
-   unchanged. YARG changes belong in YARG code (`VlcLibraryLoader`,
-   `YargVideoPlayer`), never in the imported files.
-4. Writes the used commits to `vlc/BUILT_WITH` (including
+4. Re-applies `vlc/patches/*.patch` onto the imported C# sources. The only
+   patch makes `OnLoad` and `TrialNotice` tolerate a native plugin that can't
+   load at startup (it links libvlc, so it can't load until a libVLC 4 is
+   found, or ever if there is none) instead of logging uncaught exceptions.
+   Every other YARG change belongs in YARG code (`VlcLibraryLoader`,
+   `YargVideoPlayer`), not in the imported files.
+5. Writes the used commits to `vlc/BUILT_WITH` (including
    `libvlc-macos-sdk=` / `libvlc-win64-sdk=` / `libvlc-linux-snap=` when
    those plugins were built)
-5. Stages and commits everything as `Updating vlc assets`, with the exact
+6. Stages and commits everything as `Updating vlc assets`, with the exact
    hashes and a changelog against the previously built commits
    (obtained by comparing against `vlc/BUILT_WITH`)
 
@@ -201,30 +205,22 @@ library path).
 
 ## Testing in the macOS Editor
 
-libVLC isn't shipped, so the Editor plays VLC video only from a local copy of
-the pinned macOS SDK (`vlc/sdk/macos-arm64` after `vlc/build.sh`, or the
-nightly's `vlc-macos-sdk-*` download). `.gitignore` keeps these copies out of
-commits.
+libVLC isn't shipped. Set *VLC / libVLC Path* in YARG's settings to a VLC 4
+nightly `VLC.app` or a libVLC SDK root (e.g. `vlc/sdk/macos-arm64` after
+`vlc/build.sh`), then restart the Editor: native libraries stay loaded across
+Play sessions.
 
-```sh
-SDK=vlc/sdk/macos-arm64
-cp -L "$SDK"/lib/libvlc.dylib "$SDK"/lib/libvlccore.dylib Assets/Plugins/vlc/Mac/
-mkdir -p Assets/VLCUnity/Plugins/macOS/ARM64/vlc
-cp -R "$SDK"/lib/vlc/plugins Assets/VLCUnity/Plugins/macOS/ARM64/vlc/
-./vlc/unquarantine.sh
-```
-
-In the Inspector, both dylibs must be enabled for the Editor (OS: OSX) and
-macOS. Without the modules folder, libVLC finds no demuxer or decoder and YARG
-falls back to Unity's player. Restart the Editor after changing any of these
-files: native libraries stay loaded across Play sessions.
+Don't copy `libvlc.dylib` or `libvlccore.dylib` into `Assets/Plugins/vlc/Mac/`.
+The plugin finds copies there before the configured ones, and mixing the two
+keeps libVLC from loading.
 
 ## Running a Linux standalone build on a libVLC 4 nightly
 
-libVLC isn't shipped, and the game has no setting for where it lives. A Linux
-standalone build finds it through `LD_LIBRARY_PATH`, and finds the VLC plugins
-at `<Product>_Data/Plugins/vlc/plugins`: vlc-unity's `OnLoad` sets
-`VLC_PLUGIN_PATH` to that folder on every launch.
+libVLC isn't shipped. Set *VLC / libVLC Path* in YARG's settings to the nightly's
+`lib/` folder. A standalone build then relaunches itself with that folder, and
+the bundled libraries the system lacks, on `LD_LIBRARY_PATH`
+(`VlcLibraryLoader`). The folder needs an unversioned `libvlc.so`. The steps
+below do the same by hand, without the setting.
 
 VideoLAN's only Linux nightly is a snap. Extract it with `unsquashfs` (no
 snapd needed) and keep its `usr/lib` as the nightly's `lib/` folder.
@@ -263,9 +259,6 @@ NIGHTLY=~/vlc_libs/vlc_2026_12_07/lib
 DATA=build/test_Data
 
 ls "$DATA"/Plugins/libvlc* 2>/dev/null  # must print nothing
-# vlc-unity's OnLoad points VLC_PLUGIN_PATH at <Data>/Plugins/vlc/plugins.
-ln -sfn "$NIGHTLY/vlc" "$DATA/Plugins/vlc"
-
 # A gap folder: the bundled libraries the system lacks, never the graphics stack.
 GAP=~/.cache/yarg-vlc-gap
 rm -rf "$GAP"; mkdir -p "$GAP"
