@@ -14,15 +14,15 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// A device that might be the original of a <see cref="CopyCheck"/>'s device, and how many of the checked device's
-    /// presses it did not press along with.
+    /// A device that a <see cref="CopyCheck"/>'s device might be copying, and how many of the checked device's presses
+    /// it was not part of.
     /// </summary>
-    internal sealed class CopyCandidate
+    internal sealed class SuspectedOriginal
     {
         public readonly InputDevice Device;
         public int Misses;
 
-        public CopyCandidate(InputDevice device, int misses)
+        public SuspectedOriginal(InputDevice device, int misses)
         {
             Device = device;
             Misses = misses;
@@ -30,24 +30,24 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// A joining device whose join press landed at the same moment as other devices' presses, waiting for more presses
-    /// to show whether it is a separate player or a copy of one of them.
+    /// A joining device whose join press landed at the same moment as other devices' presses. Its slot shows
+    /// "Detecting" until its next presses show whether it copies one of those devices.
     /// </summary>
     internal sealed class CopyCheck
     {
         public readonly InputDevice Device;
         public readonly double JoinPressTime;
         public readonly bool HasBoundProfile;
-        public readonly List<CopyCandidate> Candidates;
+        public readonly List<SuspectedOriginal> Suspects;
         public double LastCountedPress;
         public int Presses;
 
-        public CopyCheck(InputDevice device, double joinPressTime, bool hasBoundProfile, List<CopyCandidate> candidates)
+        public CopyCheck(InputDevice device, double joinPressTime, bool hasBoundProfile, List<SuspectedOriginal> suspects)
         {
             Device = device;
             JoinPressTime = joinPressTime;
             HasBoundProfile = hasBoundProfile;
-            Candidates = candidates;
+            Suspects = suspects;
             LastCountedPress = joinPressTime;
         }
 
@@ -69,25 +69,34 @@ namespace YARG.Menu.Overshell
 
     /// <summary>
     /// Tells a second player apart from a copy of a controller, such as the Steam Virtual Gamepad or one controller
-    /// listed several times, from when buttons are pressed. A copy never presses on its own: every press lands at the
-    /// same moment as a press of the device it copies, though the original may press buttons the copy leaves out.
-    /// A device found to be a copy opens no slot while it keeps pressing along with its original, and is checked
-    /// again if it ever presses on its own.
+    /// listed several times. A copy never presses on its own: every press lands at the same moment as a press of the
+    /// device it copies, though the original may press buttons the copy leaves out.
+    ///
+    /// When a device joins at the same moment other devices press, those devices become its suspected originals.
+    /// Each later press of the joining device counts a miss against every suspect that did not press at the same
+    /// moment, and two misses clear a suspect. After six presses, a suspect that is still not cleared is the original
+    /// and the joining device is a copy. If every suspect is cleared first, it is a separate player.
+    ///
+    /// When two joining devices suspect each other, only the one that outranks the other (bound profile first, then
+    /// earliest join press) can be the original, so one of them ends up the copy and the other keeps its slot.
+    ///
+    /// A copy is remembered with its original, and opens no slot while it keeps pressing along with it. If it ever
+    /// presses on its own, it is checked again, starting with one miss against its original for that press.
     /// MIDI devices are left out, since a port's "All Channels" device repeats each channel on purpose.
     /// </summary>
     internal sealed class CopiedDeviceDetector
     {
         private const double SAME_MOMENT_SECONDS = 0.01;
         private const int PRESSES_TO_PROVE_COPY = 6;
-        private const int MISSES_TO_PROVE_SEPARATE = 2;
+        private const int MISSES_TO_CLEAR_SUSPECT = 2;
         private const int REMEMBERED_PRESSES = 32;
 
         private readonly Dictionary<InputDevice, List<double>> _pressTimes = new();
-        private readonly Dictionary<InputDevice, InputDevice> _originals = new();
+        private readonly Dictionary<InputDevice, InputDevice> _originalOf = new();
 
         public void RecordPress(InputDevice device, double time)
         {
-            if (!IsCheckable(device))
+            if (device is MidiDevice or Keyboard or Pointer)
             {
                 return;
             }
@@ -106,7 +115,7 @@ namespace YARG.Menu.Overshell
             times.Add(time);
         }
 
-        public bool HasUnsettledPress(List<InputDevice> devices, double now)
+        public bool AnyPressedJustNow(List<InputDevice> devices, double now)
         {
             foreach (var device in devices)
             {
@@ -119,11 +128,11 @@ namespace YARG.Menu.Overshell
             return false;
         }
 
-        public bool IsKnownCopyPress(InputDevice device)
+        public bool IsPressingWithOriginal(InputDevice device)
         {
-            return _originals.TryGetValue(device, out var original) &&
+            return _originalOf.TryGetValue(device, out var original) &&
                 TryGetLastPress(device, out double pressTime) &&
-                PressedNear(original, pressTime);
+                PressedAt(original, pressTime);
         }
 
         public CopyCheck StartCheck(InputDevice device)
@@ -133,18 +142,21 @@ namespace YARG.Menu.Overshell
                 return null;
             }
 
-            _originals.TryGetValue(device, out var knownOriginal);
-            var candidates = new List<CopyCandidate>();
+            var suspects = new List<SuspectedOriginal>();
             foreach (var other in _pressTimes.Keys)
             {
-                bool pressedTogether = PressedNear(other, joinPressTime);
-                if (other != device && (pressedTogether || other == knownOriginal))
+                if (other != device && PressedAt(other, joinPressTime))
                 {
-                    candidates.Add(new CopyCandidate(other, misses: pressedTogether ? 0 : 1));
+                    suspects.Add(new SuspectedOriginal(other, misses: 0));
                 }
             }
 
-            if (candidates.Count == 0)
+            if (_originalOf.TryGetValue(device, out var knownOriginal) && !PressedAt(knownOriginal, joinPressTime))
+            {
+                suspects.Add(new SuspectedOriginal(knownOriginal, misses: 1));
+            }
+
+            if (suspects.Count == 0)
             {
                 return null;
             }
@@ -153,41 +165,32 @@ namespace YARG.Menu.Overshell
                 device: device,
                 joinPressTime: joinPressTime,
                 hasBoundProfile: PlayerContainer.GetProfileForDevice(device) != null,
-                candidates: candidates);
+                suspects: suspects);
         }
 
         public CopyVerdict Judge(CopyCheck check, List<CopyCheck> openChecks, double now)
         {
-            CountNewPresses(check, settledBefore: now - SAME_MOMENT_SECONDS);
+            CountSettledPresses(check, now);
 
-            bool undecided = false;
-            foreach (var candidate in check.Candidates)
+            var original = FindUnclearedSuspect(check, openChecks);
+            if (original == null)
             {
-                if (candidate.Misses >= MISSES_TO_PROVE_SEPARATE || !CanBeOriginal(candidate.Device, check, openChecks))
-                {
-                    continue;
-                }
-
-                if (check.Presses >= PRESSES_TO_PROVE_COPY)
-                {
-                    _originals[check.Device] = candidate.Device;
-                    return CopyVerdict.Copy;
-                }
-
-                undecided = true;
+                _originalOf.Remove(check.Device);
+                return CopyVerdict.Separate;
             }
 
-            if (undecided)
+            if (check.Presses < PRESSES_TO_PROVE_COPY)
             {
                 return CopyVerdict.Undecided;
             }
 
-            _originals.Remove(check.Device);
-            return CopyVerdict.Separate;
+            _originalOf[check.Device] = original;
+            return CopyVerdict.Copy;
         }
 
-        private void CountNewPresses(CopyCheck check, double settledBefore)
+        private void CountSettledPresses(CopyCheck check, double now)
         {
+            double settledBefore = now - SAME_MOMENT_SECONDS;
             foreach (double pressTime in _pressTimes[check.Device])
             {
                 if (pressTime <= check.LastCountedPress || pressTime > settledBefore)
@@ -197,19 +200,32 @@ namespace YARG.Menu.Overshell
 
                 check.LastCountedPress = pressTime;
                 check.Presses++;
-                foreach (var candidate in check.Candidates)
+                foreach (var suspect in check.Suspects)
                 {
-                    if (!PressedNear(candidate.Device, pressTime))
+                    if (!PressedAt(suspect.Device, pressTime))
                     {
-                        candidate.Misses++;
+                        suspect.Misses++;
                     }
                 }
             }
         }
 
+        private InputDevice FindUnclearedSuspect(CopyCheck check, List<CopyCheck> openChecks)
+        {
+            foreach (var suspect in check.Suspects)
+            {
+                if (suspect.Misses < MISSES_TO_CLEAR_SUSPECT && CanBeOriginal(suspect.Device, check, openChecks))
+                {
+                    return suspect.Device;
+                }
+            }
+
+            return null;
+        }
+
         private bool CanBeOriginal(InputDevice device, CopyCheck check, List<CopyCheck> openChecks)
         {
-            if (_originals.ContainsKey(device))
+            if (_originalOf.ContainsKey(device))
             {
                 return false;
             }
@@ -225,7 +241,7 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        private bool PressedNear(InputDevice device, double time)
+        private bool PressedAt(InputDevice device, double time)
         {
             if (!_pressTimes.TryGetValue(device, out var times))
             {
@@ -253,11 +269,6 @@ namespace YARG.Menu.Overshell
 
             pressTime = 0;
             return false;
-        }
-
-        private static bool IsCheckable(InputDevice device)
-        {
-            return device is not (MidiDevice or Keyboard or Pointer);
         }
     }
 }

@@ -81,7 +81,7 @@ namespace YARG.Menu.Overshell
             }
 
             _session.StartPendingJoins();
-            _session.JudgeCopyChecks();
+            _session.ResolveDetectingCards();
             _session.TickMicrophones();
             _strip.TickMicrophones();
         }

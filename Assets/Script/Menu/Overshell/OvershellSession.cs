@@ -564,7 +564,7 @@ namespace YARG.Menu.Overshell
 
         public void StartPendingJoins()
         {
-            if (_copies.HasUnsettledPress(_pendingJoins, InputManager.CurrentInputTime))
+            if (_copies.AnyPressedJustNow(_pendingJoins, InputManager.CurrentInputTime))
             {
                 return;
             }
@@ -577,7 +577,7 @@ namespace YARG.Menu.Overshell
                     break;
                 }
 
-                if (PlayerContainer.IsControllerTaken(device) || _copies.IsKnownCopyPress(device))
+                if (PlayerContainer.IsControllerTaken(device) || _copies.IsPressingWithOriginal(device))
                 {
                     continue;
                 }
@@ -603,7 +603,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void JudgeCopyChecks()
+        public void ResolveDetectingCards()
         {
             if (!_seats.Exists(seat => seat?.CopyCheck != null))
             {
@@ -625,14 +625,12 @@ namespace YARG.Menu.Overshell
                 openChecks.Remove(card.CopyCheck);
                 if (verdict == CopyVerdict.Copy)
                 {
-                    _joiner.CancelJoin(card);
-                    Unseat(card);
+                    CloseCopy(card);
                     anyClosed = true;
                 }
                 else
                 {
-                    card.EndCopyCheck();
-                    CardChanged?.Invoke(card);
+                    FinishCopyCheck(card);
                 }
             }
 
@@ -640,6 +638,18 @@ namespace YARG.Menu.Overshell
             {
                 SyncSeating(SeatingChange.Left);
             }
+        }
+
+        private void CloseCopy(CardModel card)
+        {
+            _joiner.CancelJoin(card);
+            Unseat(card);
+        }
+
+        private void FinishCopyCheck(CardModel card)
+        {
+            card.EndCopyCheck();
+            CardChanged?.Invoke(card);
         }
 
         public void FocusCard(CardModel card)
