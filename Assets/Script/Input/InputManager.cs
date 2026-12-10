@@ -62,7 +62,10 @@ namespace YARG.Input
 
         private static HashSet<InputDevice> _registeredDevices = new();
 
-        private static readonly MirroredDeviceDetector _mirrorDetector = new(_registeredDevices.Contains);
+        private static readonly MirroredDeviceDetector _mirrorDetector = new(
+            isClaimed: _registeredDevices.Contains,
+            hasBoundProfile: HasBoundProfile
+        );
 
         private static DefaultKeyboardMenuBindings _defaultKeyboardMenuBindings;
 
@@ -320,7 +323,7 @@ namespace YARG.Input
                     }
                 }
 
-                if (buttonPressed)
+                if (buttonPressed && !_mirrorDetector.IsLikelyCopyPress(device, inputTime))
                 {
                     eventPtr.handled = _unclaimedDeviceHandlers.Count > 0
                         ? _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device)
@@ -354,6 +357,19 @@ namespace YARG.Input
             }
             _previousEventTimes[device] = eventPtr.time;
 #endif
+        }
+
+        private static bool HasBoundProfile(InputDevice device)
+        {
+            foreach (var profile in PlayerContainer.Profiles)
+            {
+                if (BindingsContainer.GetDeviceInfoForProfile(profile).MatchesController(device))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void OnMirroredDeviceFound(InputDevice device)

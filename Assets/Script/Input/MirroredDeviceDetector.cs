@@ -10,15 +10,19 @@ namespace YARG.Input
 {
     /// <summary>
     /// Spots devices that copy another device's input, such as the Steam Virtual Gamepad that mirrors a real
-    /// controller, or one instrument that the system lists several times. Two devices count as copies once their
-    /// buttons go down and back up together, within a few milliseconds, several times in a row; two people pressing
-    /// at once never stay in step that long. The device that reacted later is the copy, unless a player owns it and
-    /// not the other one. A device is never marked as a copy of a device that is already a copy, so one device of
-    /// every mirrored group always remains. MIDI devices are left out: a port's All Channels device repeats every
-    /// channel device on purpose, and <see cref="YARG.Helpers.MidiPortHelper"/> decides which of them can join.
+    /// controller, or one instrument that the system lists several times. A copy presses within a few milliseconds of
+    /// the device it copies, so a press that lands that close to another device's press is not trusted to join a
+    /// player, unless only this device has a profile bound to it; a person caught by this only has to press again.
+    /// Two devices are remembered as copies once their buttons go down and back up together, within a few
+    /// milliseconds, several times in a row; two people pressing at once never stay in step that long. Of the two,
+    /// the device with a bound profile is kept, then the one a player owns, then the one that reacted first. A device
+    /// is never marked as a copy of a device that is already a copy, so one device of every mirrored group always
+    /// remains. MIDI devices are left out: a port's All Channels device repeats every channel device on purpose, and
+    /// <see cref="YARG.Helpers.MidiPortHelper"/> decides which of them can join.
     /// </summary>
     internal sealed class MirroredDeviceDetector
     {
+        private const double SIMULTANEOUS_PRESS_SECONDS = 0.01;
         private const double MIRROR_WINDOW_SECONDS = 0.05;
         private const int MATCHING_EDGES_TO_CONFIRM = 6;
 
@@ -28,6 +32,7 @@ namespace YARG.Input
             public bool IsHeld;
             public int EdgeCount;
             public double LastEdgeTime;
+            public double LastPressTime = double.NegativeInfinity;
 
             public DeviceState(ButtonControl[] buttons)
             {
@@ -53,6 +58,18 @@ namespace YARG.Input
             public override int GetHashCode() => HashCode.Combine(Lower.deviceId, Upper.deviceId);
         }
 
+        private readonly struct ButtonScan
+        {
+            public readonly bool IsAnyHeld;
+            public readonly bool AnyWentDown;
+
+            public ButtonScan(bool isAnyHeld, bool anyWentDown)
+            {
+                IsAnyHeld = isAnyHeld;
+                AnyWentDown = anyWentDown;
+            }
+        }
+
         private sealed class Streak
         {
             public int LowerEdgeCount;
@@ -64,15 +81,35 @@ namespace YARG.Input
         private readonly Dictionary<DevicePair, Streak> _streaks = new();
         private readonly HashSet<InputDevice> _copies = new();
         private readonly Predicate<InputDevice> _isClaimed;
+        private readonly Predicate<InputDevice> _hasBoundProfile;
 
         public event Action<InputDevice> CopyFound;
 
-        public MirroredDeviceDetector(Predicate<InputDevice> isClaimed)
+        public MirroredDeviceDetector(Predicate<InputDevice> isClaimed, Predicate<InputDevice> hasBoundProfile)
         {
             _isClaimed = isClaimed;
+            _hasBoundProfile = hasBoundProfile;
         }
 
         public bool IsCopy(InputDevice device) => _copies.Contains(device);
+
+        public bool IsLikelyCopyPress(InputDevice device, double time)
+        {
+            foreach (var other in _devices)
+            {
+                if (other.Key == device || Math.Abs(time - other.Value.LastPressTime) > SIMULTANEOUS_PRESS_SECONDS)
+                {
+                    continue;
+                }
+
+                if (_hasBoundProfile(other.Key) || !_hasBoundProfile(device))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public void Observe(InputEventPtr eventPtr, InputDevice device, double time)
         {
@@ -82,7 +119,13 @@ namespace YARG.Input
             }
 
             var state = GetState(device);
-            bool isHeld = IsAnyButtonHeld(state.Buttons, eventPtr);
+            var scan = ScanButtons(state.Buttons, eventPtr);
+            if (scan.AnyWentDown)
+            {
+                state.LastPressTime = time;
+            }
+
+            bool isHeld = scan.IsAnyHeld;
             if (isHeld == state.IsHeld)
             {
                 return;
@@ -149,7 +192,7 @@ namespace YARG.Input
 
         private void MarkCopy(InputDevice later, InputDevice earlier)
         {
-            var copy = _isClaimed(later) && !_isClaimed(earlier) ? earlier : later;
+            var copy = ChooseCopy(later, earlier);
             var original = copy == later ? earlier : later;
             if (_copies.Contains(copy) || _copies.Contains(original))
             {
@@ -160,26 +203,44 @@ namespace YARG.Input
             CopyFound?.Invoke(copy);
         }
 
+        private InputDevice ChooseCopy(InputDevice later, InputDevice earlier)
+        {
+            bool laterIsBound = _hasBoundProfile(later);
+            if (laterIsBound != _hasBoundProfile(earlier))
+            {
+                return laterIsBound ? earlier : later;
+            }
+
+            bool laterIsClaimed = _isClaimed(later);
+            if (laterIsClaimed != _isClaimed(earlier))
+            {
+                return laterIsClaimed ? earlier : later;
+            }
+
+            return later;
+        }
+
         private static bool IsSameEdge(DeviceState state, DeviceState other)
         {
             return other.EdgeCount > 0 && other.IsHeld == state.IsHeld &&
                 Math.Abs(state.LastEdgeTime - other.LastEdgeTime) <= MIRROR_WINDOW_SECONDS;
         }
 
-        private static bool IsAnyButtonHeld(ButtonControl[] buttons, InputEventPtr eventPtr)
+        private static ButtonScan ScanButtons(ButtonControl[] buttons, InputEventPtr eventPtr)
         {
+            bool isAnyHeld = false;
+            bool anyWentDown = false;
             foreach (var button in buttons)
             {
+                bool wasPressed = button.isPressed;
                 bool isPressed = button.ReadValueFromEvent(eventPtr, out float value)
                     ? button.IsValueConsideredPressed(value)
-                    : button.isPressed;
-                if (isPressed)
-                {
-                    return true;
-                }
+                    : wasPressed;
+                isAnyHeld |= isPressed;
+                anyWentDown |= isPressed && !wasPressed;
             }
 
-            return false;
+            return new ButtonScan(isAnyHeld, anyWentDown);
         }
 
         private static ButtonControl[] FindPhysicalButtons(InputDevice device)
