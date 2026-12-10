@@ -296,7 +296,6 @@ namespace YARG.Menu.Overshell
 
         private void ShiftToSeats(SeatingChange change, bool removedAnyCard, List<JoinSlot> newSlots)
         {
-            // Cards close a gap only once the leaving card has slid out, but make room for a joining card right away
             float shiftDelay = removedAnyCard || change == SeatingChange.Left ? SLIDE_SECONDS : 0f;
             float cardWidth = CardWidth;
             for (int i = 0; i < _session.Seats.Count; i++)
@@ -393,7 +392,6 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            // A sequence ignores its own SetDelay here, so the delay is the start time of each inserted tween
             var size = new Vector2(width, root.sizeDelta.y);
             DOTween.Sequence()
                 .SetTarget(root)

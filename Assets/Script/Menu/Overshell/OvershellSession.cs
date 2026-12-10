@@ -995,10 +995,6 @@ namespace YARG.Menu.Overshell
 
         private bool IsEmptySeat(int seatIndex) => seatIndex >= 0 && seatIndex < _seats.Count && _seats[seatIndex] == null;
 
-        /// <summary>
-        /// Whether the seat is the spare empty one kept open past the band's minimum, which the strip shows as a
-        /// small add tab instead of a full join slot.
-        /// </summary>
         public bool IsSpareSeat(int seatIndex) => _seats.Count > MIN_SEATS && IsEmptySeat(seatIndex);
 
         private CardModel NearestCard(int startIndex, int step)
