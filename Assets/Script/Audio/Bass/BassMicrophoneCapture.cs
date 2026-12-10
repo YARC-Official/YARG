@@ -159,14 +159,15 @@ namespace YARG.Audio.BASS
                     return capture;
                 }
 
+                var error = Bass.LastError;
                 if (ownsDevice)
                 {
                     FreeOwnedDevice(deviceId);
                 }
 
-                YargLogger.LogFormatError(
-                    "Failed to create recording for device [{0}] at any supported sample rate",
-                    deviceId);
+                string deviceName = Bass.RecordGetDeviceInfo(deviceId, out var info) ? info.Name : "unknown";
+                YargLogger.LogFormatError("Failed to create recording for device [{0}] ({1}): {2}",
+                    deviceId, deviceName, error);
                 return null;
             });
         }

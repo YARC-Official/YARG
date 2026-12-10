@@ -31,13 +31,14 @@ namespace YARG.Menu.Overshell
 
         private YargPlayer Player => _model.Player;
         private bool IsFull => Player.DeviceInfo.MicrophoneCount >= VocalsEngineParameters.MAX_PARTY_MIC_COUNT;
+        private bool IsListeningForTaps => !IsFull && MicrophoneWatcher.Connected.Count > 0 &&
+            _session.Microphones.IsTapOwner(_model) && _session.Microphones.HasFreeMicrophones;
 
         public static string Summarize(YargPlayer player)
         {
             var deviceInfo = player.DeviceInfo;
-            int missing = deviceInfo.UnresolvedMicrophones.Count;
-            return missing > 0
-                ? Localize.KeyFormat((KEY_PREFIX, "MicrophoneCountMissing"), deviceInfo.Microphones.Count, missing)
+            return deviceInfo.Microphones.Count == 0
+                ? Localize.Key(KEY_PREFIX, "NoMicrophones")
                 : Localize.KeyFormat((KEY_PREFIX, "MicrophoneCount"), deviceInfo.Microphones.Count);
         }
 
@@ -45,7 +46,13 @@ namespace YARG.Menu.Overshell
         {
             _heldMeters.Clear();
 
-            AddPrompt();
+            string prompt = ChoosePrompt();
+            if (prompt != null)
+            {
+                _view.AddLabel(
+                    text: prompt,
+                    wrapText: true);
+            }
 
             foreach (var device in Player.DeviceInfo.Microphones)
             {
@@ -55,6 +62,11 @@ namespace YARG.Menu.Overshell
             foreach (var saved in Player.DeviceInfo.UnresolvedMicrophones)
             {
                 AddMissingRow(saved);
+            }
+
+            if (IsListeningForTaps)
+            {
+                _view.AddLabel(Localize.Key(KEY_PREFIX, "ListeningForTaps"));
             }
 
             var doneRow = _view.AddButton(
@@ -75,17 +87,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void AddPrompt()
-        {
-            string prompt = ChoosePrompt();
-            if (prompt != null)
-            {
-                _view.AddLabel(
-                    text: prompt,
-                    wrapText: true);
-            }
-        }
-
         private string ChoosePrompt()
         {
             if (IsFull)
@@ -98,10 +99,9 @@ namespace YARG.Menu.Overshell
                 return Localize.Key(KEY_PREFIX, "NoMicrophonesConnected");
             }
 
-            var microphones = _session.Microphones;
-            bool isTapOwner = microphones.IsTapOwner(_model);
+            bool isTapOwner = _session.Microphones.IsTapOwner(_model);
             var lines = new List<string>();
-            if (isTapOwner && microphones.HasFreeMicrophones)
+            if (IsListeningForTaps)
             {
                 lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
             }

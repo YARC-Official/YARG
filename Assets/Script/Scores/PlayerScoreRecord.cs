@@ -25,10 +25,8 @@ namespace YARG.Scores
         public Instrument Instrument { get; set; }
         public Difficulty Difficulty { get; set; }
 
-        // Null for older records whose effective chart was not recorded.
         public Instrument? VocalChartSource { get; set; }
 
-        // The full cooperative score category. Earlier rows only recorded the chart family.
         public VocalSelection? VocalChartSelection { get; set; }
 
         public Guid EnginePresetId { get; set; }
@@ -50,21 +48,17 @@ namespace YARG.Scores
         public VocalSelection? GetEffectiveVocalChartSelection()
         {
             if (Instrument != Instrument.PartyVocals)
+            {
                 return null;
+            }
 
-            if (!VocalChartSelection.HasValue)
-                return SelectionForSource(VocalChartSource);
-
-            return VocalChartSelection.Value is >= VocalSelection.Harmonies and <= VocalSelection.Harm3
-                ? VocalChartSelection : null;
+            return VocalChartSelection is >= VocalSelection.Harmonies and <= VocalSelection.Harm3
+                ? VocalChartSelection
+                : null;
         }
 
-        internal static VocalSelection? SelectionForSource(Instrument? source) => source switch
-        {
-            Instrument.Vocals => VocalSelection.Solo,
-            Instrument.Harmony => VocalSelection.Harmonies,
-            _ => null,
-        };
+        public Instrument GetDisplayInstrument() =>
+            GetEffectiveVocalChartSelection() == VocalSelection.Solo ? Instrument.Vocals : Instrument;
 
         public float GetPercent()
         {

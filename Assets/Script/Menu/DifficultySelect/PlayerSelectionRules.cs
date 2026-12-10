@@ -163,9 +163,10 @@ namespace YARG.Menu.DifficultySelect
         /// Returns true if the profile has anything to show in the Accessibility menu.
         /// </summary>
         public static bool HasAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
-            => SupportsLeftyFlip(profile.GameMode)
-                || SupportsRangeShifts(profile.GameMode)
-                || possibleModifiers.Any(IsAccessibilityModifier);
+            => SupportsLeftyFlip(profile.GameMode) || HasCardAccessibilityOptions(profile, possibleModifiers);
+
+        public static bool HasCardAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
+            => SupportsRangeShifts(profile.GameMode) || possibleModifiers.Any(IsAccessibilityModifier);
 
         /// <summary>
         /// Returns the instrument's localized name, appending a mode tag when <paramref name="gameMode"/> differs
@@ -238,11 +239,18 @@ namespace YARG.Menu.DifficultySelect
         {
             var lines = new List<string>();
             AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
-            if (HasAccessibilityOptions(profile, possibleModifiers))
-            {
-                AddAccessibilityLines(profile, possibleModifiers, lines);
-            }
+            AddLeftyFlipLine(profile, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
+            optionCount = lines.Count;
+            return JoinOrNone(lines);
+        }
 
+        public static string BuildCardAdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
+            Modifier excusableModifiers, out int optionCount)
+        {
+            var lines = new List<string>();
+            AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
             optionCount = lines.Count;
             return JoinOrNone(lines);
         }
@@ -265,6 +273,14 @@ namespace YARG.Menu.DifficultySelect
         /// Summary body for the Adjustments menu's Accessibility row.
         /// </summary>
         public static string BuildAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
+        {
+            var lines = new List<string>();
+            AddLeftyFlipLine(profile, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
+            return JoinOrNone(lines);
+        }
+
+        public static string BuildCardAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
         {
             var lines = new List<string>();
             AddAccessibilityLines(profile, possibleModifiers, lines);
@@ -304,14 +320,17 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        private static void AddAccessibilityLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
-            List<string> lines)
+        private static void AddLeftyFlipLine(YargProfile profile, List<string> lines)
         {
             if (SupportsLeftyFlip(profile.GameMode) && profile.LeftyFlip)
             {
                 lines.Add(LocalizeHeader("LeftyFlip"));
             }
+        }
 
+        private static void AddAccessibilityLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
+            List<string> lines)
+        {
             bool areRangeShiftsOff = !profile.RangeEnabled || profile.IsModifierActive(Modifier.RangeCompress);
             if (SupportsRangeShifts(profile.GameMode) && areRangeShiftsOff)
             {
@@ -442,14 +461,13 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Returns true if the player can pick <paramref name="instrument"/>, along with the game mode they would
-        /// use for it.
+        /// Returns true if the player can pick <paramref name="instrument"/> on this song.
         /// </summary>
         public static bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument,
-            bool canGetMicrophone, out GameMode mode)
+            bool canGetMicrophone)
         {
             var profile = player.Profile;
-            mode = profile.GameMode;
+            var mode = profile.GameMode;
 
             if (IsVocalsInstrument(instrument))
             {

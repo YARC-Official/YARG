@@ -284,13 +284,6 @@ namespace YARG.Venue.Characters
         /// <returns> A list of singalong events (PerformerEvent) for the specified character type. </returns>
         private List<PerformerEvent> GetSingalongEventsForCharacterType(CharacterType characterType)
         {
-            foreach (var ev in GameManager.Chart.VenueTrack.Performer)
-            {
-                if (ev.Type is PerformerEventType.Singalong)
-                {
-                    YargLogger.LogFormatDebug("Found singalong event for character type {0} with performers {1}", characterType, ev.Performers);
-                }
-            }
             if (characterType is CharacterType.Vocals || GameManager.Chart.VenueTrack.Performer.Count == 0)
             {
                 return new List<PerformerEvent>();
