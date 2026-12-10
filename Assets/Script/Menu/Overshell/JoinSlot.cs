@@ -11,17 +11,14 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class JoinSlot : MonoBehaviour
     {
-        private const string ADD_TAB_TEXT = "+";
-        private const float ADD_TAB_FONT_SIZE = 36f;
-
         [SerializeField]
         private RectTransform _card;
         [SerializeField]
         private TextMeshProUGUI _label;
         [SerializeField]
+        private GameObject _addTabLabel;
+        [SerializeField]
         private Button _button;
-
-        private float _promptFontSize;
 
         public RectTransform Root => (RectTransform) transform;
         public RectTransform Card => _card;
@@ -31,20 +28,20 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _promptFontSize = _label.fontSize;
             _button.onClick.AddListener(() => Clicked?.Invoke(Seat));
         }
 
         public void ShowPrompt(string text)
         {
             _label.text = text;
-            _label.fontSize = _promptFontSize;
+            _label.gameObject.SetActive(true);
+            _addTabLabel.SetActive(false);
         }
 
         public void ShowAddTab()
         {
-            _label.text = ADD_TAB_TEXT;
-            _label.fontSize = ADD_TAB_FONT_SIZE;
+            _label.gameObject.SetActive(false);
+            _addTabLabel.SetActive(true);
         }
     }
 }
