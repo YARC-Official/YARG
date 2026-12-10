@@ -29,7 +29,6 @@ namespace YARG.Input
 
         public static event Action<InputDevice> DeviceAdded;
         public static event Action<InputDevice> DeviceRemoved;
-        public static event Action<InputDevice> MirroredDeviceFound;
 
         public static event MenuInputEvent MenuInput;
 
@@ -61,12 +60,6 @@ namespace YARG.Input
         private static HashSet<InputDevice> _disabledDevices = new();
 
         private static HashSet<InputDevice> _registeredDevices = new();
-
-        private static readonly MirroredDeviceDetector _mirrorDetector = new(
-            isClaimed: _registeredDevices.Contains,
-            hasBoundProfile: HasBoundProfile,
-            onCopyFound: OnMirroredDeviceFound
-        );
 
         private static DefaultKeyboardMenuBindings _defaultKeyboardMenuBindings;
 
@@ -134,8 +127,7 @@ namespace YARG.Input
 
         /// <summary>
         /// Adds a handler for button presses on devices no player owns, replacing automatic profile connection while
-        /// any handler is registered. The most recently added handler is active. Presses that look like they come from
-        /// a device copying another device are not passed to handlers.
+        /// any handler is registered. The most recently added handler is active.
         /// </summary>
         public static void AddUnclaimedDeviceHandler(Func<InputDevice, bool> handler)
         {
@@ -308,8 +300,6 @@ namespace YARG.Input
                 return;
             }
 
-            _mirrorDetector.Observe(eventPtr, device, inputTime);
-
             if (!_registeredDevices.Contains(device))
             {
                 bool buttonPressed = false;
@@ -326,7 +316,7 @@ namespace YARG.Input
                 if (buttonPressed)
                 {
                     eventPtr.handled = _unclaimedDeviceHandlers.Count > 0
-                        ? TryHandleUnclaimedPress(device, inputTime)
+                        ? _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device)
                         : PlayerContainer.TryConnectProfile(device);
                 }
             }
@@ -359,35 +349,6 @@ namespace YARG.Input
 #endif
         }
 
-        private static bool TryHandleUnclaimedPress(InputDevice device, double inputTime)
-        {
-            if (_mirrorDetector.ShouldIgnorePress(device, inputTime))
-            {
-                return false;
-            }
-
-            return _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device);
-        }
-
-        private static bool HasBoundProfile(InputDevice device)
-        {
-            foreach (var profile in PlayerContainer.Profiles)
-            {
-                if (BindingsContainer.GetDeviceInfoForProfile(profile).MatchesController(device))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static void OnMirroredDeviceFound(InputDevice device)
-        {
-            YargLogger.LogFormatInfo("Ignoring {0}, which copies the input of another device", device.displayName);
-            MirroredDeviceFound?.Invoke(device);
-        }
-
         private static void OnFocusChange(bool focused)
         {
             _gameFocused = focused;
@@ -396,11 +357,6 @@ namespace YARG.Input
 
         private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
-            if (change == InputDeviceChange.Removed)
-            {
-                _mirrorDetector.Forget(device);
-            }
-
             if (SuppressDeviceToasts)
             {
                 return;

@@ -51,6 +51,7 @@ namespace YARG.Menu.Overshell
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
         private const int MIN_SEATS = 4;
+        private const double SAME_MOMENT_SECONDS = 0.01;
 
         private enum SessionMode
         {
@@ -65,7 +66,7 @@ namespace YARG.Menu.Overshell
         private readonly OvershellMicrophones _microphones;
         private readonly List<CardModel> _seats = new();
         private readonly List<InputDevice> _pendingJoins = new();
-        private readonly List<InputDevice> _mirroredDevices = new();
+        private readonly Dictionary<InputDevice, double> _lastPressTimes = new();
         private readonly List<Instrument> _instruments = new();
 
         private SessionMode _mode;
@@ -139,6 +140,7 @@ namespace YARG.Menu.Overshell
 
             _mode = SessionMode.Closed;
             _pendingJoins.Clear();
+            _lastPressTimes.Clear();
             foreach (var card in _seats)
             {
                 if (card != null && card.IsJoining)
@@ -551,50 +553,27 @@ namespace YARG.Menu.Overshell
 
         public void QueuePendingJoin(InputDevice device)
         {
-            if (!IsJoinBlocked && !_pendingJoins.Contains(device))
+            if (IsJoinBlocked || _pendingJoins.Contains(device))
+            {
+                return;
+            }
+
+            if (PlayerContainer.GetProfileForDevice(device) != null)
+            {
+                _pendingJoins.Insert(0, device);
+            }
+            else
             {
                 _pendingJoins.Add(device);
             }
         }
 
-        public void QueueMirroredDevice(InputDevice device)
+        public void RecordPress(InputDevice device, double time)
         {
-            _mirroredDevices.Add(device);
+            _lastPressTimes[device] = time;
         }
 
-        public void ProcessQueuedDevices()
-        {
-            DropMirroredDevices();
-            StartPendingJoins();
-        }
-
-        private void DropMirroredDevices()
-        {
-            bool anyDropped = false;
-            foreach (var device in _mirroredDevices)
-            {
-                _pendingJoins.Remove(device);
-
-                var player = PlayerContainer.GetControllerUser(device);
-                var card = player == null ? null : FindCard(player);
-                if (card == null || card.Player.DeviceInfo.Controllers.Count > 1)
-                {
-                    continue;
-                }
-
-                _joiner.DiscardMirroredPlayer(card);
-                Unseat(card);
-                anyDropped = true;
-            }
-
-            _mirroredDevices.Clear();
-            if (anyDropped)
-            {
-                SyncSeating(SeatingChange.Left);
-            }
-        }
-
-        private void StartPendingJoins()
+        public void StartPendingJoins()
         {
             bool anyJoined = false;
             foreach (var device in _pendingJoins)
@@ -604,7 +583,7 @@ namespace YARG.Menu.Overshell
                     break;
                 }
 
-                if (PlayerContainer.IsControllerTaken(device))
+                if (PlayerContainer.IsControllerTaken(device) || WasPressedWithPlayingDevice(device))
                 {
                     continue;
                 }
@@ -622,6 +601,25 @@ namespace YARG.Menu.Overshell
             {
                 SyncSeating(SeatingChange.Joined);
             }
+        }
+
+        private bool WasPressedWithPlayingDevice(InputDevice device)
+        {
+            if (!_lastPressTimes.TryGetValue(device, out double pressTime))
+            {
+                return false;
+            }
+
+            foreach (var (other, otherPressTime) in _lastPressTimes)
+            {
+                bool pressedAtSameMoment = Math.Abs(pressTime - otherPressTime) <= SAME_MOMENT_SECONDS;
+                if (other != device && pressedAtSameMoment && PlayerContainer.IsControllerTaken(other))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public void FocusCard(CardModel card)
