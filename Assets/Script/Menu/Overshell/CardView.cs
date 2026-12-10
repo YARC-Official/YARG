@@ -185,6 +185,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
+            FitToggleCentering();
             FitHeader();
         }
 
@@ -391,6 +392,7 @@ namespace YARG.Menu.Overshell
             _rowLayout.padding.right = contentHeight > maxHeight ? Mathf.CeilToInt(scrollbarWidth) : 0;
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+            FitToggleCentering();
             ScrollToSelection();
             UpdateScrollFade();
         }
@@ -549,6 +551,18 @@ namespace YARG.Menu.Overshell
                 if (row.Toggle != null)
                 {
                     row.Toggle.Active = row.IsToggleOn();
+                }
+            }
+        }
+
+        private void FitToggleCentering()
+        {
+            bool centeredOnRow = _rows.TrueForAll(row => row.Toggle == null || row.Toggle.FitsCenteredOnRow());
+            foreach (var row in _rows)
+            {
+                if (row.Toggle != null)
+                {
+                    row.Toggle.SetCenteredOnRow(centeredOnRow);
                 }
             }
         }

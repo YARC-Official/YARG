@@ -210,7 +210,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = _strip.CardOf(_session.CardFor(context.Player));
+            var card = CanControlOvershell(context.Player) ? _strip.CardOf(_session.CardFor(context.Player)) : null;
             bool exitsMenu = context.Action == MenuAction.Red && (card == null || card.Model.IsAtTopLevel);
             if (exitsMenu)
             {
@@ -242,7 +242,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var card = _strip.CardOf(_session.FindCard(context.Player));
+            var card = CanControlOvershell(context.Player) ? _strip.CardOf(_session.FindCard(context.Player)) : null;
             if (card == null)
             {
                 return BlocksMenuExit(context.Action);
@@ -268,6 +268,8 @@ namespace YARG.Menu.Overshell
 
             return BlocksMenuExit(context.Action);
         }
+
+        private static bool CanControlOvershell(YargPlayer player) => player == null || player.Profile.CanControlOvershell;
 
         private bool BlocksMenuExit(MenuAction action)
         {

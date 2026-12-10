@@ -399,15 +399,17 @@
                 "NoMicrophone": "No microphone assigned",
                 "Microphones": "Microphones",
                 "MicrophoneCount": "{0} connected",
-                "MicrophoneCountMissing": "{0} connected, {1} missing",
+                "NoMicrophones": "No microphones",
                 "MissingMicrophone": "Missing",
                 "TapMicrophone": "Tap on mics to add them",
+                "ListeningForTaps": "Listening for taps...",
                 "OtherPlayerAddingMicrophones": "Another player is adding mics",
                 "SelectMicrophone": "Select a mic to remove it",
                 "NoMicrophonesConnected": "No microphones connected",
                 "NoController": "No controller assigned",
                 "NoBindingsForMode": "No bindings for {0}",
                 "NoModeParts": "No {0} parts",
+                "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
                 "SitOut": "Skip This Song",
@@ -1007,6 +1009,10 @@
                         "MenuControl": {
                             "Title": "Menu Control",
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
+                        },
+                        "OvershellControl": {
+                            "Title": "Overshell Control",
+                            "Text": "Allow this profile's controllers to open and use their overshell. When off, the overshell can still be used with a mouse."
                         },
                         "EnginePreset": {
                             "Title": "Engine Preset",

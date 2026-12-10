@@ -10,6 +10,7 @@ using YARG.Core.Song;
 using YARG.Gameplay.Visuals;
 using YARG.Input;
 using YARG.Input.Bindings;
+using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.Filters;
 using YARG.Menu.Persistent;
@@ -201,23 +202,21 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public bool CanPickInstrument(CardModel card, Instrument instrument, out GameMode mode)
+        public bool CanPickInstrument(CardModel card, Instrument instrument)
         {
             return CanPickInstrument(
                 card: card,
                 instrument: instrument,
-                canGetMicrophone: CanGetMicrophone(card),
-                mode: out mode);
+                canGetMicrophone: CanGetMicrophone(card));
         }
 
-        private bool CanPickInstrument(CardModel card, Instrument instrument, bool canGetMicrophone, out GameMode mode)
+        private bool CanPickInstrument(CardModel card, Instrument instrument, bool canGetMicrophone)
         {
             return PlayerSelectionRules.CanPickInstrument(
                 song: CurrentSong,
                 player: card.Player,
                 instrument: instrument,
-                canGetMicrophone: canGetMicrophone,
-                mode: out mode);
+                canGetMicrophone: canGetMicrophone);
         }
 
         public bool CanGetMicrophone(CardModel card)
@@ -257,7 +256,7 @@ namespace YARG.Menu.Overshell
 
         public bool PickInstrument(CardModel card, Instrument instrument, PartyVocalsChartPreference? chart = null)
         {
-            if (!CanPickInstrument(card, instrument, out var mode))
+            if (!CanPickInstrument(card, instrument))
             {
                 return false;
             }
@@ -271,10 +270,12 @@ namespace YARG.Menu.Overshell
             }
 
             var profile = card.Player.Profile;
-            bool sameMode = profile.GameMode == mode;
-            RememberModeBeforeVocals(card, mode);
-            SetGameMode(card.Player, mode);
-            if (!ProfileSettingsCatalog.IsEngineAllowed(mode, profile.EnginePreset))
+            if (profile.GameMode != GameMode.Vocals)
+            {
+                card.ModeBeforeVocals = null;
+            }
+
+            if (!ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, profile.EnginePreset))
             {
                 profile.EnginePreset = EnginePreset.Default.Id;
             }
@@ -289,13 +290,9 @@ namespace YARG.Menu.Overshell
                 PlayerSelectionRules.PickInstrument(profile, instrument, _instruments);
             }
             FiltersMenu.ResetIntensityFiltersForProfile(profile);
-            if (sameMode)
-            {
-                PlayerContainer.NotifyProfileChanged(profile);
-            }
+            PlayerContainer.NotifyProfileChanged(profile);
 
-            CollectOptions(card);
-            card.Reset(CardReadiness.Open, CardPhase.Playing);
+            CollectOptionsAndPlay(card);
             RefreshVocalCards(card);
             NotifyBandStatusChanged();
             return true;
@@ -315,12 +312,21 @@ namespace YARG.Menu.Overshell
 
             if (!IsEverywhere)
             {
-                TryAutoSelectInstrument(card);
-                CollectOptions(card);
+                if (TryAutoSelectInstrument(card) || card.Player.IsMissingMicrophone)
+                {
+                    CollectOptions(card);
+                }
+                else if (card.HasChosenInstrument)
+                {
+                    OpenInstrumentChoice(card);
+                }
             }
 
             FiltersMenu.ResetIntensityFiltersForProfile(profile);
-            if (!IsEverywhere) RefreshVocalCards(card);
+            if (!IsEverywhere)
+            {
+                RefreshVocalCards(card);
+            }
         }
 
         public void FinishMicrophoneSetup(CardModel card)
@@ -338,18 +344,22 @@ namespace YARG.Menu.Overshell
             }
             else if (!IsEverywhere)
             {
-                if (TryAutoSelectInstrument(card) || card.Phase == CardPhase.NeedsMicrophone)
+                bool autoSelected = TryAutoSelectInstrument(card);
+                if (card.Phase == CardPhase.NeedsMicrophone)
+                {
+                    CollectOptionsAndPlay(card);
+                }
+                else if (autoSelected)
                 {
                     CollectOptions(card);
                 }
-
-                if (card.Phase == CardPhase.NeedsMicrophone)
-                {
-                    card.Reset(CardReadiness.Open, CardPhase.Playing);
-                }
             }
 
-            if (!IsEverywhere) RefreshVocalCards(card);
+            if (!IsEverywhere)
+            {
+                RefreshVocalCards(card);
+            }
+
             NotifyBandStatusChanged();
         }
 
@@ -463,12 +473,11 @@ namespace YARG.Menu.Overshell
 
             if (TryAutoSelectInstrument(card))
             {
-                CollectOptions(card);
-                card.Reset(CardReadiness.Open, CardPhase.Playing);
+                CollectOptionsAndPlay(card);
             }
             else
             {
-                card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
+                OpenInstrumentChoice(card);
             }
         }
 
@@ -484,19 +493,50 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool CanReady(CardModel card) => !card.Player.IsMissingMicrophone && CanReadyVocals(card);
+        public bool CanReady(CardModel card) => GetReadyBlocker(card) == null;
+
+        public string GetReadyBlocker(CardModel card)
+        {
+            var player = card.Player;
+            if (IsEverywhere || player.IsReplay)
+            {
+                return null;
+            }
+
+            if (player.Profile.GameMode != GameMode.Vocals)
+            {
+                return HasPlayableInstrument(card) ? null : PlayerSelectionRules.GetNoPlayableInstrumentsText(player);
+            }
+
+            if (!_instruments.Contains(Instrument.PartyVocals))
+            {
+                return Localize.Key("Menu.DifficultySelect.Band.NoVocalsPart");
+            }
+
+            if (player.IsMissingMicrophone)
+            {
+                return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+            }
+
+            if (PlayerSelectionRules.ExceedsVocalMicLimit(player))
+            {
+                return Localize.Key("Menu.DifficultySelect.PartyMicLimit");
+            }
+
+            return CanPlayVocalChart(VocalChartLeader(card).Player.Profile.PartyVocalsChartPreference)
+                ? null
+                : Localize.Key("Menu.DifficultySelect.ChartUnavailable");
+        }
 
         public bool ToggleReady(CardModel card)
         {
             if (card.IsReady)
             {
-                card.ShowsNoControllerWarning = false;
                 card.Readiness = CardReadiness.Open;
             }
             else
             {
-                card.ShowsNoControllerWarning = card.Player.IsMissingController;
-                if (card.ShowsNoControllerWarning || !CanReady(card))
+                if (!CanReady(card))
                 {
                     return false;
                 }
@@ -641,7 +681,15 @@ namespace YARG.Menu.Overshell
             }
 
             SyncGameModeToController(card.Player);
-            InitializeCardForMode(card);
+            if (IsControllerlessClickJoin(card))
+            {
+                StartOnVocals(card);
+            }
+            else
+            {
+                InitializeCardForMode(card);
+            }
+
             SyncSeating(SeatingChange.ProfileChanged);
             PlayerContainer.SaveProfiles();
             BindingsContainer.SaveBindings();
@@ -958,18 +1006,24 @@ namespace YARG.Menu.Overshell
         private bool IsSittingOut(CardModel card)
         {
             return card.Screen == CardScreen.SittingOut ||
-                (card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card));
+                (card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card)) ||
+                (!IsEverywhere && card.Screen == CardScreen.Main && !HasPickableInstrument(card));
         }
 
-        private bool HasPlayableInstrument(CardModel card)
+        private bool HasPickableInstrument(CardModel card) =>
+            HasAnyInstrument(card, canGetMicrophone: CanGetMicrophone(card));
+
+        private bool HasPlayableInstrument(CardModel card) =>
+            HasAnyInstrument(card, canGetMicrophone: false);
+
+        private bool HasAnyInstrument(CardModel card, bool canGetMicrophone)
         {
             foreach (var instrument in _instruments)
             {
                 if (CanPickInstrument(
                         card: card,
                         instrument: instrument,
-                        canGetMicrophone: false,
-                        mode: out _))
+                        canGetMicrophone: canGetMicrophone))
                 {
                     return true;
                 }
@@ -995,8 +1049,7 @@ namespace YARG.Menu.Overshell
 
             if (TryAutoSelectInstrument(card))
             {
-                CollectOptions(card);
-                card.Reset(CardReadiness.Open, CardPhase.Playing);
+                CollectOptionsAndPlay(card);
                 return;
             }
 
@@ -1006,7 +1059,18 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
+            OpenInstrumentChoice(card);
+        }
+
+        private void OpenInstrumentChoice(CardModel card)
+        {
+            if (HasPickableInstrument(card))
+            {
+                card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
+                return;
+            }
+
+            CollectOptionsAndPlay(card);
         }
 
         private void Unseat(CardModel card)
@@ -1030,6 +1094,12 @@ namespace YARG.Menu.Overshell
             PlayerSelectionRules.CollectPossibleDifficulties(profile, _songs, card.Difficulties);
         }
 
+        private void CollectOptionsAndPlay(CardModel card)
+        {
+            CollectOptions(card);
+            card.Reset(CardReadiness.Open, CardPhase.Playing);
+        }
+
         private bool TryAutoSelectInstrument(CardModel card)
         {
             var profile = card.Player.Profile;
@@ -1038,20 +1108,12 @@ namespace YARG.Menu.Overshell
                 if (!_instruments.Contains(candidate) || !CanPickInstrument(
                         card: card,
                         instrument: candidate,
-                        canGetMicrophone: false,
-                        mode: out var mode))
+                        canGetMicrophone: false))
                 {
                     continue;
                 }
 
-                bool modeChanged = profile.GameMode != mode;
-                SetGameMode(card.Player, mode);
                 profile.CurrentInstrument = candidate;
-                if (modeChanged)
-                {
-                    FiltersMenu.ResetIntensityFiltersForProfile(profile);
-                }
-
                 return true;
             }
 
@@ -1080,6 +1142,29 @@ namespace YARG.Menu.Overshell
                 FiltersMenu.ResetIntensityFiltersForProfile(profile);
                 return;
             }
+        }
+
+        private static bool IsControllerlessClickJoin(CardModel card)
+        {
+            var player = card.Player;
+            return card.Join.Device == null && !player.Profile.IsBot && !player.DeviceInfo.HasControllerAssigned;
+        }
+
+        private void StartOnVocals(CardModel card)
+        {
+            var profile = card.Player.Profile;
+            SetGameMode(card.Player, GameMode.Vocals);
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, GameMode.Vocals);
+            FiltersMenu.ResetIntensityFiltersForProfile(profile);
+            if (IsEverywhere)
+            {
+                InitializeCardForMode(card);
+                return;
+            }
+
+            profile.RestoreSavedModifiers();
+            CollectOptionsAndPlay(card);
+            RefreshVocalCards(card);
         }
 
         private static void SetGameMode(YargPlayer player, GameMode mode)
