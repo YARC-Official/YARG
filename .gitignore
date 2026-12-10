@@ -154,7 +154,6 @@ qodana.yaml
 /Assets/VLCUnity/Plugins.meta
 /Assets/Plugins/vlc/Mac/libvlc*.dylib*
 
-
 # Python bytecode and caches (benchmark/experiment helpers)
 __pycache__/
 *.py[cod]
