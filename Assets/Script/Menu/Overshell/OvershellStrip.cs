@@ -181,20 +181,15 @@ namespace YARG.Menu.Overshell
                 var view = Instantiate(_cardPrefab, transform);
                 var root = (RectTransform) view.transform;
                 var replacedSlot = FindJoinSlot(i);
-                if (replacedSlot != null && !replacedSlot.IsAddTab)
+                if (replacedSlot != null)
                 {
                     root.anchoredPosition = replacedSlot.Root.anchoredPosition;
                     root.sizeDelta = replacedSlot.Root.sizeDelta;
+                    DestroyJoinSlot(replacedSlot);
                 }
                 else
                 {
-                    // An add tab is too narrow for a card's contents, so the card starts at its full seat size
                     Place(root, i, cardWidth);
-                }
-
-                if (replacedSlot != null)
-                {
-                    DestroyJoinSlot(replacedSlot);
                 }
 
                 var card = new CardController(_session, model, view, _ringTemplate);
@@ -301,9 +296,8 @@ namespace YARG.Menu.Overshell
 
         private void ShiftToSeats(SeatingChange change, bool removedAnyCard, List<JoinSlot> newSlots)
         {
-            float shiftDelay = removedAnyCard || change is SeatingChange.Joined or SeatingChange.Left
-                ? SLIDE_SECONDS
-                : 0f;
+            // Cards close a gap only once the leaving card has slid out, but make room for a joining card right away
+            float shiftDelay = removedAnyCard || change == SeatingChange.Left ? SLIDE_SECONDS : 0f;
             float cardWidth = CardWidth;
             for (int i = 0; i < _session.Seats.Count; i++)
             {
@@ -399,11 +393,12 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            // A sequence ignores its own SetDelay here, so the delay is the start time of each inserted tween
+            var size = new Vector2(width, root.sizeDelta.y);
             DOTween.Sequence()
                 .SetTarget(root)
-                .SetDelay(delaySeconds)
-                .Join(root.DOAnchorPosX(x, SLIDE_SECONDS).SetEase(Ease.OutCubic))
-                .Join(root.DOSizeDelta(new Vector2(width, root.sizeDelta.y), SLIDE_SECONDS).SetEase(Ease.OutCubic))
+                .Insert(delaySeconds, root.DOAnchorPosX(x, SLIDE_SECONDS).SetEase(Ease.OutCubic))
+                .Insert(delaySeconds, root.DOSizeDelta(size, SLIDE_SECONDS).SetEase(Ease.OutCubic))
                 .SetUpdate(true)
                 .SetLink(root.gameObject);
         }

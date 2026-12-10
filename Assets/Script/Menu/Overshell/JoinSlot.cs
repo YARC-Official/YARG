@@ -26,7 +26,6 @@ namespace YARG.Menu.Overshell
         public RectTransform Root => (RectTransform) transform;
         public RectTransform Card => _card;
         public int Seat { get; set; }
-        public bool IsAddTab { get; private set; }
 
         public event Action<int> Clicked;
 
@@ -38,14 +37,12 @@ namespace YARG.Menu.Overshell
 
         public void ShowPrompt(string text)
         {
-            IsAddTab = false;
             _label.text = text;
             _label.fontSize = _promptFontSize;
         }
 
         public void ShowAddTab()
         {
-            IsAddTab = true;
             _label.text = ADD_TAB_TEXT;
             _label.fontSize = ADD_TAB_FONT_SIZE;
         }
