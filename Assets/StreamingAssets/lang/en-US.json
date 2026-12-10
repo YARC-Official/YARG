@@ -395,6 +395,8 @@
                 "JoinPrompt": "Press to Join",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
+                "DetectingController": "Detecting Controller",
+                "PressFewButtons": "Press a few buttons to continue",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
                 "Microphones": "Microphones",

@@ -55,6 +55,16 @@ namespace YARG.Menu.Overshell
             _session.BandStatusChanged += OnBandStatusChanged;
         }
 
+        private void OnEnable()
+        {
+            InputSystem.onEvent += OnInputEvent;
+        }
+
+        private void OnDisable()
+        {
+            InputSystem.onEvent -= OnInputEvent;
+        }
+
         private void OnDestroy()
         {
             SetHelpBarOffset(false);
@@ -71,6 +81,7 @@ namespace YARG.Menu.Overshell
             }
 
             _session.StartPendingJoins();
+            _session.JudgeCopyChecks();
             _session.TickMicrophones();
             _strip.TickMicrophones();
         }
@@ -143,7 +154,6 @@ namespace YARG.Menu.Overshell
         private void Subscribe()
         {
             InputManager.AddUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
-            InputSystem.onEvent += OnInputEvent;
             PlayerContainer.PlayerAdded += _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _session.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged += _session.OnConnectedMicrophonesChanged;
@@ -157,7 +167,6 @@ namespace YARG.Menu.Overshell
         private void Unsubscribe()
         {
             InputManager.RemoveUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
-            InputSystem.onEvent -= OnInputEvent;
             PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged -= _session.OnConnectedMicrophonesChanged;

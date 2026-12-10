@@ -67,6 +67,7 @@ namespace YARG.Menu.Overshell
 
             string headerText = screen switch
             {
+                CardScreen.Detecting     => Localize.Key("Menu.DifficultySelect.Band.DetectingController"),
                 CardScreen.ProfilePicker => Localize.Key("Menu.DifficultySelect.Band.ChooseProfile"),
                 CardScreen.BotPicker     => Localize.Key("Menu.ProfileList.Bots"),
                 _                        => null,
@@ -353,7 +354,7 @@ namespace YARG.Menu.Overshell
                     return;
                 }
 
-                if (Model.Screen == CardScreen.ProfilePicker)
+                if (Model.Screen is CardScreen.Detecting or CardScreen.ProfilePicker)
                 {
                     _session.Disconnect(Model);
                 }
@@ -399,6 +400,9 @@ namespace YARG.Menu.Overshell
         {
             switch (screen)
             {
+                case CardScreen.Detecting:
+                    BuildDetecting();
+                    break;
                 case CardScreen.ProfilePicker:
                     BuildProfilePicker();
                     break;
@@ -468,6 +472,11 @@ namespace YARG.Menu.Overshell
                 body: Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
                 picked: OpenInstrumentPicker,
                 enabled: !_session.IsLocked(Model));
+        }
+
+        private void BuildDetecting()
+        {
+            View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.PressFewButtons"), wrapText: true);
         }
 
         private void BuildProfilePicker()

@@ -51,7 +51,6 @@ namespace YARG.Menu.Overshell
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
         private const int MIN_SEATS = 4;
-        private const double SAME_MOMENT_SECONDS = 0.01;
 
         private enum SessionMode
         {
@@ -66,7 +65,7 @@ namespace YARG.Menu.Overshell
         private readonly OvershellMicrophones _microphones;
         private readonly List<CardModel> _seats = new();
         private readonly List<InputDevice> _pendingJoins = new();
-        private readonly Dictionary<InputDevice, double> _lastPressTimes = new();
+        private readonly CopiedDeviceDetector _copies = new();
         private readonly List<Instrument> _instruments = new();
 
         private SessionMode _mode;
@@ -140,7 +139,6 @@ namespace YARG.Menu.Overshell
 
             _mode = SessionMode.Closed;
             _pendingJoins.Clear();
-            _lastPressTimes.Clear();
             foreach (var card in _seats)
             {
                 if (card != null && card.IsJoining)
@@ -553,16 +551,7 @@ namespace YARG.Menu.Overshell
 
         public void QueuePendingJoin(InputDevice device)
         {
-            if (IsJoinBlocked || _pendingJoins.Contains(device))
-            {
-                return;
-            }
-
-            if (PlayerContainer.GetProfileForDevice(device) != null)
-            {
-                _pendingJoins.Insert(0, device);
-            }
-            else
+            if (!IsJoinBlocked && !_pendingJoins.Contains(device))
             {
                 _pendingJoins.Add(device);
             }
@@ -570,11 +559,16 @@ namespace YARG.Menu.Overshell
 
         public void RecordPress(InputDevice device, double time)
         {
-            _lastPressTimes[device] = time;
+            _copies.RecordPress(device, time);
         }
 
         public void StartPendingJoins()
         {
+            if (_copies.HasUnsettledPress(_pendingJoins, InputManager.CurrentInputTime))
+            {
+                return;
+            }
+
             bool anyJoined = false;
             foreach (var device in _pendingJoins)
             {
@@ -583,14 +577,20 @@ namespace YARG.Menu.Overshell
                     break;
                 }
 
-                if (PlayerContainer.IsControllerTaken(device) || WasPressedWithPlayingDevice(device))
+                if (PlayerContainer.IsControllerTaken(device) || _copies.IsKnownCopyPress(device))
                 {
                     continue;
                 }
 
+                var check = _copies.StartCheck(device);
                 var card = _joiner.JoinWithDevice(device);
                 if (card != null)
                 {
+                    if (check != null)
+                    {
+                        card.BeginCopyCheck(check);
+                    }
+
                     AddSeat(card);
                     anyJoined = true;
                 }
@@ -603,23 +603,43 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool WasPressedWithPlayingDevice(InputDevice device)
+        public void JudgeCopyChecks()
         {
-            if (!_lastPressTimes.TryGetValue(device, out double pressTime))
+            if (!_seats.Exists(seat => seat?.CopyCheck != null))
             {
-                return false;
+                return;
             }
 
-            foreach (var (other, otherPressTime) in _lastPressTimes)
+            var checkingCards = _seats.FindAll(seat => seat?.CopyCheck != null);
+            var openChecks = checkingCards.ConvertAll(card => card.CopyCheck);
+            double now = InputManager.CurrentInputTime;
+            bool anyClosed = false;
+            foreach (var card in checkingCards)
             {
-                bool pressedAtSameMoment = Math.Abs(pressTime - otherPressTime) <= SAME_MOMENT_SECONDS;
-                if (other != device && pressedAtSameMoment && PlayerContainer.IsControllerTaken(other))
+                var verdict = _copies.Judge(card.CopyCheck, openChecks, now);
+                if (verdict == CopyVerdict.Undecided)
                 {
-                    return true;
+                    continue;
+                }
+
+                openChecks.Remove(card.CopyCheck);
+                if (verdict == CopyVerdict.Copy)
+                {
+                    _joiner.CancelJoin(card);
+                    Unseat(card);
+                    anyClosed = true;
+                }
+                else
+                {
+                    card.EndCopyCheck();
+                    CardChanged?.Invoke(card);
                 }
             }
 
-            return false;
+            if (anyClosed)
+            {
+                SyncSeating(SeatingChange.Left);
+            }
         }
 
         public void FocusCard(CardModel card)
