@@ -528,7 +528,7 @@ namespace YARG.Player
             {
                 // Rewrite the active files from the sanitized set; set-aside records
                 // live on in the sidecar, so nothing is lost
-                SaveProfiles();
+                SaveProfiles(false);
             }
             else if (source is not null)
             {
@@ -799,12 +799,17 @@ namespace YARG.Player
             }
         }
 
-        public static int SaveProfiles()
+        public static int SaveProfiles(bool updateOrder = true)
         {
             if (!_isInitialized)
             {
                 YargLogger.LogWarning("Profiles could not be saved as they were not loaded");
                 return 0;
+            }
+
+            if (updateOrder)
+            {
+                UpdateProfileOrder();
             }
 
             string profilesJson = JsonConvert.SerializeObject(_profiles, Formatting.Indented);
@@ -994,6 +999,32 @@ namespace YARG.Player
 
             _players.Clear();
             _players.AddRange(sorted);
+        }
+
+        public static void UpdateProfileOrder()
+        {
+            ClearProfileOrder();
+
+            for (int i = 0; i < _players.Count; i++)
+            {
+                _players[i].Profile.AutoConnectOrder = i;
+            }
+        }
+
+        public static void ClearProfileOrder()
+        {
+            foreach (var profile in Profiles)
+            {
+                profile.AutoConnectOrder = null;
+            }
+        }
+
+        public static void AutoConnectProfiles()
+        {
+            foreach (var profile in Profiles.Where(e => e.AutoConnectOrder != null).OrderBy(e => e.AutoConnectOrder))
+            {
+                CreatePlayerFromProfile(profile, true);
+            }
         }
     }
 }
