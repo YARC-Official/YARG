@@ -1013,6 +1013,8 @@ namespace YARG.Menu.Overshell
 
         private bool IsEmptySeat(int seatIndex) => seatIndex >= 0 && seatIndex < _seats.Count && _seats[seatIndex] == null;
 
+        public bool IsSpareSeat(int seatIndex) => _seats.Count > MIN_SEATS && IsEmptySeat(seatIndex);
+
         private CardModel NearestCard(int startIndex, int step)
         {
             for (int i = startIndex; i >= 0 && i < _seats.Count; i += step)
