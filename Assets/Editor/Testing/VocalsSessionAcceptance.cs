@@ -76,11 +76,19 @@ namespace YARG.Editor
                     foreach (var oldScore in legacyScores)
                     {
                         var row = migrated.Single(record => record.Id == oldScore.Id);
-                        Check(row.Instrument == oldScore.Instrument && row.VocalChartSource == oldScore.VocalChartSource &&
-                            row.Score == oldScore.Score && row.PlayerId == oldScore.PlayerId &&
-                            row.GameRecordId == oldScore.GameRecordId && row.VocalChartSelection == null &&
+                        bool wasRegularVocals = oldScore.Instrument is Instrument.Vocals or Instrument.Harmony;
+                        var source = wasRegularVocals ? oldScore.Instrument : oldScore.VocalChartSource;
+                        var selection = source switch
+                        {
+                            Instrument.Vocals  => VocalChartSelection.Solo,
+                            Instrument.Harmony => VocalChartSelection.Harmonies,
+                            _                  => (VocalChartSelection?) null,
+                        };
+                        Check(row.Instrument == Instrument.PartyVocals && row.VocalChartSource == source &&
+                            row.VocalChartSelection == selection && row.Score == oldScore.Score &&
+                            row.PlayerId == oldScore.PlayerId && row.GameRecordId == oldScore.GameRecordId &&
                             row.IsReplay == oldScore.IsReplay,
-                            "The migration preserves the original score identity and source.");
+                            "The migration files every known vocal score under its chart selection.");
                     }
 
                     InsertScore(database, hash, id, VocalChartSelection.Harmonies, 4_500, 0.95f);
@@ -97,11 +105,36 @@ namespace YARG.Editor
                 VerifyRankings(reopened, hash, id);
                 Check(reopened.QueryAllPlayerScoreRecords().Count == legacyScores.Length + 7,
                     "Reopening the database retains original, cooperative and replay rows.");
+                VerifyFreeHarmonyClassification(reopened, hash, id, legacyScores[4].Id);
             }
             finally
             {
                 File.Delete(path);
             }
+        }
+
+        private static void VerifyFreeHarmonyClassification(ScoreDatabase database, HashWrapper hash, Guid id,
+            int freeHarmonyScoreId)
+        {
+            var unclassified = database.QueryUnclassifiedVocalScores();
+            Check(unclassified.Count == 1 && unclassified[0].Id == freeHarmonyScoreId,
+                "Only Free Harmonies scores without a recorded chart wait for song classification.");
+
+            database.UpdateVocalChartSelections(new Dictionary<int, VocalChartSelection>
+            {
+                [freeHarmonyScoreId] = VocalChartSelection.Harmonies,
+            });
+            Check(database.QueryUnclassifiedVocalScores().Count == 0,
+                "A classified Free Harmonies score is not classified again.");
+            Check(database.QueryPlayerSongHighScoreForSelection(
+                    songChecksum: hash,
+                    playerId: id,
+                    instrument: Instrument.PartyVocals,
+                    highestDifficultyOnly: false,
+                    currentDifficultyOnly: false,
+                    currentDifficulty: Difficulty.Expert,
+                    selection: VocalChartSelection.Harmonies)?.Score == 920_000,
+                "A classified Free Harmonies score competes in its chart category.");
         }
 
         private static void InsertScore(ScoreDatabase database, HashWrapper hash, Guid id,
@@ -131,8 +164,8 @@ namespace YARG.Editor
         {
             var expected = new Dictionary<VocalChartSelection, (int Score, int PercentScore, int PlayCount)>
             {
-                [VocalChartSelection.Harmonies] = (5_000, 4_500, 2),
-                [VocalChartSelection.Solo] = (6_000, 3_500, 2),
+                [VocalChartSelection.Harmonies] = (910_000, 910_000, 3),
+                [VocalChartSelection.Solo] = (900_000, 900_000, 3),
                 [VocalChartSelection.Harm1] = (7_000, 7_000, 1),
                 [VocalChartSelection.Harm2] = (8_000, 8_000, 1),
                 [VocalChartSelection.Harm3] = (9_000, 9_000, 1),
@@ -180,16 +213,12 @@ namespace YARG.Editor
                 play.Count == expected[play.VocalChartSelection.Value].PlayCount),
                 "Library play counts group known sources and current scores by the effective selection.");
 
-            Check(database.QueryPlayerSongHighScore(hash, id, cooperative, false, false, difficulty, Instrument.Harmony)
-                ?.Score == 5_000, "The Harmony source adapter resolves all Harmonies.");
-            Check(database.QueryPlayerSongHighestPercentage(hash, id, cooperative, false, false, difficulty,
-                Instrument.Vocals)?.Score == 3_500, "The Solo source adapter resolves Solo.");
             Check(database.QueryPlayerSongHighScoreForSelection(hash, id, cooperative, false, false, difficulty, null)
                 == null, "Unknown score history cannot claim a cooperative personal best.");
-            Check(database.QueryPlayerSongHighScore(hash, id, Instrument.Vocals, false, false, difficulty)
-                ?.Score == 900_000, "Regular Solo still has its own high score.");
-            Check(database.QueryPlayerSongHighScore(hash, id, Instrument.Harmony, false, false, difficulty)
-                ?.Score == 910_000, "Regular fixed Harmony still has its own high score.");
+            Check(database.QueryPlayerSongHighScoreForSelection(hash, id, Instrument.Vocals, false, false, difficulty, null)
+                == null, "Regular Solo scores no longer sit under the old Vocals instrument.");
+            Check(database.QueryPlayerSongHighScoreForSelection(hash, id, Instrument.Harmony, false, false, difficulty, null)
+                == null, "Regular Harmony scores no longer sit under the old Harmony instrument.");
             Check(database.QueryAllPlayerScoreRecords().Count(score =>
                 score.Instrument == cooperative && score.GetEffectiveVocalChartSelection() == null) == 3,
                 "Unknown score rows remain in history.");

@@ -89,6 +89,8 @@ private:
     void applyQueuedAttributes() noexcept;
     bool readPositionRecord(std::uint64_t index, PositionRecord& record) const noexcept;
     void run() noexcept;
+    void waitForLowWatermark() noexcept;
+    void waitBeforeSourceRetry() noexcept;
     void updateMaximum(std::uint64_t nanoseconds) noexcept;
     std::size_t lowWatermarkFrames() const noexcept;
 

@@ -31,6 +31,18 @@ namespace YARG.Menu.DifficultySelect
         private const int TIER_LINE_FONT_SIZE = 18;
         private const string TIER_LINE_COLOR = "#FFFFFF80";
 
+        // Instruments that use the (X-Fret) suffix and not the (X-Lane) suffix when in 6-fret mode
+        private static readonly Instrument[] _fretInstruments = {
+            Instrument.FiveFretGuitar,
+            Instrument.FiveFretBass,
+            Instrument.FiveFretCoopGuitar,
+            Instrument.FiveFretRhythm,
+            Instrument.SixFretGuitar,
+            Instrument.SixFretBass,
+            Instrument.SixFretRhythm,
+            Instrument.SixFretCoopGuitar,
+        };
+
         /// <summary>
         /// Switches the profile to <paramref name="instrument"/>, updating the preferred instrument when the old
         /// preference was playable on this chart.
@@ -151,9 +163,10 @@ namespace YARG.Menu.DifficultySelect
         /// Returns true if the profile has anything to show in the Accessibility menu.
         /// </summary>
         public static bool HasAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
-            => SupportsLeftyFlip(profile.GameMode)
-                || SupportsRangeShifts(profile.GameMode)
-                || possibleModifiers.Any(IsAccessibilityModifier);
+            => SupportsLeftyFlip(profile.GameMode) || HasCardAccessibilityOptions(profile, possibleModifiers);
+
+        public static bool HasCardAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
+            => SupportsRangeShifts(profile.GameMode) || possibleModifiers.Any(IsAccessibilityModifier);
 
         /// <summary>
         /// Returns the instrument's localized name, appending a mode tag when <paramref name="gameMode"/> differs
@@ -162,29 +175,18 @@ namespace YARG.Menu.DifficultySelect
         public static string GetInstrumentDisplayName(Instrument instrument, GameMode gameMode)
         {
             var name = instrument.ToLocalizedName();
-            if (gameMode != instrument.ToNativeGameMode())
+            // When in 6-fret mode, indicate when a 5-fret instrument is being used
+            // (i.e., a 5-fret chart loaded in 6-fret mode)
+            if (gameMode == GameMode.SixFretGuitar && !instrument.IsSixFret())
             {
-                string modeTag = GetModeTag(gameMode);
-                return $"{name} ({modeTag})";
+                //TODO: localise this
+                if (_fretInstruments.Contains(instrument))
+                {
+                    return $"{name} (5-Fret)";
+                }
+                return $"{name} (5-Lane)";
             }
-
             return name;
-        }
-
-        private static string GetModeTag(GameMode mode)
-        {
-            return mode switch
-            {
-                GameMode.FiveFretGuitar => "5-Fret",
-                GameMode.SixFretGuitar  => "6-Fret",
-                GameMode.FourLaneDrums  => "4-Lane",
-                GameMode.FiveLaneDrums  => "5-Lane",
-                GameMode.EliteDrums     => "Elite",
-                GameMode.ProGuitar      => "Pro Guitar",
-                GameMode.ProKeys        => "Pro Keys",
-                GameMode.Vocals         => "Vocals",
-                _                       => mode.ToLocalizedNameShort(),
-            };
         }
 
         /// <summary>
@@ -237,11 +239,18 @@ namespace YARG.Menu.DifficultySelect
         {
             var lines = new List<string>();
             AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
-            if (HasAccessibilityOptions(profile, possibleModifiers))
-            {
-                AddAccessibilityLines(profile, possibleModifiers, lines);
-            }
+            AddLeftyFlipLine(profile, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
+            optionCount = lines.Count;
+            return JoinOrNone(lines);
+        }
 
+        public static string BuildCardAdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
+            Modifier excusableModifiers, out int optionCount)
+        {
+            var lines = new List<string>();
+            AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
             optionCount = lines.Count;
             return JoinOrNone(lines);
         }
@@ -264,6 +273,14 @@ namespace YARG.Menu.DifficultySelect
         /// Summary body for the Adjustments menu's Accessibility row.
         /// </summary>
         public static string BuildAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
+        {
+            var lines = new List<string>();
+            AddLeftyFlipLine(profile, lines);
+            AddAccessibilityLines(profile, possibleModifiers, lines);
+            return JoinOrNone(lines);
+        }
+
+        public static string BuildCardAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
         {
             var lines = new List<string>();
             AddAccessibilityLines(profile, possibleModifiers, lines);
@@ -303,14 +320,17 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        private static void AddAccessibilityLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
-            List<string> lines)
+        private static void AddLeftyFlipLine(YargProfile profile, List<string> lines)
         {
             if (SupportsLeftyFlip(profile.GameMode) && profile.LeftyFlip)
             {
                 lines.Add(LocalizeHeader("LeftyFlip"));
             }
+        }
 
+        private static void AddAccessibilityLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
+            List<string> lines)
+        {
             bool areRangeShiftsOff = !profile.RangeEnabled || profile.IsModifierActive(Modifier.RangeCompress);
             if (SupportsRangeShifts(profile.GameMode) && areRangeShiftsOff)
             {
@@ -441,24 +461,17 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Returns true if the player can pick <paramref name="instrument"/>, along with the game mode they would
-        /// use for it.
+        /// Returns true if the player can pick <paramref name="instrument"/> on this song.
         /// </summary>
         public static bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument,
-            bool canGetMicrophone, out GameMode mode)
+            bool canGetMicrophone)
         {
             var profile = player.Profile;
-            mode = profile.GameMode;
+            var mode = profile.GameMode;
 
             if (IsVocalsInstrument(instrument))
             {
-                if (profile.IsBot && mode != GameMode.Vocals)
-                {
-                    return false;
-                }
-
-                mode = GameMode.Vocals;
-                return instrument == Instrument.PartyVocals &&
+                return mode == GameMode.Vocals && instrument == Instrument.PartyVocals &&
                     (profile.IsBot || player.DeviceInfo.HasMicrophoneAssigned || canGetMicrophone);
             }
 

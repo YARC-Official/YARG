@@ -521,7 +521,7 @@ namespace YARG.Menu.DifficultySelect
         private void CreateVocalChartMenu()
         {
             var song = GlobalVariables.State.CurrentSong;
-            foreach (var preference in new[] { PartyVocalsChartPreference.Harmony, PartyVocalsChartPreference.Solo })
+            foreach (var preference in new[] { PartyVocalsChartPreference.Solo, PartyVocalsChartPreference.Harmony })
             {
                 var requested = VocalChartSelector.ForPreference(preference);
                 bool available = CanPlayVocalChart(_songList, requested);

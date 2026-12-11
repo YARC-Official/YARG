@@ -39,7 +39,7 @@ namespace YARG.Editor
             string tempRoot = Path.Combine(Path.GetTempPath(), "yarg-vocal-bindings-" + Guid.NewGuid().ToString("N"));
             var pathProperty = typeof(PathHelper).GetProperty(nameof(PathHelper.PersistentDataPath));
             string savedPath = PathHelper.PersistentDataPath;
-            var checkpoint = typeof(PathHelper).Assembly.GetType("YARG.Helpers.AtomicProfileDataFile")
+            var checkpoint = typeof(PathHelper).Assembly.GetType("YARG.Helpers.AtomicDataFile")
                 .GetField("OnCheckpoint", BindingFlags.Static | BindingFlags.NonPublic);
             Gamepad gamepad = null;
             try

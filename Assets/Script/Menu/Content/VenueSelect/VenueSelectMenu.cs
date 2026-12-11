@@ -346,20 +346,25 @@ namespace YARG.Menu.Content.VenueSelect
             };
 
             // Without a selection the venue actions have nothing to act on
+
+            var selectedVenue = CurrentSelection?.Descriptor;
             if (CurrentSelection != null)
             {
-                var selectedVenue = CurrentSelection.Descriptor;
                 entries.Add(new NavigationScheme.Entry(MenuAction.Green,
                     VenueViewType.GetPinActionKey(selectedVenue), TogglePinSelected));
+            }
+
+            entries.Add(new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true));
+            entries.Add(new NavigationScheme.Entry(MenuAction.Yellow,
+                "Menu.Content.VenueSelect.Actions.OpenFolder", OpenVenueFolder));
+            entries.Add(new NavigationScheme.Entry(MenuAction.Blue,
+                "Menu.Content.VenueSelect.Actions.Filter", CycleFilter));
+
+            if (CurrentSelection != null)
+            {
                 entries.Add(new NavigationScheme.Entry(MenuAction.Orange,
                     VenueViewType.GetAvailabilityActionKey(selectedVenue), CycleAvailabilitySelected));
             }
-
-            entries.Add(new NavigationScheme.Entry(MenuAction.Blue,
-                "Menu.Content.VenueSelect.Actions.Filter", CycleFilter));
-            entries.Add(new NavigationScheme.Entry(MenuAction.Yellow,
-                "Menu.Content.VenueSelect.Actions.OpenFolder", OpenVenueFolder));
-            entries.Add(new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back));
 
             _ = navigator.PushScheme(new NavigationScheme(entries, true));
             _schemePushed = true;

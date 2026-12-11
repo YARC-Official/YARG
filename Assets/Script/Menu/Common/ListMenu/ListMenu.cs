@@ -9,7 +9,7 @@ using YARG.Settings;
 
 namespace YARG.Menu.ListMenu
 {
-    public abstract class ListMenu<TViewType, TViewObject> : MonoBehaviour, IScrollHandler
+    public abstract class ListMenu<TViewType, TViewObject> : MonoBehaviour, IScrollHandler, IListMenuLayoutRefresh
         where TViewType : BaseViewType
         where TViewObject : ViewObject<TViewType>
     {
@@ -287,6 +287,24 @@ namespace YARG.Menu.ListMenu
         }
 
         protected abstract List<TViewType> CreateViewList();
+
+        public void OnViewportChanged()
+        {
+            if (!isActiveAndEnabled || _viewObjectParent == null)
+            {
+                return;
+            }
+
+            if (_viewObjectParent.parent is RectTransform viewport)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(viewport);
+            }
+
+            _parentHeight = _viewObjectParent.GetComponent<RectTransform>().rect.size.y;
+
+            RefreshViewsObjects();
+            UpdateScrollbar();
+        }
 
         public void RefreshViewsObjects()
         {

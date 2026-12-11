@@ -527,31 +527,43 @@ namespace YARG.Settings
                     GenrelizerMode.Off,
                 };
 
-            public DropdownSetting<HighScoreInfoMode> HighScoreInfo { get; }
-                = new(HighScoreInfoMode.Stars)
+            public ToggleSetting ShowHighScorePercent { get; } =
+                new(true, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
+
+            public ToggleSetting ShowHighScore { get; } =
+                new(false, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
+
+            public ToggleSetting ShowHighScoreStars { get; } =
+                new(true, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
+
+            public DropdownSetting<PerformanceCriteria> BestPlayBy { get; }
+                = new(PerformanceCriteria.Percentage, _ => RefreshBestPerformance())
                 {
-                    HighScoreInfoMode.Stars,
-                    HighScoreInfoMode.Score,
-                    HighScoreInfoMode.Off
+                    PerformanceCriteria.Percentage,
+                    PerformanceCriteria.Score,
                 };
 
-            public DropdownSetting<HighScoreHistoryMode> HighScoreHistory { get; }
-                = new(HighScoreHistoryMode.HighestPercentageDifficulty, _ =>
+            public DropdownSetting<PerformanceSearchArea> BestPlayFrom { get; }
+                = new(PerformanceSearchArea.HighestPlayedDifficulty, _ => RefreshBestPerformance())
                 {
-                    ScoreContainer.InvalidateScoreCache();
-                    SongContainer.InvalidateStarsCache();
-                    MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial);
-                })
-                {
-                    HighScoreHistoryMode.HighestPercentageOverall,
-                    HighScoreHistoryMode.HighestPercentageDifficulty,
-                    HighScoreHistoryMode.HighestPercentageCurrentDifficulty,
-                    HighScoreHistoryMode.HighestScoreOverall,
-                    HighScoreHistoryMode.HighestScoreDifficulty,
-                    HighScoreHistoryMode.HighestScoreCurrentDifficulty,
+                    PerformanceSearchArea.AllDifficulties,
+                    PerformanceSearchArea.HighestPlayedDifficulty,
+                    PerformanceSearchArea.CurrentDifficultyOnly,
                 };
 
-            public ToggleSetting ShowPercentDecimals { get; } = new(false);
+            // History modes are grouped by criteria, with three search areas per criterion.
+            internal HighScoreHistoryMode HighScoreHistory =>
+                (HighScoreHistoryMode) ((int) BestPlayBy.Value * 3 + (int) BestPlayFrom.Value);
+
+            private static void RefreshBestPerformance()
+            {
+                ScoreContainer.InvalidateScoreCache();
+                SongContainer.InvalidateStarsCache();
+                MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial);
+            }
+
+            public ToggleSetting ShowPercentDecimals { get; } =
+                new(false, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
 
             #endregion
 

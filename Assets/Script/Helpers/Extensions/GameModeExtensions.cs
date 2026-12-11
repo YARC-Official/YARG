@@ -47,6 +47,7 @@ namespace YARG.Helpers.Extensions
                 (ProfileSettingStrings.ROCK_METER_PRESET, null),
                 (ProfileSettingStrings.INPUT_CALIBRATION, null),
                 (ProfileSettingStrings.MENU_CONTROL, null),
+                (ProfileSettingStrings.OVERSHELL_CONTROL, null),
             };
 
             List<(string setting, string? overrideText)> unconditionallyValidInAllModesExceptVocals = new()
@@ -54,7 +55,6 @@ namespace YARG.Helpers.Extensions
                 (ProfileSettingStrings.THEME_SELECT, null),
                 (ProfileSettingStrings.CAMERA_PRESET, null),
                 (ProfileSettingStrings.HIGHWAY_PRESET, null),
-                (ProfileSettingStrings.INPUT_CALIBRATION, null),
                 (ProfileSettingStrings.NOTE_SPEED_AND_HIGHWAY_LENGTH, null),
             };
 

@@ -132,6 +132,12 @@ namespace YARG.Venue.Characters
                     "This character could not be posed for the preview.");
             }
 
+            // Updating the mesh when offscreen forces the bounding box calculation we do later to be correct
+            foreach (var mesh in character.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                mesh.updateWhenOffscreen = true;
+            }
+
             // Initialize caches the controller and its animation maps, so it has to run after the swap
             var animator = character.GetComponent<Animator>();
             if (animator != null)

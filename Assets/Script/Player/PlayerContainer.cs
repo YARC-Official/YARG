@@ -813,7 +813,7 @@ namespace YARG.Player
             }
 
             string profilesJson = JsonConvert.SerializeObject(_profiles, Formatting.Indented);
-            if (!AtomicProfileDataFile.TryWrite(ProfilesPath, profilesJson,
+            if (!AtomicDataFile.TryWrite(ProfilesPath, profilesJson,
                     path => VerifyProfileFile(path) == _profiles.Count, ProfilesBackupPath,
                     path => VerifyProfileFile(path).HasValue))
             {
@@ -832,7 +832,7 @@ namespace YARG.Player
             }
 
             string profilesJson = JsonConvert.SerializeObject(_profiles, Formatting.Indented);
-            return AtomicProfileDataFile.TryWrite(ProfilesBackupPath, profilesJson,
+            return AtomicDataFile.TryWrite(ProfilesBackupPath, profilesJson,
                 path => VerifyProfileFile(path) == _profiles.Count);
         }
 
