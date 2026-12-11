@@ -264,7 +264,7 @@ namespace YARG.Menu.Overshell
 
         public CardRow AddButton(string body, Action picked, bool enabled = true,
             CardRowStyle style = CardRowStyle.Normal, float? height = null, bool wrapIfLong = false,
-            string focusKey = null, string header = null)
+            string focusKey = null, string header = null, Color? bodyColor = null)
         {
             var prefab = style switch
             {
@@ -276,6 +276,11 @@ namespace YARG.Menu.Overshell
             };
 
             var row = AddItem(prefab, header, body, picked, enabled, height);
+            if (bodyColor.HasValue)
+            {
+                row.Item.SetBodyColor(bodyColor.Value);
+            }
+
             row.WrapIfLong = wrapIfLong;
             row.FocusKey = focusKey;
             return row;

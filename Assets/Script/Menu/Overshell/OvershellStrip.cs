@@ -492,31 +492,29 @@ namespace YARG.Menu.Overshell
         private List<SeatFrame> MeasureSeats()
         {
             var seats = _session.Seats;
-            int spareSeat = -1;
+            int spareCount = 0;
             for (int i = 0; i < seats.Count; i++)
             {
-                if (_session.IsSpareSeat(i))
+                bool isSpare = _session.IsSpareSeat(i);
+                if (isSpare)
                 {
-                    spareSeat = i;
-                    break;
+                    spareCount++;
                 }
             }
 
-            bool hasSpare = spareSeat >= 0;
-            float tabWidth = hasSpare ? ADD_TAB_WIDTH : 0f;
-            int spareCount = hasSpare ? 1 : 0;
             int cardCount = seats.Count - spareCount;
             float stripWidth = ((RectTransform) transform).rect.width;
             float gaps = CARD_SPACING * (seats.Count - 1);
-            float spaceForCards = stripWidth - gaps - tabWidth;
+            float spaceForCards = stripWidth - gaps - ADD_TAB_WIDTH * spareCount;
             float cardWidth = Mathf.Min(MAX_CARD_WIDTH, spaceForCards / cardCount);
-            float usedWidth = cardWidth * cardCount + tabWidth + gaps;
+            float usedWidth = cardWidth * cardCount + ADD_TAB_WIDTH * spareCount + gaps;
 
             var frames = new List<SeatFrame>(seats.Count);
             float left = -usedWidth / 2f;
             for (int i = 0; i < seats.Count; i++)
             {
-                float width = i == spareSeat ? ADD_TAB_WIDTH : cardWidth;
+                bool isSpare = _session.IsSpareSeat(i);
+                float width = isSpare ? ADD_TAB_WIDTH : cardWidth;
                 float centerX = left + width / 2f;
                 frames.Add(new SeatFrame(centerX, width));
                 left += width + CARD_SPACING;

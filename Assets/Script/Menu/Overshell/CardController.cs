@@ -13,6 +13,7 @@ using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
+using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
 using YARG.Player;
 using YARG.Settings.Customization;
@@ -31,6 +32,7 @@ namespace YARG.Menu.Overshell
         private const string MOVE_RIGHT_KEY = "MoveRight";
         private const int STEP_PRECISION_DIGITS = 3;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
+        private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
 
         private readonly OvershellSession _session;
         private readonly DifficultyRing _ringTemplate;
@@ -467,12 +469,14 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            ReadyBlocker? blocker = null;
             if (!_session.IsEverywhere)
             {
-                AddSongRows();
+                blocker = Model.IsReady ? null : _session.GetReadyBlocker(Model);
+                AddSongRows(blocker);
             }
 
-            AddBandRows();
+            AddBandRows(blocker);
         }
 
         private void BuildSittingOut()
@@ -485,6 +489,13 @@ namespace YARG.Menu.Overshell
 
         private void BuildProfilePicker()
         {
+            var device = Model.Join.Device;
+
+            if (device != null)
+            {
+                View.AddLabel(device.displayName);
+            }
+
             foreach (var profile in _session.ChoosableProfilesFor(Model)
                 .Where(profile => !profile.IsBot)
                 .OrderByDescending(profile => profile.LastUsed)
@@ -493,20 +504,51 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(profile);
             }
 
-            if (_session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot))
+            bool hasBots = _session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot);
+            if (hasBots)
             {
-                string key = nameof(CardScreen.BotPicker);
-                var botsRow = View.AddButton(
-                    body: Localize.Key("Menu.ProfileList.Bots"),
-                    picked: () => PushScreen(CardScreen.BotPicker, key),
-                    focusKey: key);
-                if (Model.Player.Profile.IsBot)
-                {
-                    View.MarkDefault(botsRow);
-                }
+                AddBotsRow();
+            }
+
+            if (device != null)
+            {
+                AddIgnoreDeviceRow();
             }
 
             AddDropOutRow();
+        }
+
+        private void AddBotsRow()
+        {
+            string key = nameof(CardScreen.BotPicker);
+            var botsRow = View.AddButton(
+                body: Localize.Key("Menu.ProfileList.Bots"),
+                picked: () => PushScreen(CardScreen.BotPicker, key),
+                focusKey: key);
+            if (Model.Player.Profile.IsBot)
+            {
+                View.MarkDefault(botsRow);
+            }
+        }
+
+        private void AddIgnoreDeviceRow()
+        {
+            string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
+            var row = View.AddButton(
+                body: label,
+                picked: IgnoreDevice,
+                style: CardRowStyle.Small);
+            row.Item.SetAccentColors(
+                textColor: IGNORE_COLOR,
+                selectedTextColor: Color.white);
+        }
+
+        private void IgnoreDevice()
+        {
+            _session.IgnoreDevice(Model);
+
+            string notice = Localize.Key("Menu.DifficultySelect.Band.DeviceIgnored");
+            ToastManager.ToastInformation(notice);
         }
 
         private void BuildBotPicker()
@@ -533,15 +575,14 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void AddSongRows()
+        private void AddSongRows(ReadyBlocker? blocker)
         {
             var profile = Model.Player.Profile;
-            string readyBlocker = Model.IsReady ? null : _session.GetReadyBlocker(Model);
-            if (readyBlocker != null)
+            if (blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel)
             {
-                View.AddLabel(readyBlocker, textColor: WARNING_COLOR, wrapText: true);
+                View.AddLabel(blocker.Value.Text, textColor: WARNING_COLOR, wrapText: true);
             }
-            else
+            else if (!blocker.HasValue)
             {
                 AddMissingMicrophonesWarning();
                 string readyKey = Model.IsReady ? "Unready" : "Ready";
@@ -556,7 +597,7 @@ namespace YARG.Menu.Overshell
             var instruments = GetPickableInstruments();
             if (instruments.Count > 0)
             {
-                AddInstrumentRow(profile, instruments);
+                AddInstrumentRow(profile, instruments, blocker);
 
                 AddScreenRow(
                     header: Localize.Key("Menu.DifficultySelect.Difficulty"),
@@ -594,9 +635,9 @@ namespace YARG.Menu.Overshell
                 string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name))), textColor: WARNING_COLOR);
         }
 
-        private void AddBandRows()
+        private void AddBandRows(ReadyBlocker? blocker)
         {
-            AddMicrophonesRow();
+            AddMicrophonesRow(blocker);
 
             string settingsKey = nameof(CardScreen.Settings);
             View.AddButton(
@@ -623,7 +664,38 @@ namespace YARG.Menu.Overshell
                 .ToList();
         }
 
-        private void AddInstrumentRow(YargProfile profile, List<Instrument> instruments)
+        private readonly struct BlockerRowBody
+        {
+            public readonly string Body;
+            public readonly Color? BodyColor;
+            public readonly bool WrapIfLong;
+
+            public BlockerRowBody(string body, Color? bodyColor, bool wrapIfLong)
+            {
+                Body = body;
+                BodyColor = bodyColor;
+                WrapIfLong = wrapIfLong;
+            }
+        }
+
+        private static BlockerRowBody GetBlockerRowBody(string normalBody, ReadyBlocker? blocker,
+            ReadyBlockerPlace place)
+        {
+            if (blocker.HasValue && blocker.Value.Place == place)
+            {
+                return new BlockerRowBody(
+                    body: blocker.Value.Text,
+                    bodyColor: WARNING_COLOR,
+                    wrapIfLong: true);
+            }
+
+            return new BlockerRowBody(
+                body: normalBody,
+                bodyColor: null,
+                wrapIfLong: false);
+        }
+
+        private void AddInstrumentRow(YargProfile profile, List<Instrument> instruments, ReadyBlocker? blocker)
         {
             SortInstrumentsByNativeFirst(instruments, profile.GameMode);
 
@@ -650,13 +722,21 @@ namespace YARG.Menu.Overshell
                 if (leader != Model)
                     displayName += " " + Localize.KeyFormat("Menu.DifficultySelect.ChartFollowing", leader.Player.Profile.Name);
             }
+
+            var rowBody = GetBlockerRowBody(
+                normalBody: displayName,
+                blocker: blocker,
+                place: ReadyBlockerPlace.InstrumentRow);
+
             var row = View.AddButton(
-                body: displayName,
+                body: rowBody.Body,
                 picked: OpenInstrumentPicker,
                 enabled: !Model.IsReady,
                 style: CardRowStyle.Instrument,
                 height: height,
-                header: Localize.Key("Menu.DifficultySelect.Instrument"));
+                wrapIfLong: rowBody.WrapIfLong,
+                header: Localize.Key("Menu.DifficultySelect.Instrument"),
+                bodyColor: rowBody.BodyColor);
             if (showRings)
             {
                 row.Item.GetComponent<DifficultyItemRings>()
@@ -769,7 +849,7 @@ namespace YARG.Menu.Overshell
                 height: CardView.TWO_LINE_ROW_HEIGHT);
             if (isFirstScreen)
             {
-                AddBandRows();
+                AddBandRows(blocker: null);
             }
         }
 
@@ -830,7 +910,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void AddMicrophonesRow()
+        private void AddMicrophonesRow(ReadyBlocker? blocker)
         {
             var player = Model.Player;
             if (player.Profile.GameMode != GameMode.Vocals || player.Profile.IsBot || player.IsReplay)
@@ -838,11 +918,18 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            var rowBody = GetBlockerRowBody(
+                normalBody: MicrophonesScreen.Summarize(player),
+                blocker: blocker,
+                place: ReadyBlockerPlace.MicrophonesRow);
+
             var row = AddScreenRow(
                 header: Localize.Key("Menu.DifficultySelect.Band.Microphones"),
-                body: MicrophonesScreen.Summarize(player),
+                body: rowBody.Body,
                 screen: CardScreen.Microphones,
-                enabled: !Model.IsReady);
+                enabled: !Model.IsReady,
+                bodyColor: rowBody.BodyColor,
+                wrapIfLong: rowBody.WrapIfLong);
             if (player.IsMissingMicrophone)
             {
                 View.MarkDefault(row);
@@ -1224,7 +1311,7 @@ namespace YARG.Menu.Overshell
         }
 
         private CardRow AddScreenRow(string header, string body, CardScreen screen, bool enabled = true,
-            float height = CardView.TWO_LINE_ROW_HEIGHT)
+            float height = CardView.TWO_LINE_ROW_HEIGHT, Color? bodyColor = null, bool wrapIfLong = false)
         {
             string key = screen.ToString();
             return View.AddButton(
@@ -1232,8 +1319,10 @@ namespace YARG.Menu.Overshell
                 picked: () => PushScreen(screen, key),
                 enabled: enabled,
                 height: height,
+                wrapIfLong: wrapIfLong,
                 focusKey: enabled ? key : null,
-                header: header);
+                header: header,
+                bodyColor: bodyColor);
         }
 
         private static string GetSettingLabel(string key) => Localize.Key(SETTING_LABEL_PREFIX, key, "Title");

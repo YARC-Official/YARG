@@ -44,6 +44,28 @@ namespace YARG.Menu.Overshell
         }
     }
 
+    internal enum ReadyBlockerPlace
+    {
+        TopLabel,
+        InstrumentRow,
+        MicrophonesRow,
+    }
+
+    /// <summary>
+    /// Why a card cannot ready, and where that reason belongs on the card.
+    /// </summary>
+    internal readonly struct ReadyBlocker
+    {
+        public readonly string Text;
+        public readonly ReadyBlockerPlace Place;
+
+        public ReadyBlocker(string text, ReadyBlockerPlace place)
+        {
+            Text = text;
+            Place = place;
+        }
+    }
+
     /// <summary>
     /// Owns band seating, joining/leaving coordination, and song/instrument/readiness rules.
     /// </summary>
@@ -494,9 +516,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool CanReady(CardModel card) => GetReadyBlocker(card) == null;
+        public bool CanReady(CardModel card) => !GetReadyBlocker(card).HasValue;
 
-        public string GetReadyBlocker(CardModel card)
+        public ReadyBlocker? GetReadyBlocker(CardModel card)
         {
             var player = card.Player;
             if (IsEverywhere || player.IsReplay)
@@ -506,27 +528,39 @@ namespace YARG.Menu.Overshell
 
             if (player.Profile.GameMode != GameMode.Vocals)
             {
-                return HasPlayableInstrument(card) ? null : PlayerSelectionRules.GetNoPlayableInstrumentsText(player);
+                return HasPlayableInstrument(card)
+                    ? null
+                    : new ReadyBlocker(
+                        text: PlayerSelectionRules.GetNoPlayableInstrumentsText(player),
+                        place: ReadyBlockerPlace.TopLabel);
             }
 
             if (!_instruments.Contains(Instrument.PartyVocals))
             {
-                return Localize.Key("Menu.DifficultySelect.Band.NoVocalsPart");
+                return new ReadyBlocker(
+                    text: Localize.Key("Menu.DifficultySelect.Band.NoVocalsPart"),
+                    place: ReadyBlockerPlace.TopLabel);
             }
 
             if (player.IsMissingMicrophone)
             {
-                return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+                return new ReadyBlocker(
+                    text: Localize.Key("Menu.DifficultySelect.Band.NoMicrophone"),
+                    place: ReadyBlockerPlace.MicrophonesRow);
             }
 
             if (PlayerSelectionRules.ExceedsVocalMicLimit(player))
             {
-                return Localize.Key("Menu.DifficultySelect.PartyMicLimit");
+                return new ReadyBlocker(
+                    text: Localize.Key("Menu.DifficultySelect.PartyMicLimit"),
+                    place: ReadyBlockerPlace.MicrophonesRow);
             }
 
             return CanPlayVocalChart(VocalChartLeader(card).Player.Profile.PartyVocalsChartPreference)
                 ? null
-                : Localize.Key("Menu.DifficultySelect.ChartUnavailable");
+                : new ReadyBlocker(
+                    text: Localize.Key("Menu.DifficultySelect.ChartUnavailable"),
+                    place: ReadyBlockerPlace.InstrumentRow);
         }
 
         public bool ToggleReady(CardModel card)
@@ -551,10 +585,28 @@ namespace YARG.Menu.Overshell
 
         public void QueuePendingJoin(InputDevice device)
         {
-            if (!IsJoinBlocked && !_pendingJoins.Contains(device))
+            if (IsJoinBlocked)
             {
-                _pendingJoins.Add(device);
+                return;
             }
+
+            if (_pendingJoins.Contains(device))
+            {
+                return;
+            }
+
+            if (IgnoredDevices.IsIgnored(device))
+            {
+                return;
+            }
+
+            _pendingJoins.Add(device);
+        }
+
+        public void IgnoreDevice(CardModel card)
+        {
+            IgnoredDevices.Ignore(card.Join.Device);
+            Disconnect(card);
         }
 
         public void StartPendingJoins()
@@ -927,7 +979,7 @@ namespace YARG.Menu.Overshell
         private void VacateCard(CardModel card)
         {
             bool wasJoining = card.IsJoining;
-            var device = card.Join.Device;
+            var device = _joiner.LiveDevice(card);
             ReleasePlayer(card);
 
             if (wasJoining && _joiner.TryRejoinWithNewProfile(card, device))

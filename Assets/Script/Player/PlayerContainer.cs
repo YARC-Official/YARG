@@ -376,6 +376,11 @@ namespace YARG.Player
         {
             foreach (var player in _players)
             {
+                if (IsControllerTaken(device))
+                {
+                    break;
+                }
+
                 player.DeviceInfo.OnControllerAdded(device);
             }
         }
