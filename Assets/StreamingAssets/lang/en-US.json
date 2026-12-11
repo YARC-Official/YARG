@@ -1024,7 +1024,7 @@
                         },
                         "BorderColor": {
                             "Title": "Color",
-                            "Text": "The color of this profile's card in the overshell. Profiles start out Blue."
+                            "Text": "The color of this profile's card in the overshell."
                         },
                         "OvershellControl": {
                             "Title": "Overshell Control",
