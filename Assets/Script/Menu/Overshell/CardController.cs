@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using DG.Tweening;
 using UnityEngine;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
@@ -32,8 +31,6 @@ namespace YARG.Menu.Overshell
         private const string MOVE_LEFT_KEY = "MoveLeft";
         private const string MOVE_RIGHT_KEY = "MoveRight";
         private const int STEP_PRECISION_DIGITS = 3;
-        private const float IGNORE_CONFIRM_DELAY_SECONDS = 0.5f;
-        private const float IGNORE_ARMED_SECONDS = 3f;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
 
@@ -43,8 +40,6 @@ namespace YARG.Menu.Overshell
 
         private CardScreen _builtScreen;
         private CardRow _editingItem;
-        private CardRow _ignoreRow;
-        private Tween _disarmIgnore;
 
         public CardModel Model { get; }
         public CardView View { get; }
@@ -71,8 +66,6 @@ namespace YARG.Menu.Overshell
             int? selectedIndex = View.SelectedIndex;
 
             _editingItem = null;
-            CancelIgnoreConfirm();
-            _ignoreRow = null;
 
             string headerText = screen switch
             {
@@ -212,11 +205,6 @@ namespace YARG.Menu.Overshell
         public void Back()
         {
             if (StopEditing())
-            {
-                return;
-            }
-
-            if (DisarmIgnoreDevice())
             {
                 return;
             }
@@ -403,11 +391,6 @@ namespace YARG.Menu.Overshell
                 StopEditing();
             }
 
-            if (selected != _ignoreRow)
-            {
-                DisarmIgnoreDevice();
-            }
-
             if (fromMouse)
             {
                 _session.FocusCard(Model);
@@ -535,64 +518,21 @@ namespace YARG.Menu.Overshell
             }
 
             string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
-            _ignoreRow = View.AddButton(
+            var row = View.AddButton(
                 body: label,
-                picked: PressIgnoreDevice,
+                picked: IgnoreDevice,
                 style: CardRowStyle.Small);
-            _ignoreRow.Item.SetAccentColors(
+            row.Item.SetAccentColors(
                 textColor: IGNORE_COLOR,
                 selectedTextColor: Color.white);
         }
 
-        private void PressIgnoreDevice()
+        private void IgnoreDevice()
         {
-            if (_disarmIgnore == null)
-            {
-                ArmIgnoreDevice();
-                return;
-            }
-
-            bool isTooSoon = _disarmIgnore.Elapsed() < IGNORE_CONFIRM_DELAY_SECONDS;
-            if (isTooSoon)
-            {
-                return;
-            }
-
-            CancelIgnoreConfirm();
             _session.IgnoreDevice(Model);
 
             string notice = Localize.Key("Menu.DifficultySelect.Band.DeviceIgnored");
             ToastManager.ToastInformation(notice);
-        }
-
-        private void ArmIgnoreDevice()
-        {
-            string prompt = Localize.Key("Menu.DifficultySelect.Band.PressAgainToIgnore");
-            _ignoreRow.Item.SetBody(prompt);
-            _disarmIgnore = DOVirtual
-                .DelayedCall(
-                    delay: IGNORE_ARMED_SECONDS,
-                    callback: () => DisarmIgnoreDevice())
-                .SetLink(View.gameObject);
-        }
-
-        private bool DisarmIgnoreDevice()
-        {
-            if (_disarmIgnore == null)
-            {
-                return false;
-            }
-
-            CancelIgnoreConfirm();
-            string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
-            _ignoreRow.Item.SetBody(label);
-            return true;
-        }
-
-        private void CancelIgnoreConfirm()
-        {
-            _disarmIgnore?.Kill();
-            _disarmIgnore = null;
         }
 
         private void BuildBotPicker()
