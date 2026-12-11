@@ -172,6 +172,27 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
+        public float LevelOfPlayer(YargPlayer player)
+        {
+            float level = 0f;
+            var deviceInfo = player.DeviceInfo;
+            if (deviceInfo == null)
+            {
+                return level;
+            }
+
+            foreach (var microphone in deviceInfo.Microphones)
+            {
+                var micLevel = LevelOf(microphone);
+                if (micLevel != null && micLevel.Level > level)
+                {
+                    level = micLevel.Level;
+                }
+            }
+
+            return level;
+        }
+
         public bool StartListening(CardModel card)
         {
             if (_listeningCards.Contains(card))
@@ -509,13 +530,20 @@ namespace YARG.Menu.Overshell
         private void SyncAmbientIfChanged()
         {
             int count = 0;
-            for (int i = 0; i < _seats.Count; i++)
+            foreach (var seat in _seats)
             {
-                var seat = _seats[i];
-                if (seat != null && seat.Player != null && seat.Player.DeviceInfo != null)
+                if (seat == null)
                 {
-                    count += seat.Player.DeviceInfo.Microphones.Count;
+                    continue;
                 }
+
+                var deviceInfo = seat.Player?.DeviceInfo;
+                if (deviceInfo == null)
+                {
+                    continue;
+                }
+
+                count += deviceInfo.Microphones.Count;
             }
 
             if (count == _syncedAmbientMicCount)
@@ -532,12 +560,18 @@ namespace YARG.Menu.Overshell
             var held = new HashSet<BassMicDevice>();
             foreach (var seat in _seats)
             {
-                if (seat == null || seat.Player.IsReplay || seat.Player.DeviceInfo == null)
+                if (seat == null)
                 {
                     continue;
                 }
 
-                held.UnionWith(seat.Player.DeviceInfo.Microphones.OfType<BassMicDevice>());
+                var deviceInfo = seat.Player.DeviceInfo;
+                if (deviceInfo == null || seat.Player.IsReplay)
+                {
+                    continue;
+                }
+
+                held.UnionWith(deviceInfo.Microphones.OfType<BassMicDevice>());
             }
 
             return held;

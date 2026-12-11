@@ -77,10 +77,18 @@ namespace YARG.Player
             Changed?.Invoke();
         }
 
-        public static int StepChoice(int choice, int direction)
+        public static void StepChoice(Guid profileId, int direction)
         {
+            int choice = GetChoice(profileId);
             int next = (choice + direction) % PALETTE.Length;
-            return next < 0 ? next + PALETTE.Length : next;
+            if (next < 0)
+            {
+                next += PALETTE.Length;
+            }
+
+            SetChoice(
+                profileId: profileId,
+                choice: next);
         }
 
         public static string GetLabel(int choice)

@@ -78,8 +78,6 @@ namespace YARG.Menu.Overshell
         private RectTransform _card;
         [SerializeField]
         private VerticalLayoutGroup _cardLayout;
-        [SerializeField]
-        private Image _border;
 
         [Header("Heading")]
         [SerializeField]
@@ -146,7 +144,6 @@ namespace YARG.Menu.Overshell
         private Tween _collapse;
         private bool _isLeaving;
 
-        public CardActivity Activity => _activity;
         public bool IsCollapsing => _collapse != null && _collapse.IsActive();
         public float TopEdge => _card.anchoredPosition.y + _card.rect.height;
         public int? SelectedIndex => _nav.SelectedIndex;
@@ -403,16 +400,16 @@ namespace YARG.Menu.Overshell
         {
             float brightness = focused ? FOCUSED_BORDER_BRIGHTNESS : UNFOCUSED_BORDER_BRIGHTNESS;
             var restColor = (playerColor * brightness).WithAlpha(playerColor.a);
-            if (_activity != null)
-            {
-                _activity.SetBorderColors(
-                    litColor: playerColor,
-                    restColor: restColor);
-                return;
-            }
-
-            _border.color = restColor;
+            _activity.SetBorderColors(
+                litColor: playerColor,
+                restColor: restColor);
         }
+
+        public void Pulse() => _activity.Pulse();
+
+        public void SetControlHeld(bool isHeld) => _activity.SetControlHeld(isHeld: isHeld);
+
+        public void SetMicLevel(float level) => _activity.SetMicLevel(level);
 
         public void AnimateFromTopEdge(float topEdge)
         {
@@ -665,21 +662,12 @@ namespace YARG.Menu.Overshell
             }
 
             _heading.text = text;
-            ShowHeadingColor(profile != null && isReady ? READY_COLOR : _headingColor);
+            bool isReadyProfile = profile != null && isReady;
+            var headingColor = isReadyProfile ? READY_COLOR : _headingColor;
+            _activity.SetNameColor(headingColor);
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
             _showHeaderImage = profile != null && (_icon.sprite != null || _headerAvatarSprite != null);
             FitHeader();
-        }
-
-        private void ShowHeadingColor(Color color)
-        {
-            if (_activity != null && _activity.HasName)
-            {
-                _activity.SetNameColor(color);
-                return;
-            }
-
-            _heading.color = color;
         }
 
         private void ShowProfileImage(YargProfile profile)

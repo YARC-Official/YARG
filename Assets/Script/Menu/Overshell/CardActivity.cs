@@ -42,23 +42,14 @@ namespace YARG.Menu.Overshell
         private Tween _nameTween;
         private Tween _borderTween;
 
-        public bool HasName => _name != null;
-
         private bool IsLit => _controlLit || _controlHeld || _micLit;
 
         private Color LitNameColor => Color.Lerp(_nameColor, _litColor, NAME_TINT).WithAlpha(_nameColor.a);
 
         private void Awake()
         {
-            if (_name != null)
-            {
-                _nameColor = _name.color;
-            }
-
-            if (_border != null)
-            {
-                _restColor = _border.color;
-            }
+            _nameColor = _name.color;
+            _restColor = _border.color;
         }
 
         private void OnDisable()
@@ -69,21 +60,9 @@ namespace YARG.Menu.Overshell
             KillTweens();
             _punchAmount = 0f;
             _micAmount = 0f;
-
-            if (_header != null)
-            {
-                _header.localScale = Vector3.one;
-            }
-
-            if (_name != null)
-            {
-                _name.color = _nameColor;
-            }
-
-            if (_border != null)
-            {
-                _border.color = _restColor;
-            }
+            _header.localScale = Vector3.one;
+            _name.color = _nameColor;
+            _border.color = _restColor;
         }
 
         private void OnDestroy() => KillTweens();
@@ -98,28 +77,20 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (_border != null)
-            {
-                KillBorderTween();
-                _border.color = _restColor;
-            }
+            KillBorderTween();
+            _border.color = _restColor;
         }
 
         public void SetNameColor(Color color)
         {
             _nameColor = color;
-            if (_name == null)
-            {
-                return;
-            }
-
             KillNameTween();
             _name.color = IsLit ? LitNameColor : _nameColor;
         }
 
         public void Pulse()
         {
-            if (!isActiveAndEnabled || (_header == null && _name == null && _border == null))
+            if (!isActiveAndEnabled)
             {
                 return;
             }
@@ -130,7 +101,7 @@ namespace YARG.Menu.Overshell
                 .SetUpdate(true)
                 .SetLink(gameObject);
             PunchHeader();
-            ShowLit();
+            RefreshLit();
         }
 
         public void SetControlHeld(bool isHeld)
@@ -143,7 +114,7 @@ namespace YARG.Menu.Overshell
             _controlHeld = isHeld;
             if (isHeld)
             {
-                ShowLit();
+                RefreshLit();
                 return;
             }
 
@@ -152,10 +123,7 @@ namespace YARG.Menu.Overshell
                 PunchBack();
             }
 
-            if (!IsLit)
-            {
-                FadeLit();
-            }
+            RefreshLit();
         }
 
         public void SetMicLevel(float level)
@@ -176,24 +144,14 @@ namespace YARG.Menu.Overshell
             }
 
             _micLit = micLit;
-            if (_micLit)
-            {
-                ShowLit();
-            }
-            else if (!IsLit)
-            {
-                FadeLit();
-            }
+            RefreshLit();
         }
 
         private void OnControlHoldElapsed()
         {
             _holdTween = null;
             _controlLit = false;
-            if (!IsLit)
-            {
-                FadeLit();
-            }
+            RefreshLit();
         }
 
         private void OnPunchOutComplete()
@@ -215,22 +173,12 @@ namespace YARG.Menu.Overshell
 
         private void ApplyHeaderScale()
         {
-            if (_header == null)
-            {
-                return;
-            }
-
             float amount = Mathf.Max(_punchAmount, _micAmount);
             _header.localScale = Vector3.one * Mathf.LerpUnclamped(1f, PUNCH_SCALE, amount);
         }
 
         private void PunchHeader()
         {
-            if (_header == null)
-            {
-                return;
-            }
-
             _punchTween?.Kill();
             _punchTween = DOTween.To(GetPunchAmount, SetPunchAmount, 1f, PUNCH_OUT_SECONDS)
                 .SetEase(Ease.OutCubic)
@@ -241,51 +189,43 @@ namespace YARG.Menu.Overshell
 
         private void PunchBack()
         {
-            if (_header == null)
-            {
-                return;
-            }
-
             _punchTween = DOTween.To(GetPunchAmount, SetPunchAmount, 0f, PUNCH_BACK_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(gameObject);
         }
 
+        private void RefreshLit()
+        {
+            if (IsLit)
+            {
+                ShowLit();
+                return;
+            }
+
+            FadeLit();
+        }
+
         private void ShowLit()
         {
             KillNameTween();
             KillBorderTween();
-            if (_name != null)
-            {
-                _name.color = LitNameColor;
-            }
-
-            if (_border != null)
-            {
-                _border.color = _litColor;
-            }
+            _name.color = LitNameColor;
+            _border.color = _litColor;
         }
 
         private void FadeLit()
         {
             KillNameTween();
             KillBorderTween();
-            if (_name != null)
-            {
-                _nameTween = _name.DOColor(_nameColor, FADE_SECONDS)
-                    .SetEase(Ease.OutCubic)
-                    .SetUpdate(true)
-                    .SetLink(gameObject);
-            }
-
-            if (_border != null)
-            {
-                _borderTween = _border.DOColor(_restColor, FADE_SECONDS)
-                    .SetEase(Ease.OutCubic)
-                    .SetUpdate(true)
-                    .SetLink(gameObject);
-            }
+            _nameTween = _name.DOColor(_nameColor, FADE_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(gameObject);
+            _borderTween = _border.DOColor(_restColor, FADE_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(gameObject);
         }
 
         private void KillNameTween()

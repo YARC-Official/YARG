@@ -55,11 +55,10 @@ namespace YARG.Menu.Overshell
             {
                 _activityInput.ControlActivity -= OnControlActivity;
                 _activityInput.HoldChanged -= OnControlHoldChanged;
-                _activityInput.StopListening();
-                _activityInput = null;
             }
 
-            _session.Microphones.SetAmbientMetering(false);
+            SetActivityFeedback(active: false);
+            _activityInput = null;
             foreach (var card in _cardsByModel.Values)
             {
                 _session.StopMicrophoneListening(card.Model);
@@ -75,7 +74,7 @@ namespace YARG.Menu.Overshell
 
         private void OnDisable()
         {
-            UpdateActivityFeedback();
+            SetActivityFeedback(active: false);
             ProfileBorderColors.Changed -= OnBorderColorsChanged;
         }
 
@@ -106,18 +105,12 @@ namespace YARG.Menu.Overshell
         {
             _ringTemplate = ringTemplate;
             gameObject.SetActive(true);
-            UpdateActivityFeedback();
         }
 
-        public void SetVisible(bool visible)
-        {
-            gameObject.SetActive(visible);
-            UpdateActivityFeedback();
-        }
+        public void SetVisible(bool visible) => gameObject.SetActive(visible);
 
         public void Clear()
         {
-            UpdateActivityFeedback();
             while (_joinSlots.Count > 0)
             {
                 DestroyJoinSlot(_joinSlots[0]);
@@ -148,7 +141,7 @@ namespace YARG.Menu.Overshell
         {
             if (_cardsByModel.TryGetValue(model, out var card))
             {
-                card.View.Activity?.Pulse();
+                card.View.Pulse();
             }
         }
 
@@ -156,17 +149,22 @@ namespace YARG.Menu.Overshell
         {
             if (_cardsByModel.TryGetValue(model, out var card))
             {
-                card.View.Activity?.SetControlHeld(isHeld);
+                card.View.SetControlHeld(isHeld: isHeld);
             }
         }
 
         private void UpdateActivityFeedback()
         {
-            bool visible = _session != null && _session.IsOpen && !_session.IsHidden &&
-                !_session.IsStartingSong && gameObject.activeInHierarchy;
+            bool sessionShowing = _session != null && _session.IsShowingCards;
+            bool visible = sessionShowing && gameObject.activeInHierarchy;
+            SetActivityFeedback(active: visible);
+        }
+
+        private void SetActivityFeedback(bool active)
+        {
             if (_activityInput != null)
             {
-                if (visible)
+                if (active)
                 {
                     _activityInput.StartListening();
                 }
@@ -178,7 +176,7 @@ namespace YARG.Menu.Overshell
 
             if (_session != null)
             {
-                _session.Microphones.SetAmbientMetering(visible);
+                _session.Microphones.SetAmbientMetering(active);
             }
         }
 
@@ -376,26 +374,27 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static Color GetPlayerColor(CardModel card)
-        {
-            return card.IsJoining
-                ? ProfileBorderColors.DefaultColor
-                : ProfileBorderColors.ForProfile(card.Player.Profile.Id);
-        }
-
         private void UpdateCardFocus()
         {
             var highlighted = PlayerContainer.HasConnectedKeyboardProfile() ? null : _session.FocusedCard;
-            foreach (var seat in _session.Seats)
+            foreach (var card in _cardsByModel.Values)
             {
-                if (seat == null || !_cardsByModel.TryGetValue(seat, out var card))
+                var model = card.Model;
+                bool focused = _session.IsEverywhere || model == highlighted;
+
+                Color playerColor;
+                if (model.IsJoining)
                 {
-                    continue;
+                    playerColor = ProfileBorderColors.DefaultColor;
+                }
+                else
+                {
+                    playerColor = ProfileBorderColors.ForProfile(model.Player.Profile.Id);
                 }
 
                 card.View.SetBorder(
-                    playerColor: GetPlayerColor(card.Model),
-                    focused: _session.IsEverywhere || card.Model == highlighted);
+                    playerColor: playerColor,
+                    focused: focused);
             }
         }
 
@@ -522,7 +521,8 @@ namespace YARG.Menu.Overshell
 
             bool hasSpare = spareSeat >= 0;
             float tabWidth = hasSpare ? ADD_TAB_WIDTH : 0f;
-            int cardCount = seats.Count - (hasSpare ? 1 : 0);
+            int spareCount = hasSpare ? 1 : 0;
+            int cardCount = seats.Count - spareCount;
             float stripWidth = ((RectTransform) transform).rect.width;
             float gaps = CARD_SPACING * (seats.Count - 1);
             float spaceForCards = stripWidth - gaps - tabWidth;

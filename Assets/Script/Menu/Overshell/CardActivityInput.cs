@@ -18,9 +18,7 @@ namespace YARG.Menu.Overshell
         private const float VECTOR_ACTIVITY_THRESHOLD = 0.25f;
 
         private readonly OvershellSession _session;
-        private readonly Dictionary<InputControl, float> _axisValues = new();
-        private readonly Dictionary<InputControl, Vector2> _vector2Values = new();
-        private readonly Dictionary<InputControl, Vector3> _vector3Values = new();
+        private readonly Dictionary<InputControl, Vector3> _lastValues = new();
         private readonly Dictionary<CardModel, HashSet<ButtonControl>> _heldButtons = new();
 
         private bool _isListening;
@@ -54,9 +52,7 @@ namespace YARG.Menu.Overshell
 
             _isListening = false;
             InputSystem.onEvent -= OnEvent;
-            _axisValues.Clear();
-            _vector2Values.Clear();
-            _vector3Values.Clear();
+            _lastValues.Clear();
             ReleaseAllHolds();
         }
 
@@ -147,9 +143,8 @@ namespace YARG.Menu.Overshell
 
         private CardModel FindCard(InputDevice device)
         {
-            for (int i = 0; i < _session.Seats.Count; i++)
+            foreach (var seat in _session.Seats)
             {
-                var seat = _session.Seats[i];
                 if (seat == null)
                 {
                     continue;
@@ -167,75 +162,52 @@ namespace YARG.Menu.Overshell
 
         private bool IsActivity(InputControl control, InputEventPtr eventPtr)
         {
-            if (control is InputControl<float> value)
+            if (control is InputControl<float> floatControl)
             {
-                return IsFloatActivity(value, eventPtr);
+                var value = new Vector3(floatControl.ReadValueFromEvent(eventPtr), 0f, 0f);
+                return HasMoved(
+                    control: control,
+                    value: value,
+                    threshold: AXIS_ACTIVITY_THRESHOLD);
             }
 
-            if (control is Vector2Control vector2)
+            if (control is Vector2Control vector2Control)
             {
-                return IsVector2Activity(vector2, eventPtr);
+                var vector2 = vector2Control.ReadValueFromEvent(eventPtr);
+                var value = new Vector3(vector2.x, vector2.y, 0f);
+                return HasMoved(
+                    control: control,
+                    value: value,
+                    threshold: VECTOR_ACTIVITY_THRESHOLD);
             }
 
-            if (control is Vector3Control vector3)
+            if (control is Vector3Control vector3Control)
             {
-                return IsVector3Activity(vector3, eventPtr);
+                var value = vector3Control.ReadValueFromEvent(eventPtr);
+                return HasMoved(
+                    control: control,
+                    value: value,
+                    threshold: VECTOR_ACTIVITY_THRESHOLD);
             }
 
             return false;
         }
 
-        private bool IsFloatActivity(InputControl<float> control, InputEventPtr eventPtr)
+        private bool HasMoved(InputControl control, Vector3 value, float threshold)
         {
-            float value = control.ReadValueFromEvent(eventPtr);
-            if (!_axisValues.TryGetValue(control, out var lastValue))
+            if (!_lastValues.TryGetValue(control, out var lastValue))
             {
-                _axisValues[control] = value;
+                _lastValues[control] = value;
                 return true;
             }
 
-            if (Mathf.Abs(value - lastValue) < AXIS_ACTIVITY_THRESHOLD)
+            bool moved = Vector3.Distance(value, lastValue) >= threshold;
+            if (!moved)
             {
                 return false;
             }
 
-            _axisValues[control] = value;
-            return true;
-        }
-
-        private bool IsVector2Activity(Vector2Control control, InputEventPtr eventPtr)
-        {
-            var value = control.ReadValueFromEvent(eventPtr);
-            if (!_vector2Values.TryGetValue(control, out var lastValue))
-            {
-                _vector2Values[control] = value;
-                return true;
-            }
-
-            if (Vector2.Distance(value, lastValue) < VECTOR_ACTIVITY_THRESHOLD)
-            {
-                return false;
-            }
-
-            _vector2Values[control] = value;
-            return true;
-        }
-
-        private bool IsVector3Activity(Vector3Control control, InputEventPtr eventPtr)
-        {
-            var value = control.ReadValueFromEvent(eventPtr);
-            if (!_vector3Values.TryGetValue(control, out var lastValue))
-            {
-                _vector3Values[control] = value;
-                return true;
-            }
-
-            if (Vector3.Distance(value, lastValue) < VECTOR_ACTIVITY_THRESHOLD)
-            {
-                return false;
-            }
-
-            _vector3Values[control] = value;
+            _lastValues[control] = value;
             return true;
         }
     }
