@@ -388,8 +388,10 @@ namespace YARG.Menu.Career
                     viewList.Add(ShowRow(tier, reveal, startShow));
                 }
 
-                // The gig ends with its closer ("finale" on screen).
-                var closerRow = CloserRow(tier, tierIndex, result);
+                // The gig ends with its closer ("finale" on screen); a show the players build ends with
+                // the rows that finish it or add the next one instead.
+                var buildRows = BuildRows(tier, tierIndex, result);
+                var closerRow = BuildsShows ? null : CloserRow(tier, tierIndex, result);
 
                 for (var songIndex = 0; songIndex < tier.Songs.Length; songIndex++)
                 {
@@ -397,7 +399,7 @@ namespace YARG.Menu.Career
                     var hidden = CareerSetlists.IsHidden(tier, tier.Songs[songIndex], songResult?.Completed ?? false);
                     viewList.Add(new SongViewType(
                         tier.Songs[songIndex], _career.Id, tier.Id, tierIndex, songIndex, tier.VenueHint,
-                        closerRow is null && songIndex == tier.Songs.Length - 1, songResult,
+                        closerRow is null && buildRows.Count == 0 && songIndex == tier.Songs.Length - 1, songResult,
                         OnSongPlayed) { Reveal = reveal, ShowFans = _evaluation.UsesFans, StartShow = startShow, HiddenBy = hidden ? tier : null, BandScores = ScoresFor(songResult) });
 
                     // A swapped song: what its best result was played on.
@@ -423,6 +425,8 @@ namespace YARG.Menu.Career
                 {
                     viewList.Add(closerRow);
                 }
+
+                viewList.AddRange(buildRows);
             }
 
             // The first row closes the top of the box the gig's rows are drawn in.

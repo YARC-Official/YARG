@@ -321,3 +321,24 @@ What the theme does:
 
 The career menu shows the theme on the gig ("Theme: 1980-1989, Metal or Punk, Rock Band 1"). In the preset
 editor the theme and the number of picks are fields of the tier.
+
+A theme can also limit the song's band intensity: `"BandIntensityMin": 1, "BandIntensityMax": 2` (0 to 6;
+a song with no band part never fits). The gig shows it as "Theme: Intensity 1-2".
+
+## Create Your Own tours
+
+"Create Your Own" on the tour list (also Orange) makes a tour the band builds show by show
+(`Assets/Script/Career/CareerCustomTours.cs`). It is an ordinary custom tour with `"CreateYourOwn": true`:
+
+- A new show is 5 user picks. A regular show's picks must have a band intensity in its range (show 1: 0,
+  then 0-1, 0-2, 1-2, 2-3, 2-4, 3-4, 3-5, 4-6, and show 10: 5-6), stored as the show's theme. A bonus show's
+  picks must fit the theme the players set in its Theme Editor (years, artists, genres of their library).
+- **Finish Show** (once all 5 picks are played) makes the songs played the show's own songs (`SongHash`,
+  keeping the slot's `Id`, so its progress stays) and offers the next show: one regular show and one bonus
+  show per regular show. Each new show has `"ParentId"`, the show it follows. Bonus shows and show 10 lead
+  nowhere; a tour has at most 10 regular shows.
+- Unlocks are `CompletionCount`: the next regular show and the bonus show of a show open together once its
+  5 songs are played, and stand as a fork on the map.
+
+A finished tour lists real songs, so it can be exported (Settings > Presets > Tour Presets > Export) and
+shared; the receiver needs the same songs. With `CreateYourOwn` still set, they can keep building it.

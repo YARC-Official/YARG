@@ -128,6 +128,10 @@ namespace YARG.Career
 
         public const int MAX_USER_PICKS = 20;
 
+        // The show this one was added after, in a tour the players build (see CareerCustomTours).
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Guid? ParentId;
+
         /// <summary>
         /// Makes the gig's user-pick slots match <see cref="UserPicks"/>: the gig's own songs, then one
         /// slot per pick.
@@ -228,6 +232,7 @@ namespace YARG.Career
             EncoreMinStars = other.EncoreMinStars;
             Theme = other.Theme is null ? null : new CareerGigTheme(other.Theme);
             UserPicks = other.UserPicks;
+            ParentId = other.ParentId;
 
             // The copy's slots belong to its own Id.
             RefreshUserPicks();

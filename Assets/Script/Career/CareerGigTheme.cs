@@ -8,7 +8,8 @@ namespace YARG.Career
     /// A gig's theme: which songs of the library fit it. Every part is optional. A song fits when it is
     /// one of <see cref="Songs"/>, or when it meets every part that is set: its year is in
     /// <see cref="YearMin"/>..<see cref="YearMax"/>, it is from one of <see cref="Sources"/>, and it is of
-    /// one of <see cref="Genres"/> or by one of <see cref="Artists"/> (either one, when both are set).
+    /// one of <see cref="Genres"/> or by one of <see cref="Artists"/> (either one, when both are set), and
+    /// its band intensity is in <see cref="BandIntensityMin"/>..<see cref="BandIntensityMax"/>.
     /// Songs played in a themed gig in place of its own (see RetailMode) and its user picks
     /// (<see cref="CareerTier.UserPicks"/>) must fit (see <see cref="CareerThemes"/>).
     /// </summary>
@@ -36,6 +37,12 @@ namespace YARG.Career
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public CareerSong[] Songs;
 
+        // The song's band intensity (0 to 6); a song without a band part never fits.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? BandIntensityMin;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? BandIntensityMax;
+
         public CareerGigTheme()
         {
         }
@@ -48,12 +55,17 @@ namespace YARG.Career
             Artists = other.Artists?.ToArray();
             Sources = other.Sources?.ToArray();
             Songs = other.Songs?.Select(song => new CareerSong(song) { Id = song.Id }).ToArray();
+            BandIntensityMin = other.BandIntensityMin;
+            BandIntensityMax = other.BandIntensityMax;
         }
 
         /// <summary>Nothing is set: every song fits.</summary>
         [JsonIgnore]
         public bool IsEmpty => YearMin is null && YearMax is null && IsBlank(Genres) && IsBlank(Artists) &&
-            IsBlank(Sources) && (Songs is null || Songs.Length == 0);
+            IsBlank(Sources) && (Songs is null || Songs.Length == 0) && !HasIntensity;
+
+        [JsonIgnore]
+        public bool HasIntensity => BandIntensityMin is not null || BandIntensityMax is not null;
 
         private static bool IsBlank(string[] values) => values is null || values.All(string.IsNullOrWhiteSpace);
     }
@@ -74,6 +86,8 @@ namespace YARG.Career
             public string SourceName;
             // 0 or less: unknown (fails a year range).
             public int Year;
+            // Null: the song has no band part (fails an intensity range).
+            public int? BandIntensity;
         }
 
         /// <param name="listed">The song is one of the theme's own songs.</param>
@@ -91,6 +105,12 @@ namespace YARG.Career
                 {
                     return false;
                 }
+            }
+
+            if (theme.HasIntensity && (song.BandIntensity is not { } intensity ||
+                intensity < (theme.BandIntensityMin ?? int.MinValue) || intensity > (theme.BandIntensityMax ?? int.MaxValue)))
+            {
+                return false;
             }
 
             var sources = Values(theme.Sources);

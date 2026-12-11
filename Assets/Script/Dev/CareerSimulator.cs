@@ -409,7 +409,7 @@ namespace YARG.Dev
         {
             var tier = career.Tiers[tierIndex];
             var song = tier.Songs[songIndex];
-            var (record, players) = ScoreRecordsFor(song.SongEntry, result, result.Choose(CareerPlayers()));
+            var (record, players) = ScoreRecordsFor(SongFor(career, tierIndex, songIndex), result, result.Choose(CareerPlayers()));
             var commit = new CareerSongCompletionCommit();
             CareerContracts.Apply(commit, CareerContracts.For(tier), record, players, NoFailOff(result));
 
@@ -426,6 +426,24 @@ namespace YARG.Dev
             };
         }
 
+        /// <summary>
+        /// The library song a result is played on: the career song's own, or for a user pick a library
+        /// song that fits the gig, a different one for each pick.
+        /// </summary>
+        private static SongEntry SongFor(CareerPreset career, int tierIndex, int songIndex)
+        {
+            var tier = career.Tiers[tierIndex];
+            if (!tier.Songs[songIndex].IsUserPick)
+            {
+                return tier.Songs[songIndex].SongEntry;
+            }
+
+            var filter = CareerThemes.Filter(tier.Theme) ?? (_ => true);
+            var fitting = YARG.Song.SongContainer.Songs.Where(filter).ToList();
+            var pick = tier.Songs.Take(songIndex).Count(song => song.IsUserPick);
+            return fitting.Count == 0 ? null : fitting[pick % fitting.Count];
+        }
+
         private static bool Grant(CareerDatabase careers, CareerPreset career, int tierIndex, int songIndex,
             SimulatedResult result, List<YargPlayer> players, CareerCredit credit, out string error)
         {
@@ -440,7 +458,7 @@ namespace YARG.Dev
                 TierIndex = tierIndex,
                 CareerSongId = song.Id,
                 SongIndex = songIndex,
-                SongChecksum = song.SongEntry?.Hash.HashBytes ?? Array.Empty<byte>(),
+                SongChecksum = SongFor(career, tierIndex, songIndex)?.Hash.HashBytes ?? Array.Empty<byte>(),
                 BandStars = result.BandStars.GetStarCount(),
                 IsGold = result.BandStars == StarAmount.StarGold,
                 BandScore = result.BandScore,
@@ -449,7 +467,7 @@ namespace YARG.Dev
             };
 
             // Judged from the made-up result as the score path would judge a played one.
-            var (record, playerEntries) = ScoreRecordsFor(song.SongEntry, result, players);
+            var (record, playerEntries) = ScoreRecordsFor(SongFor(career, tierIndex, songIndex), result, players);
             CareerContracts.Apply(commit, CareerContracts.For(career.Tiers[tierIndex]), record, playerEntries,
                 NoFailOff(result));
 
@@ -462,7 +480,7 @@ namespace YARG.Dev
         private static bool RecordScore(CareerDatabase careers, CareerPreset career, int tierIndex, int songIndex,
             SimulatedResult result, List<YargPlayer> players, out string error)
         {
-            var entry = career.Tiers[tierIndex].Songs[songIndex].SongEntry;
+            var entry = SongFor(career, tierIndex, songIndex);
             if (entry is null)
             {
                 error = "the song is not in the library, so no score can be recorded for it";

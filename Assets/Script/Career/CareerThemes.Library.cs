@@ -29,6 +29,7 @@ namespace YARG.Career
                 SourceName = SongSources.SourceToGameName(source),
                 // A song without a year has int.MaxValue.
                 Year = song.YearAsNumber is > 0 and < 10000 ? song.YearAsNumber : 0,
+                BandIntensity = song.BandDifficulty >= 0 ? song.BandDifficulty : (int?) null,
             }, listed);
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -170,6 +171,8 @@ namespace YARG.Menu.Career
             }
             else
             {
+                entries.Add(new NavigationScheme.Entry(MenuAction.Orange, "Menu.Career.CreateTour.Row",
+                    () => CreateTour().Forget()));
                 entries.Add(new NavigationScheme.Entry(MenuAction.Blue, "Menu.Career.Band.Manage", ManageActiveBand));
             }
 
@@ -294,6 +297,34 @@ namespace YARG.Menu.Career
             {
                 viewList.Add(new CareerViewType(career));
             }
+
+            viewList.Add(new CareerActionViewType(Localize.Key("Menu.Career.CreateTour.Row"),
+                Localize.Key("Menu.Career.CreateTour.RowDetail"), () => CreateTour().Forget()));
+        }
+
+        /// <summary>
+        /// A new tour the band builds show by show (see <see cref="CareerCustomTours"/>), named by the
+        /// players, then opened.
+        /// </summary>
+        private async UniTaskVoid CreateTour()
+        {
+            if (DialogManager.Instance.IsDialogShowing || ActiveBand() is not { } band)
+            {
+                return;
+            }
+
+            var fallback = Localize.KeyFormat("Menu.Career.CreateTour.DefaultName", band.Name);
+            var name = await CareerBandDialogs.AskText(Localize.Key("Menu.Career.CreateTour.NameTitle"), fallback);
+            if (name is null)
+            {
+                return;
+            }
+
+            var tour = CareerCustomTours.NewTour(string.IsNullOrWhiteSpace(name) ? fallback : name.Trim(),
+                Localize.KeyFormat("Menu.Career.CreateTour.Description", band.Name),
+                Localize.KeyFormat("Menu.Career.CreateTour.ShowName", 1));
+            CustomContentManager.Careers.AddPreset(tour);
+            new CareerViewType(tour).ViewClick();
         }
 
         private static string ProfileCount(int count)

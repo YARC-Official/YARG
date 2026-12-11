@@ -683,7 +683,45 @@
                 "PickDetail": "Pick any song that fits the show",
                 "Picked": "{0}  ·  Your pick",
                 "PickTitle": "Pick a Song for the Show",
-                "NoSongs": "No song in your library fits this show's theme"
+                "NoSongs": "No song in your library fits this show's theme",
+                "Intensity": "Intensity {0}"
+            },
+            "CreateTour": {
+                "Row": "Create Your Own",
+                "RowDetail": "Build a tour show by show from your own library",
+                "NameTitle": "Tour Name",
+                "DefaultName": "{0} World Tour",
+                "Description": "A tour built by {0}, show by show.",
+                "ShowName": "Show {0}",
+                "BonusName": "Bonus Show {0}",
+                "Rule": "Play {0} Intensity {1} songs to finish the show.",
+                "RuleBonus": "Play {0} songs that fit the theme to finish the show.",
+                "Finish": "Finish Show",
+                "FinishReady": "Lock in these songs and add the next show",
+                "FinishLocked": "{0} of {1} songs played",
+                "FinishNeedsPicks": "Play all {0} songs of the show to finish it.",
+                "EditTheme": "Theme Editor",
+                "AnySong": "Any song (no theme yet)",
+                "AddNext": "Add Next Show",
+                "AddNextDetail": "Continue the tour with a regular or bonus show",
+                "AddTitle": "Add the Next Show",
+                "AddRegular": "Show {0}  ·  Intensity {1}",
+                "AddBonus": "Bonus Show  ·  pick a theme",
+                "NotNow": "Not Now"
+            },
+            "ThemeEditor": {
+                "Title": "Theme Editor",
+                "Years": "Years: {0}",
+                "Artists": "Artists: {0}",
+                "Any": "any",
+                "ArtistsTitle": "Artists (comma separated)",
+                "FromTitle": "From Year (blank = any)",
+                "ToTitle": "To Year (blank = any)",
+                "Save": "Save",
+                "GenreOn": "[x] {0}",
+                "GenreOff": "[ ] {0}",
+                "PillOn": "In Theme",
+                "PillOff": "Off"
             }
         },
         "Main": {

@@ -178,7 +178,7 @@ namespace YARG.Menu.Career
         /// <summary>
         /// Typed text through the rename dialog. Null if cancelled; empty if confirmed with nothing typed.
         /// </summary>
-        private static async UniTask<string> AskText(string title, string initial = null)
+        public static async UniTask<string> AskText(string title, string initial = null)
         {
             await NextDialog();
 
@@ -305,6 +305,20 @@ namespace YARG.Menu.Career
 
             pill.SetBackgroundAndTextColor(member ? CareerView.PillOnColor : CareerView.PillOffColor);
             pill.Text.text = Localize.Key(member ? "Menu.Career.Band.MemberPill" : "Menu.Career.Band.MemberPillOff");
+        }
+
+        /// <summary>An on/off pill on a list row, as the member rows have, for other career dialogs.</summary>
+        public static Menu.ColoredButton AddTogglePill(ColoredButton row) => AddMemberPill(row);
+
+        public static void ShowTogglePill(Menu.ColoredButton pill, bool on, string text)
+        {
+            if (pill == null)
+            {
+                return;
+            }
+
+            pill.SetBackgroundAndTextColor(on ? CareerView.PillOnColor : CareerView.PillOffColor);
+            pill.Text.text = text;
         }
 
         private static string MemberText(string name, bool chosen)

@@ -207,7 +207,7 @@ namespace YARG.Menu.Career
                     }.GetSecondaryText(false);
 
                     // The gig's own text (what the unlock dialog used to say).
-                    story = tier.CustomUnlockText;
+                    story = ShowRule(tier) ?? tier.CustomUnlockText;
                 }
                 stops.Add(new CareerGigMap.Stop
                 {

@@ -86,6 +86,12 @@ namespace YARG.Menu.Career
                 parts.Add(Localize.KeyFormat("Menu.Career.Theme.Until", until));
             }
 
+            if (theme.HasIntensity)
+            {
+                parts.Add(Localize.KeyFormat("Menu.Career.Theme.Intensity",
+                    IntensityRange(theme.BandIntensityMin, theme.BandIntensityMax)));
+            }
+
             var who = (theme.Genres ?? Array.Empty<string>()).Concat(theme.Artists ?? Array.Empty<string>())
                 .Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).ToList();
             if (who.Count > 0)
@@ -113,6 +119,14 @@ namespace YARG.Menu.Career
             }
 
             return text;
+        }
+
+        /// <summary>"2" or "2-4".</summary>
+        public static string IntensityRange(int? min, int? max)
+        {
+            var from = min ?? 0;
+            var to = max ?? 6;
+            return from == to ? from.ToString() : $"{from}-{to}";
         }
 
         /// <summary>"All Strums, 125% speed or faster", or null if the tier has no gig rules.</summary>
