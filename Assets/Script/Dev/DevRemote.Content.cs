@@ -21,7 +21,7 @@ namespace YARG.Dev
     ///   songs [career=...]         Every song of the career: "t0s1 Artist - Title", or "MISSING" with the
     ///                              song id when the library does not have it; then how many resolved.
     ///   validate [career=...]      The career's content warnings (CareerValidation), one per line part.
-    ///   editor open [career=...]   Open Settings > Presets > Career Presets with that career selected.
+    ///   editor open [career=...]   Open Settings > Presets > Tour Presets with that career selected.
     ///   editor copy name=&lt;name&gt;   Copy the selected career like the Copy button, then rename the copy.
     ///   editor tier &lt;n&gt;            Select tier n's row (from 0), which shows its editor.
     ///   editor song &lt;tier&gt; &lt;song&gt;  Select a song's row, which shows its editor.

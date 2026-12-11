@@ -427,7 +427,7 @@
                 "History": "History",
                 "Back": "Main Menu"
             },
-            "MessageOfTheDay": "Check the careers menu for the included careers and any custom careers you have created or imported from the presets tab in the settings menu."
+            "MessageOfTheDay": "Check the careers menu for the included tours and any custom tours you have created or imported from the presets tab in the settings menu."
         },
         "History": {
             "Name": "History",
@@ -471,7 +471,7 @@
             "ShowAll": "Show All Songs",
             "ShowUnlocked": "Show Unlocked Songs",
             "Closer": "Finale",
-            "CloserLocked": "Get {0} stars on every song of the gig to pick its finale",
+            "CloserLocked": "Get {0} stars on every song of the show to pick its finale",
             "CloserPick": "Pick a Finale",
             "CloserPlayed": "Finale: {0}",
             "CloserPlayedDetail": "{0}  ·  Unlocked for Quickplay",
@@ -488,21 +488,21 @@
             "SongMissing": "Not Found In Library",
             "SongArtistAlbum": "{0} - {1}",
             "HeaderPlayers": "Players: {0}",
-            "HeaderTier": "Current tier: {0}",
+            "HeaderTier": "Current show: {0}",
             "NoPlayers": "No eligible players",
-            "UnlockTitle": "Tier Unlocked",
-            "UnlockMessage": "New tier available: {0}",
-            "UnknownTier": "Unknown tier",
+            "UnlockTitle": "Show Unlocked",
+            "UnlockMessage": "New show available: {0}",
+            "UnknownTier": "Unknown show",
             "BonusTier": "Bonus: {0}",
             "DebugGrant": "(Debug) Grant Stars",
             "TitleBands": "Career - Band Selection",
             "TitleNamed": "Career - {0}",
-            "ChangeGig": "Change Gig",
-            "NextGig": "Next Gig",
+            "ChangeGig": "Change Show",
+            "NextGig": "Next Show",
             "ToggleGig": "Expand / Collapse",
-            "NoNextSong": "Every song in this gig already has stars",
+            "NoNextSong": "Every song in this show already has stars",
             "DebugGranted": "Granted full stars to {0} song(s).",
-            "DebugNothingToGrant": "Select an unlocked tier or a song to grant stars.",
+            "DebugNothingToGrant": "Select an unlocked show or a song to grant stars.",
             "UnlockFans": "Needs {0} more fans",
             "HeaderFans": "{0} fans",
             "TierFans": "{0}  ·  {1} fans",
@@ -533,7 +533,7 @@
             "Band": {
                 "Title": "Bands",
                 "NoBand": "No band: play as the current players",
-                "NoBandHint": "Select or create a band to keep one career save for the band, whoever sits in.",
+                "NoBandHint": "Select or create a band to keep the band's progress on each tour, whoever sits in.",
                 "ListEntry": "{0} ({1})",
                 "ActiveEntry": "{0}  (active)",
                 "Members": "Members: {0}",
@@ -570,7 +570,7 @@
                 "TopRank": "Top rank reached"
             },
             "Lineup": {
-                "Continue": "Continue to Setlists",
+                "Continue": "Continue to Tours",
                 "ContinueHint": "Playing as {0}. Connected: {1}.",
                 "NeedMember": "Connect at least one member of {0} to continue. Connected: {1}.",
                 "NeedMemberToast": "Connect at least one band member first.",
@@ -609,19 +609,19 @@
                 "Hometown": "Hometown: {0}",
                 "Founded": "Founded: {0}",
                 "NotSet": "not set",
-                "Totals": "Careers played: {0}  ·  Gigs played: {1}  ·  Total stars: {2}  ·  Contracts met: {3} of {4}",
+                "Totals": "Tours played: {0}  ·  Shows played: {1}  ·  Total stars: {2}  ·  Contracts met: {3} of {4}",
                 "MemberRecords": "Member records",
                 "Member": "<b>{0}</b>: {1}",
-                "MemberNoGigs": "no gigs yet",
-                "MemberGigs": "{0} gigs",
+                "MemberNoGigs": "no shows yet",
+                "MemberGigs": "{0} shows",
                 "MemberInstrument": "{0} ({1})",
                 "MemberAccuracy": "{0}% average accuracy",
                 "MemberFullCombos": "{0} full combos",
                 "UnknownPlayer": "Unknown player",
-                "NoGigs": "No gigs yet. Play a career song as this band and it shows up here.",
-                "HistoryButton": "Gig History",
+                "NoGigs": "No shows yet. Play a tour song as this band and it shows up here.",
+                "HistoryButton": "Show History",
                 "SheetButton": "Band Sheet",
-                "HistoryTitle": "Gig history: {0}",
+                "HistoryTitle": "Show history: {0}",
                 "HistoryNote": "Every play is listed, newest first. For fans, only each song's best result counts (marked \"counts\").",
                 "UnknownSong": "Unknown song",
                 "GigSong": "<b>{0}</b> by {1}",
@@ -654,7 +654,7 @@
                 "Mystery": "Mystery setlist",
                 "MysteryTitle": "Mystery song",
                 "MysteryDetail": "Revealed when you play it",
-                "Rules": "Gig rules: {0}",
+                "Rules": "Show rules: {0}",
                 "RuleSpeed": "{0}% speed or faster"
             },
             "Details": {
@@ -680,10 +680,10 @@
                 "Picks": "{0} songs of your choice",
                 "PicksOne": "1 song of your choice",
                 "Pick": "Your Pick",
-                "PickDetail": "Pick any song that fits the gig",
+                "PickDetail": "Pick any song that fits the show",
                 "Picked": "{0}  ·  Your pick",
-                "PickTitle": "Pick a Song for the Gig",
-                "NoSongs": "No song in your library fits this gig's theme"
+                "PickTitle": "Pick a Song for the Show",
+                "NoSongs": "No song in your library fits this show's theme"
             }
         },
         "Main": {
@@ -1513,10 +1513,10 @@
         "Settings": {
             "ShowAdvanced": "Show Advanced",
             "HideAdvanced": "Hide Advanced",
-            "HoldMoveTier": "(Hold) Move Tier",
+            "HoldMoveTier": "(Hold) Move Show",
             "HoldMoveSong": "(Hold) Move Song",
-            "MoveTier": "Move Tier",
-            "HoldDeleteTier": "(Hold) Delete Tier",
+            "MoveTier": "Move Show",
+            "HoldDeleteTier": "(Hold) Delete Show",
             "HoldDeleteSong": "(Hold) Delete Song",
             "NoFolder": "<i>No Folder</i>",
             "SearchHeader": {
@@ -2194,9 +2194,9 @@
             "CrowdFX": "Crowd FX",
             "OutputConfiguration": "Output Configuration",
             "Accessibility": "Accessibility",
-            "CareerInformation": "Career Information",
-            "CareerSetlist": "Career Setlist",
-            "NoTiers": "  (No tiers created. Click '+ Add Tier' above)",
+            "CareerInformation": "Tour Information",
+            "CareerSetlist": "Shows",
+            "NoTiers": "  (No shows created. Click '+ Add Show' above)",
             "ToastHistory": "Toast History"
         },
         "Button": {
@@ -2707,7 +2707,7 @@
             },
             "RetailMode": {
                 "Name": "Retail Mode",
-                "Description": "Play YARG like a game with songs to unlock. Quickplay only lists songs you have completed in a career, and Game Modes becomes the first entry of the main menu, with Quickplay inside it. Songs outside the setlists are unlocked by picking them as a gig's finale, or by playing them in place of a bonus gig's song."
+                "Description": "Play YARG like a game with songs to unlock. Quickplay only lists songs you have completed in a tour, and Game Modes becomes the first entry of the main menu, with Quickplay inside it. Songs outside the tours are unlocked by picking them as a show's finale, or by playing them in place of a bonus show's song."
             },
             "SaveScoresWithBots": {
                 "Name": "Save Scores with Bots",
@@ -3145,14 +3145,14 @@
             "EnginePresetContainer": "Engine Presets",
             "HighwayPresetContainer": "Highway Presets",
 			"RockMeterPresetContainer" : "Rock Meter Presets",
-            "CareerContainer": "Career Presets"
+            "CareerContainer": "Tour Presets"
         },
         "PresetSetting": {
             "CareerEditor": {
-                "AddTier": "Add Tier",
+                "AddTier": "Add Show",
                 "AddSong": "Add Song",
                 "Clear": "Clear",
-                "TierTitle": "Tier {0}: {1}",
+                "TierTitle": "Show {0}: {1}",
                 "TierDetails": " [{0}{1} {2} | {3} | {4}]",
                 "BonusSummary": "Bonus | ",
                 "SongSummary": "      {0}. {1} - {2} [{3}]",
@@ -3166,16 +3166,16 @@
                         "StarCount": "Can never open: needs {0} stars, at most {1} before it",
                         "CompletionCount": "Can never open: needs {0} songs, only {1} before it"
                     },
-                    "NoFanSongs": "Can never open: needs {0} fans, but no tier before it earns fans",
+                    "NoFanSongs": "Can never open: needs {0} fans, but no show before it earns fans",
                     "ContractParameter": "Contract parameter {0} is out of range ({1})",
                     "NegativeBonus": "Contract fan bonus {0}% is negative (counts as 0)",
                     "NegativeMultiplier": "Fan multiplier {0} is negative (no fans)",
                     "DuplicateSongId": "Shares its Id with an earlier song (shared progress)",
-                    "DuplicateTierId": "Shares its Id with an earlier tier",
-                    "CareerPlaylist": "Session length Full Career Playlist is not supported yet: its songs are played one by one",
+                    "DuplicateTierId": "Shares its Id with an earlier show",
+                    "CareerPlaylist": "Session length Tour Setlist is not supported yet: its songs are played one by one",
                     "SongSpeed": "Minimum song speed {0}% is outside 100 to 5000% (below 100% no score is saved)",
                     "SetlistSize": "Setlist size {0} is outside 1 to {1} (the songs of the set)",
-                    "EncoreNeverPlayed": "Encore that can never be played: the tier needs session length Full Tier Playlist and an encore star bar from 0 to 5",
+                    "EncoreNeverPlayed": "Encore that can never be played: the show needs session length Show Setlist and an encore star bar from 0 to 5",
                     "EncoreBar": "Encore star bar {0} needs encore songs and a value from 0 to 5",
                     "Song": "Song {0}: {1}",
                     "Range": {
@@ -3192,7 +3192,7 @@
                     "UnlockCriteria": "Unlock Criteria",
                     "UnlockThreshold": "Unlock Threshold",
                     "UnlockText": "Unlock Text",
-                    "IsBonusTier": "Is Bonus Tier",
+                    "IsBonusTier": "Is Bonus Show",
                     "SessionLength": "Session Length",
                     "VenueSize": "Venue Size",
                     "VenueHint": "Venue Hint",
@@ -3241,8 +3241,8 @@
                     },
                     "CareerCompletionMode": {
                         "SingleSong": "Individual Songs",
-                        "FullTierPlaylist": "Tier Setlist",
-                        "FullCareerPlaylist": "Career Setlist"
+                        "FullTierPlaylist": "Show Setlist",
+                        "FullCareerPlaylist": "Tour Setlist"
                     },
                     "VenueSize": {
                         "NotSpecified": "Not Specified",
@@ -3360,15 +3360,15 @@
             "CareerPreset": {
                 "Description": {
                     "Name": "Description",
-                    "Description": "The long text description of the career."
+                    "Description": "The long text description of the tour."
                 },
                 "BackgroundImageName": {
                     "Name": "Background Image",
-                    "Description": "The filename of the background image for this career."
+                    "Description": "The filename of the background image for this tour."
                 },
                 "Source": {
                     "Name": "Source",
-                    "Description": "The source of the career, in the same format as an ini source tag"
+                    "Description": "The source of the tour, in the same format as an ini source tag"
                 }
             },
             "ColorProfile": {

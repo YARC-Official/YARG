@@ -8,7 +8,7 @@ rules). Everything here is optional. A career that uses none of it works exactly
 
 Custom careers are JSON files in the `custom/careers` folder of the game's data folder. The game
 renames each file to `<name, up to 20 characters>.<first 8 characters of its Id>.json` when it loads.
-The easiest way to start is to copy a career in **Settings > Presets > Career Presets** (Copy) and edit
+The easiest way to start is to copy a career in **Settings > Presets > Tour Presets** (Copy) and edit
 the copy, in the game or in the file.
 
 Every tier and every song needs a stable `Id` (a GUID). Progress is stored against these ids, so do not
@@ -280,7 +280,7 @@ first lines of the tier's editor. They are warnings only; the career still loads
 
 ## Editing in the game
 
-The career preset editor (Settings > Presets > Career Presets, on a copied career) has fields for all of
+The career preset editor (Settings > Presets > Tour Presets, on a copied career) has fields for all of
 the above. On a tier: Unlock Criteria (including Fan Count) and Unlock Threshold, Venue Size, Fan
 Multiplier (leave it empty to use the venue size), City, Venue Name, and Contract with its parameter, fan
 bonus and text (leave the text empty for the generated description), Session Length (single songs or a
