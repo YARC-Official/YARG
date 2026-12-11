@@ -62,7 +62,8 @@ namespace YARG.Menu.Overshell
 
         public bool TryRejoinWithNewProfile(CardModel card, InputDevice device)
         {
-            var created = CreateNewProfile(device);
+            var identity = card.Join.Device;
+            var created = CreateNewProfile(device ?? identity);
             var join = new PendingJoin(device: device, createdProfile: created);
             var player = AttachPlayer(created, join);
             if (player == null)
@@ -70,11 +71,17 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            card.BeginJoin(player, join);
+            if (device == null && identity != null)
+            {
+                player.DeviceInfo.RememberDropped(identity);
+            }
+
+            var joined = device ?? identity;
+            card.BeginJoin(player, new PendingJoin(device: joined, createdProfile: created));
             return true;
         }
 
-        public InputDevice GetCurrentJoinDevice(CardModel card)
+        public InputDevice LiveJoinDevice(CardModel card)
         {
             var device = card.Join.Device;
             if (device == null)
@@ -97,12 +104,15 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            return device;
+            return null;
         }
 
         public bool TrySwapProfile(CardModel card, YargProfile profile)
         {
-            var join = new PendingJoin(device: GetCurrentJoinDevice(card), createdProfile: null);
+            var identity = card.Join.Device;
+            var live = LiveJoinDevice(card);
+
+            var join = new PendingJoin(device: live, createdProfile: null);
             CancelJoin(card);
 
             var player = AttachPlayer(profile, join);
@@ -111,7 +121,13 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            card.BeginJoin(player, join);
+            if (live == null && identity != null)
+            {
+                player.DeviceInfo.RememberDropped(identity);
+            }
+
+            var joined = live ?? identity;
+            card.BeginJoin(player, new PendingJoin(device: joined, createdProfile: null));
             return true;
         }
 

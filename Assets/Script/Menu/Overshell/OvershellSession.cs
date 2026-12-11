@@ -926,7 +926,7 @@ namespace YARG.Menu.Overshell
         private void VacateCard(CardModel card)
         {
             bool wasJoining = card.IsJoining;
-            var device = _joiner.GetCurrentJoinDevice(card);
+            var device = _joiner.LiveJoinDevice(card);
             ReleasePlayer(card);
 
             if (wasJoining && _joiner.TryRejoinWithNewProfile(card, device))
