@@ -102,6 +102,37 @@ namespace YARG.Menu.Overshell
             {
                 _microphones.UpdateMeters();
             }
+
+            UpdateMicrophoneActivity();
+        }
+
+        private void UpdateMicrophoneActivity()
+        {
+            var activity = View.Activity;
+            if (activity == null)
+            {
+                return;
+            }
+
+            float level = 0f;
+            if (_session.IsOpen && !_session.IsHidden && !_session.IsStartingSong && !Model.IsJoining)
+            {
+                var deviceInfo = Model.Player.DeviceInfo;
+                if (deviceInfo != null)
+                {
+                    var microphones = _session.Microphones;
+                    foreach (var microphone in deviceInfo.Microphones)
+                    {
+                        var micLevel = microphones.LevelOf(microphone);
+                        if (micLevel != null && micLevel.Level > level)
+                        {
+                            level = micLevel.Level;
+                        }
+                    }
+                }
+            }
+
+            activity.SetMicLevel(level);
         }
 
         private void UpdateMicrophoneListening(CardScreen screen)

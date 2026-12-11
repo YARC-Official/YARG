@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 6147063867829048041}
   - component: {fileID: 6029383437272622616}
   - component: {fileID: 9021377243437478898}
+  - component: {fileID: 2733087294246154229}
   m_Layer: 0
   m_Name: OvershellColumn
   m_TagString: Untagged
@@ -104,6 +105,21 @@ CanvasGroup:
   m_Interactable: 1
   m_BlocksRaycasts: 1
   m_IgnoreParentGroups: 0
+--- !u!114 &2733087294246154229
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2121881506534989733}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 518b73ddf1083416aa92351dcc51d593, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Overshell.CardActivity
+  _border: {fileID: 9048197499664372535}
+  _header: {fileID: 2244156516320164109}
+  _name: {fileID: 7336868646691701491}
 --- !u!1 &7861204586020077534
 GameObject:
   m_ObjectHideFlags: 0
@@ -811,6 +827,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 306cc8c2b49d7114eaa3623786fc2126, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.LayoutElement
+--- !u!224 &2244156516320164109 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 7131618380080231468, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}
+  m_PrefabInstance: {fileID: 9069195594185051425}
+  m_PrefabAsset: {fileID: 0}
 --- !u!114 &6372606271462124932 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 2714627089144553637, guid: 572b05ef8ab755a63b1b96bcd67a0d97, type: 3}

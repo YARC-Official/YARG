@@ -33,6 +33,7 @@ namespace YARG.Menu.Overshell
         private readonly List<CardView> _dismissingViews = new();
 
         private OvershellSession _session;
+        private CardActivityInput _activityInput;
         private Canvas _canvas;
         private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
@@ -50,13 +51,28 @@ namespace YARG.Menu.Overshell
         {
             _session.CardChanged -= OnCardChanged;
             _session.SeatingChanged -= Sync;
+            if (_activityInput != null)
+            {
+                _activityInput.ControlActivity -= OnControlActivity;
+                _activityInput.HoldChanged -= OnControlHoldChanged;
+                _activityInput.StopListening();
+                _activityInput = null;
+            }
+
+            _session.Microphones.SetAmbientMetering(false);
             foreach (var card in _cardsByModel.Values)
             {
                 _session.StopMicrophoneListening(card.Model);
             }
         }
 
-        private void OnEnable() => _needsRefit = true;
+        private void OnEnable()
+        {
+            _needsRefit = true;
+            UpdateActivityFeedback();
+        }
+
+        private void OnDisable() => UpdateActivityFeedback();
 
         private void OnRectTransformDimensionsChange() => _needsRefit = true;
 
@@ -76,18 +92,27 @@ namespace YARG.Menu.Overshell
             _session = session;
             _session.CardChanged += OnCardChanged;
             _session.SeatingChanged += Sync;
+            _activityInput = new CardActivityInput(session);
+            _activityInput.ControlActivity += OnControlActivity;
+            _activityInput.HoldChanged += OnControlHoldChanged;
         }
 
         public void Show(DifficultyRing ringTemplate)
         {
             _ringTemplate = ringTemplate;
             gameObject.SetActive(true);
+            UpdateActivityFeedback();
         }
 
-        public void SetVisible(bool visible) => gameObject.SetActive(visible);
+        public void SetVisible(bool visible)
+        {
+            gameObject.SetActive(visible);
+            UpdateActivityFeedback();
+        }
 
         public void Clear()
         {
+            UpdateActivityFeedback();
             while (_joinSlots.Count > 0)
             {
                 DestroyJoinSlot(_joinSlots[0]);
@@ -114,6 +139,44 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void OnControlActivity(CardModel model)
+        {
+            if (_cardsByModel.TryGetValue(model, out var card))
+            {
+                card.View.Activity?.Pulse();
+            }
+        }
+
+        private void OnControlHoldChanged(CardModel model, bool isHeld)
+        {
+            if (_cardsByModel.TryGetValue(model, out var card))
+            {
+                card.View.Activity?.SetControlHeld(isHeld);
+            }
+        }
+
+        private void UpdateActivityFeedback()
+        {
+            bool visible = _session != null && _session.IsOpen && !_session.IsHidden &&
+                !_session.IsStartingSong && gameObject.activeInHierarchy;
+            if (_activityInput != null)
+            {
+                if (visible)
+                {
+                    _activityInput.StartListening();
+                }
+                else
+                {
+                    _activityInput.StopListening();
+                }
+            }
+
+            if (_session != null)
+            {
+                _session.Microphones.SetAmbientMetering(visible);
+            }
+        }
+
         public CardController CardOf(CardModel model)
         {
             if (model == null)
@@ -131,6 +194,12 @@ namespace YARG.Menu.Overshell
 
         private void Sync(SeatingChange change)
         {
+            UpdateActivityFeedback();
+            if (change != SeatingChange.None)
+            {
+                _session.Microphones.Sync();
+            }
+
             var frames = MeasureSeats();
             var arrivedCards = CreateMissingCards(frames: frames);
             var newSlots = AssignJoinSlots(
@@ -158,6 +227,7 @@ namespace YARG.Menu.Overshell
 
         public void SlideOut()
         {
+            UpdateActivityFeedback();
             foreach (var card in _cardsByModel.Values)
             {
                 card.View.SlideOut();
@@ -414,29 +484,30 @@ namespace YARG.Menu.Overshell
         private List<SeatFrame> MeasureSeats()
         {
             var seats = _session.Seats;
-            int spareCount = 0;
+            int spareSeat = -1;
             for (int i = 0; i < seats.Count; i++)
             {
-                bool isSpare = _session.IsSpareSeat(i);
-                if (isSpare)
+                if (_session.IsSpareSeat(i))
                 {
-                    spareCount++;
+                    spareSeat = i;
+                    break;
                 }
             }
 
-            int cardCount = seats.Count - spareCount;
+            bool hasSpare = spareSeat >= 0;
+            float tabWidth = hasSpare ? ADD_TAB_WIDTH : 0f;
+            int cardCount = seats.Count - (hasSpare ? 1 : 0);
             float stripWidth = ((RectTransform) transform).rect.width;
             float gaps = CARD_SPACING * (seats.Count - 1);
-            float spaceForCards = stripWidth - gaps - ADD_TAB_WIDTH * spareCount;
+            float spaceForCards = stripWidth - gaps - tabWidth;
             float cardWidth = Mathf.Min(MAX_CARD_WIDTH, spaceForCards / cardCount);
-            float usedWidth = cardWidth * cardCount + ADD_TAB_WIDTH * spareCount + gaps;
+            float usedWidth = cardWidth * cardCount + tabWidth + gaps;
 
             var frames = new List<SeatFrame>(seats.Count);
             float left = -usedWidth / 2f;
             for (int i = 0; i < seats.Count; i++)
             {
-                bool isSpare = _session.IsSpareSeat(i);
-                float width = isSpare ? ADD_TAB_WIDTH : cardWidth;
+                float width = i == spareSeat ? ADD_TAB_WIDTH : cardWidth;
                 float centerX = left + width / 2f;
                 frames.Add(new SeatFrame(centerX, width));
                 left += width + CARD_SPACING;
