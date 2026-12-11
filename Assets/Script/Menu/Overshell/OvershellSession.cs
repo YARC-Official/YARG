@@ -108,6 +108,7 @@ namespace YARG.Menu.Overshell
 
         public bool IsOpen => _mode != SessionMode.Closed;
         public bool IsEverywhere => _mode == SessionMode.Everywhere;
+        public bool IsShowingCards => IsOpen && !IsHidden && !IsStartingSong;
         public bool IsFull => PlayerContainer.Players.Count >= MAX_PLAYERS;
         public bool CanClickCards => !IsStartingSong && !IsHidden && !DialogManager.Instance.IsDialogShowing;
 

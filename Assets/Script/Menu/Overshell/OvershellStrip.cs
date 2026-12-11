@@ -33,6 +33,7 @@ namespace YARG.Menu.Overshell
         private readonly List<CardView> _dismissingViews = new();
 
         private OvershellSession _session;
+        private CardActivityInput _activityInput;
         private Canvas _canvas;
         private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
@@ -50,13 +51,32 @@ namespace YARG.Menu.Overshell
         {
             _session.CardChanged -= OnCardChanged;
             _session.SeatingChanged -= Sync;
+            if (_activityInput != null)
+            {
+                _activityInput.ControlActivity -= OnControlActivity;
+                _activityInput.HoldChanged -= OnControlHoldChanged;
+            }
+
+            SetActivityFeedback(active: false);
+            _activityInput = null;
             foreach (var card in _cardsByModel.Values)
             {
                 _session.StopMicrophoneListening(card.Model);
             }
         }
 
-        private void OnEnable() => _needsRefit = true;
+        private void OnEnable()
+        {
+            _needsRefit = true;
+            UpdateActivityFeedback();
+            ProfileBorderColors.Changed += OnBorderColorsChanged;
+        }
+
+        private void OnDisable()
+        {
+            SetActivityFeedback(active: false);
+            ProfileBorderColors.Changed -= OnBorderColorsChanged;
+        }
 
         private void OnRectTransformDimensionsChange() => _needsRefit = true;
 
@@ -76,6 +96,9 @@ namespace YARG.Menu.Overshell
             _session = session;
             _session.CardChanged += OnCardChanged;
             _session.SeatingChanged += Sync;
+            _activityInput = new CardActivityInput(session);
+            _activityInput.ControlActivity += OnControlActivity;
+            _activityInput.HoldChanged += OnControlHoldChanged;
         }
 
         public void Show(DifficultyRing ringTemplate)
@@ -114,6 +137,29 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void OnControlActivity(CardModel model)
+        {
+            CardOf(model)?.View.Pulse();
+        }
+
+        private void OnControlHoldChanged(CardModel model, bool isHeld)
+        {
+            CardOf(model)?.View.SetControlHeld(isHeld: isHeld);
+        }
+
+        private void UpdateActivityFeedback()
+        {
+            bool sessionShowing = _session != null && _session.IsShowingCards;
+            bool visible = sessionShowing && gameObject.activeInHierarchy;
+            SetActivityFeedback(active: visible);
+        }
+
+        private void SetActivityFeedback(bool active)
+        {
+            _activityInput?.SetListening(active);
+            _session?.Microphones.SetAmbientMetering(active);
+        }
+
         public CardController CardOf(CardModel model)
         {
             if (model == null)
@@ -131,6 +177,12 @@ namespace YARG.Menu.Overshell
 
         private void Sync(SeatingChange change)
         {
+            UpdateActivityFeedback();
+            if (change != SeatingChange.None)
+            {
+                _session.Microphones.Sync();
+            }
+
             var frames = MeasureSeats();
             var arrivedCards = CreateMissingCards(frames: frames);
             var newSlots = AssignJoinSlots(
@@ -158,6 +210,7 @@ namespace YARG.Menu.Overshell
 
         public void SlideOut()
         {
+            UpdateActivityFeedback();
             foreach (var card in _cardsByModel.Values)
             {
                 card.View.SlideOut();
@@ -189,32 +242,41 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var view = Instantiate(_cardPrefab, transform);
-                var root = (RectTransform) view.transform;
-                var replacedSlot = FindJoinSlot(i);
-                if (replacedSlot != null)
-                {
-                    root.anchoredPosition = replacedSlot.Root.anchoredPosition;
-                    root.sizeDelta = replacedSlot.Root.sizeDelta;
-                    DestroyJoinSlot(replacedSlot);
-                }
-                else
-                {
-                    Place(root, frames[i]);
-                }
-
-                var card = new CardController(
-                    session: _session,
+                var card = CreateCard(
+                    seatIndex: i,
                     model: model,
-                    view: view,
-                    ringTemplate: _ringTemplate);
-                card.Rebuilt += OnCardRebuilt;
-                _cardsByModel[model] = card;
-                card.Rebuild();
+                    frame: frames[i]);
                 arrived.Add(card);
             }
 
             return arrived;
+        }
+
+        private CardController CreateCard(int seatIndex, CardModel model, SeatFrame frame)
+        {
+            var view = Instantiate(_cardPrefab, transform);
+            var root = (RectTransform) view.transform;
+            var replacedSlot = FindJoinSlot(seatIndex);
+            if (replacedSlot != null)
+            {
+                root.anchoredPosition = replacedSlot.Root.anchoredPosition;
+                root.sizeDelta = replacedSlot.Root.sizeDelta;
+                DestroyJoinSlot(replacedSlot);
+            }
+            else
+            {
+                Place(root, frame);
+            }
+
+            var card = new CardController(
+                session: _session,
+                model: model,
+                view: view,
+                ringTemplate: _ringTemplate);
+            card.Rebuilt += OnCardRebuilt;
+            _cardsByModel[model] = card;
+            card.Rebuild();
+            return card;
         }
 
         private List<JoinSlot> AssignJoinSlots(SeatingChange change, List<SeatFrame> frames)
@@ -293,13 +355,29 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void OnBorderColorsChanged()
+        {
+            if (_session != null)
+            {
+                UpdateCardFocus();
+            }
+        }
+
         private void UpdateCardFocus()
         {
             var highlighted = PlayerContainer.HasConnectedKeyboardProfile() ? null : _session.FocusedCard;
             foreach (var card in _cardsByModel.Values)
             {
-                bool focused = _session.IsEverywhere || card.Model == highlighted;
-                card.View.SetFocused(focused);
+                var model = card.Model;
+                bool focused = _session.IsEverywhere || model == highlighted;
+
+                Color playerColor = model.IsJoining
+                    ? ProfileBorderColors.DefaultColor
+                    : ProfileBorderColors.ForProfile(model.Player.Profile.Id);
+
+                card.View.SetBorder(
+                    playerColor: playerColor,
+                    focused: focused);
             }
         }
 
@@ -476,10 +554,7 @@ namespace YARG.Menu.Overshell
 
         private void OnCardChanged(CardModel model)
         {
-            if (_cardsByModel.TryGetValue(model, out var card))
-            {
-                card.Rebuild();
-            }
+            CardOf(model)?.Rebuild();
         }
 
         private void OnCardRebuilt() => UpdateSortingOrder();

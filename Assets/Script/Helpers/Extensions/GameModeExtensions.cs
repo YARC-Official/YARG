@@ -48,6 +48,7 @@ namespace YARG.Helpers.Extensions
                 (ProfileSettingStrings.INPUT_CALIBRATION, null),
                 (ProfileSettingStrings.MENU_CONTROL, null),
                 (ProfileSettingStrings.OVERSHELL_CONTROL, null),
+                (ProfileSettingStrings.BORDER_COLOR, null),
             };
 
             List<(string setting, string? overrideText)> unconditionallyValidInAllModesExceptVocals = new()

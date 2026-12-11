@@ -65,13 +65,14 @@ namespace YARG.Menu.Overshell
             PendingTapAge = 0f;
         }
 
-        public void Update(float sensitivity, float deltaTime)
+        public void Update(float sensitivity, float deltaTime, bool trackTaps)
         {
             bool tapped = DrainTaps();
             Decibels = Device.TakePeakDecibels();
             RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
             UpdateLevel(sensitivity, deltaTime);
-            UpdateTaps(tapped && IsLoud, deltaTime);
+            bool isLoudTap = tapped && IsLoud && trackTaps;
+            UpdateTaps(isLoudTap, deltaTime);
             if (HasPendingTap)
             {
                 PendingTapAge += deltaTime;
@@ -97,9 +98,9 @@ namespace YARG.Menu.Overshell
         {
             _secondsSinceLoudTap += deltaTime;
             IsLoudTap = isLoudTap;
-            IsDoubleTap = isLoudTap &&
-                _secondsSinceLoudTap >= DOUBLE_TAP_MIN_SECONDS &&
+            bool inTapWindow = _secondsSinceLoudTap >= DOUBLE_TAP_MIN_SECONDS &&
                 _secondsSinceLoudTap <= DOUBLE_TAP_MAX_SECONDS;
+            IsDoubleTap = isLoudTap && inTapWindow;
             if (isLoudTap)
             {
                 _secondsSinceLoudTap = 0f;
@@ -129,7 +130,8 @@ namespace YARG.Menu.Overshell
 
     /// <summary>
     /// Meters microphones for cards showing their Microphones screen: the mics each of those players holds, plus
-    /// every free connected mic. Metered mics are not monitored, so taps are seen on the meters but not heard. When at least one card is listening, every free mic that gets tapped is added to the
+    /// every free connected mic, and the mics of seated players while the strip is visible. Mics are not monitored while
+    /// a card is listening, so taps are seen on the meters but not heard. When at least one card is listening, every free mic that gets tapped is added to the
     /// first listening card's player, so a group can tap their mics at once and all of them get added; double-tapping a
     /// mic another player holds takes it from them, unless that player is ready. A mic that only hears a tap on
     /// another mic, or that is another channel of a mic already held, is never added (channels of one device within
@@ -144,6 +146,8 @@ namespace YARG.Menu.Overshell
         private readonly IReadOnlyList<CardModel> _seats;
         private readonly List<CardModel> _listeningCards = new();
         private readonly List<MicLevel> _levels = new();
+        private bool _ambientMetering;
+        private int _syncedAmbientMicCount = -1;
 
         public OvershellMicrophones(IReadOnlyList<CardModel> seats)
         {
@@ -169,6 +173,28 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
+        public float LevelOfPlayer(YargPlayer player)
+        {
+            var deviceInfo = player.DeviceInfo;
+            if (deviceInfo == null)
+            {
+                return 0f;
+            }
+
+            float level = 0f;
+
+            foreach (var microphone in deviceInfo.Microphones)
+            {
+                var micLevel = LevelOf(microphone);
+                if (micLevel != null && micLevel.Level > level)
+                {
+                    level = micLevel.Level;
+                }
+            }
+
+            return level;
+        }
+
         public bool StartListening(CardModel card)
         {
             if (_listeningCards.Contains(card))
@@ -192,6 +218,17 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public void SetAmbientMetering(bool enabled)
+        {
+            if (_ambientMetering == enabled)
+            {
+                return;
+            }
+
+            _ambientMetering = enabled;
+            Sync();
+        }
+
         public void Remove(YargPlayer player, MicDevice device)
         {
             var level = LevelOf(device);
@@ -206,7 +243,22 @@ namespace YARG.Menu.Overshell
 
         public void Sync()
         {
-            if (_listeningCards.Count == 0)
+            bool isListening = _listeningCards.Count > 0;
+            HashSet<BassMicDevice> heldDevices;
+            if (isListening)
+            {
+                heldDevices = FindHeldDevices();
+            }
+            else if (_ambientMetering)
+            {
+                heldDevices = FindAmbientHeldDevices();
+            }
+            else
+            {
+                heldDevices = new HashSet<BassMicDevice>();
+            }
+
+            if (!isListening && heldDevices.Count == 0)
             {
                 foreach (var level in _levels.ToList())
                 {
@@ -216,8 +268,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var freeInputs = FindFreeInputs();
-            var heldDevices = FindHeldDevices();
+            var freeInputs = isListening ? FindFreeInputs() : new List<InputDeviceInfo>();
             foreach (var level in _levels.ToList())
             {
                 bool wanted = level.IsFree
@@ -245,13 +296,21 @@ namespace YARG.Menu.Overshell
                     Open(new MicLevel(freeInput: info, device: device));
                 }
             }
+
+            ApplyMonitoring(isListening);
         }
 
         public bool Tick()
         {
-            if (_listeningCards.Count == 0)
+            bool isListening = _listeningCards.Count > 0;
+            if (!isListening && !_ambientMetering)
             {
                 return false;
+            }
+
+            if (_ambientMetering)
+            {
+                SyncAmbientIfChanged();
             }
 
             float sensitivity = SettingsManager.Settings.MicrophoneSensitivity.Value;
@@ -259,14 +318,17 @@ namespace YARG.Menu.Overshell
             float loudest = MicLevel.SILENT_DB;
             foreach (var level in _levels)
             {
-                level.Update(sensitivity, deltaTime);
+                level.Update(
+                    sensitivity: sensitivity,
+                    deltaTime: deltaTime,
+                    trackTaps: isListening);
                 if (level.IsLoud)
                 {
                     loudest = Mathf.Max(loudest, level.Decibels);
                 }
             }
 
-            return _listeningCards.Count > 0 && AddTappedMic(loudest);
+            return isListening && AddTappedMic(loudest);
         }
 
         private bool AddTappedMic(float loudest)
@@ -467,6 +529,56 @@ namespace YARG.Menu.Overshell
             return held;
         }
 
+        private void SyncAmbientIfChanged()
+        {
+            int count = 0;
+            foreach (var seat in _seats)
+            {
+                if (seat == null)
+                {
+                    continue;
+                }
+
+                var deviceInfo = seat.Player.DeviceInfo;
+                if (deviceInfo == null)
+                {
+                    continue;
+                }
+
+                count += deviceInfo.Microphones.Count;
+            }
+
+            if (count == _syncedAmbientMicCount)
+            {
+                return;
+            }
+
+            _syncedAmbientMicCount = count;
+            Sync();
+        }
+
+        private HashSet<BassMicDevice> FindAmbientHeldDevices()
+        {
+            var held = new HashSet<BassMicDevice>();
+            foreach (var seat in _seats)
+            {
+                if (seat == null)
+                {
+                    continue;
+                }
+
+                var deviceInfo = seat.Player.DeviceInfo;
+                if (deviceInfo == null || seat.Player.IsReplay)
+                {
+                    continue;
+                }
+
+                held.UnionWith(deviceInfo.Microphones.OfType<BassMicDevice>());
+            }
+
+            return held;
+        }
+
         private static List<InputDeviceInfo> FindFreeInputs()
         {
             var free = MicrophoneWatcher.Connected.Where(IsFree).ToList();
@@ -493,9 +605,17 @@ namespace YARG.Menu.Overshell
 
         private static void StartMetering(MicDevice device)
         {
-            device.SetMonitoringLevel(0f);
             device.ClearOutputQueue();
             device.IsRecordingOutput = true;
+        }
+
+        private void ApplyMonitoring(bool isListening)
+        {
+            float heldMonitoring = isListening ? 0f : SettingsManager.Settings.VocalMonitoring.Value;
+            foreach (var level in _levels)
+            {
+                level.Device.SetMonitoringLevel(level.IsFree ? 0f : heldMonitoring);
+            }
         }
 
         private void Close(MicLevel level)

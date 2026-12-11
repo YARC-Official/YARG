@@ -772,6 +772,16 @@
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",
             "Overview": "Overview",
+            "BorderColors": {
+                "Blue": "Blue",
+                "Orange": "Orange",
+                "Magenta": "Magenta",
+                "Lime": "Lime",
+                "Violet": "Violet",
+                "Yellow": "Yellow",
+                "Red": "Red",
+                "Mint": "Mint"
+            },
             "ImportBindingSet": "Import Binding Set",
             "ExportBindingSet": "Export",
             "Bots": "Bots",
@@ -1011,6 +1021,10 @@
                         "MenuControl": {
                             "Title": "Menu Control",
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
+                        },
+                        "BorderColor": {
+                            "Title": "Color",
+                            "Text": "The color of this profile's card in the overshell."
                         },
                         "OvershellControl": {
                             "Title": "Overshell Control",

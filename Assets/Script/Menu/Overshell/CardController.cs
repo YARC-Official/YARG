@@ -104,6 +104,19 @@ namespace YARG.Menu.Overshell
             {
                 _microphones.UpdateMeters();
             }
+
+            UpdateMicrophoneActivity();
+        }
+
+        private void UpdateMicrophoneActivity()
+        {
+            float level = 0f;
+            if (_session.IsShowingCards && !Model.IsJoining)
+            {
+                level = _session.Microphones.LevelOfPlayer(Model.Player);
+            }
+
+            View.SetMicLevel(level);
         }
 
         private void UpdateMicrophoneListening(CardScreen screen)
@@ -1095,6 +1108,7 @@ namespace YARG.Menu.Overshell
             }
 
             AddSettingRow(CardScreen.InputMode);
+            AddBorderColorStepper(profile);
 
             string positionKey = nameof(CardScreen.Position);
             View.AddButton(
@@ -1116,6 +1130,16 @@ namespace YARG.Menu.Overshell
                     float next = (float) Math.Round(get() + direction * step, STEP_PRECISION_DIGITS);
                     set(Math.Clamp(next, min, max));
                 });
+        }
+
+        private void AddBorderColorStepper(YargProfile profile)
+        {
+            View.AddStepper(
+                header: GetSettingLabel("BorderColor"),
+                value: () => ProfileBorderColors.GetLabel(ProfileBorderColors.GetChoice(profile.Id)),
+                stepped: direction => ProfileBorderColors.StepChoice(
+                    profileId: profile.Id,
+                    direction: direction));
         }
 
         private void AddMenuControlToggle(YargProfile profile)
