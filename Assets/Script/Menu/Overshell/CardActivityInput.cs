@@ -69,35 +69,31 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var heldButtons = GetHeldButtons(card);
-            bool wasHeld = heldButtons.Count > 0;
             bool isActive = false;
             foreach (var control in eventPtr.EnumerateChangedControls())
             {
-                if (control.noisy)
-                {
-                    continue;
-                }
-
-                if (control is ButtonControl button)
-                {
-                    isActive |= UpdateHeldButton(heldButtons, button, eventPtr);
-                    continue;
-                }
-
-                isActive |= IsActivity(control, eventPtr);
-            }
-
-            bool isHeld = heldButtons.Count > 0;
-            if (isHeld != wasHeld)
-            {
-                HoldChanged?.Invoke(card, isHeld);
+                isActive |= ProcessControl(control, eventPtr, card);
             }
 
             if (isActive)
             {
                 ControlActivity?.Invoke(card);
             }
+        }
+
+        private bool ProcessControl(InputControl control, InputEventPtr eventPtr, CardModel card)
+        {
+            if (control.noisy)
+            {
+                return false;
+            }
+
+            if (control is ButtonControl button)
+            {
+                return UpdateButton(card, button, eventPtr);
+            }
+
+            return IsActivity(control, eventPtr);
         }
 
         private HashSet<ButtonControl> GetHeldButtons(CardModel card)
@@ -111,16 +107,30 @@ namespace YARG.Menu.Overshell
             return heldButtons;
         }
 
-        private static bool UpdateHeldButton(HashSet<ButtonControl> heldButtons, ButtonControl button,
-            InputEventPtr eventPtr)
+        private bool UpdateButton(CardModel card, ButtonControl button, InputEventPtr eventPtr)
         {
+            var heldButtons = GetHeldButtons(card);
             float value = button.ReadValueFromEvent(eventPtr);
-            if (button.IsValueConsideredPressed(value))
+            bool down = button.IsValueConsideredPressed(value);
+            if (down)
             {
-                return heldButtons.Add(button);
+                bool wasEmpty = heldButtons.Count == 0;
+                bool pressed = heldButtons.Add(button);
+                if (pressed && wasEmpty)
+                {
+                    HoldChanged?.Invoke(card, true);
+                }
+
+                return pressed;
             }
 
-            heldButtons.Remove(button);
+            bool wasLast = heldButtons.Count == 1;
+            bool released = heldButtons.Remove(button);
+            if (released && wasLast)
+            {
+                HoldChanged?.Invoke(card, false);
+            }
+
             return false;
         }
 
