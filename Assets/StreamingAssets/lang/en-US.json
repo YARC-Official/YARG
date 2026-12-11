@@ -397,6 +397,7 @@
                 "ChooseProfile": "Choose Profile",
                 "DetectingController": "Detecting Controller",
                 "PressFewButtons": "Press a few buttons to continue",
+                "ControllerDetected": "Controller detected! Let go of the buttons",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
                 "Microphones": "Microphones",

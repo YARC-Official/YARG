@@ -611,12 +611,33 @@ namespace YARG.Menu.Overshell
             }
 
             var checkingCards = _seats.FindAll(seat => seat?.CopyCheck != null);
-            var openChecks = checkingCards.ConvertAll(card => card.CopyCheck);
+            var openChecks = new List<CopyCheck>();
+            foreach (var card in checkingCards)
+            {
+                if (!card.CopyCheck.IsConfirmed)
+                {
+                    openChecks.Add(card.CopyCheck);
+                }
+            }
+
             double now = InputManager.CurrentInputTime;
             bool anyClosed = false;
             foreach (var card in checkingCards)
             {
-                var verdict = _copies.Judge(card.CopyCheck, openChecks, now);
+                if (card.CopyCheck.IsConfirmed)
+                {
+                    if (_copies.IsQuiet(card.CopyCheck.Device, now))
+                    {
+                        FinishCopyCheck(card);
+                    }
+
+                    continue;
+                }
+
+                var verdict = _copies.Judge(
+                    check: card.CopyCheck,
+                    openChecks: openChecks,
+                    now: now);
                 if (verdict == CopyVerdict.Undecided)
                 {
                     continue;
@@ -630,7 +651,8 @@ namespace YARG.Menu.Overshell
                 }
                 else
                 {
-                    FinishCopyCheck(card);
+                    card.CopyCheck.IsConfirmed = true;
+                    CardChanged?.Invoke(card);
                 }
             }
 

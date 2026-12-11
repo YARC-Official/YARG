@@ -41,6 +41,7 @@ namespace YARG.Menu.Overshell
         public readonly List<SuspectedOriginal> Suspects;
         public double LastCountedPress;
         public int Presses;
+        public bool IsConfirmed;
 
         public CopyCheck(InputDevice device, double joinPressTime, bool hasBoundProfile, List<SuspectedOriginal> suspects)
         {
@@ -87,6 +88,7 @@ namespace YARG.Menu.Overshell
     internal sealed class CopiedDeviceDetector
     {
         private const double SAME_MOMENT_SECONDS = 0.01;
+        private const double QUIET_SECONDS = 0.5;
         private const int PRESSES_TO_PROVE_COPY = 6;
         private const int MISSES_TO_CLEAR_SUSPECT = 2;
         private const int REMEMBERED_PRESSES = 32;
@@ -126,6 +128,12 @@ namespace YARG.Menu.Overshell
             }
 
             return false;
+        }
+
+        public bool IsQuiet(InputDevice device, double now)
+        {
+            return !TryGetLastPress(device, out double pressTime) ||
+                pressTime <= now - QUIET_SECONDS;
         }
 
         public bool IsPressingWithOriginal(InputDevice device)

@@ -476,7 +476,10 @@ namespace YARG.Menu.Overshell
 
         private void BuildDetecting()
         {
-            View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.PressFewButtons"), wrapText: true);
+            string label = Model.CopyCheck != null && Model.CopyCheck.IsConfirmed
+                ? Localize.Key("Menu.DifficultySelect.Band.ControllerDetected")
+                : Localize.Key("Menu.DifficultySelect.Band.PressFewButtons");
+            View.AddLabel(label, wrapText: true);
         }
 
         private void BuildProfilePicker()
