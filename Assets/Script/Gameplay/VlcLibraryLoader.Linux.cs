@@ -1,0 +1,371 @@
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+// Linux: VideoLAN's nightly .snap, or a folder extracted from one. Unity loads vlc-unity's plugin
+// before graphics init (its Vulkan renderer needs that), and the plugin needs libvlc.so.12, which
+// only the library search path can supply. glibc fixes that path at exec, so the player re-executes
+// itself with the nightly on LD_LIBRARY_PATH: same PID and arguments. The Editor can't, so it logs
+// the command to start the Editor with instead.
+public static partial class VlcLibraryLoader
+{
+    private const string DROP_IN_HINT =
+        "put a libVLC 4 nightly .snap (artifacts.videolan.org/vlc/nightly-snap), a folder extracted from " +
+        "one, or a symlink to either, into the first folder listed.";
+
+    // Set across the relaunch: the original LD_LIBRARY_PATH ("" if unset), which also stops a second one.
+    private const string RELAUNCH_ENV = "YARG_VLC_RELAUNCH";
+    // Set across the relaunch: the library folder it was for.
+    private const string LIB_DIR_ENV = "YARG_VLC_LIB_DIR";
+
+    private const string PLUGIN_FILE = "libVLCUnityPlugin.so";
+    // libVLC 4's SONAME (3's is libvlc.so.5).
+    private const string LIBVLC_SONAME = "libvlc.so.12";
+
+    private static string ArchiveExtension => ".snap";
+
+    // No standard install locations: a system libVLC 4 is already on the library search path, so
+    // AlreadyActive finds it mapped.
+    private static IEnumerable<string> StandardRoots() => Array.Empty<string>();
+
+    private static IEnumerable<string> LibDirCandidates(string root) => new[]
+    {
+        root,
+        Path.Combine(root, "lib"),
+        Path.Combine(root, "usr", "lib"),
+    };
+
+    private static IEnumerable<string> PluginDirCandidates(string libDir) => new[]
+    {
+        Path.Combine(libDir, "vlc", "plugins"),
+    };
+
+    private static bool IsLibVlc4Dir(string dir, out string skip)
+    {
+        skip = null;
+        if (File.Exists(Path.Combine(dir, LIBVLC_SONAME)))
+        {
+            return true;
+        }
+        if (File.Exists(Path.Combine(dir, "libvlc.so.5")))
+        {
+            skip = $"skipped VLC 3 in {dir}; YARG needs libVLC 4.";
+        }
+        return false;
+    }
+
+    // VLC only supports the nvdec GL interop on its own GLX output, not on the external context
+    // vlc-unity renders into, so the video would freeze on its first frame. Matches VLCMediaPlayer.CreateLibVLC.
+    private static IEnumerable<string> ExtraLibVlcArgs()
+    {
+        if (SystemInfo.graphicsDeviceVendor.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            yield return "--codec=avcodec";
+        }
+    }
+
+    private static bool AlreadyActive(out string libDir, out string error)
+    {
+        error = null;
+#if !UNITY_EDITOR
+        string original = Environment.GetEnvironmentVariable(RELAUNCH_ENV);
+        if (original != null)
+        {
+            // Put LD_LIBRARY_PATH back so programs YARG starts don't inherit the nightly; this process's
+            // own search list keeps it.
+            Environment.SetEnvironmentVariable("LD_LIBRARY_PATH", original.Length > 0 ? original : null);
+            Environment.SetEnvironmentVariable(RELAUNCH_ENV, null);
+            libDir = Environment.GetEnvironmentVariable(LIB_DIR_ENV);
+            Environment.SetEnvironmentVariable(LIB_DIR_ENV, null);
+            if (MappedFile(PLUGIN_FILE) != null)
+            {
+                return true;
+            }
+            error = DescribeRelaunchFailure(libDir);
+            libDir = null;
+            return false;
+        }
+#endif
+        // Loaded some other way: the user's own LD_LIBRARY_PATH, or a system libVLC 4.
+        string mapped = MappedFile(LIBVLC_SONAME);
+        if (mapped != null)
+        {
+            libDir = Path.GetDirectoryName(mapped);
+            return true;
+        }
+#if UNITY_EDITOR
+        // The Editor loads the plugin on first use, so libvlc can be reachable without being mapped yet.
+        libDir = (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") ?? string.Empty).Split(':')
+            .FirstOrDefault(dir => dir.Length > 0 && IsLibVlc4Dir(dir, out _));
+        return libDir != null;
+#else
+        libDir = null;
+        return false;
+#endif
+    }
+
+    private static bool Activate(string libDir, out string error)
+    {
+        var dirs = new List<string> { libDir };
+        // libVLC's plugin helpers (libvlc_xcb_events, libvlc_pulse, libvlc_vdpau). Plugins look for
+        // them through a RUNPATH of /usr/lib/vlc, which is wrong once the snap is extracted.
+        string helperDir = Path.Combine(libDir, "vlc");
+        if (Directory.Exists(helperDir))
+        {
+            dirs.Add(helperDir);
+        }
+
+        int linked = 0;
+        try
+        {
+            string gapDir = LinkBundledLibrariesMissingFromSystem(libDir, out linked);
+            if (gapDir != null)
+            {
+                dirs.Add(gapDir);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"{LOG_PREFIX}Couldn't link the nightly's bundled libraries: {ex}");
+        }
+
+        string ldPath = Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") ?? string.Empty;
+        if (ldPath.Length > 0)
+        {
+            dirs.Add(ldPath);
+        }
+        string searchPath = string.Join(":", dirs);
+
+#if UNITY_EDITOR
+        string editor = ResolveEntry("/proc/self/exe");
+        string project = Path.GetDirectoryName(Application.dataPath);
+        error = $"found libVLC 4 in {libDir}, but the Editor can't put it on the library search path itself. " +
+            $"Start the Editor with it:\n  LD_LIBRARY_PATH=\"{searchPath}\" \"{editor}\" -projectPath \"{project}\"";
+        if (File.Exists("/.flatpak-info"))
+        {
+            error += "\nThis Editor runs in Flatpak, whose runtime can't load the snap's libraries; use a " +
+                "non-Flatpak Editor.";
+        }
+        return false;
+#else
+        var env = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+            .Where(e => (string) e.Key != "LD_LIBRARY_PATH")
+            .Select(e => $"{e.Key}={e.Value}")
+            .Append($"LD_LIBRARY_PATH={searchPath}")
+            .Append($"{RELAUNCH_ENV}={ldPath}")
+            .Append($"{LIB_DIR_ENV}={libDir}");
+
+        Log($"Relaunching with libVLC from {libDir} (and {linked} bundled libraries the system lacks) " +
+            "on LD_LIBRARY_PATH.");
+        // Arrays end in null: execve takes NULL-terminated char* arrays. Returns only on failure.
+        Execve("/proc/self/exe", Environment.GetCommandLineArgs().Append(null).ToArray(), env.Append(null).ToArray());
+        error = $"relaunching with libVLC from {libDir} failed (errno {Marshal.GetLastWin32Error()}).";
+        return false;
+#endif
+    }
+
+    // Loading libvlc ourselves reports why the plugin couldn't.
+    private static string DescribeRelaunchFailure(string libDir)
+    {
+        string cause = $"relaunched with libVLC from {libDir}, but {PLUGIN_FILE} still didn't load";
+        Dlerror();
+        if (Dlopen(Path.Combine(libDir, LIBVLC_SONAME), RTLD_NOW_GLOBAL) != IntPtr.Zero)
+        {
+            return $"{cause}; libvlc itself loads, so see the 'Plugins: Couldn't open' line near the top of this log.";
+        }
+
+        string dlerror = Marshal.PtrToStringAnsi(Dlerror()) ?? "dlopen failed";
+        if (dlerror.Contains("GLIBC_"))
+        {
+            return $"{cause}: {dlerror}\nThis libVLC needs a newer glibc than this system has; the nightly " +
+                "snap targets Ubuntu 24.04 (glibc 2.39).";
+        }
+        if (dlerror.Contains("wrong ELF class"))
+        {
+            return $"{cause}: {dlerror}\nThis libVLC is built for another CPU architecture.";
+        }
+        return $"{cause}: {dlerror}";
+    }
+
+    // Extracts only the snap's usr/lib (about 630 MB).
+    private static bool ExtractArchive(string archive, string dest, out string error)
+    {
+        string unsquashfs = FindTool("unsquashfs");
+        if (unsquashfs == null)
+        {
+            error = "extracting it needs unsquashfs (the squashfs-tools package), which isn't installed. " +
+                "Install it, or extract the snap yourself with " +
+                $"`unsquashfs -d \"{Path.Combine(DropInRoot, Path.GetFileNameWithoutExtension(archive))}\" \"{archive}\" usr/lib`.";
+            return false;
+        }
+        return Run(unsquashfs, $"-q -f -d \"{dest}\" \"{archive}\" usr/lib", out error);
+    }
+
+    // rm never follows symlinks; the snap's tree is full of them.
+    private static void RemoveTree(string path)
+    {
+        if (Directory.Exists(path) || File.Exists(path))
+        {
+            Run("/bin/rm", $"-rf -- \"{path}\"", out _);
+        }
+    }
+
+    // Follows symlinks and canonicalises. Null when the target doesn't exist.
+    private static string ResolveEntry(string path)
+    {
+        IntPtr resolved = RealPath(path, IntPtr.Zero);
+        if (resolved == IntPtr.Zero)
+        {
+            return null;
+        }
+        try
+        {
+            return Marshal.PtrToStringAnsi(resolved);
+        }
+        finally
+        {
+            Free(resolved);
+        }
+    }
+
+    // A snap bundles its third-party libraries in <libDir>/<triplet>, which libvlccore (libidn) and
+    // plugins (FFmpeg) need. Putting that folder on the library path would shadow the system's copies
+    // of the same SONAMEs, including Unity's own GL, Vulkan and X11, so link only the SONAMEs the
+    // system lacks into a folder of YARG's. Returns that folder, or null when nothing needed linking.
+    private static string LinkBundledLibrariesMissingFromSystem(string libDir, out int linked)
+    {
+        linked = 0;
+        string triplet = MultiarchTriplet();
+        if (triplet == null)
+        {
+            return null;
+        }
+
+        string bundleDir = Path.Combine(libDir, triplet);
+        string gapDir = Path.Combine(DropInRoot, ".cache", "bundle-libs");
+        if (Directory.Exists(gapDir))
+        {
+            // Unlinks symlinks without following them.
+            foreach (string entry in Directory.EnumerateFileSystemEntries(gapDir))
+            {
+                Unlink(entry);
+            }
+        }
+        if (!Directory.Exists(bundleDir))
+        {
+            return null;
+        }
+        Directory.CreateDirectory(gapDir);
+
+        string[] systemDirs = { "/usr/lib64", "/usr/lib", "/lib64", $"/usr/lib/{triplet}", "/usr/local/lib" };
+        foreach (string library in Directory.EnumerateFiles(bundleDir, "*.so.*"))
+        {
+            string name = Path.GetFileName(library);
+            if (!SonameFileName.IsMatch(name) || GraphicsStackPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+            if (systemDirs.Any(dir => File.Exists(Path.Combine(dir, name))))
+            {
+                continue;
+            }
+            if (Symlink(library, Path.Combine(gapDir, name)) == 0)
+            {
+                linked++;
+            }
+        }
+
+        // The snap's FFmpeg links Ubuntu's libbz2.so.1.0; Fedora and others name the same ABI libbz2.so.1.
+        string bz2Alias = Path.Combine(gapDir, "libbz2.so.1.0");
+        if (!File.Exists(bz2Alias) && !systemDirs.Any(dir => File.Exists(Path.Combine(dir, "libbz2.so.1.0"))))
+        {
+            string systemBz2 = systemDirs.Select(dir => Path.Combine(dir, "libbz2.so.1")).FirstOrDefault(File.Exists);
+            if (systemBz2 != null && Symlink(systemBz2, bz2Alias) == 0)
+            {
+                linked++;
+            }
+        }
+
+        return linked > 0 ? gapDir : null;
+    }
+
+    // SONAME-style names (libfoo.so.12, libbz2.so.1.0), not the fully versioned files they point at.
+    private static readonly Regex SonameFileName = new(@"\.so\.\d+(\.\d+)?$");
+
+    // Shared with Unity's renderer, so never taken from the snap even if the system lacks one.
+    private static readonly string[] GraphicsStackPrefixes =
+        { "libGL", "libEGL", "libgbm", "libvulkan", "libdrm", "libX", "libxcb", "libwayland" };
+
+    // The bundle's folder must match the running process's CPU: other architectures' libraries don't load.
+    private static string MultiarchTriplet() => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.X64 => "x86_64-linux-gnu",
+        Architecture.Arm64 => "aarch64-linux-gnu",
+        _ => null,
+    };
+
+    // The first mapped file whose name starts with fileNamePrefix.
+    private static string MappedFile(string fileNamePrefix) =>
+        File.ReadLines("/proc/self/maps")
+            .Select(line => line.IndexOf('/') is var i && i >= 0 ? line.Substring(i) : null)
+            .FirstOrDefault(path => path != null && Path.GetFileName(path).StartsWith(fileNamePrefix, StringComparison.Ordinal));
+
+    private static string FindTool(string name) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(':')
+            .Concat(new[] { "/usr/bin", "/usr/sbin", "/sbin", "/bin" })
+            .Where(dir => dir.Length > 0)
+            .Select(dir => Path.Combine(dir, name))
+            .FirstOrDefault(File.Exists);
+
+    private static bool Run(string program, string arguments, out string output)
+    {
+        var startInfo = new ProcessStartInfo(program, arguments)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using var process = Process.Start(startInfo);
+        // Read both streams to the end, or a full pipe blocks the child.
+        var stderr = process.StandardError.ReadToEndAsync();
+        string stdout = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        output = (stdout + stderr.Result).Trim();
+        return process.ExitCode == 0;
+    }
+
+    [DllImport("libc.so.6", EntryPoint = "symlink")]
+    private static extern int Symlink(string target, string linkPath);
+
+    [DllImport("libc.so.6", EntryPoint = "unlink")]
+    private static extern int Unlink(string path);
+
+    [DllImport("libc.so.6", EntryPoint = "realpath")]
+    private static extern IntPtr RealPath(string path, IntPtr resolved);
+
+    [DllImport("libc.so.6", EntryPoint = "free")]
+    private static extern void Free(IntPtr pointer);
+
+    // libdl.so.2, not libc.so.6: every glibc has dlopen there, libc only from 2.34.
+    [DllImport("libdl.so.2", EntryPoint = "dlopen")]
+    private static extern IntPtr Dlopen(string path, int mode);
+
+    [DllImport("libdl.so.2", EntryPoint = "dlerror")]
+    private static extern IntPtr Dlerror();
+
+    private const int RTLD_NOW_GLOBAL = 0x2 | 0x100;
+
+#if !UNITY_EDITOR
+    [DllImport("libc.so.6", EntryPoint = "execve", SetLastError = true)]
+    private static extern int Execve(string path, string[] argv, string[] envp);
+#endif
+}
+#endif

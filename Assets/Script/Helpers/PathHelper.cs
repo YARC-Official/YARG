@@ -101,6 +101,9 @@ namespace YARG.Helpers
             {
                 return;
             }
+            // Reads the -persistent-data-path override, even when this runs before its own hook.
+            CommandLineArgs.EnsureParsed();
+
             // Save this data as Application.* is main thread only (why Unity)
             RealPersistentDataPath = SanitizePath(Application.persistentDataPath);
 #if UNITY_EDITOR || YARG_DEV_BUILD

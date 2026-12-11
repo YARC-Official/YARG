@@ -44,9 +44,18 @@ namespace YARG
         public static string PersistentDataPath { get; private set; }
 
 
+        private static bool _parsed;
+
+        // Public so PathHelper.Init can parse the arguments first when it runs before this hook.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
-        private static void InitCommandLineArgs()
+        public static void EnsureParsed()
         {
+            if (_parsed)
+            {
+                return;
+            }
+            _parsed = true;
+
             var args = Environment.GetCommandLineArgs();
 
             // Remember, the first argument is always the application itself
