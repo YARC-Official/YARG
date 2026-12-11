@@ -539,17 +539,11 @@ namespace YARG.Input
 
         public void RememberDropped(InputDevice controller)
         {
-            if (ContainsController(controller))
-            {
-                return;
-            }
+            bool alreadyKnown = ContainsController(controller)
+                || MatchesController(controller)
+                || FindDropped(controller) >= 0;
 
-            if (MatchesController(controller))
-            {
-                return;
-            }
-
-            if (FindDropped(controller) >= 0)
+            if (alreadyKnown)
             {
                 return;
             }
