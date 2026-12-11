@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using YARG.Core.Game;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings;
@@ -214,10 +215,15 @@ namespace YARG.Career
         /// </summary>
         public static List<string> MemberNames(CareerDatabase careers, Guid bandId)
         {
+            return MemberProfiles(careers, bandId).Select(profile => profile.Name).ToList();
+        }
+
+        /// <summary>The band's member profiles, in membership order, leaving out any that no longer exist.</summary>
+        public static List<YargProfile> MemberProfiles(CareerDatabase careers, Guid bandId)
+        {
             return careers.GetBandMembers(bandId)
                 .Select(PlayerContainer.GetProfileById)
                 .Where(profile => profile is not null)
-                .Select(profile => profile.Name)
                 .ToList();
         }
     }

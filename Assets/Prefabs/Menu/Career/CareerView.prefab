@@ -74,8 +74,6 @@ MonoBehaviour:
   _connectButtonPrefab: {fileID: 7831812744852097216, guid: f6ac2a9c2f684f84792c7d7cd00ba18c, type: 3}
   _connectedColor: {r: 0.18039216, g: 0.8509804, b: 1, a: 1}
   _disconnectedColor: {r: 0.22, g: 0.26, b: 0.32, a: 1}
-  _connectButtonSize: {x: 170, y: 0}
-  _connectButtonRightMargin: 25
 --- !u!222 &2394676929758379366
 CanvasRenderer:
   m_ObjectHideFlags: 0

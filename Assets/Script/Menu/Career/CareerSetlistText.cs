@@ -14,7 +14,7 @@ namespace YARG.Menu.Career
     public static class CareerSetlistText
     {
         /// <summary>"Full set · Pick 2 of 4 · Encore at 4 stars average · Mystery setlist · All Strums", or null.</summary>
-        public static string TierLine(CareerTier tier)
+        public static string TierLine(CareerTier tier, string picks = null)
         {
             if (tier is null)
             {
@@ -44,9 +44,13 @@ namespace YARG.Menu.Career
                 parts.Add(Localize.KeyFormat("Menu.Career.Theme.Line", theme));
             }
 
-            if (tier.UserPicks is > 0 and var picks)
+            if (picks is not null)
             {
-                parts.Add(Localize.KeyFormat(picks == 1 ? "Menu.Career.Theme.PicksOne" : "Menu.Career.Theme.Picks", picks));
+                parts.Add(picks);
+            }
+            else if (tier.UserPicks is > 0 and var count)
+            {
+                parts.Add(Localize.KeyFormat(count == 1 ? "Menu.Career.Theme.PicksOne" : "Menu.Career.Theme.Picks", count));
             }
 
             if (tier.Mystery)

@@ -523,9 +523,16 @@ namespace YARG.Dev
         {
             var dialog = OpenDialog();
             var input = dialog != null ? dialog.GetComponentInChildren<TMP_InputField>() : null;
+            // Else the text field being typed in, as on the Theme Editor's pickers.
+            if (input == null && UnityEngine.EventSystems.EventSystem.current is { } events &&
+                events.currentSelectedGameObject != null)
+            {
+                input = events.currentSelectedGameObject.GetComponent<TMP_InputField>();
+            }
+
             if (input == null)
             {
-                return "error no open dialog with a text field";
+                return "error no open dialog or focused text field";
             }
 
             input.text = argument.Trim('"');

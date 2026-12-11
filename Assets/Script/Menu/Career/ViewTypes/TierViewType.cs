@@ -44,6 +44,9 @@ namespace YARG.Menu.Career
         /// </summary>
         public bool HometownShow { get; set; }
 
+        /// <summary>How many songs the players pick, in place of the tier's user-pick count.</summary>
+        public string PicksText { get; set; }
+
         // A locked tier is still selectable so the list can be browsed, but it starts nothing.
         public override bool IsClickable => !IsLocked;
 
@@ -103,7 +106,7 @@ namespace YARG.Menu.Career
             }
 
             // How the gig is played (a full set, ...).
-            if (CareerSetlistText.TierLine(_tier) is { } setlist)
+            if (CareerSetlistText.TierLine(_tier, PicksText) is { } setlist)
             {
                 text = Localize.KeyFormat("Menu.Career.HeaderJoin", text, setlist);
             }

@@ -307,20 +307,6 @@ namespace YARG.Menu.Career
             pill.Text.text = Localize.Key(member ? "Menu.Career.Band.MemberPill" : "Menu.Career.Band.MemberPillOff");
         }
 
-        /// <summary>An on/off pill on a list row, as the member rows have, for other career dialogs.</summary>
-        public static Menu.ColoredButton AddTogglePill(ColoredButton row) => AddMemberPill(row);
-
-        public static void ShowTogglePill(Menu.ColoredButton pill, bool on, string text)
-        {
-            if (pill == null)
-            {
-                return;
-            }
-
-            pill.SetBackgroundAndTextColor(on ? CareerView.PillOnColor : CareerView.PillOffColor);
-            pill.Text.text = text;
-        }
-
         private static string MemberText(string name, bool chosen)
         {
             // With a pill on the row, the name alone.

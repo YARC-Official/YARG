@@ -42,10 +42,8 @@ namespace YARG.Menu.Career
             viewport.SetSiblingIndex(rows.GetSiblingIndex());
             viewport.anchorMin = Vector2.zero;
             viewport.anchorMax = new Vector2(1f, 1f - MAP_HEIGHT_SHARE);
-            // The panel runs on under the button bar at the bottom of the screen; the list stops above it.
             viewport.offsetMin = Vector2.zero;
             viewport.offsetMax = Vector2.zero;
-            AboveHelpBar.Attach(viewport);
             rows.SetParent(viewport, false);
 
             var mapArea = new GameObject("Gig Map Area", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -204,10 +202,12 @@ namespace YARG.Menu.Career
                     {
                         ShowFans = _evaluation.UsesFans,
                         HometownShow = IsHometown(tier),
+                        PicksText = ShowPicks(tier),
                     }.GetSecondaryText(false);
 
                     // The gig's own text (what the unlock dialog used to say).
-                    story = ShowRule(tier) ?? tier.CustomUnlockText;
+                    story = string.Join("\n", new[] { tier.CustomUnlockText, ShowRule(tier) }
+                        .Where(text => !string.IsNullOrWhiteSpace(text)));
                 }
                 stops.Add(new CareerGigMap.Stop
                 {

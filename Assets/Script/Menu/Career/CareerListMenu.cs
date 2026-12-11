@@ -23,16 +23,14 @@ using YARG.Settings.Customization;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// The way into careers, in three steps on one list: pick the band, set who is playing tonight
-    /// (the lineup), then pick the career. Careers are only listed once a band is chosen and one of
-    /// its members is connected.
+    /// The way into careers, in two steps on one list: pick the band, then the career. Only a band with a
+    /// member connected (players join through the overshell) can be picked.
     /// </summary>
     public class CareerListMenu : ListMenu<ViewType, CareerView>
     {
         public enum Step
         {
             Bands,
-            Lineup,
             Careers,
         }
 
@@ -42,7 +40,7 @@ namespace YARG.Menu.Career
         [SerializeField]
         private TextMeshProUGUI _careerDescriptionText;
 
-        // The band's home screen on the lineup step (see CareerBandHome).
+        // The band's home screen (see CareerBandHome).
         [SerializeField]
         private Sprite _bandFallbackSprite;
         [SerializeField]
@@ -72,7 +70,7 @@ namespace YARG.Menu.Career
 
         /// <summary>
         /// The header's back arrow closes the menu outright (MenuObject.CloseMenu); here it steps back
-        /// through careers → lineup → bands like the Back button does.
+        /// from the careers to the bands like the Back button does.
         /// </summary>
         private void WireHeaderBackButton()
         {
@@ -111,6 +109,8 @@ namespace YARG.Menu.Career
             SetNavigation();
             Refresh();
             SelectDefaultRow();
+            PlayerContainer.PlayerAdded += OnPlayersChanged;
+            PlayerContainer.PlayerRemoved += OnPlayersChanged;
 
             // Nothing to pick from: go straight to making a band.
             if (_step == Step.Bands && !_createPrompted && ScoreContainer.Careers is { } careers &&
@@ -124,6 +124,9 @@ namespace YARG.Menu.Career
         protected override void OnDisable()
         {
             base.OnDisable();
+
+            PlayerContainer.PlayerAdded -= OnPlayersChanged;
+            PlayerContainer.PlayerRemoved -= OnPlayersChanged;
 
             if (_schemePushed && Navigator.Instance != null)
             {
@@ -163,12 +166,6 @@ namespace YARG.Menu.Career
             {
                 entries.Add(new NavigationScheme.Entry(MenuAction.Blue, "Menu.Career.Band.Manage", ManageSelectedBand));
             }
-            else if (_step == Step.Lineup)
-            {
-                entries.Add(new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Lineup.AddAll", AddAllMembers));
-                entries.Add(new NavigationScheme.Entry(MenuAction.Orange, "Menu.Career.Lineup.RemoveOthers", RemoveNonMembers));
-                entries.Add(new NavigationScheme.Entry(MenuAction.Blue, "Menu.Career.Band.Manage", ManageActiveBand));
-            }
             else
             {
                 entries.Add(new NavigationScheme.Entry(MenuAction.Orange, "Menu.Career.CreateTour.Row",
@@ -191,17 +188,14 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// The row a step opens on: the active band, "Continue", or the first career.
+        /// The row a step opens on: the active band, or the first career.
         /// </summary>
         private void SelectDefaultRow()
         {
             var active = CareerBands.ActiveBandId;
-            var found = _step switch
-            {
-                Step.Bands => SetIndexTo(view => view is BandChoiceViewType band && band.Band.Id == active),
-                Step.Careers => SetIndexTo(view => view is CareerViewType),
-                _ => false,
-            };
+            var found = _step == Step.Bands
+                ? SetIndexTo(view => view is BandChoiceViewType band && band.Band.Id == active)
+                : SetIndexTo(view => view is CareerViewType);
 
             if (!found)
             {
@@ -219,23 +213,19 @@ namespace YARG.Menu.Career
                 return viewList;
             }
 
-            // A band that is gone (deleted) sends the later steps back to the start.
+            // A band that is gone (deleted) sends the careers back to the bands.
             if (_step != Step.Bands && ActiveBand() is null)
             {
                 _step = Step.Bands;
             }
 
-            switch (_step)
+            if (_step == Step.Bands)
             {
-                case Step.Bands:
-                    AddBandRows(viewList, careers);
-                    break;
-                case Step.Lineup:
-                    AddLineupRows(viewList, careers);
-                    break;
-                case Step.Careers:
-                    AddCareerRows(viewList);
-                    break;
+                AddBandRows(viewList, careers);
+            }
+            else
+            {
+                AddCareerRows(viewList);
             }
 
             return viewList;
@@ -246,44 +236,14 @@ namespace YARG.Menu.Career
             var bands = careers.GetBands();
             foreach (var band in bands)
             {
-                viewList.Add(new BandChoiceViewType(band, SelectBand));
+                var members = CareerBands.MemberProfiles(careers, band.Id);
+                var connected = members.Count(profile => PlayerContainer.GetPlayerFromProfile(profile) is not null);
+                viewList.Add(new BandChoiceViewType(band, connected, members.Count, SelectBand));
             }
 
             viewList.Add(new CareerActionViewType(Localize.Key("Menu.Career.Band.New"),
                 Localize.Key(bands.Count == 0 ? "Menu.Career.Band.NewHintNone" : "Menu.Career.Band.NewHint"),
                 CreateBand));
-        }
-
-        private void AddLineupRows(List<ViewType> viewList, CareerDatabase careers)
-        {
-            var band = ActiveBand();
-            var members = careers.GetBandMembers(band.Id);
-            var memberConnected = MemberConnected(members);
-
-            // Set apart at the top like the music library's "Playlist Manager": on to the setlists.
-            viewList.Add(new CareerActionViewType(
-                Localize.Key("Menu.Career.Lineup.Continue"),
-                memberConnected ? string.Empty : Localize.Key("Menu.Career.Lineup.NeedMemberShort"),
-                Continue, BaseViewType.BackgroundType.Button));
-
-            // The band's members, then everyone else who can fill in, each in profile order.
-            var bandMates = PlayerContainer.Profiles.Where(profile => members.Contains(profile.Id)).ToList();
-            var fillIns = PlayerContainer.Profiles.Where(profile => !members.Contains(profile.Id)).ToList();
-
-            viewList.Add(new CareerDividerViewType(Localize.Key("Menu.Career.Lineup.BandMates"), ProfileCount(bandMates.Count)));
-            foreach (var profile in bandMates)
-            {
-                viewList.Add(new LineupProfileViewType(profile, true, ToggleProfile));
-            }
-
-            if (fillIns.Count > 0)
-            {
-                viewList.Add(new CareerDividerViewType(Localize.Key("Menu.Career.Lineup.FillIns"), ProfileCount(fillIns.Count)));
-                foreach (var profile in fillIns)
-                {
-                    viewList.Add(new LineupProfileViewType(profile, false, ToggleProfile));
-                }
-            }
         }
 
         private void AddCareerRows(List<ViewType> viewList)
@@ -327,27 +287,25 @@ namespace YARG.Menu.Career
             new CareerViewType(tour).ViewClick();
         }
 
-        private static string ProfileCount(int count)
-        {
-            return Localize.KeyFormat(count == 1 ? "Menu.Career.Lineup.ProfileCountOne" : "Menu.Career.Lineup.ProfileCount", count);
-        }
-
         private static bool MemberConnected(List<Guid> members)
         {
             return PlayerContainer.Players.Any(player => members.Contains(player.Profile.Id));
         }
 
-        private static string ConnectedNames()
-        {
-            var names = PlayerContainer.Players.Select(player => player.Profile.Name).ToList();
-            return names.Count == 0 ? Localize.Key("Menu.Career.Lineup.Nobody") : Localize.List(names);
-        }
-
         private void SelectBand(CareerBand band)
         {
+            if (!MemberConnected(ScoreContainer.Careers.GetBandMembers(band.Id)))
+            {
+                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
+                return;
+            }
+
             CareerBands.ActiveBandId = band.Id;
-            GoTo(Step.Lineup);
+            GoTo(Step.Careers);
         }
+
+        // Players join and leave through the overshell: which bands can be picked changes with them.
+        private void OnPlayersChanged(YargPlayer player) => Refresh();
 
         private void CreateBand()
         {
@@ -356,13 +314,15 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            // The dialogs make the new band the active one; then it is on to its lineup.
+            // The dialogs make the new band the active one; then it is on to its careers, if one of
+            // its members is playing.
             var before = CareerBands.ActiveBandId;
             CareerBandDialogs.CreateBand(() =>
             {
-                if (CareerBands.ActiveBandId != before && ActiveBand() is not null && _step == Step.Bands)
+                if (CareerBands.ActiveBandId != before && ActiveBand() is { } band && _step == Step.Bands &&
+                    MemberConnected(ScoreContainer.Careers.GetBandMembers(band.Id)))
                 {
-                    GoTo(Step.Lineup);
+                    GoTo(Step.Careers);
                 }
                 else
                 {
@@ -380,7 +340,7 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Manage Band on the lineup: the chosen band. Deleting it there sends the list back to the bands.
+        /// Manage Band on the careers: the chosen band. Deleting it there sends the list back to the bands.
         /// </summary>
         private void ManageActiveBand()
         {
@@ -400,69 +360,6 @@ namespace YARG.Menu.Career
             }
         }
 
-        private void ToggleProfile(YargProfile profile)
-        {
-            var player = PlayerContainer.GetPlayerFromProfile(profile);
-            if (player is not null)
-            {
-                PlayerContainer.DisposePlayer(player);
-            }
-            else if (PlayerContainer.CreatePlayerFromProfile(profile, true) is null)
-            {
-                ToastManager.ToastWarning(Localize.KeyFormat("Menu.Career.Lineup.ConnectFailed", profile.Name));
-            }
-
-            Refresh();
-        }
-
-        private static List<Guid> ActiveMembers()
-        {
-            var band = ActiveBand();
-            return band is null ? new List<Guid>() : ScoreContainer.Careers.GetBandMembers(band.Id);
-        }
-
-        private void AddAllMembers()
-        {
-            var members = ActiveMembers();
-            foreach (var profile in PlayerContainer.Profiles.Where(profile => members.Contains(profile.Id)).ToList())
-            {
-                if (PlayerContainer.GetPlayerFromProfile(profile) is null &&
-                    PlayerContainer.CreatePlayerFromProfile(profile, true) is null)
-                {
-                    ToastManager.ToastWarning(Localize.KeyFormat("Menu.Career.Lineup.ConnectFailed", profile.Name));
-                }
-            }
-
-            Refresh();
-        }
-
-        private void RemoveNonMembers()
-        {
-            var members = ActiveMembers();
-            foreach (var player in PlayerContainer.Players.Where(player => !members.Contains(player.Profile.Id)).ToList())
-            {
-                PlayerContainer.DisposePlayer(player);
-            }
-
-            Refresh();
-        }
-
-        /// <summary>
-        /// On to the careers, which needs a member of the band among the players: without one nothing
-        /// played would count for the band.
-        /// </summary>
-        private void Continue()
-        {
-            var band = ActiveBand();
-            if (band is null || !MemberConnected(ScoreContainer.Careers.GetBandMembers(band.Id)))
-            {
-                ToastManager.ToastWarning(Localize.Key("Menu.Career.Lineup.NeedMemberToast"));
-                return;
-            }
-
-            GoTo(Step.Careers);
-        }
-
         protected override void OnSelectedIndexChanged()
         {
             base.OnSelectedIndexChanged();
@@ -471,7 +368,7 @@ namespace YARG.Menu.Career
 
         private void UpdateHeader()
         {
-            // The band's home screen stays up from the lineup on through the setlists.
+            // The band's home screen stays up through the tours.
             var band = _step != Step.Bands ? ActiveBand() : null;
 
             _title ??= new CareerHeaderTitle(this);
@@ -507,8 +404,8 @@ namespace YARG.Menu.Career
         private CareerBandSheet _sheet;
 
         /// <summary>
-        /// The lineup step turns the left panel into the band's home screen (see
-        /// <see cref="CareerBandHome"/>); the other steps show the selected row's name and description.
+        /// The left panel is the chosen (or highlighted) band's home screen (see <see cref="CareerBandHome"/>),
+        /// or else the selected row's name and description.
         /// </summary>
         private void ShowBandHome(CareerBand band)
         {
@@ -542,20 +439,18 @@ namespace YARG.Menu.Career
                 });
             }
 
-            // The band's totals across all its careers. Loaded once per band (nothing on the lineup
-            // changes them); Refresh drops it when the band may have changed.
+            // The band's totals across all its careers. Loaded once per band; Refresh drops it when the
+            // band may have changed.
             if (_sheet is null || _sheetBand != band.Id)
             {
                 _sheet = CareerBandSheet.Load(ScoreContainer.Careers, band.Id, CareerBands.AllCareers());
                 _sheetBand = band.Id;
             }
 
-            // What is in the way, if anything: no band mate connected, or a connected player without
-            // a controller.
+            // Who is in the band while choosing one; after that, no band mate connected, if so.
             string notice = null;
             if (_step == Step.Bands)
             {
-                // Who is in the band, while choosing one.
                 var members = CareerBands.MemberNames(ScoreContainer.Careers, band.Id);
                 notice = Localize.KeyFormat("Menu.Career.Band.Members", members.Count == 0
                     ? Localize.Key("Menu.Career.Band.NoMembers")
@@ -563,12 +458,7 @@ namespace YARG.Menu.Career
             }
             else if (!MemberConnected(ScoreContainer.Careers.GetBandMembers(band.Id)))
             {
-                notice = Localize.Key("Menu.Career.Lineup.NeedMemberShort");
-            }
-            else if (CurrentSelection is LineupProfileViewType profile &&
-                PlayerContainer.GetPlayerFromProfile(profile.Profile) is { IsMissingController: true })
-            {
-                notice = Localize.KeyFormat("Menu.Career.Lineup.ProfileNoController", profile.Profile.Name);
+                notice = Localize.Key("Menu.Career.Band.NeedMemberShort");
             }
 
             var custom = CareerIcons.BandIcon(band.Id);
@@ -664,9 +554,6 @@ namespace YARG.Menu.Career
             switch (_step)
             {
                 case Step.Careers:
-                    GoTo(Step.Lineup);
-                    break;
-                case Step.Lineup:
                     GoTo(Step.Bands);
                     break;
                 default:

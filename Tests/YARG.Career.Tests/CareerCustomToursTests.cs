@@ -8,9 +8,10 @@ namespace YARG.Career.Tests
     {
         private static CareerPreset Tour() => CareerCustomTours.NewTour("Test World Tour", "Built by tests", "Show 1");
 
-        private static void PlayAndFinish(CareerTier show, CareerProgressSnapshot snapshot = null)
+        private static void PlayAndFinish(CareerTier show, CareerProgressSnapshot snapshot = null,
+            int songs = CareerCustomTours.SHOW_SONGS)
         {
-            var picks = show.Songs.Where(song => song.IsUserPick).Select((song, i) => new CareerCustomTours.PlayedPick
+            var picks = show.Songs.Where(song => song.IsUserPick).Take(songs).Select((song, i) => new CareerCustomTours.PlayedPick
             {
                 SlotId = song.Id,
                 Checksum = Enumerable.Repeat((byte) (i + 1), 20).ToArray(),
@@ -48,35 +49,33 @@ namespace YARG.Career.Tests
         }
 
         [Test]
-        public void ANewTourStartsWithFivePicksOfIntensityZero()
+        public void ANewTourStartsWithTenPicksOfIntensityZero()
         {
             var tour = Tour();
             var show = tour.Tiers.Single();
 
             Assert.That(tour.CreateYourOwn, Is.True);
-            Assert.That(show.Songs.Count(song => song.IsUserPick), Is.EqualTo(CareerCustomTours.SHOW_SONGS));
+            Assert.That(show.Songs.Count(song => song.IsUserPick), Is.EqualTo(CareerCustomTours.MAX_SHOW_SONGS));
             Assert.That(show.Theme.BandIntensityMin, Is.EqualTo(0));
             Assert.That(show.Theme.BandIntensityMax, Is.EqualTo(0));
             Assert.That(CareerCustomTours.IsOpen(show), Is.True);
         }
 
         [Test]
-        public void FinishKeepsTheSlotIdsAndNeedsEveryPick()
+        public void FinishKeepsThePlayedSlotsAndNeedsFive()
         {
             var show = Tour().Tiers[0];
             var slots = show.Songs.Select(song => song.Id).ToList();
 
-            var partial = new[]
-            {
-                new CareerCustomTours.PlayedPick { SlotId = slots[0], Checksum = new byte[20] },
-            };
+            var partial = slots.Take(CareerCustomTours.SHOW_SONGS - 1)
+                .Select(id => new CareerCustomTours.PlayedPick { SlotId = id, Checksum = new byte[20] }).ToList();
             Assert.That(CareerCustomTours.Finish(show, partial), Is.False);
             Assert.That(CareerCustomTours.IsOpen(show), Is.True);
 
-            PlayAndFinish(show);
+            PlayAndFinish(show, songs: 7);
 
             Assert.That(CareerCustomTours.IsOpen(show), Is.False);
-            Assert.That(show.Songs.Select(song => song.Id), Is.EqualTo(slots));
+            Assert.That(show.Songs.Select(song => song.Id), Is.EqualTo(slots.Take(7)));
             Assert.That(show.Songs.All(song => song.Identifier == CareerSongIdentifier.SongHash && song.SongHash is not null));
             Assert.That(show.Songs[0].Description, Is.EqualTo("Artist - Song 0"));
         }
@@ -135,16 +134,18 @@ namespace YARG.Career.Tests
             var tour = Tour();
             var first = tour.Tiers[0];
             var snapshot = new CareerProgressSnapshot { CareerSaveId = 1 };
-            PlayAndFinish(first, snapshot);
+            PlayAndFinish(first, snapshot, 7);
             var second = CareerCustomTours.Add(tour, first, false, "Show 2");
             var bonus = CareerCustomTours.Add(tour, first, true, "Bonus Show 1");
 
             var evaluation = CareerEvaluation.Evaluate(tour, snapshot);
             Assert.That(evaluation.Tiers.All(tier => tier.Unlocked));
-            Assert.That(evaluation.Tiers[0].CompletedSongs, Is.EqualTo(CareerCustomTours.SHOW_SONGS));
+            Assert.That(evaluation.Tiers[0].CompletedSongs, Is.EqualTo(7));
+            Assert.That(second.UnlockCriteria, Is.EqualTo(7));
 
             PlayAndFinish(second, snapshot);
             var third = CareerCustomTours.Add(tour, second, false, "Show 3");
+            Assert.That(third.UnlockCriteria, Is.EqualTo(12));
             Assert.That(tour.Tiers, Is.EqualTo(new[] { first, second, bonus, third }));
             Assert.That(CareerEvaluation.Evaluate(tour, snapshot).Tiers[3].Unlocked, Is.True);
         }

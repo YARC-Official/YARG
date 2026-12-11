@@ -7,15 +7,17 @@ namespace YARG.Career
 {
     /// <summary>
     /// Tours the players build show by show ("Create Your Own", <see cref="CareerPreset.CreateYourOwn"/>).
-    /// A show starts as <see cref="SHOW_SONGS"/> user picks; a regular show's picks must have a band
+    /// A show is up to <see cref="MAX_SHOW_SONGS"/> user picks; a regular show's picks must have a band
     /// intensity in its range (<see cref="IntensityRange"/>), a bonus show's must fit the theme the
-    /// players gave it. Once its picks are played, the show is finished: the songs played become the
-    /// show's own songs (so the tour can be shared), and it can be followed by one regular show and one
-    /// bonus show. Bonus shows and the last regular show (<see cref="MAX_SHOWS"/>) lead nowhere.
+    /// players gave it. Once at least <see cref="SHOW_SONGS"/> picks are played, the show can be
+    /// finished: the songs played become the show's own songs (so the tour can be shared), and it can be
+    /// followed by one regular show and one bonus show. Bonus shows and the last regular show
+    /// (<see cref="MAX_SHOWS"/>) lead nowhere.
     /// </summary>
     public static class CareerCustomTours
     {
         public const int SHOW_SONGS = 5;
+        public const int MAX_SHOW_SONGS = 10;
         public const int MAX_SHOWS = 10;
 
         // Band intensity allowed in each regular show, from the first.
@@ -50,7 +52,7 @@ namespace YARG.Career
             {
                 CreateYourOwn = true,
             };
-            tour.AddTier(NewShow(firstShowName, 1, null, false, null));
+            tour.AddTier(NewShow(firstShowName, 1, null, false, null, 0));
             return tour;
         }
 
@@ -106,16 +108,27 @@ namespace YARG.Career
                 return null;
             }
 
+            // Open once every song of the regular shows up to this one is played; the regular and
+            // bonus shows that follow a show open together, and are drawn as a fork.
+            var songsBefore = 0;
+            for (var current = after; current is not null; current = Parent(tour, current))
+            {
+                if (!current.IsBonus)
+                {
+                    songsBefore += current.Songs?.Length ?? 0;
+                }
+            }
+
             var number = ShowNumber(tour, after);
-            var show = NewShow(name, bonus ? number : number + 1, after.Id, bonus, theme);
+            var show = NewShow(name, bonus ? number : number + 1, after.Id, bonus, theme, songsBefore);
             tour.AddTier(show);
             Order(tour);
             return show;
         }
 
         /// <summary>
-        /// Makes the played picks the show's own songs, keeping each slot's Id so its progress stays.
-        /// False, changing nothing, unless every pick slot was played.
+        /// Makes the played picks the show's own songs, keeping each slot's Id so its progress stays, and
+        /// drops the slots not played. False, changing nothing, unless <see cref="SHOW_SONGS"/> were played.
         /// </summary>
         public static bool Finish(CareerTier show, IReadOnlyCollection<PlayedPick> played)
         {
@@ -128,12 +141,12 @@ namespace YARG.Career
                 .GroupBy(pick => pick.SlotId)
                 .ToDictionary(group => group.Key, group => group.First());
             var songs = show.Songs ?? Array.Empty<CareerSong>();
-            if (songs.Any(song => song.IsUserPick && !bySlot.ContainsKey(song.Id)))
+            if (songs.Count(song => song.IsUserPick && bySlot.ContainsKey(song.Id)) < SHOW_SONGS)
             {
                 return false;
             }
 
-            show.Songs = songs.Select(song =>
+            show.Songs = songs.Where(song => !song.IsUserPick || bySlot.ContainsKey(song.Id)).Select(song =>
             {
                 if (!song.IsUserPick)
                 {
@@ -154,7 +167,8 @@ namespace YARG.Career
             return true;
         }
 
-        private static CareerTier NewShow(string name, int number, Guid? parentId, bool bonus, CareerGigTheme theme)
+        private static CareerTier NewShow(string name, int number, Guid? parentId, bool bonus, CareerGigTheme theme,
+            int songsBefore)
         {
             if (!bonus)
             {
@@ -170,12 +184,10 @@ namespace YARG.Career
                 IsBonus = bonus,
                 Songs = Array.Empty<CareerSong>(),
                 VenueSize = VENUES[Math.Clamp(number, 1, MAX_SHOWS) - 1],
-                // Open once the regular shows before it are played; a bonus show opens with the
-                // regular show after the one it follows, and the two are drawn as a fork.
                 UnlockType = UnlockType.CompletionCount,
-                UnlockCriteria = (bonus ? number : number - 1) * SHOW_SONGS,
+                UnlockCriteria = songsBefore,
                 Theme = theme,
-                UserPicks = SHOW_SONGS,
+                UserPicks = MAX_SHOW_SONGS,
             };
             show.RefreshUserPicks();
             return show;

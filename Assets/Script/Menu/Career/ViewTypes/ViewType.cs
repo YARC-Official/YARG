@@ -89,7 +89,8 @@ namespace YARG.Menu.Career
 
         public virtual string GetSideText(bool selected) => null;
 
-        public virtual bool? ConnectedState => null;
+        // Drawn faded: there, but not to be picked yet.
+        public virtual bool Dimmed => false;
 
         public virtual void ViewClick()
         {

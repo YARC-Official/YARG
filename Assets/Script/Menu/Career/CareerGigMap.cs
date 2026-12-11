@@ -42,6 +42,7 @@ namespace YARG.Menu.Career
         private static readonly Color PictureLocked = new(0.3f, 0.33f, 0.38f);
 
         private const float BONUS_SCALE = 0.62f;
+        private const int FULL_WIDTH_COLUMNS = 5;
         private const float SELECTED_SCALE = 1.28f;
 
         private class Dot
@@ -273,16 +274,17 @@ namespace YARG.Menu.Career
                 columns[^1].Add(i);
             }
 
+            // From the left: the route reaches across the map from five columns on.
             var margin = width * 0.075f;
-            var step = columns.Count > 1 ? (width - 2f * margin) / (columns.Count - 1) : 0f;
-            var size = Mathf.Min(height * 0.165f, columns.Count > 1 ? step * 1.5f : height * 0.165f);
+            var step = (width - 2f * margin) / Mathf.Max(columns.Count - 1, FULL_WIDTH_COLUMNS - 1);
+            var size = Mathf.Min(height * 0.165f, step * 1.5f);
             var upper = height * 0.21f;
             var lower = height * 0.4f;
 
             var centers = new Vector2[count];
             for (var column = 0; column < columns.Count; column++)
             {
-                var x = columns.Count > 1 ? margin + column * step : width / 2f;
+                var x = margin + column * step;
                 var stops = columns[column];
                 for (var k = 0; k < stops.Count; k++)
                 {
@@ -295,7 +297,7 @@ namespace YARG.Menu.Career
                     }
                     else
                     {
-                        y = columns.Count > 1 ? (column % 2 == 0 ? lower : upper) : height / 2f;
+                        y = column % 2 == 0 ? lower : upper;
                     }
 
                     centers[stops[k]] = new Vector2(x, y);

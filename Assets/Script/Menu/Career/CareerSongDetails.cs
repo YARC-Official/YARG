@@ -72,7 +72,6 @@ namespace YARG.Menu.Career
             rect.anchorMax = Vector2.one;
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
-            AboveHelpBar.Attach(rect);
 
             var details = root.AddComponent<CareerSongDetails>();
             details._rect = rect;

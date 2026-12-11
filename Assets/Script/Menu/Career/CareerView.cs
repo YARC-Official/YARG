@@ -34,27 +34,25 @@ namespace YARG.Menu.Career
         private Sprite _bandSprite;
 
         [Space]
-        // A prefab asset; one instance is made per row the first time a row needs it.
+        // The on/off pill, a prefab asset, with its two colours (see PillPrefab).
         [SerializeField]
         private Menu.ColoredButton _connectButtonPrefab;
         [SerializeField]
         private Color _connectedColor = new(0.18039216f, 0.8509804f, 1f, 1f);
         [SerializeField]
         private Color _disconnectedColor = new(0.22f, 0.26f, 0.32f, 1f);
-        [SerializeField]
-        private Vector2 _connectButtonSize = new(170f, 0f);
-        [SerializeField]
-        private float _connectButtonRightMargin = 25f;
 
-        private Menu.ColoredButton _connectButton;
+        private const float DIMMED_ALPHA = 0.4f;
+
+        private CanvasGroup _canvasGroup;
         private bool _helpTextPlaced;
 
         // The band's initials over the band logo, made the first time a row needs it.
         private TextMeshProUGUI _iconText;
 
         /// <summary>
-        /// The pill the lineup's Connected/Connect buttons are made from, with its two colours, for
-        /// other career screens that show an on/off state the same way (the band's member picker).
+        /// The pill career screens show an on/off state with (the band's member picker), with its two
+        /// colours.
         /// Set once a row exists.
         /// </summary>
         public static Menu.ColoredButton PillPrefab { get; private set; }
@@ -181,56 +179,12 @@ namespace YARG.Menu.Career
                 _buttonHelpText.text = help ?? string.Empty;
             }
 
-            ShowConnectButton(viewType.ConnectedState);
-        }
-
-        public override void Hide()
-        {
-            base.Hide();
-
-            if (_connectButton != null)
+            // Show() resets the row's alpha, so a dimmed row is faded again each time.
+            _canvasGroup ??= GetComponent<CanvasGroup>();
+            if (_canvasGroup != null && viewType.Dimmed)
             {
-                _connectButton.gameObject.SetActive(false);
+                _canvasGroup.alpha = DIMMED_ALPHA;
             }
-        }
-
-        private void ShowConnectButton(bool? connected)
-        {
-            if (connected is null || _connectButtonPrefab == null)
-            {
-                if (_connectButton != null)
-                {
-                    _connectButton.gameObject.SetActive(false);
-                }
-
-                return;
-            }
-
-            if (_connectButton == null)
-            {
-                _connectButton = Instantiate(_connectButtonPrefab, transform);
-                var rect = (RectTransform) _connectButton.transform;
-                rect.anchorMin = new Vector2(1, 0);
-                rect.anchorMax = new Vector2(1, 1);
-                rect.pivot = new Vector2(1, 0.5f);
-                rect.sizeDelta = _connectButtonSize;
-                rect.anchoredPosition = new Vector2(-_connectButtonRightMargin, 0);
-
-                // The button toggles whatever row this pooled object shows at the time.
-                _connectButton.OnClick.AddListener(() =>
-                {
-                    if (Showing)
-                    {
-                        ViewType?.ViewClick();
-                    }
-                });
-            }
-
-            _connectButton.gameObject.SetActive(true);
-            _connectButton.SetBackgroundAndTextColor(connected.Value ? _connectedColor : _disconnectedColor);
-            _connectButton.Text.text = YARG.Localization.Localize.Key(connected.Value
-                ? "Menu.Career.Lineup.Connected"
-                : "Menu.Career.Lineup.Connect");
         }
 
         protected override void SetBackground(bool selected, BaseViewType.BackgroundType type)

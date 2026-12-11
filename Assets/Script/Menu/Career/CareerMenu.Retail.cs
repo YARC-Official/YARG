@@ -11,7 +11,8 @@ namespace YARG.Menu.Career
 {
     // The two ways to play a song that is in no setlist (and, in retail mode, to unlock it: see
     // YARG.Career.RetailMode). They are offered whether or not retail mode is on. A gig's closer (called its finale on screen): once every song of the gig has 3 stars, the players pick any song
-    // to close it out. A bonus gig's songs: any song can be played in place of one of them.
+    // to close it out. A bonus gig's songs: any song can be played in place of one of them (not in a tour the
+    // players build).
     public partial class CareerMenu
     {
         /// <summary>
@@ -98,11 +99,26 @@ namespace YARG.Menu.Career
 
         // What the button bar was last built for; it is rebuilt when the selected gig changes that.
         private bool _navigationSet;
-        private bool _navigationOffersSubstitute;
+        private enum Orange
+        {
+            None,
+            Substitute,
+            EditTheme,
+            AddNextShow,
+        }
+
+        // What Orange does in the navigation scheme now pushed.
+        private Orange _navigationOrange;
+
+        private Orange OrangeUse() =>
+            ThemeEditableShow() is not null ? Orange.EditTheme
+            : NextShowAddable() is not null ? Orange.AddNextShow
+            : SubstituteOffered() ? Orange.Substitute
+            : Orange.None;
 
         private void RefreshNavigationForGig()
         {
-            if (_navigationSet && !_videoPlaying && _navigationOffersSubstitute != SubstituteOffered())
+            if (_navigationSet && !_videoPlaying && _navigationOrange != OrangeUse())
             {
                 SetMenuNavigation(true);
             }
@@ -164,11 +180,11 @@ namespace YARG.Menu.Career
 
         /// <summary>
         /// A gig whose songs can be swapped for others: any song in a bonus gig, a song that fits the
-        /// theme in a themed gig.
+        /// theme in a themed gig. Never in a tour the players build: they picked its songs as they went.
         /// </summary>
-        private static bool SwapsAllowed(CareerTier tier)
+        private bool SwapsAllowed(CareerTier tier)
         {
-            return tier is not null && (tier.IsBonus || tier.Theme is { IsEmpty: false });
+            return !BuildsShows && tier is not null && (tier.IsBonus || tier.Theme is { IsEmpty: false });
         }
 
         /// <summary>

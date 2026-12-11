@@ -65,6 +65,9 @@ namespace YARG.Menu.Career
         /// </summary>
         public Action PickSong { get; set; }
 
+        /// <summary>An empty user pick's line in place of the usual one.</summary>
+        public string PickDetail { get; set; }
+
         /// <summary>
         /// The song's best result was played on another song in its place (a swap, see RetailMode):
         /// that song is shown, with the gig's own song named under it.
@@ -210,7 +213,7 @@ namespace YARG.Menu.Career
             if (_song.IsUserPick)
             {
                 return _songEntry is null
-                    ? Localize.Key("Menu.Career.Theme.PickDetail")
+                    ? PickDetail ?? string.Empty
                     : Localize.KeyFormat("Menu.Career.Theme.Picked", _songEntry.Artist.ToString());
             }
 

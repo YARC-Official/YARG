@@ -118,11 +118,8 @@ namespace YARG.Menu.Career
             rect.SetParent(parent, false);
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
-            // The panel runs on under the button bar at the bottom of the screen; the home screen stops
-            // above it.
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
-            AboveHelpBar.Attach(rect);
 
             var home = root.AddComponent<CareerBandHome>();
             home._art = art;
