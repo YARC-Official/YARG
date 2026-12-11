@@ -46,6 +46,7 @@ namespace YARG.Input
         private readonly List<SerializedInputDevice> _unresolvedControllers = new();
         private readonly List<InputDevice> _controllers = new();
         private readonly HashSet<InputDevice> _sessionControllers = new();
+        private readonly List<SerializedInputDevice> _disconnectedSessionControllers = new();
         private readonly Dictionary<InputDevice, ReusableBindingSet> _selectedGameplayBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeGameplayRuntimeBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeMenuRuntimeBindings = new();
@@ -373,6 +374,8 @@ namespace YARG.Input
             if (index >= 0)
                 _unresolvedControllers.RemoveAt(index);
 
+            ForgetDisconnectedSessionController(controller);
+
             // Add device to bindings
             _controllers.Add(controller);
             NotifyControllerAdded(controller);
@@ -391,6 +394,8 @@ namespace YARG.Input
 
         public bool RemoveController(InputDevice controller)
         {
+            ForgetDisconnectedSessionController(controller);
+
             // Remove without serializing
             if (!_controllers.Remove(controller))
                 return false;
@@ -522,6 +527,16 @@ namespace YARG.Input
             return _unresolvedControllers.FindIndex((dev) => dev.MatchesDevice(controller));
         }
 
+        private int FindDisconnectedSessionIndex(InputDevice controller)
+        {
+            return _disconnectedSessionControllers.FindIndex((dev) => dev.MatchesDevice(controller));
+        }
+
+        private void ForgetDisconnectedSessionController(InputDevice controller)
+        {
+            _disconnectedSessionControllers.RemoveAll((dev) => dev.MatchesDevice(controller));
+        }
+
         public bool MatchesController(InputDevice controller)
         {
             return _unresolvedControllers.Any(dev => dev.MatchesDevice(controller));
@@ -588,11 +603,27 @@ namespace YARG.Input
 
             // Ignore devices not registered to this profile
             int serializedIndex = FindSerializedIndex(controller);
-            if (serializedIndex < 0)
-                return;
+            int disconnectedSessionIndex = FindDisconnectedSessionIndex(controller);
 
-            _unresolvedControllers.RemoveAt(serializedIndex);
+            if (serializedIndex >= 0)
+            {
+                _unresolvedControllers.RemoveAt(serializedIndex);
+            }
+            else if (disconnectedSessionIndex >= 0)
+            {
+                _disconnectedSessionControllers.RemoveAt(disconnectedSessionIndex);
+            }
+            else
+            {
+                return;
+            }
+
             _controllers.Add(controller);
+            if (serializedIndex < 0)
+            {
+                _sessionControllers.Add(controller);
+            }
+
             NotifyControllerAdded(controller);
         }
 
@@ -608,8 +639,14 @@ namespace YARG.Input
                 return;
 
             _controllers.Remove(controller);
-            if (!_sessionControllers.Remove(controller))
+            if (_sessionControllers.Remove(controller))
+            {
+                _disconnectedSessionControllers.Add(controller.Serialize());
+            }
+            else
+            {
                 _unresolvedControllers.Add(controller.Serialize());
+            }
 
             NotifyControllerRemoved(controller);
         }
@@ -1017,6 +1054,7 @@ namespace YARG.Input
 
             _controllers.Clear();
             _sessionControllers.Clear();
+            _disconnectedSessionControllers.Clear();
         }
 
 #nullable enable

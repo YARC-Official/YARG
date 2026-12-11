@@ -5,6 +5,7 @@ using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Helpers;
 using YARG.Input.Bindings;
+using YARG.Input.Serialization;
 using YARG.Player;
 
 namespace YARG.Menu.Overshell
@@ -73,9 +74,35 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public InputDevice GetCurrentJoinDevice(CardModel card)
+        {
+            var device = card.Join.Device;
+            if (device == null)
+            {
+                return device;
+            }
+
+            var deviceInfo = card.Player?.DeviceInfo;
+            if (deviceInfo == null || deviceInfo.ContainsController(device))
+            {
+                return device;
+            }
+
+            var identity = device.Serialize();
+            foreach (var controller in deviceInfo.Controllers)
+            {
+                if (identity.MatchesDevice(controller))
+                {
+                    return controller;
+                }
+            }
+
+            return device;
+        }
+
         public bool TrySwapProfile(CardModel card, YargProfile profile)
         {
-            var join = new PendingJoin(device: card.Join.Device, createdProfile: null);
+            var join = new PendingJoin(device: GetCurrentJoinDevice(card), createdProfile: null);
             CancelJoin(card);
 
             var player = AttachPlayer(profile, join);
