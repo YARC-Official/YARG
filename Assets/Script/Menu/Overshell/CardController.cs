@@ -1039,6 +1039,7 @@ namespace YARG.Menu.Overshell
             }
 
             AddSettingRow(CardScreen.InputMode);
+            AddBorderColorStepper(profile);
 
             string positionKey = nameof(CardScreen.Position);
             View.AddButton(
@@ -1060,6 +1061,16 @@ namespace YARG.Menu.Overshell
                     float next = (float) Math.Round(get() + direction * step, STEP_PRECISION_DIGITS);
                     set(Math.Clamp(next, min, max));
                 });
+        }
+
+        private void AddBorderColorStepper(YargProfile profile)
+        {
+            View.AddStepper(
+                header: GetSettingLabel("BorderColor"),
+                value: () => ProfileBorderColors.GetLabel(ProfileBorderColors.GetChoice(profile.Id)),
+                stepped: direction => ProfileBorderColors.SetChoice(
+                    profileId: profile.Id,
+                    choice: ProfileBorderColors.StepChoice(ProfileBorderColors.GetChoice(profile.Id), direction)));
         }
 
         private void AddMenuControlToggle(YargProfile profile)

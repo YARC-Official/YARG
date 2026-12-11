@@ -54,6 +54,7 @@ namespace YARG.Menu.Overshell
         private const float ROW_HEIGHT = 52f;
         private const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
         private const string DIVIDER_NAME = "Divider";
+        private const float FOCUSED_BORDER_BRIGHTNESS = 0.75f;
         private const float UNFOCUSED_BORDER_BRIGHTNESS = 0.5f;
         private const float AVATAR_WIDTH_SHARE = 0.25f;
         private const float AVATAR_MARGIN = 6f;
@@ -136,7 +137,6 @@ namespace YARG.Menu.Overshell
         private PlayerCardHeader _playerHeader;
         private CardActivity _activity;
         private Color _headingColor;
-        private Color _borderColor;
         private int _expandedBottomPadding;
 
         private CardRow _defaultRow;
@@ -166,7 +166,6 @@ namespace YARG.Menu.Overshell
             _activity = GetComponent<CardActivity>();
             _playerHeader = new PlayerCardHeader(_heading, _icon);
             _headingColor = _heading.color;
-            _borderColor = _border.color;
             _expandedBottomPadding = _cardLayout.padding.bottom;
 
             _scroll.onValueChanged.AddListener(_ => UpdateScrollFade());
@@ -400,20 +399,19 @@ namespace YARG.Menu.Overshell
             UpdateScrollFade();
         }
 
-        public void SetFocused(bool focused)
+        public void SetBorder(Color playerColor, bool focused)
         {
-            var focusColor = focused
-                ? _borderColor
-                : (_borderColor * UNFOCUSED_BORDER_BRIGHTNESS).WithAlpha(_borderColor.a);
-            if (_activity != null && _activity.HasBorder)
+            float brightness = focused ? FOCUSED_BORDER_BRIGHTNESS : UNFOCUSED_BORDER_BRIGHTNESS;
+            var restColor = (playerColor * brightness).WithAlpha(playerColor.a);
+            if (_activity != null)
             {
                 _activity.SetBorderColors(
-                    brightColor: _borderColor,
-                    focusColor: focusColor);
+                    litColor: playerColor,
+                    restColor: restColor);
                 return;
             }
 
-            _border.color = focusColor;
+            _border.color = restColor;
         }
 
         public void AnimateFromTopEdge(float topEdge)

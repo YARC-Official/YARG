@@ -7,9 +7,9 @@ using YARG.Helpers.Extensions;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Reflects a card's own control and microphone activity on its border, header, and player name without changing
-    /// the focus and ready states owned by <see cref="CardView"/>. A button press punches the header; a microphone
-    /// scales it with its level.
+    /// Reflects a card's own control and microphone activity on its header, player name, and border without changing
+    /// the focus and ready states owned by <see cref="CardView"/>. A button press punches the header, a microphone
+    /// scales it with its level, and both light the border to its full player color and tint the name toward it.
     /// </summary>
     internal sealed class CardActivity : MonoBehaviour
     {
@@ -22,7 +22,6 @@ namespace YARG.Menu.Overshell
         private const float MIC_FULL_SCALE_LEVEL = 0.6f;
         private const float NAME_TINT = 0.6f;
 
-        [Header("Border")]
         [SerializeField]
         private Image _border;
         [SerializeField]
@@ -30,47 +29,35 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private TextMeshProUGUI _name;
 
-        private Color _brightColor;
-        private Color _focusColor;
+        private Color _litColor = Color.white;
         private Color _nameColor;
+        private Color _restColor;
         private bool _controlLit;
         private bool _controlHeld;
         private bool _micLit;
-        private bool _borderFading;
         private float _punchAmount;
         private float _micAmount;
-        private Tween _borderTween;
         private Tween _holdTween;
         private Tween _punchTween;
         private Tween _nameTween;
-
-        public bool HasBorder => _border != null;
+        private Tween _borderTween;
 
         public bool HasName => _name != null;
 
         private bool IsLit => _controlLit || _controlHeld || _micLit;
 
-        private Color LitNameColor => Color.Lerp(_nameColor, _brightColor, NAME_TINT).WithAlpha(_nameColor.a);
+        private Color LitNameColor => Color.Lerp(_nameColor, _litColor, NAME_TINT).WithAlpha(_nameColor.a);
 
         private void Awake()
         {
-            if (_border != null)
-            {
-                _brightColor = _border.color;
-                _focusColor = _border.color;
-            }
-
             if (_name != null)
             {
                 _nameColor = _name.color;
             }
-        }
 
-        private void OnEnable()
-        {
             if (_border != null)
             {
-                _border.color = IsLit ? _brightColor : _focusColor;
+                _restColor = _border.color;
             }
         }
 
@@ -82,10 +69,6 @@ namespace YARG.Menu.Overshell
             KillTweens();
             _punchAmount = 0f;
             _micAmount = 0f;
-            if (_border != null)
-            {
-                _border.color = _focusColor;
-            }
 
             if (_header != null)
             {
@@ -96,33 +79,30 @@ namespace YARG.Menu.Overshell
             {
                 _name.color = _nameColor;
             }
+
+            if (_border != null)
+            {
+                _border.color = _restColor;
+            }
         }
 
         private void OnDestroy() => KillTweens();
 
-        public void SetBorderColors(Color brightColor, Color focusColor)
+        public void SetBorderColors(Color litColor, Color restColor)
         {
-            _brightColor = brightColor;
-            _focusColor = focusColor;
-            if (_border == null)
-            {
-                return;
-            }
-
+            _litColor = litColor;
+            _restColor = restColor;
             if (IsLit)
             {
-                KillBorderTween();
-                _border.color = _brightColor;
+                ShowLit();
                 return;
             }
 
-            if (_borderFading)
+            if (_border != null)
             {
-                StartBorderFade();
-                return;
+                KillBorderTween();
+                _border.color = _restColor;
             }
-
-            _border.color = _focusColor;
         }
 
         public void SetNameColor(Color color)
@@ -139,7 +119,7 @@ namespace YARG.Menu.Overshell
 
         public void Pulse()
         {
-            if (!isActiveAndEnabled || (_border == null && _header == null && _name == null))
+            if (!isActiveAndEnabled || (_header == null && _name == null && _border == null))
             {
                 return;
             }
@@ -149,9 +129,8 @@ namespace YARG.Menu.Overshell
             _holdTween = DOVirtual.DelayedCall(HOLD_SECONDS, OnControlHoldElapsed)
                 .SetUpdate(true)
                 .SetLink(gameObject);
-            ShowLitBorder();
             PunchHeader();
-            TintName();
+            ShowLit();
         }
 
         public void SetControlHeld(bool isHeld)
@@ -164,8 +143,7 @@ namespace YARG.Menu.Overshell
             _controlHeld = isHeld;
             if (isHeld)
             {
-                ShowLitBorder();
-                TintName();
+                ShowLit();
                 return;
             }
 
@@ -176,8 +154,7 @@ namespace YARG.Menu.Overshell
 
             if (!IsLit)
             {
-                StartBorderFade();
-                FadeName();
+                FadeLit();
             }
         }
 
@@ -201,13 +178,11 @@ namespace YARG.Menu.Overshell
             _micLit = micLit;
             if (_micLit)
             {
-                ShowLitBorder();
-                TintName();
+                ShowLit();
             }
             else if (!IsLit)
             {
-                StartBorderFade();
-                FadeName();
+                FadeLit();
             }
         }
 
@@ -217,18 +192,7 @@ namespace YARG.Menu.Overshell
             _controlLit = false;
             if (!IsLit)
             {
-                StartBorderFade();
-                FadeName();
-            }
-        }
-
-        private void OnBorderFadeComplete()
-        {
-            _borderTween = null;
-            _borderFading = false;
-            if (_border != null && !IsLit)
-            {
-                _border.color = _focusColor;
+                FadeLit();
             }
         }
 
@@ -260,17 +224,6 @@ namespace YARG.Menu.Overshell
             _header.localScale = Vector3.one * Mathf.LerpUnclamped(1f, PUNCH_SCALE, amount);
         }
 
-        private void ShowLitBorder()
-        {
-            if (_border == null)
-            {
-                return;
-            }
-
-            KillBorderTween();
-            _border.color = _brightColor;
-        }
-
         private void PunchHeader()
         {
             if (_header == null)
@@ -299,57 +252,40 @@ namespace YARG.Menu.Overshell
                 .SetLink(gameObject);
         }
 
-        private void TintName()
+        private void ShowLit()
         {
-            if (_name == null)
-            {
-                return;
-            }
-
             KillNameTween();
-            _name.color = LitNameColor;
-        }
-
-        private void FadeName()
-        {
-            if (_name == null)
-            {
-                return;
-            }
-
-            KillNameTween();
-            _nameTween = _name.DOColor(_nameColor, FADE_SECONDS)
-                .SetEase(Ease.OutCubic)
-                .SetUpdate(true)
-                .SetLink(gameObject);
-        }
-
-        private void StartBorderFade()
-        {
-            if (_border == null)
-            {
-                return;
-            }
-
             KillBorderTween();
-            if (_border.color == _focusColor)
+            if (_name != null)
             {
-                return;
+                _name.color = LitNameColor;
             }
 
-            _borderFading = true;
-            _borderTween = _border.DOColor(_focusColor, FADE_SECONDS)
-                .SetEase(Ease.OutCubic)
-                .SetUpdate(true)
-                .SetLink(gameObject)
-                .OnComplete(OnBorderFadeComplete);
+            if (_border != null)
+            {
+                _border.color = _litColor;
+            }
         }
 
-        private void KillBorderTween()
+        private void FadeLit()
         {
-            _borderTween?.Kill();
-            _borderTween = null;
-            _borderFading = false;
+            KillNameTween();
+            KillBorderTween();
+            if (_name != null)
+            {
+                _nameTween = _name.DOColor(_nameColor, FADE_SECONDS)
+                    .SetEase(Ease.OutCubic)
+                    .SetUpdate(true)
+                    .SetLink(gameObject);
+            }
+
+            if (_border != null)
+            {
+                _borderTween = _border.DOColor(_restColor, FADE_SECONDS)
+                    .SetEase(Ease.OutCubic)
+                    .SetUpdate(true)
+                    .SetLink(gameObject);
+            }
         }
 
         private void KillNameTween()
@@ -358,10 +294,16 @@ namespace YARG.Menu.Overshell
             _nameTween = null;
         }
 
+        private void KillBorderTween()
+        {
+            _borderTween?.Kill();
+            _borderTween = null;
+        }
+
         private void KillTweens()
         {
-            KillBorderTween();
             KillNameTween();
+            KillBorderTween();
             _holdTween?.Kill();
             _holdTween = null;
             _punchTween?.Kill();

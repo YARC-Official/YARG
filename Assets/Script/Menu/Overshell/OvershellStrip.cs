@@ -70,9 +70,14 @@ namespace YARG.Menu.Overshell
         {
             _needsRefit = true;
             UpdateActivityFeedback();
+            ProfileBorderColors.Changed += OnBorderColorsChanged;
         }
 
-        private void OnDisable() => UpdateActivityFeedback();
+        private void OnDisable()
+        {
+            UpdateActivityFeedback();
+            ProfileBorderColors.Changed -= OnBorderColorsChanged;
+        }
 
         private void OnRectTransformDimensionsChange() => _needsRefit = true;
 
@@ -363,13 +368,28 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void OnBorderColorsChanged()
+        {
+            if (_session != null)
+            {
+                UpdateCardFocus();
+            }
+        }
+
         private void UpdateCardFocus()
         {
             var highlighted = PlayerContainer.HasConnectedKeyboardProfile() ? null : _session.FocusedCard;
-            foreach (var card in _cardsByModel.Values)
+            var seats = _session.Seats;
+            for (int i = 0; i < seats.Count; i++)
             {
-                bool focused = _session.IsEverywhere || card.Model == highlighted;
-                card.View.SetFocused(focused);
+                if (seats[i] == null || !_cardsByModel.TryGetValue(seats[i], out var card))
+                {
+                    continue;
+                }
+
+                card.View.SetBorder(
+                    playerColor: ProfileBorderColors.ForSeat(card.Model.Player.Profile.Id, i),
+                    focused: _session.IsEverywhere || card.Model == highlighted);
             }
         }
 
