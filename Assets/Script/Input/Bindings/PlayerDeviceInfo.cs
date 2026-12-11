@@ -401,7 +401,6 @@ namespace YARG.Input
                 return false;
 
             _sessionControllers.Remove(controller);
-            _selectedGameplayBindings.Remove(controller);
 
             NotifyControllerRemoved(controller);
             return true;
@@ -539,11 +538,22 @@ namespace YARG.Input
 
         public void RememberDropped(InputDevice controller)
         {
-            bool alreadyKnown = ContainsController(controller)
-                || MatchesController(controller)
-                || FindDropped(controller) >= 0;
+            if (controller == null)
+            {
+                return;
+            }
 
-            if (alreadyKnown)
+            if (ContainsController(controller))
+            {
+                return;
+            }
+
+            if (MatchesController(controller))
+            {
+                return;
+            }
+
+            if (FindDropped(controller) >= 0)
             {
                 return;
             }
