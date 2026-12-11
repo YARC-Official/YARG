@@ -16,7 +16,7 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private TextMeshProUGUI _label;
         [SerializeField]
-        private GameObject _addTabLabel;
+        private TextMeshProUGUI _addTabLabel;
         [SerializeField]
         private Button _button;
 
@@ -35,13 +35,13 @@ namespace YARG.Menu.Overshell
         {
             _label.text = text;
             _label.gameObject.SetActive(true);
-            _addTabLabel.SetActive(false);
+            _addTabLabel.gameObject.SetActive(false);
         }
 
         public void ShowAddTab()
         {
             _label.gameObject.SetActive(false);
-            _addTabLabel.SetActive(true);
+            _addTabLabel.gameObject.SetActive(true);
         }
     }
 }

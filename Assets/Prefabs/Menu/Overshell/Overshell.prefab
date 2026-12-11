@@ -588,7 +588,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Overshell.JoinSlot
   _card: {fileID: 5323238074735485331}
   _label: {fileID: 6288861300091361182}
-  _addTabLabel: {fileID: 1691221823852927784}
+  _addTabLabel: {fileID: 5960912504610877214}
   _button: {fileID: 2895053433687444400}
 --- !u!1 &4250776620819366315
 GameObject:
