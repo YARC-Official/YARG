@@ -35,7 +35,8 @@ namespace YARG.Settings.Metadata
                 container: settingContainer,
                 text: header);
 
-            if (IgnoredDevices.All.Count == 0)
+            var devices = IgnoredDevices.All;
+            if (devices.Count == 0)
             {
                 string emptyMessage = Localize.Key("Settings.Text.NoIgnoredDevices");
                 SpawnText(
@@ -45,13 +46,11 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
-            int index = 0;
-            foreach (var device in IgnoredDevices.All)
+            for (int i = 0; i < devices.Count; i++)
             {
-                var row = SpawnDeviceRow(settingContainer, device);
-                row.AssignIndex(index);
+                var row = SpawnDeviceRow(settingContainer, devices[i]);
+                row.AssignIndex(i);
                 navGroup.AddNavigatable(row.gameObject);
-                index++;
             }
         }
 
@@ -73,14 +72,13 @@ namespace YARG.Settings.Metadata
 
         private static void SetIgnored(IgnoredDevice device, bool ignored)
         {
-            if (ignored)
-            {
-                IgnoredDevices.Ignore(device);
-            }
-            else
+            if (!ignored)
             {
                 IgnoredDevices.StopIgnoring(device);
+                return;
             }
+
+            IgnoredDevices.Ignore(device);
         }
 
         private static void SpawnText(GameObject prefab, Transform container, string text)

@@ -39,15 +39,11 @@ namespace YARG.Input
 
         public static void Ignore(InputDevice device)
         {
-            if (IsIgnored(device))
-            {
-                return;
-            }
-
+            string hash = device.GetHash();
             var ignored = new IgnoredDevice(
                 name: device.displayName,
                 layout: device.layout,
-                hash: device.GetHash());
+                hash: hash);
             Ignore(ignored);
         }
 
@@ -124,12 +120,19 @@ namespace YARG.Input
 
         public bool Matches(InputDevice device)
         {
-            return Layout == device.layout && Hash == device.GetHash();
+            string layout = device.layout;
+            string hash = device.GetHash();
+            return HasIdentity(layout: layout, hash: hash);
         }
 
         public bool IsSameDevice(IgnoredDevice other)
         {
-            return Layout == other.Layout && Hash == other.Hash;
+            return HasIdentity(layout: other.Layout, hash: other.Hash);
+        }
+
+        private bool HasIdentity(string layout, string hash)
+        {
+            return Layout == layout && Hash == hash;
         }
     }
 }

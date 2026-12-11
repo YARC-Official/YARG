@@ -474,7 +474,12 @@ namespace YARG.Menu.Overshell
 
         private void BuildProfilePicker()
         {
-            AddDeviceLabel();
+            var device = Model.Join.Device;
+
+            if (device != null)
+            {
+                View.AddLabel(device.displayName);
+            }
 
             foreach (var profile in _session.ChoosableProfilesFor(Model)
                 .Where(profile => !profile.IsBot)
@@ -484,39 +489,35 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(profile);
             }
 
-            if (_session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot))
+            bool hasBots = _session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot);
+            if (hasBots)
             {
-                string key = nameof(CardScreen.BotPicker);
-                var botsRow = View.AddButton(
-                    body: Localize.Key("Menu.ProfileList.Bots"),
-                    picked: () => PushScreen(CardScreen.BotPicker, key),
-                    focusKey: key);
-                if (Model.Player.Profile.IsBot)
-                {
-                    View.MarkDefault(botsRow);
-                }
+                AddBotsRow();
             }
 
-            AddIgnoreDeviceRow();
+            if (device != null)
+            {
+                AddIgnoreDeviceRow();
+            }
+
             AddDropOutRow();
         }
 
-        private void AddDeviceLabel()
+        private void AddBotsRow()
         {
-            var device = Model.Join.Device;
-            if (device != null)
+            string key = nameof(CardScreen.BotPicker);
+            var botsRow = View.AddButton(
+                body: Localize.Key("Menu.ProfileList.Bots"),
+                picked: () => PushScreen(CardScreen.BotPicker, key),
+                focusKey: key);
+            if (Model.Player.Profile.IsBot)
             {
-                View.AddLabel(device.displayName);
+                View.MarkDefault(botsRow);
             }
         }
 
         private void AddIgnoreDeviceRow()
         {
-            if (Model.Join.Device == null)
-            {
-                return;
-            }
-
             string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
             var row = View.AddButton(
                 body: label,
