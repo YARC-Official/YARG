@@ -550,10 +550,28 @@ namespace YARG.Menu.Overshell
 
         public void QueuePendingJoin(InputDevice device)
         {
-            if (!IsJoinBlocked && !_pendingJoins.Contains(device))
+            if (IsJoinBlocked)
             {
-                _pendingJoins.Add(device);
+                return;
             }
+
+            if (_pendingJoins.Contains(device))
+            {
+                return;
+            }
+
+            if (IgnoredDevices.IsIgnored(device))
+            {
+                return;
+            }
+
+            _pendingJoins.Add(device);
+        }
+
+        public void IgnoreDevice(CardModel card)
+        {
+            IgnoredDevices.Ignore(card.Join.Device);
+            Disconnect(card);
         }
 
         public void StartPendingJoins()

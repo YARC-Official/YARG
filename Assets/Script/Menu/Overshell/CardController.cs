@@ -13,6 +13,7 @@ using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
+using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
 using YARG.Player;
 using YARG.Settings.Customization;
@@ -31,6 +32,7 @@ namespace YARG.Menu.Overshell
         private const string MOVE_RIGHT_KEY = "MoveRight";
         private const int STEP_PRECISION_DIGITS = 3;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
+        private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
 
         private readonly OvershellSession _session;
         private readonly DifficultyRing _ringTemplate;
@@ -472,6 +474,13 @@ namespace YARG.Menu.Overshell
 
         private void BuildProfilePicker()
         {
+            var device = Model.Join.Device;
+
+            if (device != null)
+            {
+                View.AddLabel(device.displayName);
+            }
+
             foreach (var profile in _session.ChoosableProfilesFor(Model)
                 .Where(profile => !profile.IsBot)
                 .OrderByDescending(profile => profile.LastUsed)
@@ -480,20 +489,51 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(profile);
             }
 
-            if (_session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot))
+            bool hasBots = _session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot);
+            if (hasBots)
             {
-                string key = nameof(CardScreen.BotPicker);
-                var botsRow = View.AddButton(
-                    body: Localize.Key("Menu.ProfileList.Bots"),
-                    picked: () => PushScreen(CardScreen.BotPicker, key),
-                    focusKey: key);
-                if (Model.Player.Profile.IsBot)
-                {
-                    View.MarkDefault(botsRow);
-                }
+                AddBotsRow();
+            }
+
+            if (device != null)
+            {
+                AddIgnoreDeviceRow();
             }
 
             AddDropOutRow();
+        }
+
+        private void AddBotsRow()
+        {
+            string key = nameof(CardScreen.BotPicker);
+            var botsRow = View.AddButton(
+                body: Localize.Key("Menu.ProfileList.Bots"),
+                picked: () => PushScreen(CardScreen.BotPicker, key),
+                focusKey: key);
+            if (Model.Player.Profile.IsBot)
+            {
+                View.MarkDefault(botsRow);
+            }
+        }
+
+        private void AddIgnoreDeviceRow()
+        {
+            string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
+            var row = View.AddButton(
+                body: label,
+                picked: IgnoreDevice,
+                style: CardRowStyle.Small);
+            row.Item.SetAccentColors(
+                textColor: IGNORE_COLOR,
+                selectedTextColor: Color.white);
+        }
+
+        private void IgnoreDevice()
+        {
+            _session.IgnoreDevice(Model);
+
+            string notice = Localize.Key("Menu.DifficultySelect.Band.DeviceIgnored");
+            ToastManager.ToastInformation(notice);
         }
 
         private void BuildBotPicker()
