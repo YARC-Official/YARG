@@ -9,7 +9,6 @@ namespace YARG.Menu.Overshell
 {
     internal enum CardScreen
     {
-        Detecting,
         ProfilePicker,
         BotPicker,
         Main,
@@ -31,7 +30,6 @@ namespace YARG.Menu.Overshell
 
     internal enum CardPhase
     {
-        Detecting,
         Joining,
         NeedsMicrophone,
         PickingInstrument,
@@ -100,7 +98,6 @@ namespace YARG.Menu.Overshell
 
         public YargPlayer Player { get; private set; }
         public PendingJoin Join { get; private set; }
-        public CopyCheck CopyCheck { get; private set; }
         public CardPhase Phase { get; private set; }
         public CardReadiness Readiness { get; set; }
         public List<Modifier> Modifiers { get; } = new();
@@ -112,7 +109,7 @@ namespace YARG.Menu.Overshell
         public bool IsAtHome => _history.Count == 0;
         public string RestoreFocusKey => _current.FocusKey;
 
-        public bool IsJoining => Phase is CardPhase.Detecting or CardPhase.Joining;
+        public bool IsJoining => Phase == CardPhase.Joining;
         public bool HasChosenInstrument => Phase == CardPhase.Playing;
         public bool IsReady => Readiness == CardReadiness.Ready;
         public bool IsCollapsed => Screen == CardScreen.Main && Readiness != CardReadiness.Open;
@@ -120,9 +117,9 @@ namespace YARG.Menu.Overshell
 
         public bool IsAtTopLevel => IsAtHome && Phase switch
         {
-            CardPhase.Detecting or CardPhase.Joining => false,
-            CardPhase.Playing                        => !IsReady,
-            _                                        => true,
+            CardPhase.Joining => false,
+            CardPhase.Playing => !IsReady,
+            _                 => true,
         };
 
         public CardModel(YargPlayer player)
@@ -142,20 +139,6 @@ namespace YARG.Menu.Overshell
             Player = player;
             Join = join;
             Readiness = CardReadiness.Open;
-            Phase = CopyCheck == null ? CardPhase.Joining : CardPhase.Detecting;
-            ReturnHome();
-        }
-
-        public void BeginCopyCheck(CopyCheck check)
-        {
-            CopyCheck = check;
-            Phase = CardPhase.Detecting;
-            ReturnHome();
-        }
-
-        public void EndCopyCheck()
-        {
-            CopyCheck = null;
             Phase = CardPhase.Joining;
             ReturnHome();
         }
@@ -165,7 +148,6 @@ namespace YARG.Menu.Overshell
             Readiness = readiness;
             Phase = phase;
             Join = default;
-            CopyCheck = null;
             ReturnHome();
         }
 
@@ -174,7 +156,6 @@ namespace YARG.Menu.Overshell
             _history.Clear();
             var home = Phase switch
             {
-                CardPhase.Detecting         => CardScreen.Detecting,
                 CardPhase.Joining           => CardScreen.ProfilePicker,
                 CardPhase.NeedsMicrophone   => CardScreen.Microphones,
                 CardPhase.PickingInstrument => CardScreen.Instrument,

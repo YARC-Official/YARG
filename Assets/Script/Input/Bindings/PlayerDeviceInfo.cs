@@ -586,6 +586,11 @@ namespace YARG.Input
             if (ContainsController(controller))
                 return;
 
+            if (IgnoredDevices.IsIgnored(controller))
+            {
+                return;
+            }
+
             // Ignore devices not registered to this profile
             int serializedIndex = FindSerializedIndex(controller);
             if (serializedIndex < 0)

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Helpers;
@@ -55,16 +54,6 @@ namespace YARG.Menu.Overshell
             _session.BandStatusChanged += OnBandStatusChanged;
         }
 
-        private void OnEnable()
-        {
-            InputSystem.onEvent += OnInputEvent;
-        }
-
-        private void OnDisable()
-        {
-            InputSystem.onEvent -= OnInputEvent;
-        }
-
         private void OnDestroy()
         {
             SetHelpBarOffset(false);
@@ -81,7 +70,6 @@ namespace YARG.Menu.Overshell
             }
 
             _session.StartPendingJoins();
-            _session.ResolveDetectingCards();
             _session.TickMicrophones();
             _strip.TickMicrophones();
         }
@@ -322,14 +310,6 @@ namespace YARG.Menu.Overshell
             }
 
             return false;
-        }
-
-        private void OnInputEvent(InputEventPtr eventPtr, InputDevice device)
-        {
-            if (eventPtr.GetFirstButtonPressOrNull() != null)
-            {
-                _session.RecordPress(device, eventPtr.time);
-            }
         }
 
         private void StartSong()

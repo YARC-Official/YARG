@@ -395,9 +395,9 @@
                 "JoinPrompt": "Press to Join",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
-                "DetectingController": "Detecting Controller",
-                "PressFewButtons": "Press a few buttons to continue",
-                "ControllerDetected": "Controller detected! Let go of the buttons",
+                "IgnoreDevice": "Ignore This Device",
+                "PressAgainToIgnore": "Press Again to Ignore",
+                "DeviceIgnored": "Device ignored. Undo in Settings > Ignored Devices",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
                 "Microphones": "Microphones",
@@ -1947,6 +1947,7 @@
             "Debug": "Debug and Developer",
             "FileManagement": "File Management",
             "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices",
             "Experimental": "Experimental"
         },
         "Header": {
@@ -1991,9 +1992,14 @@
             "CareerInformation": "Career Information",
             "CareerSetlist": "Career Setlist",
             "NoTiers": "  (No tiers created. Click '+ Add Tier' above)",
-            "ToastHistory": "Toast History"
+            "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices"
+        },
+        "Text": {
+            "NoIgnoredDevices": "No controllers are ignored. To ignore one, pick \"Ignore This Device\" on its Overshell."
         },
         "Button": {
+            "StopIgnoring": "Stop Ignoring {0}",
             "CopyCurrentSongJsonFilePath": "Copy Current Song Json File Path",
             "CopyCurrentSongTextFilePath": "Copy Current Song Text File Path",
             "ExportSongsJson": "Ouvert (JSON)",

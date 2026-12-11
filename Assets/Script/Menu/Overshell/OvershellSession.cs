@@ -65,7 +65,6 @@ namespace YARG.Menu.Overshell
         private readonly OvershellMicrophones _microphones;
         private readonly List<CardModel> _seats = new();
         private readonly List<InputDevice> _pendingJoins = new();
-        private readonly CopiedDeviceDetector _copies = new();
         private readonly List<Instrument> _instruments = new();
 
         private SessionMode _mode;
@@ -551,24 +550,32 @@ namespace YARG.Menu.Overshell
 
         public void QueuePendingJoin(InputDevice device)
         {
-            if (!IsJoinBlocked && !_pendingJoins.Contains(device))
-            {
-                _pendingJoins.Add(device);
-            }
-        }
-
-        public void RecordPress(InputDevice device, double time)
-        {
-            _copies.RecordPress(device, time);
-        }
-
-        public void StartPendingJoins()
-        {
-            if (_copies.AnyPressedJustNow(_pendingJoins, InputManager.CurrentInputTime))
+            if (IsJoinBlocked)
             {
                 return;
             }
 
+            if (_pendingJoins.Contains(device))
+            {
+                return;
+            }
+
+            if (IgnoredDevices.IsIgnored(device))
+            {
+                return;
+            }
+
+            _pendingJoins.Add(device);
+        }
+
+        public void IgnoreDevice(CardModel card)
+        {
+            IgnoredDevices.Ignore(card.Join.Device);
+            Disconnect(card);
+        }
+
+        public void StartPendingJoins()
+        {
             bool anyJoined = false;
             foreach (var device in _pendingJoins)
             {
@@ -577,20 +584,14 @@ namespace YARG.Menu.Overshell
                     break;
                 }
 
-                if (PlayerContainer.IsControllerTaken(device) || _copies.IsPressingWithOriginal(device))
+                if (PlayerContainer.IsControllerTaken(device))
                 {
                     continue;
                 }
 
-                var check = _copies.StartCheck(device);
                 var card = _joiner.JoinWithDevice(device);
                 if (card != null)
                 {
-                    if (check != null)
-                    {
-                        card.BeginCopyCheck(check);
-                    }
-
                     AddSeat(card);
                     anyJoined = true;
                 }
@@ -601,77 +602,6 @@ namespace YARG.Menu.Overshell
             {
                 SyncSeating(SeatingChange.Joined);
             }
-        }
-
-        public void ResolveDetectingCards()
-        {
-            if (!_seats.Exists(seat => seat?.CopyCheck != null))
-            {
-                return;
-            }
-
-            var checkingCards = _seats.FindAll(seat => seat?.CopyCheck != null);
-            var openChecks = new List<CopyCheck>();
-            foreach (var card in checkingCards)
-            {
-                if (!card.CopyCheck.IsConfirmed)
-                {
-                    openChecks.Add(card.CopyCheck);
-                }
-            }
-
-            double now = InputManager.CurrentInputTime;
-            bool anyClosed = false;
-            foreach (var card in checkingCards)
-            {
-                if (card.CopyCheck.IsConfirmed)
-                {
-                    if (_copies.IsQuiet(card.CopyCheck.Device, now))
-                    {
-                        FinishCopyCheck(card);
-                    }
-
-                    continue;
-                }
-
-                var verdict = _copies.Judge(
-                    check: card.CopyCheck,
-                    openChecks: openChecks,
-                    now: now);
-                if (verdict == CopyVerdict.Undecided)
-                {
-                    continue;
-                }
-
-                openChecks.Remove(card.CopyCheck);
-                if (verdict == CopyVerdict.Copy)
-                {
-                    CloseCopy(card);
-                    anyClosed = true;
-                }
-                else
-                {
-                    card.CopyCheck.IsConfirmed = true;
-                    CardChanged?.Invoke(card);
-                }
-            }
-
-            if (anyClosed)
-            {
-                SyncSeating(SeatingChange.Left);
-            }
-        }
-
-        private void CloseCopy(CardModel card)
-        {
-            _joiner.CancelJoin(card);
-            Unseat(card);
-        }
-
-        private void FinishCopyCheck(CardModel card)
-        {
-            card.EndCopyCheck();
-            CardChanged?.Invoke(card);
         }
 
         public void FocusCard(CardModel card)

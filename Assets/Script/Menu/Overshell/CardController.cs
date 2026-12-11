@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using DG.Tweening;
 using UnityEngine;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
@@ -13,6 +14,7 @@ using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
+using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
 using YARG.Player;
 using YARG.Settings.Customization;
@@ -30,7 +32,10 @@ namespace YARG.Menu.Overshell
         private const string MOVE_LEFT_KEY = "MoveLeft";
         private const string MOVE_RIGHT_KEY = "MoveRight";
         private const int STEP_PRECISION_DIGITS = 3;
+        private const float IGNORE_CONFIRM_DELAY_SECONDS = 0.5f;
+        private const float IGNORE_ARMED_SECONDS = 3f;
         private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
+        private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
 
         private readonly OvershellSession _session;
         private readonly DifficultyRing _ringTemplate;
@@ -38,6 +43,8 @@ namespace YARG.Menu.Overshell
 
         private CardScreen _builtScreen;
         private CardRow _editingItem;
+        private CardRow _ignoreRow;
+        private Tween _disarmIgnore;
 
         public CardModel Model { get; }
         public CardView View { get; }
@@ -64,10 +71,11 @@ namespace YARG.Menu.Overshell
             int? selectedIndex = View.SelectedIndex;
 
             _editingItem = null;
+            CancelIgnoreConfirm();
+            _ignoreRow = null;
 
             string headerText = screen switch
             {
-                CardScreen.Detecting     => Localize.Key("Menu.DifficultySelect.Band.DetectingController"),
                 CardScreen.ProfilePicker => Localize.Key("Menu.DifficultySelect.Band.ChooseProfile"),
                 CardScreen.BotPicker     => Localize.Key("Menu.ProfileList.Bots"),
                 _                        => null,
@@ -204,6 +212,11 @@ namespace YARG.Menu.Overshell
         public void Back()
         {
             if (StopEditing())
+            {
+                return;
+            }
+
+            if (DisarmIgnoreDevice())
             {
                 return;
             }
@@ -354,7 +367,7 @@ namespace YARG.Menu.Overshell
                     return;
                 }
 
-                if (Model.Screen is CardScreen.Detecting or CardScreen.ProfilePicker)
+                if (Model.Screen == CardScreen.ProfilePicker)
                 {
                     _session.Disconnect(Model);
                 }
@@ -390,6 +403,11 @@ namespace YARG.Menu.Overshell
                 StopEditing();
             }
 
+            if (selected != _ignoreRow)
+            {
+                DisarmIgnoreDevice();
+            }
+
             if (fromMouse)
             {
                 _session.FocusCard(Model);
@@ -400,9 +418,6 @@ namespace YARG.Menu.Overshell
         {
             switch (screen)
             {
-                case CardScreen.Detecting:
-                    BuildDetecting();
-                    break;
                 case CardScreen.ProfilePicker:
                     BuildProfilePicker();
                     break;
@@ -474,16 +489,10 @@ namespace YARG.Menu.Overshell
                 enabled: !_session.IsLocked(Model));
         }
 
-        private void BuildDetecting()
-        {
-            string label = Model.CopyCheck != null && Model.CopyCheck.IsConfirmed
-                ? Localize.Key("Menu.DifficultySelect.Band.ControllerDetected")
-                : Localize.Key("Menu.DifficultySelect.Band.PressFewButtons");
-            View.AddLabel(label, wrapText: true);
-        }
-
         private void BuildProfilePicker()
         {
+            AddDeviceLabel();
+
             foreach (var profile in _session.ChoosableProfilesFor(Model)
                 .Where(profile => !profile.IsBot)
                 .OrderByDescending(profile => profile.LastUsed)
@@ -505,7 +514,85 @@ namespace YARG.Menu.Overshell
                 }
             }
 
+            AddIgnoreDeviceRow();
             AddDropOutRow();
+        }
+
+        private void AddDeviceLabel()
+        {
+            var device = Model.Join.Device;
+            if (device != null)
+            {
+                View.AddLabel(device.displayName);
+            }
+        }
+
+        private void AddIgnoreDeviceRow()
+        {
+            if (Model.Join.Device == null)
+            {
+                return;
+            }
+
+            string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
+            _ignoreRow = View.AddButton(
+                body: label,
+                picked: PressIgnoreDevice,
+                style: CardRowStyle.Small);
+            _ignoreRow.Item.SetAccentColors(
+                textColor: IGNORE_COLOR,
+                selectedTextColor: Color.white);
+        }
+
+        private void PressIgnoreDevice()
+        {
+            if (_disarmIgnore == null)
+            {
+                ArmIgnoreDevice();
+                return;
+            }
+
+            bool isTooSoon = _disarmIgnore.Elapsed() < IGNORE_CONFIRM_DELAY_SECONDS;
+            if (isTooSoon)
+            {
+                return;
+            }
+
+            CancelIgnoreConfirm();
+            _session.IgnoreDevice(Model);
+
+            string notice = Localize.Key("Menu.DifficultySelect.Band.DeviceIgnored");
+            ToastManager.ToastInformation(notice);
+        }
+
+        private void ArmIgnoreDevice()
+        {
+            string prompt = Localize.Key("Menu.DifficultySelect.Band.PressAgainToIgnore");
+            _ignoreRow.Item.SetBody(prompt);
+            _disarmIgnore = DOVirtual
+                .DelayedCall(
+                    delay: IGNORE_ARMED_SECONDS,
+                    callback: () => DisarmIgnoreDevice())
+                .SetLink(View.gameObject);
+        }
+
+        private bool DisarmIgnoreDevice()
+        {
+            if (_disarmIgnore == null)
+            {
+                return false;
+            }
+
+            CancelIgnoreConfirm();
+            string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
+            _ignoreRow.Item.SetBody(label);
+            return true;
+        }
+
+        private void CancelIgnoreConfirm()
+        {
+            _disarmIgnore?.Kill();
+            _disarmIgnore = null;
         }
 
         private void BuildBotPicker()
