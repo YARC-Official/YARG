@@ -65,9 +65,18 @@ public class YargVideoPlayer : MonoBehaviour
     private bool _pictureHidden;
 
     // The externally-owned texture every consumer reads back through targetTexture. Both
-    // backends fit themselves into it rather than rendering at their own native size --
-    // VLC via the blit in LateUpdate, the built-in player via VideoAspectRatio.FitInside.
+    // backends fit themselves into it rather than rendering at their own native size: each
+    // decodes into its own coded-size texture and LateUpdate blits that in, fitted by the
+    // video's display aspect (coded aspect times its sample aspect ratio), so anamorphic
+    // videos are not shown squished. With no external texture, the Unity player renders
+    // directly instead and this blit does not run.
     private RenderTexture _targetTexture;
+
+#if VLC_SUPPORTED
+    // Display aspect of the current VLC media; 0 while it is not known yet. Reset per
+    // Prepare() and refreshed whenever VLC reports a new output size.
+    private float _vlcDisplayAspect;
+#endif
 
     // ─── Properties matching VideoPlayer API ───
 
@@ -91,13 +100,16 @@ public class YargVideoPlayer : MonoBehaviour
                 return _vlcPlayer.OutputTexture;
             }
 #endif
-            return _unityVideoPlayer.targetTexture;
+            // The built-in player's own texture: in direct mode that is the texture it
+            // renders into, in blit mode the coded-size source the blit reads. Either way
+            // external consumers only reach this getter with no external texture set, so
+            // return the texture the player is actually rendering into.
+            return _unityVideoPlayer.texture as RenderTexture ?? _unityVideoPlayer.targetTexture;
         }
         set
         {
             _targetTexture = value;
-            // Always set on the built-in player too, so we can fall back to it.
-            _unityVideoPlayer.targetTexture = value;
+            ApplyUnityMode();
         }
     }
 
@@ -309,12 +321,35 @@ public class YargVideoPlayer : MonoBehaviour
 
     // ─── Methods ───
 
+    // With an external target texture the built-in player decodes into its own coded-size
+    // texture (targetTexture null, no scaling) and the LateUpdate blit fits that into the
+    // external texture by display aspect -- FitInside cannot do that, as it fits by coded
+    // aspect and ignores the pixel aspect ratio. Without one it renders directly.
+    private void ApplyUnityMode()
+    {
+        if (_unityVideoPlayer == null)
+        {
+            return;
+        }
+
+        if (_targetTexture != null)
+        {
+            _unityVideoPlayer.targetTexture = null;
+            _unityVideoPlayer.aspectRatio = VideoAspectRatio.NoScaling;
+        }
+        else
+        {
+            _unityVideoPlayer.aspectRatio = VideoAspectRatio.FitInside;
+        }
+    }
+
     public void Prepare()
     {
 #if VLC_SUPPORTED
         if (usingVlc)
         {
             _vlcPreparedFired = false;
+            _vlcDisplayAspect = 0f;
             _vlcStopRequested = false;
             _ = _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
             return;
@@ -325,9 +360,7 @@ public class YargVideoPlayer : MonoBehaviour
         // SwitchToVideoPlayerFallback (which also set renderMode) is VLC-only.
         _unityVideoPlayer.url = _url;
         _unityVideoPlayer.renderMode = UnityRenderMode;
-        // Letterbox rather than stretch into targetTexture, matching the VLC path's blit. The
-        // built-in player does this at decode time, so it needs no blit.
-        _unityVideoPlayer.aspectRatio = VideoAspectRatio.FitInside;
+        ApplyUnityMode();
         // (Re)wire native events idempotently so per-song Prepare() calls on a persisted
         // player don't stack seekCompleted handlers. OnUnityVideoPrepared self-unregisters
         // after the first fire; seekCompleted stays attached for every seek.
@@ -419,6 +452,8 @@ public class YargVideoPlayer : MonoBehaviour
         }
     }
 
+#endif
+
     // LateUpdate, not Update: VLCMediaPlayer fetches libVLC's newest picture in its own Update,
     // and the two have no defined order, so blitting in Update shows the previous frame's picture.
     private void LateUpdate()
@@ -426,56 +461,213 @@ public class YargVideoPlayer : MonoBehaviour
         BlitToTargetTexture();
     }
 
+#if VLC_SUPPORTED
     // A stop now would be libVLC reaching the end of a looping video, not our Stop().
     private bool LoopsOnStop => _isLooping && !_vlcStopRequested;
+#endif
 
     private void BlitToTargetTexture()
     {
-        if (!usingVlc || _targetTexture == null || _pictureHidden)
+        if (_targetTexture == null || _pictureHidden)
         {
             return;
         }
 
-        // Across a loop restart VLC's output goes black until the reopened media presents its first
-        // picture, so hold the last frame blitted until then.
-        if (LoopsOnStop && _vlcPlayer.MediaPlayer?.State is LibVLCSharp.VLCState.Stopping or LibVLCSharp.VLCState.Stopped)
-            return;
-
-        if (_loopRestartPictures >= 0)
+#if VLC_SUPPORTED
+        if (usingVlc)
         {
-            if (_timeWatch.PicturesPresented <= _loopRestartPictures)
+            // Across a loop restart VLC's output goes black until the reopened media presents its first
+            // picture, so hold the last frame blitted until then.
+            if (LoopsOnStop && _vlcPlayer.MediaPlayer?.State is LibVLCSharp.VLCState.Stopping or LibVLCSharp.VLCState.Stopped)
                 return;
-            _loopRestartPictures = -1;
-        }
 
-        // Re-read each frame: VLC replaces the instance on a resize (ResizeOutputTextures
-        // destroys the old one) and drops it on Stop(), so it must never be cached.
-        var source = _vlcPlayer.OutputTexture;
-        if (source == null || source.width == 0 || source.height == 0)
+            if (_loopRestartPictures >= 0)
+            {
+                if (_timeWatch.PicturesPresented <= _loopRestartPictures)
+                    return;
+                _loopRestartPictures = -1;
+            }
+
+            // Re-read each frame: VLC replaces the instance on a resize (ResizeOutputTextures
+            // destroys the old one) and drops it on Stop(), so it must never be cached.
+            var source = _vlcPlayer.OutputTexture;
+            if (source == null || source.width == 0 || source.height == 0)
+            {
+                return;
+            }
+
+            BlitContained(source, _targetTexture, VlcDisplayAspect(source));
+            return;
+        }
+#endif
+
+        if (_unityVideoPlayer == null)
         {
             return;
         }
 
-        BlitContained(source, _targetTexture);
+        var unitySource = _unityVideoPlayer.texture;
+        if (unitySource == null || unitySource.width == 0 || unitySource.height == 0)
+        {
+            return;
+        }
+
+        BlitContained(unitySource, _targetTexture, UnityDisplayAspect(unitySource));
     }
 
-    // Centers source inside dest at source's own aspect ratio, filling the remainder with
-    // black bars. VLC decodes at the video's native resolution, and every consumer of
-    // targetTexture -- the venue RawImage, the yarground screen material -- maps the whole
-    // texture onto a fixed rect, so without this the video is stretched to that rect.
-    private static void BlitContained(Texture source, RenderTexture dest)
+#if VLC_SUPPORTED
+    private float VlcDisplayAspect(Texture source)
     {
-        float sourceAspect = (float) source.width / source.height;
+        float textureAspect = (float) source.width / source.height;
+        if (_vlcDisplayAspect <= 0f)
+        {
+            RefreshVlcDisplayAspect(source);
+        }
 
+        if (_vlcDisplayAspect > 0f)
+        {
+            return _vlcDisplayAspect;
+        }
+
+        return textureAspect;
+    }
+
+    private void RefreshVlcDisplayAspect(Texture source)
+    {
+        if (!usingVlc)
+        {
+            return;
+        }
+
+        if (_vlcPlayer.MediaPlayer == null)
+        {
+            return;
+        }
+
+        if (source.width == 0 || source.height == 0)
+        {
+            return;
+        }
+
+        float textureAspect = (float) source.width / source.height;
+        LibVLCSharp.MediaTrack track = null;
+        LibVLCSharp.MediaTrackList tracks = null;
+        try
+        {
+            track = _vlcPlayer.MediaPlayer.SelectedTrack(LibVLCSharp.TrackType.Video);
+            if (track == null)
+            {
+                tracks = _vlcPlayer.MediaPlayer.Tracks(LibVLCSharp.TrackType.Video);
+                if (tracks == null || tracks.Count == 0)
+                {
+                    return;
+                }
+
+                track = tracks[0];
+            }
+
+            var video = track.Data.Video;
+            if (video.Width == 0 || video.Height == 0)
+            {
+                return;
+            }
+
+            bool sarKnown = video.SarNum != 0 && video.SarDen != 0;
+            float sar = sarKnown ? (float) video.SarNum / video.SarDen : 1f;
+            _vlcDisplayAspect = DisplayAspectFor(
+                textureAspect: textureAspect,
+                codedAspect: (float) video.Width / video.Height,
+                sar: sar);
+        }
+        catch (Exception ex)
+        {
+            YargLogger.LogWarning("[YargVideoPlayer] Failed to read VLC video track: " + ex.Message);
+            // Latch the coded aspect so a persistently unreadable track is not retried
+            // (and re-logged) every frame; the next resize or Prepare() refreshes it.
+            _vlcDisplayAspect = textureAspect;
+        }
+        finally
+        {
+            track?.Dispose();
+            tracks?.Dispose();
+        }
+    }
+#endif
+
+    private float UnityDisplayAspect(Texture source)
+    {
+        float textureAspect = (float) source.width / source.height;
+        if (_unityVideoPlayer.width == 0 || _unityVideoPlayer.height == 0)
+        {
+            return textureAspect;
+        }
+
+        bool sarKnown = _unityVideoPlayer.pixelAspectRatioNumerator != 0 &&
+                        _unityVideoPlayer.pixelAspectRatioDenominator != 0;
+        float sar = sarKnown
+            ? (float) _unityVideoPlayer.pixelAspectRatioNumerator /
+              _unityVideoPlayer.pixelAspectRatioDenominator
+            : 1f;
+        return DisplayAspectFor(
+            textureAspect: textureAspect,
+            codedAspect: (float) _unityVideoPlayer.width / _unityVideoPlayer.height,
+            sar: sar);
+    }
+
+    // The aspect the picture must be fitted at. A backend texture is either at coded size
+    // (an unrotated one still needs stretching by the sample aspect ratio, a quarter-turned
+    // one has its pixels turned with it, inverting the ratio) or already scaled to display
+    // size, in which case its own aspect is the display aspect. Fitting by the result is
+    // right in every case: it stretches a coded texture by the ratio and leaves a scaled
+    // one alone.
+    private static float DisplayAspectFor(float textureAspect, float codedAspect, float sar)
+    {
+        if (sar <= 0f)
+        {
+            return textureAspect;
+        }
+
+        if (Mathf.Approximately(sar, 1f))
+        {
+            return textureAspect;
+        }
+
+        if (AspectsApprox(textureAspect, codedAspect))
+        {
+            return textureAspect * sar;
+        }
+
+        if (AspectsApprox(textureAspect, 1f / codedAspect))
+        {
+            return textureAspect / sar;
+        }
+
+        return textureAspect;
+    }
+
+    private const float ASPECT_MATCH_TOLERANCE = 0.01f;
+
+    private static bool AspectsApprox(float a, float b)
+    {
+        float tolerance = ASPECT_MATCH_TOLERANCE * Mathf.Max(a, b);
+        return Mathf.Abs(a - b) <= tolerance;
+    }
+
+    // Centers source inside dest at its display aspect, filling the remainder with black
+    // bars. Both backends decode at coded size, and every consumer of targetTexture -- the
+    // venue RawImage, the yarground screen material -- maps the whole texture onto a fixed
+    // rect, so without this the video is stretched to that rect.
+    private static void BlitContained(Texture source, RenderTexture dest, float displayAspect)
+    {
         float width = dest.width;
         float height = dest.height;
-        if (sourceAspect > (float) dest.width / dest.height)
+        if (displayAspect > (float) dest.width / dest.height)
         {
-            height = Mathf.Round(dest.width / sourceAspect);
+            height = Mathf.Round(dest.width / displayAspect);
         }
         else
         {
-            width = Mathf.Round(dest.height * sourceAspect);
+            width = Mathf.Round(dest.height * displayAspect);
         }
 
         // Whole pixels, or the edges shimmer as the fitted rect lands on half-pixels.
@@ -496,7 +688,6 @@ public class YargVideoPlayer : MonoBehaviour
         GL.PopMatrix();
         RenderTexture.active = previous;
     }
-#endif
 
     private void OnEnable()
     {
@@ -585,6 +776,9 @@ public class YargVideoPlayer : MonoBehaviour
             return;
         }
 
+        _vlcDisplayAspect = 0f;
+        RefreshVlcDisplayAspect(texture);
+
         // Fire once per Prepare(), matching the Unity path's self-unregistering
         // OnUnityVideoPrepared. OnTextureResized is raised on every decoded-size change, not
         // just the first, so a mid-song resolution change re-enters the caller's prepare
@@ -609,6 +803,7 @@ public class YargVideoPlayer : MonoBehaviour
         _unityVideoPlayer.enabled = true;
         _unityVideoPlayer.url = _url;
         _unityVideoPlayer.renderMode = UnityRenderMode;
+        ApplyUnityMode();
         // prepareCompleted/seekCompleted are wired in Prepare() instead, so the Unity
         // path stays identical whether we got here via fallback or via a VLC-less build.
     }
