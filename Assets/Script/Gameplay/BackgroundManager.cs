@@ -852,6 +852,7 @@ namespace YARG.Gameplay
                 }
             }
 
+            Debug.Log($"[VlcDiag] LoadVideoBackground url='{_videoPlayer.url}' source={_source} type={_type}");
             _videoPlayer.playerEnabled = true;
             _video = new BackgroundVideoController(GameManager, _videoPlayer,
                 followsSong: _source == VenueSource.Song,

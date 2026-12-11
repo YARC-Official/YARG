@@ -1,0 +1,8 @@
+<linker>
+    <!-- VlcLibraryLoader sets VLCMediaPlayer.LibVLC's private setter and calls
+         VLCUnityLogger.HookLibVLC by reflection. -->
+    <assembly fullname="VLCUnity">
+        <type fullname="LibVLCSharp.VLCMediaPlayer" preserve="all" />
+        <type fullname="LibVLCSharp.VLCUnityLogger" preserve="all" />
+    </assembly>
+</linker>
