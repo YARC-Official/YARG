@@ -31,7 +31,7 @@ namespace YARG.Menu.Overshell
         private const string MOVE_LEFT_KEY = "MoveLeft";
         private const string MOVE_RIGHT_KEY = "MoveRight";
         private const int STEP_PRECISION_DIGITS = 3;
-        private static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
+        internal static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
 
         private readonly OvershellSession _session;
@@ -51,7 +51,7 @@ namespace YARG.Menu.Overshell
         {
             _session = session;
             _ringTemplate = ringTemplate;
-            _microphones = new MicrophonesScreen(session, model, view);
+            _microphones = new MicrophonesScreen(session, model, view, FitRows);
             Model = model;
             View = view;
 
@@ -235,7 +235,7 @@ namespace YARG.Menu.Overshell
                     OpenInstrumentPicker();
                     break;
                 case CardScreen.Microphones:
-                    LeaveMicrophones();
+                    BackFromMicrophones();
                     break;
                 default:
                     PopScreen();
@@ -404,6 +404,11 @@ namespace YARG.Menu.Overshell
                 StopEditing();
             }
 
+            if (_builtScreen == CardScreen.Microphones)
+            {
+                _microphones.OnSelectionChanged(selected);
+            }
+
             if (fromMouse)
             {
                 _session.FocusCard(Model);
@@ -451,7 +456,7 @@ namespace YARG.Menu.Overshell
                     BuildSettings();
                     break;
                 case CardScreen.Microphones:
-                    _microphones.Build(done: LeaveMicrophones);
+                    BuildMicrophones();
                     break;
                 case CardScreen.InputMode:
                 case CardScreen.EnginePreset:
@@ -504,10 +509,10 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(profile);
             }
 
-            bool hasBots = _session.ChoosableProfilesFor(Model).Any(profile => profile.IsBot);
-            if (hasBots)
+            int botCount = _session.ChoosableProfilesFor(Model).Count(profile => profile.IsBot);
+            if (botCount > 0)
             {
-                AddBotsRow();
+                AddBotsRow(botCount);
             }
 
             if (device != null)
@@ -518,13 +523,13 @@ namespace YARG.Menu.Overshell
             AddDropOutRow();
         }
 
-        private void AddBotsRow()
+        private void AddBotsRow(int botCount)
         {
-            string key = nameof(CardScreen.BotPicker);
-            var botsRow = View.AddButton(
-                body: Localize.Key("Menu.ProfileList.Bots"),
-                picked: () => PushScreen(CardScreen.BotPicker, key),
-                focusKey: key);
+            string available = Localize.KeyFormat(("Menu.DifficultySelect.Band", "BotsAvailable"), botCount);
+            var botsRow = AddScreenRow(
+                header: Localize.Key("Menu.ProfileList.Bots"),
+                body: available,
+                screen: CardScreen.BotPicker);
             if (Model.Player.Profile.IsBot)
             {
                 View.MarkDefault(botsRow);
@@ -933,6 +938,26 @@ namespace YARG.Menu.Overshell
             if (player.IsMissingMicrophone)
             {
                 View.MarkDefault(row);
+            }
+        }
+
+        private void BuildMicrophones()
+        {
+            bool isOpening = _builtScreen != CardScreen.Microphones;
+            if (isOpening)
+            {
+                _microphones.ForgetRemoval();
+            }
+
+            _microphones.Build(done: LeaveMicrophones);
+        }
+
+        private void BackFromMicrophones()
+        {
+            bool cancelledRemoval = _microphones.CancelRemoval();
+            if (!cancelledRemoval)
+            {
+                LeaveMicrophones();
             }
         }
 

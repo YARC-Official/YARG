@@ -10,8 +10,8 @@ using YARG.Player;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Builds a card's Microphones screen, where a singer adds mics by tapping them and removes mics they no longer
-    /// use, and keeps its level meters moving.
+    /// Builds a card's Microphones screen, where a singer adds mics by tapping them and removes a mic by selecting
+    /// it twice: the first pick turns its row red and asks "Remove ...?", the second removes it.
     /// </summary>
     internal sealed class MicrophonesScreen
     {
@@ -20,19 +20,39 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
+        private readonly Action _fitRows;
         private readonly Dictionary<LevelFill, MicDevice> _heldMeters = new();
 
-        public MicrophonesScreen(OvershellSession session, CardModel model, CardView view)
+        private object _askingMic;
+        private CardRow _askingRow;
+        private string _askingName;
+
+        public MicrophonesScreen(OvershellSession session, CardModel model, CardView view, Action fitRows)
         {
             _session = session;
             _model = model;
             _view = view;
+            _fitRows = fitRows;
         }
 
         private YargPlayer Player => _model.Player;
         private bool IsFull => Player.DeviceInfo.MicrophoneCount >= VocalsEngineParameters.MAX_PARTY_MIC_COUNT;
-        private bool IsListeningForTaps => !IsFull && MicrophoneWatcher.Connected.Count > 0 &&
-            _session.Microphones.IsTapOwner(_model) && _session.Microphones.HasFreeMicrophones;
+        private bool IsListeningForTaps
+        {
+            get
+            {
+                bool hasConnected = MicrophoneWatcher.Connected.Count > 0;
+                if (IsFull || !hasConnected)
+                {
+                    return false;
+                }
+
+                var microphones = _session.Microphones;
+                return microphones.IsTapOwner(_model) && microphones.HasFreeMicrophones;
+            }
+        }
+
+        private bool IsAskingRemoval => _askingMic != null;
 
         public static string Summarize(YargPlayer player)
         {
@@ -45,6 +65,7 @@ namespace YARG.Menu.Overshell
         public void Build(Action done)
         {
             _heldMeters.Clear();
+            _askingRow = null;
 
             string prompt = ChoosePrompt();
             if (prompt != null)
@@ -64,9 +85,9 @@ namespace YARG.Menu.Overshell
                 AddMissingRow(saved);
             }
 
-            if (IsListeningForTaps)
+            if (_askingRow == null)
             {
-                _view.AddLabel(Localize.Key(KEY_PREFIX, "ListeningForTaps"));
+                ForgetRemoval();
             }
 
             var doneRow = _view.AddButton(
@@ -80,11 +101,41 @@ namespace YARG.Menu.Overshell
 
         public void UpdateMeters()
         {
-            var microphones = _session.Microphones;
             foreach (var meter in _heldMeters)
             {
-                meter.Key.SetLevel(microphones.LevelOf(meter.Value)?.Level ?? 0f);
+                float level = LevelOf(meter.Value);
+                meter.Key.SetLevel(level);
             }
+        }
+
+        public bool CancelRemoval()
+        {
+            if (!IsAskingRemoval)
+            {
+                return false;
+            }
+
+            _askingRow.Item.SetBody(_askingName);
+            _askingRow.Item.SetBodyColor(null);
+            ForgetRemoval();
+            _fitRows();
+            return true;
+        }
+
+        public void OnSelectionChanged(CardRow selected)
+        {
+            bool movedOff = selected != null && selected != _askingRow;
+            if (movedOff)
+            {
+                CancelRemoval();
+            }
+        }
+
+        public void ForgetRemoval()
+        {
+            _askingMic = null;
+            _askingRow = null;
+            _askingName = null;
         }
 
         private string ChoosePrompt()
@@ -99,48 +150,90 @@ namespace YARG.Menu.Overshell
                 return Localize.Key(KEY_PREFIX, "NoMicrophonesConnected");
             }
 
-            bool isTapOwner = _session.Microphones.IsTapOwner(_model);
-            var lines = new List<string>();
             if (IsListeningForTaps)
             {
-                lines.Add(Localize.Key(KEY_PREFIX, "TapMicrophone"));
+                return Localize.Key(KEY_PREFIX, "TapMicrophone");
             }
 
-            if (Player.DeviceInfo.MicrophoneCount > 0)
+            var deviceInfo = Player.DeviceInfo;
+            bool hasMics = deviceInfo.MicrophoneCount > 0 || deviceInfo.UnresolvedMicrophones.Count > 0;
+            bool isTapOwner = _session.Microphones.IsTapOwner(_model);
+            if (hasMics || isTapOwner)
             {
-                lines.Add(Localize.Key(KEY_PREFIX, "SelectMicrophone"));
+                return null;
             }
 
-            if (lines.Count > 0)
-            {
-                return string.Join("\n", lines);
-            }
-
-            bool hasMissingMics = Player.DeviceInfo.UnresolvedMicrophones.Count > 0;
-            return !isTapOwner && !hasMissingMics
-                ? Localize.Key(KEY_PREFIX, "OtherPlayerAddingMicrophones")
-                : null;
+            return Localize.Key(KEY_PREFIX, "OtherPlayerAddingMicrophones");
         }
 
         private void AddHeldRow(MicDevice device)
         {
-            var row = _view.AddButton(
-                body: FormatName(device.DisplayName, device.Id),
-                picked: () => _session.RemoveMicrophone(_model, device),
+            var row = AddMicRow(
+                mic: device,
+                name: FormatName(device.DisplayName, device.Id),
+                remove: () => _session.RemoveMicrophone(_model, device),
                 style: CardRowStyle.Meter,
-                wrapIfLong: true);
+                header: null);
+
             var meter = row.Item.GetComponent<LevelFill>();
             _heldMeters[meter] = device;
-            meter.SetLevel(_session.Microphones.LevelOf(device)?.Level ?? 0f);
+            float level = LevelOf(device);
+            meter.SetLevel(level);
         }
+
+        private float LevelOf(MicDevice device) => _session.Microphones.LevelOf(device)?.Level ?? 0f;
 
         private void AddMissingRow(SerializedMic saved)
         {
-            _view.AddButton(
-                body: FormatName(saved.Name, saved.Id),
-                picked: () => _session.RemoveMissingMicrophone(_model, saved),
-                wrapIfLong: true,
+            AddMicRow(
+                mic: saved,
+                name: FormatName(saved.Name, saved.Id),
+                remove: () => _session.RemoveMissingMicrophone(_model, saved),
+                style: CardRowStyle.Normal,
                 header: Localize.Key(KEY_PREFIX, "MissingMicrophone"));
+        }
+
+        private CardRow AddMicRow(object mic, string name, Action remove, CardRowStyle style, string header)
+        {
+            CardRow row = null;
+            row = _view.AddButton(
+                body: name,
+                picked: () => PickMicRow(row, mic, name, remove),
+                style: style,
+                wrapIfLong: true,
+                header: header);
+
+            if (mic == _askingMic)
+            {
+                _askingRow = row;
+                ShowAsking(row, name);
+            }
+
+            return row;
+        }
+
+        private void PickMicRow(CardRow row, object mic, string name, Action remove)
+        {
+            if (row == _askingRow)
+            {
+                ForgetRemoval();
+                remove();
+                return;
+            }
+
+            CancelRemoval();
+            _askingMic = mic;
+            _askingRow = row;
+            _askingName = name;
+            ShowAsking(row, name);
+            _fitRows();
+        }
+
+        private static void ShowAsking(CardRow row, string name)
+        {
+            string question = Localize.KeyFormat((KEY_PREFIX, "ConfirmRemoveMicrophone"), name);
+            row.Item.SetBody(question);
+            row.Item.SetBodyColor(CardController.WARNING_COLOR);
         }
 
         private string FormatName(string displayName, MicId id)

@@ -665,7 +665,14 @@ namespace YARG.Menu.Overshell
         public bool CanMoveCard(CardModel card, int direction)
         {
             int index = _seats.IndexOf(card);
-            return index >= 0 && index + direction >= 0 && index + direction < _seats.Count;
+            if (index < 0)
+            {
+                return false;
+            }
+
+            int to = index + direction;
+            bool isInside = to >= 0 && to < _seats.Count;
+            return isInside && !IsSpareSeat(to);
         }
 
         public bool MoveCard(CardModel card, int direction)
@@ -1091,6 +1098,22 @@ namespace YARG.Menu.Overshell
             }
 
             while (_seats.Count < seatCount)
+            {
+                _seats.Add(null);
+            }
+
+            MoveSparesToEnd();
+        }
+
+        private void MoveSparesToEnd()
+        {
+            if (_seats.Count <= MIN_SEATS)
+            {
+                return;
+            }
+
+            int spareCount = _seats.RemoveAll(card => card == null);
+            for (int i = 0; i < spareCount; i++)
             {
                 _seats.Add(null);
             }
