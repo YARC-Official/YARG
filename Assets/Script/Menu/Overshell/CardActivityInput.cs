@@ -34,34 +34,18 @@ namespace YARG.Menu.Overshell
 
         public void SetListening(bool active)
         {
+            if (_isListening == active)
+            {
+                return;
+            }
+
+            _isListening = active;
             if (active)
             {
-                StartListening();
+                InputSystem.onEvent += OnEvent;
                 return;
             }
 
-            StopListening();
-        }
-
-        private void StartListening()
-        {
-            if (_isListening)
-            {
-                return;
-            }
-
-            _isListening = true;
-            InputSystem.onEvent += OnEvent;
-        }
-
-        private void StopListening()
-        {
-            if (!_isListening)
-            {
-                return;
-            }
-
-            _isListening = false;
             InputSystem.onEvent -= OnEvent;
             _lastValues.Clear();
             ReleaseAllHolds();
@@ -130,7 +114,8 @@ namespace YARG.Menu.Overshell
         private static bool UpdateHeldButton(HashSet<ButtonControl> heldButtons, ButtonControl button,
             InputEventPtr eventPtr)
         {
-            if (button.IsValueConsideredPressed(button.ReadValueFromEvent(eventPtr)))
+            float value = button.ReadValueFromEvent(eventPtr);
+            if (button.IsValueConsideredPressed(value))
             {
                 return heldButtons.Add(button);
             }
@@ -143,10 +128,12 @@ namespace YARG.Menu.Overshell
         {
             foreach (var pair in _heldButtons)
             {
-                if (pair.Value.Count > 0)
+                if (pair.Value.Count == 0)
                 {
-                    HoldChanged?.Invoke(pair.Key, false);
+                    continue;
                 }
+
+                HoldChanged?.Invoke(pair.Key, false);
             }
 
             _heldButtons.Clear();
@@ -217,13 +204,12 @@ namespace YARG.Menu.Overshell
             }
 
             bool moved = Vector3.Distance(value, lastValue) >= threshold;
-            if (!moved)
+            if (moved)
             {
-                return false;
+                _lastValues[control] = value;
             }
 
-            _lastValues[control] = value;
-            return true;
+            return moved;
         }
     }
 }
