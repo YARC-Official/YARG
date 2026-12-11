@@ -46,6 +46,7 @@ namespace YARG.Input
         private readonly List<SerializedInputDevice> _unresolvedControllers = new();
         private readonly List<InputDevice> _controllers = new();
         private readonly HashSet<InputDevice> _sessionControllers = new();
+        private readonly List<SerializedInputDevice> _droppedControllers = new();
         private readonly Dictionary<InputDevice, ReusableBindingSet> _selectedGameplayBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeGameplayRuntimeBindings = new();
         private readonly Dictionary<InputDevice, RuntimeBindingSet> _activeMenuRuntimeBindings = new();
@@ -373,6 +374,8 @@ namespace YARG.Input
             if (index >= 0)
                 _unresolvedControllers.RemoveAt(index);
 
+            ForgetDropped(controller);
+
             // Add device to bindings
             _controllers.Add(controller);
             NotifyControllerAdded(controller);
@@ -391,12 +394,13 @@ namespace YARG.Input
 
         public bool RemoveController(InputDevice controller)
         {
+            ForgetDropped(controller);
+
             // Remove without serializing
             if (!_controllers.Remove(controller))
                 return false;
 
             _sessionControllers.Remove(controller);
-            _selectedGameplayBindings.Remove(controller);
 
             NotifyControllerRemoved(controller);
             return true;
@@ -522,6 +526,41 @@ namespace YARG.Input
             return _unresolvedControllers.FindIndex((dev) => dev.MatchesDevice(controller));
         }
 
+        private int FindDropped(InputDevice controller)
+        {
+            return _droppedControllers.FindIndex((dev) => dev.MatchesDevice(controller));
+        }
+
+        private void ForgetDropped(InputDevice controller)
+        {
+            _droppedControllers.RemoveAll((dev) => dev.MatchesDevice(controller));
+        }
+
+        public void RememberDropped(InputDevice controller)
+        {
+            if (controller == null)
+            {
+                return;
+            }
+
+            if (ContainsController(controller))
+            {
+                return;
+            }
+
+            if (MatchesController(controller))
+            {
+                return;
+            }
+
+            if (FindDropped(controller) >= 0)
+            {
+                return;
+            }
+
+            _droppedControllers.Add(controller.Serialize());
+        }
+
         public bool MatchesController(InputDevice controller)
         {
             return _unresolvedControllers.Any(dev => dev.MatchesDevice(controller));
@@ -595,13 +634,27 @@ namespace YARG.Input
 
             // Ignore devices not registered to this profile
             int serializedIndex = FindSerializedIndex(controller);
-            if (serializedIndex < 0)
+            int droppedIndex = FindDropped(controller);
+
+            if (serializedIndex >= 0)
+            {
+                _unresolvedControllers.RemoveAt(serializedIndex);
+            }
+            else if (droppedIndex >= 0)
+            {
+                _droppedControllers.RemoveAt(droppedIndex);
+            }
+            else
             {
                 return;
             }
 
-            _unresolvedControllers.RemoveAt(serializedIndex);
             _controllers.Add(controller);
+            if (serializedIndex < 0)
+            {
+                _sessionControllers.Add(controller);
+            }
+
             NotifyControllerAdded(controller);
         }
 
@@ -617,8 +670,14 @@ namespace YARG.Input
                 return;
 
             _controllers.Remove(controller);
-            if (!_sessionControllers.Remove(controller))
+            if (_sessionControllers.Remove(controller))
+            {
+                _droppedControllers.Add(controller.Serialize());
+            }
+            else
+            {
                 _unresolvedControllers.Add(controller.Serialize());
+            }
 
             NotifyControllerRemoved(controller);
         }
@@ -716,6 +775,8 @@ namespace YARG.Input
 
         private void NotifyControllerRemoved(InputDevice controller)
         {
+            _selectedGameplayBindings.Remove(controller);
+
             if (_activeGameplayRuntimeBindings.Remove(controller, out var gameplayBindings))
             {
                 _gameplayInputAggregator.Remove(gameplayBindings);
@@ -1026,6 +1087,7 @@ namespace YARG.Input
 
             _controllers.Clear();
             _sessionControllers.Clear();
+            _droppedControllers.Clear();
         }
 
 #nullable enable
