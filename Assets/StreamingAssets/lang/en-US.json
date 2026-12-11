@@ -771,7 +771,6 @@
             "AddProfile": "Add Profile",
             "Overview": "Overview",
             "BorderColors": {
-                "SeatDefault": "Seat Default",
                 "Blue": "Blue",
                 "Orange": "Orange",
                 "Magenta": "Magenta",
@@ -1022,8 +1021,8 @@
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
                         "BorderColor": {
-                            "Title": "Border Color",
-                            "Text": "The color of this profile's card in the overshell. Seat Default uses the color of the slot the player sits in."
+                            "Title": "Color",
+                            "Text": "The color of this profile's card in the overshell. Profiles start out Blue."
                         },
                         "OvershellControl": {
                             "Title": "Overshell Control",

@@ -376,19 +376,25 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private static Color GetPlayerColor(CardModel card)
+        {
+            return card.IsJoining
+                ? ProfileBorderColors.DefaultColor
+                : ProfileBorderColors.ForProfile(card.Player.Profile.Id);
+        }
+
         private void UpdateCardFocus()
         {
             var highlighted = PlayerContainer.HasConnectedKeyboardProfile() ? null : _session.FocusedCard;
-            var seats = _session.Seats;
-            for (int i = 0; i < seats.Count; i++)
+            foreach (var seat in _session.Seats)
             {
-                if (seats[i] == null || !_cardsByModel.TryGetValue(seats[i], out var card))
+                if (seat == null || !_cardsByModel.TryGetValue(seat, out var card))
                 {
                     continue;
                 }
 
                 card.View.SetBorder(
-                    playerColor: ProfileBorderColors.ForSeat(card.Model.Player.Profile.Id, i),
+                    playerColor: GetPlayerColor(card.Model),
                     focused: _session.IsEverywhere || card.Model == highlighted);
             }
         }

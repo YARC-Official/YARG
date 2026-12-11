@@ -11,19 +11,19 @@ namespace YARG.Player
 {
     /// <summary>
     /// The overshell border colors a player can pick for their profile. Picks are saved by profile id beside the
-    /// profiles file, since profiles themselves are defined in YARG.Core. A profile without a pick uses the color of
-    /// the seat it sits in.
+    /// profiles file, since profiles themselves are defined in YARG.Core. A profile without a pick uses the default
+    /// color, Blue.
     /// </summary>
     public static class ProfileBorderColors
     {
-        public const int SEAT_DEFAULT = -1;
+        private const int DEFAULT_CHOICE = 0;
 
         private const string FILE_NAME = "border_colors.json";
         private const string LABEL_PREFIX = "Menu.ProfileList.BorderColors";
 
         private static readonly BorderColor[] PALETTE =
         {
-            new BorderColor("Blue", new Color32(0x4C, 0x7D, 0xFF, 0xFF)),
+            new BorderColor("Blue", new Color32(0x00, 0x7A, 0xB8, 0xFF)),
             new BorderColor("Orange", new Color32(0xFF, 0x8A, 0x1F, 0xFF)),
             new BorderColor("Magenta", new Color32(0xFF, 0x3D, 0xA5, 0xFF)),
             new BorderColor("Lime", new Color32(0x8F, 0xE3, 0x3B, 0xFF)),
@@ -41,17 +41,17 @@ namespace YARG.Player
 
         private static string FilePath => Path.Combine(PlayerContainer.ProfilesDirectory, FILE_NAME);
 
-        public static Color ForSeat(Guid profileId, int seat)
-        {
-            int choice = GetChoice(profileId);
-            return choice == SEAT_DEFAULT ? PALETTE[seat % PALETTE.Length].Color : PALETTE[choice].Color;
-        }
+        public static Color DefaultColor => GetColor(DEFAULT_CHOICE);
+
+        public static Color ForProfile(Guid profileId) => GetColor(GetChoice(profileId));
+
+        public static Color GetColor(int choice) => PALETTE[choice].Color;
 
         public static int GetChoice(Guid profileId)
         {
             if (!Picks.TryGetValue(profileId, out var key))
             {
-                return SEAT_DEFAULT;
+                return DEFAULT_CHOICE;
             }
 
             for (int i = 0; i < PALETTE.Length; i++)
@@ -62,7 +62,7 @@ namespace YARG.Player
                 }
             }
 
-            return SEAT_DEFAULT;
+            return DEFAULT_CHOICE;
         }
 
         public static void SetChoice(Guid profileId, int choice)
@@ -72,30 +72,20 @@ namespace YARG.Player
                 return;
             }
 
-            if (choice == SEAT_DEFAULT)
-            {
-                Picks.Remove(profileId);
-            }
-            else
-            {
-                Picks[profileId] = PALETTE[choice].Key;
-            }
-
+            Picks[profileId] = PALETTE[choice].Key;
             Save();
             Changed?.Invoke();
         }
 
         public static int StepChoice(int choice, int direction)
         {
-            int count = PALETTE.Length + 1;
-            int next = (choice + 1 + direction) % count;
-            return (next < 0 ? next + count : next) - 1;
+            int next = (choice + direction) % PALETTE.Length;
+            return next < 0 ? next + PALETTE.Length : next;
         }
 
         public static string GetLabel(int choice)
         {
-            string key = choice == SEAT_DEFAULT ? "SeatDefault" : PALETTE[choice].Key;
-            return Localize.Key(LABEL_PREFIX, key);
+            return Localize.Key(LABEL_PREFIX, PALETTE[choice].Key);
         }
 
         private static Dictionary<Guid, string> Picks => _picks ??= Load();
