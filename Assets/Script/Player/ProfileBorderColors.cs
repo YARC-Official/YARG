@@ -102,11 +102,15 @@ namespace YARG.Player
         {
             try
             {
-                if (File.Exists(FilePath))
+                string path = FilePath;
+                if (!File.Exists(path))
                 {
-                    return JsonConvert.DeserializeObject<Dictionary<Guid, string>>(File.ReadAllText(FilePath)) ??
-                        new Dictionary<Guid, string>();
+                    return new Dictionary<Guid, string>();
                 }
+
+                string json = File.ReadAllText(path);
+                var picks = JsonConvert.DeserializeObject<Dictionary<Guid, string>>(json);
+                return picks ?? new Dictionary<Guid, string>();
             }
             catch (Exception e)
             {
@@ -120,9 +124,10 @@ namespace YARG.Player
         {
             try
             {
+                string path = FilePath;
                 Directory.CreateDirectory(PlayerContainer.ProfilesDirectory);
                 AtomicDataFile.TryWrite(
-                    path: FilePath,
+                    path: path,
                     json: JsonConvert.SerializeObject(_picks, Formatting.Indented),
                     verify: File.Exists);
             }

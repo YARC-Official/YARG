@@ -71,7 +71,8 @@ namespace YARG.Menu.Overshell
             Decibels = Device.TakePeakDecibels();
             RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
             UpdateLevel(sensitivity, deltaTime);
-            UpdateTaps(tapped && IsLoud && trackTaps, deltaTime);
+            bool isLoudTap = tapped && IsLoud && trackTaps;
+            UpdateTaps(isLoudTap, deltaTime);
             if (HasPendingTap)
             {
                 PendingTapAge += deltaTime;
@@ -97,9 +98,9 @@ namespace YARG.Menu.Overshell
         {
             _secondsSinceLoudTap += deltaTime;
             IsLoudTap = isLoudTap;
-            IsDoubleTap = isLoudTap &&
-                _secondsSinceLoudTap >= DOUBLE_TAP_MIN_SECONDS &&
+            bool inTapWindow = _secondsSinceLoudTap >= DOUBLE_TAP_MIN_SECONDS &&
                 _secondsSinceLoudTap <= DOUBLE_TAP_MAX_SECONDS;
+            IsDoubleTap = isLoudTap && inTapWindow;
             if (isLoudTap)
             {
                 _secondsSinceLoudTap = 0f;
@@ -174,12 +175,13 @@ namespace YARG.Menu.Overshell
 
         public float LevelOfPlayer(YargPlayer player)
         {
-            float level = 0f;
             var deviceInfo = player.DeviceInfo;
             if (deviceInfo == null)
             {
-                return level;
+                return 0f;
             }
+
+            float level = 0f;
 
             foreach (var microphone in deviceInfo.Microphones)
             {
@@ -537,7 +539,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var deviceInfo = seat.Player?.DeviceInfo;
+                var deviceInfo = seat.Player.DeviceInfo;
                 if (deviceInfo == null)
                 {
                     continue;

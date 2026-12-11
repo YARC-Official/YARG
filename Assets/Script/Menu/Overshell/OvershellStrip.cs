@@ -139,18 +139,12 @@ namespace YARG.Menu.Overshell
 
         private void OnControlActivity(CardModel model)
         {
-            if (_cardsByModel.TryGetValue(model, out var card))
-            {
-                card.View.Pulse();
-            }
+            CardOf(model)?.View.Pulse();
         }
 
         private void OnControlHoldChanged(CardModel model, bool isHeld)
         {
-            if (_cardsByModel.TryGetValue(model, out var card))
-            {
-                card.View.SetControlHeld(isHeld: isHeld);
-            }
+            CardOf(model)?.View.SetControlHeld(isHeld: isHeld);
         }
 
         private void UpdateActivityFeedback()
@@ -162,22 +156,8 @@ namespace YARG.Menu.Overshell
 
         private void SetActivityFeedback(bool active)
         {
-            if (_activityInput != null)
-            {
-                if (active)
-                {
-                    _activityInput.StartListening();
-                }
-                else
-                {
-                    _activityInput.StopListening();
-                }
-            }
-
-            if (_session != null)
-            {
-                _session.Microphones.SetAmbientMetering(active);
-            }
+            _activityInput?.SetListening(active);
+            _session?.Microphones.SetAmbientMetering(active);
         }
 
         public CardController CardOf(CardModel model)
@@ -262,32 +242,41 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var view = Instantiate(_cardPrefab, transform);
-                var root = (RectTransform) view.transform;
-                var replacedSlot = FindJoinSlot(i);
-                if (replacedSlot != null)
-                {
-                    root.anchoredPosition = replacedSlot.Root.anchoredPosition;
-                    root.sizeDelta = replacedSlot.Root.sizeDelta;
-                    DestroyJoinSlot(replacedSlot);
-                }
-                else
-                {
-                    Place(root, frames[i]);
-                }
-
-                var card = new CardController(
-                    session: _session,
+                var card = CreateCard(
+                    seatIndex: i,
                     model: model,
-                    view: view,
-                    ringTemplate: _ringTemplate);
-                card.Rebuilt += OnCardRebuilt;
-                _cardsByModel[model] = card;
-                card.Rebuild();
+                    frame: frames[i]);
                 arrived.Add(card);
             }
 
             return arrived;
+        }
+
+        private CardController CreateCard(int seatIndex, CardModel model, SeatFrame frame)
+        {
+            var view = Instantiate(_cardPrefab, transform);
+            var root = (RectTransform) view.transform;
+            var replacedSlot = FindJoinSlot(seatIndex);
+            if (replacedSlot != null)
+            {
+                root.anchoredPosition = replacedSlot.Root.anchoredPosition;
+                root.sizeDelta = replacedSlot.Root.sizeDelta;
+                DestroyJoinSlot(replacedSlot);
+            }
+            else
+            {
+                Place(root, frame);
+            }
+
+            var card = new CardController(
+                session: _session,
+                model: model,
+                view: view,
+                ringTemplate: _ringTemplate);
+            card.Rebuilt += OnCardRebuilt;
+            _cardsByModel[model] = card;
+            card.Rebuild();
+            return card;
         }
 
         private List<JoinSlot> AssignJoinSlots(SeatingChange change, List<SeatFrame> frames)
@@ -382,15 +371,9 @@ namespace YARG.Menu.Overshell
                 var model = card.Model;
                 bool focused = _session.IsEverywhere || model == highlighted;
 
-                Color playerColor;
-                if (model.IsJoining)
-                {
-                    playerColor = ProfileBorderColors.DefaultColor;
-                }
-                else
-                {
-                    playerColor = ProfileBorderColors.ForProfile(model.Player.Profile.Id);
-                }
+                Color playerColor = model.IsJoining
+                    ? ProfileBorderColors.DefaultColor
+                    : ProfileBorderColors.ForProfile(model.Player.Profile.Id);
 
                 card.View.SetBorder(
                     playerColor: playerColor,
@@ -573,10 +556,7 @@ namespace YARG.Menu.Overshell
 
         private void OnCardChanged(CardModel model)
         {
-            if (_cardsByModel.TryGetValue(model, out var card))
-            {
-                card.Rebuild();
-            }
+            CardOf(model)?.Rebuild();
         }
 
         private void OnCardRebuilt() => UpdateSortingOrder();

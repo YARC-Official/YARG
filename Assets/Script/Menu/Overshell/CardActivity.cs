@@ -32,7 +32,6 @@ namespace YARG.Menu.Overshell
         private Color _litColor = Color.white;
         private Color _nameColor;
         private Color _restColor;
-        private bool _controlLit;
         private bool _controlHeld;
         private bool _micLit;
         private float _punchAmount;
@@ -42,7 +41,7 @@ namespace YARG.Menu.Overshell
         private Tween _nameTween;
         private Tween _borderTween;
 
-        private bool IsLit => _controlLit || _controlHeld || _micLit;
+        private bool IsLit => _holdTween != null || _controlHeld || _micLit;
 
         private Color LitNameColor => Color.Lerp(_nameColor, _litColor, NAME_TINT).WithAlpha(_nameColor.a);
 
@@ -54,7 +53,6 @@ namespace YARG.Menu.Overshell
 
         private void OnDisable()
         {
-            _controlLit = false;
             _controlHeld = false;
             _micLit = false;
             KillTweens();
@@ -95,7 +93,6 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _controlLit = true;
             _holdTween?.Kill();
             _holdTween = DOVirtual.DelayedCall(HOLD_SECONDS, OnControlHoldElapsed)
                 .SetUpdate(true)
@@ -150,7 +147,6 @@ namespace YARG.Menu.Overshell
         private void OnControlHoldElapsed()
         {
             _holdTween = null;
-            _controlLit = false;
             RefreshLit();
         }
 
@@ -174,13 +170,18 @@ namespace YARG.Menu.Overshell
         private void ApplyHeaderScale()
         {
             float amount = Mathf.Max(_punchAmount, _micAmount);
-            _header.localScale = Vector3.one * Mathf.LerpUnclamped(1f, PUNCH_SCALE, amount);
+            float scale = Mathf.LerpUnclamped(1f, PUNCH_SCALE, amount);
+            _header.localScale = Vector3.one * scale;
         }
 
         private void PunchHeader()
         {
             _punchTween?.Kill();
-            _punchTween = DOTween.To(GetPunchAmount, SetPunchAmount, 1f, PUNCH_OUT_SECONDS)
+            _punchTween = DOTween.To(
+                    GetPunchAmount,
+                    SetPunchAmount,
+                    1f,
+                    PUNCH_OUT_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(gameObject)
@@ -189,7 +190,11 @@ namespace YARG.Menu.Overshell
 
         private void PunchBack()
         {
-            _punchTween = DOTween.To(GetPunchAmount, SetPunchAmount, 0f, PUNCH_BACK_SECONDS)
+            _punchTween = DOTween.To(
+                    GetPunchAmount,
+                    SetPunchAmount,
+                    0f,
+                    PUNCH_BACK_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(gameObject);

@@ -32,7 +32,18 @@ namespace YARG.Menu.Overshell
 
         public event Action<CardModel, bool> HoldChanged;
 
-        public void StartListening()
+        public void SetListening(bool active)
+        {
+            if (active)
+            {
+                StartListening();
+                return;
+            }
+
+            StopListening();
+        }
+
+        private void StartListening()
         {
             if (_isListening)
             {
@@ -43,7 +54,7 @@ namespace YARG.Menu.Overshell
             InputSystem.onEvent += OnEvent;
         }
 
-        public void StopListening()
+        private void StopListening()
         {
             if (!_isListening)
             {
@@ -151,7 +162,12 @@ namespace YARG.Menu.Overshell
                 }
 
                 var deviceInfo = seat.Player.DeviceInfo;
-                if (deviceInfo != null && deviceInfo.ContainsController(device))
+                if (deviceInfo == null)
+                {
+                    continue;
+                }
+
+                if (deviceInfo.ContainsController(device))
                 {
                     return seat;
                 }
@@ -162,35 +178,34 @@ namespace YARG.Menu.Overshell
 
         private bool IsActivity(InputControl control, InputEventPtr eventPtr)
         {
+            Vector3 value;
+            float threshold;
             if (control is InputControl<float> floatControl)
             {
-                var value = new Vector3(floatControl.ReadValueFromEvent(eventPtr), 0f, 0f);
-                return HasMoved(
-                    control: control,
-                    value: value,
-                    threshold: AXIS_ACTIVITY_THRESHOLD);
+                float axis = floatControl.ReadValueFromEvent(eventPtr);
+                value = new Vector3(axis, 0f, 0f);
+                threshold = AXIS_ACTIVITY_THRESHOLD;
             }
-
-            if (control is Vector2Control vector2Control)
+            else if (control is Vector2Control vector2Control)
             {
-                var vector2 = vector2Control.ReadValueFromEvent(eventPtr);
-                var value = new Vector3(vector2.x, vector2.y, 0f);
-                return HasMoved(
-                    control: control,
-                    value: value,
-                    threshold: VECTOR_ACTIVITY_THRESHOLD);
+                var axes = vector2Control.ReadValueFromEvent(eventPtr);
+                value = new Vector3(axes.x, axes.y, 0f);
+                threshold = VECTOR_ACTIVITY_THRESHOLD;
             }
-
-            if (control is Vector3Control vector3Control)
+            else if (control is Vector3Control vector3Control)
             {
-                var value = vector3Control.ReadValueFromEvent(eventPtr);
-                return HasMoved(
-                    control: control,
-                    value: value,
-                    threshold: VECTOR_ACTIVITY_THRESHOLD);
+                value = vector3Control.ReadValueFromEvent(eventPtr);
+                threshold = VECTOR_ACTIVITY_THRESHOLD;
+            }
+            else
+            {
+                return false;
             }
 
-            return false;
+            return HasMoved(
+                control: control,
+                value: value,
+                threshold: threshold);
         }
 
         private bool HasMoved(InputControl control, Vector3 value, float threshold)
