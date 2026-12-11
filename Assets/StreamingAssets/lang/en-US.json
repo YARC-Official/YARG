@@ -395,6 +395,8 @@
                 "JoinPrompt": "Press to Join",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
+                "IgnoreDevice": "Ignore This Device",
+                "DeviceIgnored": "Device ignored. You can see and restore ignored devices in Settings",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
                 "Microphones": "Microphones",
@@ -1944,6 +1946,7 @@
             "Debug": "Debug and Developer",
             "FileManagement": "File Management",
             "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices",
             "Experimental": "Experimental"
         },
         "Header": {
@@ -1988,7 +1991,11 @@
             "CareerInformation": "Career Information",
             "CareerSetlist": "Career Setlist",
             "NoTiers": "  (No tiers created. Click '+ Add Tier' above)",
-            "ToastHistory": "Toast History"
+            "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices"
+        },
+        "Text": {
+            "NoIgnoredDevices": "No controllers are ignored. To ignore one, pick \"Ignore This Device\" on its Overshell."
         },
         "Button": {
             "CopyCurrentSongJsonFilePath": "Copy Current Song Json File Path",
@@ -2943,6 +2950,10 @@
             "CareerContainer": "Career Presets"
         },
         "PresetSetting": {
+            "IgnoredDevice": {
+                "Name": "Ignored Device",
+                "Description": "This controller can't join the Overshell or connect a profile. Untick it to let it join again."
+            },
             "CareerEditor": {
                 "AddTier": "Add Tier",
                 "AddSong": "Add Song",

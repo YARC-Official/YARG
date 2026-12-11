@@ -260,6 +260,7 @@ namespace YARG.Settings
 
             },
             new ToastHistoryTab("ToastHistory", icon: "History"),
+            new IgnoredDevicesTab("IgnoredDevices"),
             new MetadataTab("Debug", icon: "Debug")
             {
                 nameof(Settings.InputDeviceLogging),
