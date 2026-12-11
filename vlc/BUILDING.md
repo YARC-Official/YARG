@@ -224,89 +224,81 @@ macOS. Without the modules folder, libVLC finds no demuxer or decoder and YARG
 falls back to Unity's player. Restart the Editor after changing any of these
 files: native libraries stay loaded across Play sessions.
 
-## Linux players: using a libVLC 4 nightly
+## Using a libVLC 4 nightly (players and the Editor)
 
 YARG doesn't ship libVLC. Without it, videos play through Unity's built-in
-player, which can't decode many codecs (AV1, for one). To use VLC:
+player, which can't decode many codecs (AV1, for one). Nightlies are at
+`https://artifacts.videolan.org/vlc/` (`nightly-snap`, `nightly-macos-arm64`,
+`nightly-macos-x86_64`, `nightly-win64`; pick a recent date folder).
 
-1. Download a libVLC 4 nightly snap,
-   `vlc_4.0.0-dev-*_amd64.snap`, from
-   `https://artifacts.videolan.org/vlc/nightly-snap/` (any recent date folder).
-2. Put the `.snap` file in `~/.config/unity3d/YARC/YARG/vlc/` (create the
-   folder). An already-extracted snap folder works there too.
-3. Start YARG normally.
+YARG uses the first libVLC 4 it finds, in this order:
 
-On first start, YARG extracts the snap's libraries into
-`~/.config/unity3d/YARC/YARG/vlc/.cache/` (about 630 MB, once per nightly) and
-restarts itself with them on the library path. Later starts reuse the
-extraction. Only the newest `.snap` in the folder is used. Remove the old one
-after updating.
+1. **The drop-in folder**, `vlc/` in this build's data folder. Create it if
+   needed. Each kind of build has its own: `dev/` (the Editor and dev builds),
+   `testing/`, `nightly/` or `release/`, or the `-persistent-data-path`
+   override. So a release build reads:
+   - Linux: `~/.config/unity3d/YARC/YARG/release/vlc/`. Put the nightly
+     `.snap` (`vlc_4.0.0-dev-*_amd64.snap`) here.
+   - macOS: `~/Library/Application Support/YARC/YARG/release/vlc/`. Open the
+     nightly `.dmg` and drag `VLC.app` here.
+   - Windows: `%USERPROFILE%\AppData\LocalLow\YARC\YARG\release\vlc\`. Put the
+     nightly `.zip` (`vlc-4.0.0-dev-win64-*.zip`) here.
 
-Extracting needs `unsquashfs` (the `squashfs-tools` package). Without it,
-`Player.log` gives the command to extract the snap yourself into that folder.
+   An already-extracted folder works too, and wins over an archive. Symlinks
+   work on every platform, as do Finder aliases on macOS and shortcuts
+   (`.lnk`) on Windows, so one VLC can serve several builds. Archives are
+   extracted once into `vlc/.cache/`, and only the newest one is used; the
+   previous extraction is removed only after a new one succeeds.
+2. **A normal install of a VLC 4 nightly** (macOS and Windows):
+   `/Applications/VLC.app` or `~/Applications/VLC.app`;
+   `%ProgramFiles%\VideoLAN\VLC` (the nightly `.exe`/`.msi` installer). VLC 3
+   installs are skipped. On Linux, a libVLC 4 already on the library search
+   path is used as is.
 
-`~/.config/unity3d/YARC/YARG/Player.log` shows what happened. The run before
-the restart ends up in `Player-prev.log`.
+On Linux, extracting a snap needs `unsquashfs` (the `squashfs-tools`
+package), about 630 MB of space, and a glibc of at least 2.39 (the snap
+targets Ubuntu 24.04). The player then restarts itself with the libraries on
+the library path; the run before the restart ends up in `Player-prev.log`.
+macOS and Windows load the libraries without a restart.
 
-- `[VlcNightly] Using libVLC from …` and later
+`Player.log` (the Editor's `Editor.log`) shows what happened:
+
+- `[VlcLibraryLoader] Using libVLC from …, plugins from …` and later
   `[YargVideoPlayer] VLC initialized successfully`: working.
+- `[VlcLibraryLoader] Using Unity's video player: …`: the reason and its fix.
+  It lists every place searched, VLC 3 installs skipped, broken links, and why
+  a library failed to load: macOS quarantine (with the `xattr` command to
+  clear it), App Translocation, a wrong CPU architecture, a missing DLL, or a
+  glibc that's too old.
 - `VLC failed to open the video, falling back to Unity VideoPlayer`: the
   nightly's API doesn't match this YARG build's `LibVLCSharp.dll` (see below).
   Try a nightly from closer to the build's `vlc/BUILT_WITH` date.
 
-Limits: the snap targets Ubuntu 24.04, so distros with a glibc older than 2.39
-can't load it.
+**The Editor** uses the `dev/vlc/` folder and loads on every Play. Native
+libraries stay loaded until the Editor quits, so restart it after changing
+which VLC it should use. The Linux Editor can't restart itself onto the
+library path: it extracts the snap, then logs the exact
+`LD_LIBRARY_PATH=… <editor> -projectPath …` command to start the Editor with.
+The Unity Hub Flatpak Editor can't load the snap at all.
 
-`Assets/Script/Gameplay/VlcNightlyLauncher.cs` implements this. It's skipped
-when libVLC already loaded some other way, such as with
-`vlc/run-linux-nightly.sh` below.
-
-## macOS and Windows players: using a libVLC 4 nightly
-
-Nightlies are at `https://artifacts.videolan.org/vlc/` (`nightly-macos-arm64`,
-`nightly-macos-x86_64`, `nightly-win64`; pick a recent date folder). YARG uses
-the first libVLC 4 it finds, in this order:
-
-1. **The drop-in folder**, `vlc/` in YARG's data folder. Create it if needed.
-   - macOS: `~/Library/Application Support/YARC/YARG/vlc/`. Open the nightly
-     `.dmg` and drag `VLC.app` into this folder.
-   - Windows: `%USERPROFILE%\AppData\LocalLow\YARC\YARG\vlc\`. Put the
-     nightly's `.zip` (`vlc-4.0.0-dev-win64-*.zip`) here. YARG extracts it
-     once into `vlc\.cache\`, and only the newest `.zip` is used. An
-     already-extracted folder works too.
-2. **A normal install of a VLC 4 nightly**: `/Applications/VLC.app` or
-   `~/Applications/VLC.app` on macOS, `%ProgramFiles%\VideoLAN\VLC` (the
-   nightly `.exe`/`.msi` installer) on Windows. VLC 3 installs are skipped.
-
-Start YARG normally; no restart happens on these platforms. YARG's
-`Player.log` shows `[VlcNightly] Using libVLC from …`, then
-`[YargVideoPlayer] VLC initialized successfully` once a song with a video
-loads. `Player.log` is in `~/Library/Logs/YARC/YARG/` on macOS and next to the
-data folder on Windows.
-
-On macOS, a `VLC.app` downloaded but never opened can be blocked by
-Gatekeeper. If the log says libVLC couldn't load, open `VLC.app` once
-(right-click › Open), then restart YARG.
-
-The same API-era rule applies: if the log shows
-`VLC failed to open the video, falling back to Unity VideoPlayer`, use a
-nightly from closer to `vlc/BUILT_WITH`'s date.
-
-`Assets/Script/Gameplay/VlcNightlyLauncher.MacWindows.cs` implements this. It
-preloads libvlccore and libvlc by absolute path at `AfterAssembliesLoaded`,
-before vlc-unity's `OnLoad` first calls the plugin at `BeforeSceneLoad`. A
-`[DllImport]` whose library fails to load keeps failing for the rest of the
-process, so libvlc has to be loaded first. On macOS it relies on the
-`Assets/Plugins/vlc/Mac/VLCUnityPlugin.dylib` re-export shim:
+`Assets/Script/Gameplay/VlcLibraryLoader.cs` implements the shared search,
+extraction and `LibVLC` creation; `VlcLibraryLoader.Linux.cs`, `.Mac.cs` and
+`.Windows.cs` supply each platform's locations, file checks, link resolution
+and loading. It runs at `AfterAssembliesLoaded`, before vlc-unity's `OnLoad`
+first calls the plugin at `BeforeSceneLoad`: a `[DllImport]` whose library
+fails to load keeps failing for the rest of the process. It then creates the
+process-wide `LibVLC` itself with `VLC_PLUGIN_PATH` pointing at the nightly's
+plugins, since vlc-unity's own creation overwrites that variable. On macOS it
+relies on the `Assets/Plugins/vlc/Mac/VLCUnityPlugin.dylib` re-export shim:
 LibVLCSharp imports the plugin as `VLCUnityPlugin`, which otherwise doesn't
 resolve to `libVLCUnityPlugin.dylib` there.
 
 ## Running a Linux standalone build on a libVLC 4 nightly (developers)
 
 Without the drop-in folder above, a Linux standalone build finds libVLC only
-through `LD_LIBRARY_PATH`, and finds the VLC plugins at
-`<Product>_Data/Plugins/vlc/plugins`: vlc-unity's `OnLoad` sets
-`VLC_PLUGIN_PATH` to that folder on every launch.
+through `LD_LIBRARY_PATH`. YARG points `VLC_PLUGIN_PATH` at the `vlc/plugins`
+folder beside the `libvlc.so.12` that loaded; without one there, vlc-unity's
+`OnLoad` points it at `<Product>_Data/Plugins/vlc/plugins`.
 
 VideoLAN's only Linux nightly is a snap. Extract it with `unsquashfs` (no
 snapd needed) and keep its `usr/lib` as the nightly's `lib/` folder.
