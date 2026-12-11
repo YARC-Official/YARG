@@ -21,6 +21,7 @@ namespace YARG.Menu.Overshell
         SittingOut,
         Position,
         Settings,
+        Highway,
         InputMode,
         EnginePreset,
         NoteTheme,
