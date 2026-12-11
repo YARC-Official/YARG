@@ -1998,7 +1998,6 @@
             "NoIgnoredDevices": "No controllers are ignored. To ignore one, pick \"Ignore This Device\" on its Overshell."
         },
         "Button": {
-            "StopIgnoring": "Stop Ignoring {0}",
             "CopyCurrentSongJsonFilePath": "Copy Current Song Json File Path",
             "CopyCurrentSongTextFilePath": "Copy Current Song Text File Path",
             "ExportSongsJson": "Ouvert (JSON)",
@@ -2951,6 +2950,10 @@
             "CareerContainer": "Career Presets"
         },
         "PresetSetting": {
+            "IgnoredDevice": {
+                "Name": "Ignored Device",
+                "Description": "This controller can't join the Overshell or connect a profile. Untick it to let it join again."
+            },
             "CareerEditor": {
                 "AddTier": "Add Tier",
                 "AddSong": "Add Song",

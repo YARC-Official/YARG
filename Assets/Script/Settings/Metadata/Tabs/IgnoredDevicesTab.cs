@@ -4,23 +4,24 @@ using UnityEngine.AddressableAssets;
 using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.Navigation;
-using YARG.Menu.Settings;
+using YARG.Menu.Settings.Visuals;
+using YARG.Settings.Types;
 
 namespace YARG.Settings.Metadata
 {
     /// <summary>
-    /// Lists the controllers ignored on this computer (see <see cref="IgnoredDevices"/>), each with a button to stop
-    /// ignoring it.
+    /// Lists the controllers ignored on this computer (see <see cref="IgnoredDevices"/>) as toggle rows. Unticking a
+    /// row lets that controller join again, and ticking it ignores the controller again until the tab is rebuilt.
     /// </summary>
     public class IgnoredDevicesTab : Tab
     {
+        private const string ROW_SETTING_NAME = "IgnoredDevice";
+
         private static GameObject _headerPrefab;
         private static GameObject _textPrefab;
-        private static GameObject _buttonPrefab;
 
         private static GameObject HeaderPrefab => _headerPrefab ??= LoadPrefab("SettingTab/Header");
         private static GameObject TextPrefab => _textPrefab ??= LoadPrefab("SettingTab/Text");
-        private static GameObject ButtonPrefab => _buttonPrefab ??= LoadPrefab("SettingTab/Button");
 
         public IgnoredDevicesTab(string name, string icon = "Generic") : base(name, icon)
         {
@@ -44,32 +45,42 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
+            int index = 0;
             foreach (var device in IgnoredDevices.All)
             {
-                SpawnStopIgnoringButton(
-                    container: settingContainer,
-                    navGroup: navGroup,
-                    device: device);
+                var row = SpawnDeviceRow(settingContainer, device);
+                row.AssignIndex(index);
+                navGroup.AddNavigatable(row.gameObject);
+                index++;
             }
         }
 
-        private static void SpawnStopIgnoringButton(Transform container, NavigationGroup navGroup,
-            IgnoredDevice device)
+        private static BaseSettingVisual SpawnDeviceRow(Transform container, IgnoredDevice device)
         {
-            var row = Object.Instantiate(ButtonPrefab, container).GetComponent<SettingsButton>();
-            string label = Localize.KeyFormat("Settings.Button.StopIgnoring", device.Name);
-            var button = new SettingsButton.CustomButton(
-                label: label,
-                action: () => StopIgnoring(device));
+            var setting = new ToggleSetting(
+                value: true,
+                onChange: ignored => SetIgnored(device, ignored));
+            var prefab = LoadPrefab(setting.AddressableName);
+            var row = Object.Instantiate(prefab, container).GetComponent<BaseSettingVisual>();
 
-            row.SetCustomButtons(new[] { button });
-            navGroup.AddNavigatable(row);
+            row.AssignPresetSetting(
+                unlocalizedName: ROW_SETTING_NAME,
+                hasDescription: true,
+                reference: setting);
+            row.SettingLabel.text = device.Name;
+            return row;
         }
 
-        private static void StopIgnoring(IgnoredDevice device)
+        private static void SetIgnored(IgnoredDevice device, bool ignored)
         {
-            IgnoredDevices.StopIgnoring(device);
-            SettingsMenu.Instance.RefreshAndKeepPosition();
+            if (ignored)
+            {
+                IgnoredDevices.Ignore(device);
+            }
+            else
+            {
+                IgnoredDevices.StopIgnoring(device);
+            }
         }
 
         private static void SpawnText(GameObject prefab, Transform container, string text)
