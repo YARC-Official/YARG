@@ -272,6 +272,8 @@ namespace YARG.Settings
                 new HeaderMetadata("Other"),
                 nameof(Settings.BandComboTypeSetting),
                 nameof(Settings.DataStreamEnable),
+                nameof(Settings.StreakCounter),
+                nameof(Settings.ShowPlayerGameplayDisplay),
                 nameof(Settings.SaveScoresWithBots),
                 nameof(Settings.ShowOvershell),
                 new HeaderMetadata("Accessibility"),

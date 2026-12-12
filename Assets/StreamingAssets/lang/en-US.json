@@ -2532,6 +2532,19 @@
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
             },
+            "StreakCounter": {
+                "Name": "Enable Streak Counter",
+                "Description": "Displays the current streak count during gameplay."
+            },
+            "ShowPlayerGameplayDisplay": {
+                "Name": "Enable Gameplay Display?",
+                "Description": "Displays something during gameplay. I need to think of the proper description...",
+                "Dropdown": {
+                    "Judgement": "Judgement",
+                    "PlayerName": "Player Name",
+                    "Off": "Off"
+                }
+            },
             "ShowOvershell": {
                 "Name": "Show Overshell",
                 "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
