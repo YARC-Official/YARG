@@ -543,7 +543,14 @@ namespace YARG.Menu.ProfileList
 
         public void ChangeEngine()
         {
-            Profile.EnginePreset = _enginePresetsByIndex[_engineDropdown.value];
+            var enginePreset = _enginePresetsByIndex[_engineDropdown.value];
+            if (Profile.EnginePreset == enginePreset)
+            {
+                return;
+            }
+
+            Profile.EnginePreset = enginePreset;
+            ScoreContainer.InvalidateScoreCache();
         }
 
         public void ChangeOpenLaneDisplayType()

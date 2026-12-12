@@ -2255,6 +2255,10 @@
                 "Name": "Show Percent Decimals",
                 "Description": "Shows one decimal place for accuracy percentages in the Music Library and Score Screen."
             },
+            "PerEngineHighScores": {
+                "Name": "Prefer Current Engine Scores",
+                "Description": "Shows high scores for your current engine when available, otherwise using scores from other engines."
+            },
             "BestPlayBy": {
                 "Name": "Best Play By",
                 "Description": "Show your play with the highest percentage or the most points.",

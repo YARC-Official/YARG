@@ -259,7 +259,10 @@ namespace YARG.Menu.History
                 {
                     var record = records[i];
                     var currentHighScore = ScoreContainer.GetHighScoreForSelection(_entry.SongChecksum,
-                        record.PlayerId, record.Instrument, record.GetEffectiveVocalChartSelection(), false);
+                        record.PlayerId, record.Instrument, record.GetEffectiveVocalChartSelection(),
+                        allowCacheUpdate: false,
+                        preferredEnginePresetId: SettingsManager.Settings.PerEngineHighScores.Value
+                            ? record.EnginePresetId : null);
                     isHighScore = currentHighScore?.GameRecordId == record.GameRecordId;
                 }
 

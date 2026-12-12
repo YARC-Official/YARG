@@ -562,6 +562,8 @@ namespace YARG.Settings
             public ToggleSetting ShowPercentDecimals { get; } =
                 new(false, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
 
+            public ToggleSetting PerEngineHighScores { get; } = new(false, _ => RefreshBestPerformance());
+
             #endregion
 
             #region Sound
