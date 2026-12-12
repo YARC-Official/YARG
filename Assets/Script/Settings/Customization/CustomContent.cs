@@ -268,6 +268,7 @@ namespace YARG.Settings.Customization
             var path = Path.Join(FullContentDirectory, GetFileNameForPreset(preset));
 
             File.WriteAllText(path, text);
+            PresetsTab.IgnorePathUpdate(path, text);
             preset.Path = path;
             return path;
         }
@@ -283,7 +284,9 @@ namespace YARG.Settings.Customization
                     File.Delete(path);
 
                     // Prevent the preset from being removed in-game as well
-                    PresetsTab.IgnorePathUpdate(path);
+                    PresetsTab.IgnorePathUpdate(
+                        path: path,
+                        contents: null);
 
                     preset.Path = null;
 
