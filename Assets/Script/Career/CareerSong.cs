@@ -30,7 +30,10 @@ namespace YARG.Career
         SongId,
         SongHash,
         ShortName,
-        SongTuple
+        SongTuple,
+        // Not a song: one of a gig's user picks (CareerTier.UserPicks), filled with any song of the
+        // library that fits the gig's theme. Made at load, never saved.
+        UserPick,
     }
 
     public class CareerSong
@@ -52,6 +55,15 @@ namespace YARG.Career
         // Not required, only shown if the song can't be found in the library
         public string Description;
 
+        // An encore: hidden and not part of the set; played after a show of its tier when the set's
+        // average stars reach CareerTier.EncoreMinStars (see CareerSetlists).
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IsEncore;
+
+        /// <summary>One of a gig's user picks (see <see cref="CareerTier.UserPicks"/>), not a song.</summary>
+        [JsonIgnore]
+        public bool IsUserPick => Identifier == CareerSongIdentifier.UserPick;
+
         [NonSerialized]
         public SongEntry SongEntry;
         [NonSerialized]
@@ -70,6 +82,7 @@ namespace YARG.Career
             ShortName = other.ShortName;
             SongTuple = other.SongTuple;
             Description = other.Description;
+            IsEncore = other.IsEncore;
             SongEntry = other.SongEntry;
         }
 

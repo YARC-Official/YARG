@@ -831,7 +831,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool IsLocked(CardModel card) => _isCareer && card.Player.Profile.IsBot;
+        // Bots sit out career songs, unless they count as players for testing (see CareerBotCredit).
+        public bool IsLocked(CardModel card) =>
+            _isCareer && card.Player.Profile.IsBot && !YARG.Career.CareerBotCredit.Enabled;
 
         public bool AnyEverywhereCardOpen()
         {

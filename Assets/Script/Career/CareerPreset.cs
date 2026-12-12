@@ -22,6 +22,10 @@ namespace YARG.Career
         public string Source;
         public int    Version = 1;
 
+        // Built by the players, show by show (see CareerCustomTours).
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool CreateYourOwn;
+
         private readonly List<CareerTier>          _tiers;
         public           IReadOnlyList<CareerTier> Tiers => _tiers;
 
@@ -64,12 +68,13 @@ namespace YARG.Career
         /// Fire after a song completion has been committed for this career: re-evaluate progress from
         /// the raw rows and apply tier unlock/completion changes. Scaffolding for now — the trigger
         /// is a direct call from the score path; an event from GameManager can replace it later.
+        /// Returns the evaluation it applied, or null if there is no save.
         /// </summary>
-        public void SyncProgress(CareerDatabase careers, int careerSaveId)
+        public CareerEvaluation SyncProgress(CareerDatabase careers, int careerSaveId)
         {
             if (careers is null || careerSaveId <= 0)
             {
-                return;
+                return null;
             }
 
             var snapshot = careers.LoadProgressSnapshot(careerSaveId);
@@ -87,6 +92,8 @@ namespace YARG.Career
                     careers.MarkTierCompleted(careerSaveId, tier.TierId);
                 }
             }
+
+            return evaluation;
         }
 
         public void AddTier(CareerTier tier)
@@ -159,9 +166,22 @@ namespace YARG.Career
                 tiers[i] = new CareerTier(_tiers[i]);
             }
 
+            // The copies have new Ids, so the shows they were added after do too.
+            for (var i = 0; i < tiers.Length; i++)
+            {
+                if (tiers[i].ParentId is { } parentId)
+                {
+                    var parent = _tiers.FindIndex(tier => tier.Id == parentId);
+                    tiers[i].ParentId = parent >= 0 ? tiers[parent].Id : null;
+                }
+            }
+
             // TODO: Create extra content folder and copy content from source preset
 
-            return new CareerPreset(Guid.NewGuid(), name, Description, BackgroundImageName?.Name, Source, false, tiers);
+            return new CareerPreset(Guid.NewGuid(), name, Description, BackgroundImageName?.Name, Source, false, tiers)
+            {
+                CreateYourOwn = CreateYourOwn,
+            };
         }
 
         public override string ToString()
