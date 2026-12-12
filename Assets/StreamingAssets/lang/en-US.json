@@ -2207,6 +2207,10 @@
                 "Name": "Font Scaling",
                 "Description": "Scales the minimum font size to be more visible"
             },
+            "VocalFontScaling": {
+                "Name": "Vocal Font Scaling",
+                "Description": "Scales vocal lyrics from 1x (normal size) to 3x."
+            },
             "FullscreenMode": {
                 "Name": "Fullscreen Mode",
                 "Description": "Changes the fullscreen mode.",

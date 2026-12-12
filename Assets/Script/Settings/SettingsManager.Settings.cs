@@ -1004,6 +1004,7 @@ namespace YARG.Settings
                 OvershellMode.Off,
             };
             public SliderSetting FontScaling { get; } = new(0f, 0f, 100f, FontScalingCallback);
+            public SliderSetting VocalFontScaling { get; } = new(1f, 1f, 3f);
 
             public DropdownSetting<AudioOutputMode> OutputMode { get; } = new(AudioOutputMode.Shared,
                 OutputModeCallback)
