@@ -856,6 +856,15 @@ namespace YARG.Menu.Career
 
         private void Save()
         {
+            // Saving with the mouse while a number is still being typed comes before its end-edit
+            foreach (var field in new[] { _yearFrom, _yearTo, _intensityFrom, _intensityTo })
+            {
+                if (field.Input.isFocused)
+                {
+                    SetNumber(field, int.TryParse(field.Input.text?.Trim(), out var typed) ? typed : null);
+                }
+            }
+
             var theme = new CareerGigTheme(_original)
             {
                 YearMin = null,
