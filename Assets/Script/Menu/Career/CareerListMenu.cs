@@ -48,7 +48,7 @@ namespace YARG.Menu.Career
         [SerializeField]
         private Sprite _goldStarSprite;
         [SerializeField]
-        private Sprite[] _fanSprites;
+        private CareerFanArt _fanArt;
 
         protected override int ExtraListViewPadding => 10;
 
@@ -433,7 +433,7 @@ namespace YARG.Menu.Career
                 {
                     Star = _starSprite,
                     GoldStar = _goldStarSprite,
-                    Fans = _fanSprites,
+                    Fans = _fanArt,
                     TitleTemplate = _careerNameText,
                     BodyTemplate = _careerDescriptionText,
                 });

@@ -78,7 +78,7 @@ namespace YARG.Menu.Career
                 {
                     Star = _starSprite,
                     GoldStar = _goldStarSprite,
-                    Fans = _fanSprites,
+                    Fans = _fanArt,
                     TitleTemplate = _careerNameText,
                     BodyTemplate = _careerDescriptionText,
                 });

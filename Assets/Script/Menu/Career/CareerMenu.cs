@@ -78,7 +78,7 @@ namespace YARG.Menu.Career
         [SerializeField]
         private Sprite _goldStarSprite;
         [SerializeField]
-        private Sprite[] _fanSprites;
+        private CareerFanArt _fanArt;
 
         private VideoPlayer   _videoPlayer;
         private VideoPlayerSampleConsumer _videoPlayerConsumer;

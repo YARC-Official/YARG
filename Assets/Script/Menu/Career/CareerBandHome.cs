@@ -22,16 +22,17 @@ namespace YARG.Menu.Career
         {
             public Sprite Star;
             public Sprite GoldStar;
-            public Sprite[] Fans;
+            public CareerFanArt Fans;
             // Cloned for the panel's texts so they match the menu's fonts.
             public TextMeshProUGUI TitleTemplate;
             public TextMeshProUGUI BodyTemplate;
         }
 
-        private const float FAN_ASPECT = 2f / 3f;
-
         // How much of each fan's height is below the bottom edge of the panel, out of sight.
-        private const float FAN_SINK = 0.3f;
+        private const float FAN_SINK = 0.25f;
+
+        // The crowd layout's picture index, used (with the band) as each fan's seed for its looks.
+        private const int FAN_SEEDS = 1 << 16;
 
         private const float INTRO_SECONDS = 0.9f;
         private const float STAR_POP_SECONDS = 0.28f;
@@ -42,7 +43,6 @@ namespace YARG.Menu.Career
         private static readonly Color WarningText = new(1f, 0.75f, 0.3f);
         private static readonly Color BarBack = new(0f, 0f, 0f, 0.35f);
         private static readonly Color BarFill = new(0.18f, 0.85f, 1f);
-        private static readonly Color BackRowTint = new(0.42f, 0.52f, 0.68f);
 
         private Art _art;
         private RectTransform _rect;
@@ -71,7 +71,7 @@ namespace YARG.Menu.Career
 
         // Crowd
         private RectTransform _crowdArea;
-        private readonly List<Image> _fans = new();
+        private readonly List<CareerCrowdFan> _fans = new();
         private List<CareerBandHomeLayout.Placed> _crowdLayout = new();
         private TextMeshProUGUI _fanCount;
         private RectTransform _fanPlate;
@@ -135,6 +135,9 @@ namespace YARG.Menu.Career
             // The fans stand lower than the panel's edge, which hides that the figures end at the waist;
             // they come up from below it.
             _crowdArea.gameObject.AddComponent<RectMask2D>();
+            // Its own canvas, so the bouncing crowd doesn't rebuild the rest of the panel every frame.
+            var crowdCanvas = _crowdArea.gameObject.AddComponent<Canvas>();
+            crowdCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
             _fanPlate = Child("Fan Count Plate");
             var plate = _fanPlate.gameObject.AddComponent<Image>();
             plate.color = new Color(0.01f, 0.04f, 0.09f, 0.82f);
@@ -416,32 +419,41 @@ namespace YARG.Menu.Career
             _crowdArea.sizeDelta = new Vector2(width, crowdHeight);
             _crowdArea.anchoredPosition = Vector2.zero;
 
-            var fanMax = 17f * unit;
-            _crowdLayout = CareerBandHomeLayout.Crowd(_totalFans, width, crowdHeight, Mathf.Max(1, _art.Fans?.Length ?? 0),
-                fanMax, fanMax * 0.5f, FAN_ASPECT);
-            Pool(_fans, _crowdLayout.Count, _crowdArea);
+            var fanMax = 28f * unit;
+            var fanAspect = _art.Fans != null ? _art.Fans.Aspect : 0.5f;
+            _crowdLayout = CareerBandHomeLayout.Crowd(_totalFans, width, crowdHeight, FAN_SEEDS,
+                fanMax, fanMax * 0.5f, fanAspect);
+            while (_fans.Count < _crowdLayout.Count)
+            {
+                _fans.Add(new CareerCrowdFan(_crowdArea));
+            }
+
+            for (var i = 0; i < _fans.Count; i++)
+            {
+                _fans[i].Rect.gameObject.SetActive(i < _crowdLayout.Count);
+            }
+
+            // Each band has its own crowd, the same every time.
+            var bandSeed = _shownBand?.GetHashCode() ?? 0;
             for (var i = 0; i < _crowdLayout.Count; i++)
             {
                 var fan = _crowdLayout[i];
-                var image = _fans[i];
-                image.sprite = _art.Fans is { Length: > 0 } ? _art.Fans[fan.Variant % _art.Fans.Length] : null;
-                image.enabled = image.sprite != null;
-                image.color = Color.Lerp(Color.white, BackRowTint, fan.Depth);
-                var rect = image.rectTransform;
+                _fans[i].Dress(_art.Fans, fan.Variant ^ bandSeed, fan.Depth);
+                var rect = _fans[i].Rect;
                 rect.anchorMin = rect.anchorMax = Vector2.zero;
                 rect.pivot = new Vector2(0.5f, 0f);
-                rect.sizeDelta = new Vector2(fan.Size * FAN_ASPECT, fan.Size);
+                rect.sizeDelta = new Vector2(fan.Size * fanAspect, fan.Size);
                 rect.localRotation = Quaternion.Euler(0, 0, fan.Rotation);
             }
 
             // The fan count sits on the crowd, near the bottom, over a dark plate so it stays readable.
-            Place(_fanCount.rectTransform, centerX, height - 4.2f * unit, width * 0.9f, 5f * unit);
+            Place(_fanCount.rectTransform, centerX, height - 2.8f * unit, width * 0.9f, 4.4f * unit);
             _fanCount.fontSize = 3.6f * unit;
             // Wide enough for the band's whole count ("1,000,000,000 FANS").
             var fanText = Localize.KeyFormat("Menu.Career.Home.Fans", _totalFans.ToString("N0"));
             var plateWidth = Mathf.Min(width * 0.95f,
                 Mathf.Max(width * 0.42f, _fanCount.GetPreferredValues(fanText).x + 4f * unit));
-            Place(_fanPlate, centerX, height - 4.2f * unit, plateWidth, 5.6f * unit);
+            Place(_fanPlate, centerX, height - 2.8f * unit, plateWidth, 4.8f * unit);
 
             // What is left between the stars and the crowd's front rows.
             var extrasHeight = Mathf.Max(0f, height - y - crowdHeight * 0.55f);
@@ -568,9 +580,9 @@ namespace YARG.Menu.Career
                 var rise = EaseOut(Mathf.Clamp01((elapsed - delay) / 0.5f));
                 var phase = i * 1.618f;
                 var bounce = Mathf.Abs(Mathf.Sin(Time.unscaledTime * (2.6f + (i % 5) * 0.35f) + phase)) * fan.Size * 0.045f;
-                _fans[i].rectTransform.localScale = Vector3.one;
+                _fans[i].Rect.localScale = Vector3.one;
                 var y = fan.Y - fan.Size * FAN_SINK;
-                _fans[i].rectTransform.anchoredPosition =
+                _fans[i].Rect.anchoredPosition =
                     new Vector2(fan.X, y - (1f - rise) * (fan.Y + fan.Size * 1.2f) + bounce * rise);
             }
         }
@@ -619,7 +631,7 @@ namespace YARG.Menu.Career
 
                 var phase = i * 1.618f;
                 var bounce = Mathf.Abs(Mathf.Sin(Time.unscaledTime * (2.6f + (i % 5) * 0.35f) + phase)) * fan.Size * 0.045f;
-                var rect = _fans[i].rectTransform;
+                var rect = _fans[i].Rect;
                 rect.localScale = new Vector3(scale, scale, 1f);
                 rect.anchoredPosition = new Vector2(fan.X, fan.Y - fan.Size * FAN_SINK + bounce);
             }
