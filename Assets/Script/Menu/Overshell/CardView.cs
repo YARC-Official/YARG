@@ -54,6 +54,7 @@ namespace YARG.Menu.Overshell
         private const float ROW_HEIGHT = 52f;
         private const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
         private const string DIVIDER_NAME = "Divider";
+        private const float FOCUSED_BORDER_BRIGHTNESS = 0.75f;
         private const float UNFOCUSED_BORDER_BRIGHTNESS = 0.5f;
         private const float AVATAR_WIDTH_SHARE = 0.25f;
         private const float AVATAR_MARGIN = 6f;
@@ -77,8 +78,6 @@ namespace YARG.Menu.Overshell
         private RectTransform _card;
         [SerializeField]
         private VerticalLayoutGroup _cardLayout;
-        [SerializeField]
-        private Image _border;
 
         [Header("Heading")]
         [SerializeField]
@@ -134,8 +133,8 @@ namespace YARG.Menu.Overshell
         private readonly List<Texture2D> _avatarTextures = new();
 
         private PlayerCardHeader _playerHeader;
+        private CardActivity _activity;
         private Color _headingColor;
-        private Color _borderColor;
         private int _expandedBottomPadding;
 
         private CardRow _defaultRow;
@@ -161,9 +160,9 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
+            _activity = GetComponent<CardActivity>();
             _playerHeader = new PlayerCardHeader(_heading, _icon);
             _headingColor = _heading.color;
-            _borderColor = _border.color;
             _expandedBottomPadding = _cardLayout.padding.bottom;
 
             _scroll.onValueChanged.AddListener(_ => UpdateScrollFade());
@@ -265,7 +264,7 @@ namespace YARG.Menu.Overshell
 
         public CardRow AddButton(string body, Action picked, bool enabled = true,
             CardRowStyle style = CardRowStyle.Normal, float? height = null, bool wrapIfLong = false,
-            string focusKey = null, string header = null)
+            string focusKey = null, string header = null, Color? bodyColor = null)
         {
             var prefab = style switch
             {
@@ -277,6 +276,11 @@ namespace YARG.Menu.Overshell
             };
 
             var row = AddItem(prefab, header, body, picked, enabled, height);
+            if (bodyColor.HasValue)
+            {
+                row.Item.SetBodyColor(bodyColor.Value);
+            }
+
             row.WrapIfLong = wrapIfLong;
             row.FocusKey = focusKey;
             return row;
@@ -397,12 +401,20 @@ namespace YARG.Menu.Overshell
             UpdateScrollFade();
         }
 
-        public void SetFocused(bool focused)
+        public void SetBorder(Color playerColor, bool focused)
         {
-            _border.color = focused
-                ? _borderColor
-                : (_borderColor * UNFOCUSED_BORDER_BRIGHTNESS).WithAlpha(_borderColor.a);
+            float brightness = focused ? FOCUSED_BORDER_BRIGHTNESS : UNFOCUSED_BORDER_BRIGHTNESS;
+            var restColor = (playerColor * brightness).WithAlpha(playerColor.a);
+            _activity.SetBorderColors(
+                litColor: playerColor,
+                restColor: restColor);
         }
+
+        public void Pulse() => _activity.Pulse();
+
+        public void SetControlHeld(bool isHeld) => _activity.SetControlHeld(isHeld: isHeld);
+
+        public void SetMicLevel(float level) => _activity.SetMicLevel(level);
 
         public void AnimateFromTopEdge(float topEdge)
         {
@@ -655,7 +667,9 @@ namespace YARG.Menu.Overshell
             }
 
             _heading.text = text;
-            _heading.color = profile != null && isReady ? READY_COLOR : _headingColor;
+            bool isReadyProfile = profile != null && isReady;
+            var headingColor = isReadyProfile ? READY_COLOR : _headingColor;
+            _activity.SetNameColor(headingColor);
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
             _showHeaderImage = profile != null && (_icon.sprite != null || _headerAvatarSprite != null);
             FitHeader();

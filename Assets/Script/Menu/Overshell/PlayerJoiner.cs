@@ -5,6 +5,7 @@ using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Helpers;
 using YARG.Input.Bindings;
+using YARG.Input.Serialization;
 using YARG.Player;
 
 namespace YARG.Menu.Overshell
@@ -59,33 +60,52 @@ namespace YARG.Menu.Overshell
             return StartJoin(created, new PendingJoin(device: null, createdProfile: created));
         }
 
-        public bool TryRejoinWithNewProfile(CardModel card, InputDevice device)
+        public bool TryRejoinWithNewProfile(CardModel card, InputDevice live)
         {
-            var created = CreateNewProfile(device);
-            var join = new PendingJoin(device: device, createdProfile: created);
-            var player = AttachPlayer(created, join);
-            if (player == null)
+            var joinDevice = live ?? card.Join.Device;
+            var created = CreateNewProfile(joinDevice);
+
+            return TryAttachAndBeginJoin(
+                card: card,
+                profile: created,
+                live: live,
+                joinDevice: joinDevice,
+                createdProfile: created);
+        }
+
+        public InputDevice LiveDevice(CardModel card)
+        {
+            var device = card.Join.Device;
+            if (device == null)
             {
-                return false;
+                return null;
             }
 
-            card.BeginJoin(player, join);
-            return true;
+            var serialized = device.Serialize();
+            foreach (var controller in card.Player.DeviceInfo.Controllers)
+            {
+                if (serialized.MatchesDevice(controller))
+                {
+                    return controller;
+                }
+            }
+
+            return null;
         }
 
         public bool TrySwapProfile(CardModel card, YargProfile profile)
         {
-            var join = new PendingJoin(device: card.Join.Device, createdProfile: null);
+            var live = LiveDevice(card);
+            var joinDevice = live ?? card.Join.Device;
+
             CancelJoin(card);
 
-            var player = AttachPlayer(profile, join);
-            if (player == null)
-            {
-                return false;
-            }
-
-            card.BeginJoin(player, join);
-            return true;
+            return TryAttachAndBeginJoin(
+                card: card,
+                profile: profile,
+                live: live,
+                joinDevice: joinDevice,
+                createdProfile: null);
         }
 
         public void CancelJoin(CardModel card)
@@ -108,6 +128,24 @@ namespace YARG.Menu.Overshell
             {
                 IsSuppressingPlayerEvents = false;
             }
+        }
+
+        private bool TryAttachAndBeginJoin(CardModel card, YargProfile profile, InputDevice live, InputDevice joinDevice, YargProfile createdProfile)
+        {
+            var join = new PendingJoin(device: live, createdProfile: createdProfile);
+            var player = AttachPlayer(profile, join);
+            if (player == null)
+            {
+                return false;
+            }
+
+            if (live == null)
+            {
+                player.DeviceInfo.RememberDropped(joinDevice);
+            }
+
+            card.BeginJoin(player, new PendingJoin(device: joinDevice, createdProfile: createdProfile));
+            return true;
         }
 
         private CardModel StartJoin(YargProfile profile, PendingJoin join)

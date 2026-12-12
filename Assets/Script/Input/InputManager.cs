@@ -313,7 +313,8 @@ namespace YARG.Input
                     }
                 }
 
-                if (buttonPressed)
+                bool canJoin = buttonPressed && !IgnoredDevices.IsIgnored(device);
+                if (canJoin)
                 {
                     eventPtr.handled = _unclaimedDeviceHandlers.Count > 0
                         ? _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device)

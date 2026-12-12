@@ -395,16 +395,21 @@
                 "JoinPrompt": "Press to Join",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
+                "BotsAvailable": "{0} available",
+                "Highway": "Highway",
+                "NoteSpeedSummary": "{0} speed",
+                "HighwaySummary": "{0}, {1}",
+                "IgnoreDevice": "Ignore This Device",
+                "DeviceIgnored": "Device ignored. You can see and restore ignored devices in Settings",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
                 "Microphones": "Microphones",
                 "MicrophoneCount": "{0} connected",
                 "NoMicrophones": "No microphones",
                 "MissingMicrophone": "Missing",
-                "TapMicrophone": "Tap on mics to add them",
-                "ListeningForTaps": "Listening for taps...",
+                "TapMicrophone": "Tap the top of your mic to add it",
                 "OtherPlayerAddingMicrophones": "Another player is adding mics",
-                "SelectMicrophone": "Select a mic to remove it",
+                "ConfirmRemoveMicrophone": "Remove {0}?",
                 "NoMicrophonesConnected": "No microphones connected",
                 "NoController": "No controller assigned",
                 "NoBindingsForMode": "No bindings for {0}",
@@ -998,6 +1003,16 @@
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",
             "Overview": "Overview",
+            "BorderColors": {
+                "Blue": "Blue",
+                "Orange": "Orange",
+                "Magenta": "Magenta",
+                "Lime": "Lime",
+                "Violet": "Violet",
+                "Yellow": "Yellow",
+                "Red": "Red",
+                "Mint": "Mint"
+            },
             "ImportBindingSet": "Import Binding Set",
             "ExportBindingSet": "Export",
             "Bots": "Bots",
@@ -1237,6 +1252,10 @@
                         "MenuControl": {
                             "Title": "Menu Control",
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
+                        },
+                        "BorderColor": {
+                            "Title": "Color",
+                            "Text": "The color of this profile's card in the overshell."
                         },
                         "OvershellControl": {
                             "Title": "Overshell Control",
@@ -2172,6 +2191,7 @@
             "Debug": "Debug and Developer",
             "FileManagement": "File Management",
             "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices",
             "Experimental": "Experimental"
         },
         "Header": {
@@ -2216,7 +2236,11 @@
             "CareerInformation": "Tour Information",
             "CareerSetlist": "Shows",
             "NoTiers": "  (No shows created. Click '+ Add Show' above)",
-            "ToastHistory": "Toast History"
+            "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices"
+        },
+        "Text": {
+            "NoIgnoredDevices": "No controllers are ignored. To ignore one, pick \"Ignore This Device\" on its Overshell."
         },
         "Button": {
             "CopyCurrentSongJsonFilePath": "Copy Current Song Json File Path",
@@ -3175,6 +3199,10 @@
             "CareerContainer": "Tour Presets"
         },
         "PresetSetting": {
+            "IgnoredDevice": {
+                "Name": "Ignored Device",
+                "Description": "This controller can't join the Overshell or connect a profile. Untick it to let it join again."
+            },
             "CareerEditor": {
                 "AddTier": "Add Show",
                 "AddSong": "Add Song",

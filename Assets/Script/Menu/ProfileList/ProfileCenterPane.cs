@@ -81,6 +81,10 @@ namespace YARG.Menu.ProfileList
         private TMP_Dropdown _highwayPresetDropdown;
         [SerializeField]
         private TMP_Dropdown _rockMeterPresetDropdown;
+        [SerializeField]
+        private TMP_Dropdown _borderColorDropdown;
+        [SerializeField]
+        private Sprite _borderColorSwatch;
 
         [Space]
         [SerializeField]
@@ -189,6 +193,15 @@ namespace YARG.Menu.ProfileList
                 _openLaneDisplayTypesByIndex.Add(openLaneDisplayType);
                 _openLaneDisplayTypeDropdown.options.Add(new(openLaneDisplayType.ToLocalizedName()));
             }
+
+            _borderColorDropdown.options.Clear();
+            for (int choice = 0; choice < ProfileBorderColors.ChoiceCount; choice++)
+            {
+                _borderColorDropdown.options.Add(new(
+                    text: ProfileBorderColors.GetLabel(choice),
+                    image: _borderColorSwatch,
+                    color: ProfileBorderColors.GetColor(choice)));
+            }
         }
 
         private void RemoveUnusedDropdownOptions(YargProfile profile)
@@ -253,6 +266,7 @@ namespace YARG.Menu.ProfileList
                 _starPowerActivationTypesByIndex.IndexOf(profile.StarPowerActivationType));
             _rockMeterPresetDropdown.SetValueWithoutNotify(
                 _rockmeterPresetsByIndex.IndexOf(profile.RockMeterPreset));
+            _borderColorDropdown.SetValueWithoutNotify(ProfileBorderColors.GetChoice(profile.Id));
 
 
             // Not all game modes support all engine presets.
@@ -600,6 +614,13 @@ namespace YARG.Menu.ProfileList
         public void ChangeColorProfile()
         {
             Profile.ColorProfile = _colorProfilesByIndex[_colorProfileDropdown.value];
+        }
+
+        public void ChangeBorderColor()
+        {
+            ProfileBorderColors.SetChoice(
+                profileId: Profile.Id,
+                choice: _borderColorDropdown.value);
         }
 
         public void ChangeCameraPreset()
