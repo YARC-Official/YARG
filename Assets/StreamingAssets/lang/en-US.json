@@ -479,15 +479,15 @@
         "Retail": {
             "ShowAll": "Show All Songs",
             "ShowUnlocked": "Show Unlocked Songs",
-            "Closer": "Finale",
-            "CloserLocked": "Get {0} stars on every song of the show to pick its finale",
-            "CloserPick": "Pick a Finale",
-            "CloserPlayed": "Finale: {0}",
-            "CloserPlayedDetail": "{0}  ·  Unlocked for Quickplay",
+            "Finale": "Finale",
+            "FinaleLocked": "Get {0} stars on every song of the show to pick its finale",
+            "FinalePick": "Pick a Finale",
+            "FinalePlayed": "Finale: {0}",
+            "FinalePlayedDetail": "{0}  ·  Unlocked for Quickplay",
             "Substitute": "Play Another Song Instead",
             "SubstituteTitle": "Instead of {0}",
-            "ScoreCloser": "Finale played. The song is unlocked for Quickplay.",
-            "ScoreCloserPlain": "Finale played."
+            "ScoreFinale": "Finale played. The song is unlocked for Quickplay.",
+            "ScoreFinalePlain": "Finale played."
         },
         "Career": {
             "StarProgress": "{0} / {1}",
@@ -497,21 +497,21 @@
             "SongMissing": "Not Found In Library",
             "SongArtistAlbum": "{0} - {1}",
             "HeaderPlayers": "Players: {0}",
-            "HeaderTier": "Current show: {0}",
+            "HeaderShow": "Current show: {0}",
             "NoPlayers": "No eligible players",
             "UnlockTitle": "Show Unlocked",
             "UnlockMessage": "New show available: {0}",
-            "UnknownTier": "Unknown show",
-            "BonusTier": "Bonus: {0}",
+            "UnknownShow": "Unknown show",
+            "BonusShow": "Bonus: {0}",
             "TitleBands": "Career - Band Selection",
             "TitleNamed": "Career - {0}",
-            "ChangeGig": "Change Show",
-            "NextGig": "Next Show",
-            "ToggleGig": "Expand / Collapse",
+            "ChangeShow": "Change Show",
+            "NextShow": "Next Show",
+            "ToggleShow": "Expand / Collapse",
             "NoNextSong": "Every song in this show already has stars",
             "UnlockFans": "Needs {0} more fans",
             "HeaderFans": "{0} fans",
-            "TierFans": "{0}  ·  {1} fans",
+            "ShowFans": "{0}  ·  {1} fans",
             "Venue": "{0}, {1}",
             "FansGained": "+{0} fans",
             "FansNoGain": "No new fans: only your best result counts",
@@ -597,31 +597,31 @@
                 "Totals": "Tours played: {0}  ·  Shows played: {1}  ·  Total stars: {2}  ·  Contracts met: {3} of {4}",
                 "MemberRecords": "Member records",
                 "Member": "<b>{0}</b>: {1}",
-                "MemberNoGigs": "no shows yet",
-                "MemberGigs": "{0} shows",
+                "MemberNoShows": "no shows yet",
+                "MemberShows": "{0} shows",
                 "MemberInstrument": "{0} ({1})",
                 "MemberAccuracy": "{0}% average accuracy",
                 "MemberFullCombos": "{0} full combos",
                 "UnknownPlayer": "Unknown player",
-                "NoGigs": "No shows yet. Play a tour song as this band and it shows up here.",
+                "NoShows": "No shows yet. Play a tour song as this band and it shows up here.",
                 "HistoryButton": "Show History",
                 "SheetButton": "Band Sheet",
                 "HistoryTitle": "Show history: {0}",
                 "HistoryNote": "Every play is listed, newest first. For fans, only each song's best result counts (marked \"counts\").",
                 "UnknownSong": "Unknown song",
-                "GigSong": "<b>{0}</b> by {1}",
-                "GigTier": "{0} ({1})",
-                "GigStars": "{0} stars",
-                "GigGold": "gold stars",
-                "GigFans": "{0} fans",
-                "GigFansCounts": "{0} fans, counts",
-                "GigContractMet": "Contract met",
-                "GigContractMissed": "Contract missed"
+                "ShowSong": "<b>{0}</b> by {1}",
+                "ShowVenue": "{0} ({1})",
+                "ShowStars": "{0} stars",
+                "ShowGold": "gold stars",
+                "ShowFans": "{0} fans",
+                "ShowFansCounts": "{0} fans, counts",
+                "ShowContractMet": "Contract met",
+                "ShowContractMissed": "Contract missed"
             },
             "Show": {
                 "Play": "Play the full set",
                 "PlayDetail": "Set of {0}, played one after another",
-                "Tier": "Full set",
+                "FullSet": "Full set",
                 "Failed": "Cannot start the set: none of its songs are in your library.",
                 "Pick": "Pick {0} of {1}",
                 "Any": "Play any {0} of {1}",
@@ -2230,9 +2230,9 @@
             "CrowdFX": "Crowd FX",
             "OutputConfiguration": "Output Configuration",
             "Accessibility": "Accessibility",
-            "CareerInformation": "Tour Information",
-            "CareerSetlist": "Shows",
-            "NoTiers": "  (No shows created. Click '+ Add Show' above)",
+            "TourInformation": "Tour Information",
+            "TourShows": "Shows",
+            "NoShows": "  (No shows created. Click '+ Add Show' above)",
             "ToastHistory": "Toast History",
             "IgnoredDevices": "Ignored Devices"
         },
@@ -3193,19 +3193,19 @@
             "EnginePresetContainer": "Engine Presets",
             "HighwayPresetContainer": "Highway Presets",
 			"RockMeterPresetContainer" : "Rock Meter Presets",
-            "CareerContainer": "Tour Presets"
+            "TourPresetContainer": "Tour Presets"
         },
         "PresetSetting": {
             "IgnoredDevice": {
                 "Name": "Ignored Device",
                 "Description": "This controller can't join the Overshell or connect a profile. Untick it to let it join again."
             },
-            "CareerEditor": {
-                "AddTier": "Add Show",
+            "TourEditor": {
+                "AddShow": "Add Show",
                 "AddSong": "Add Song",
                 "Clear": "Clear",
-                "TierTitle": "Show {0}: {1}",
-                "TierDetails": " [{0}{1} {2} | {3} | {4}]",
+                "ShowTitle": "Show {0}: {1}",
+                "ShowDetails": " [{0}{1} {2} | {3} | {4}]",
                 "BonusSummary": "Bonus | ",
                 "SongSummary": "      {0}. {1} - {2} [{3}]",
                 "EmptySongSummary": "      {0}. ... [{1}]",
@@ -3223,8 +3223,8 @@
                     "NegativeBonus": "Contract fan bonus {0}% is negative (counts as 0)",
                     "NegativeMultiplier": "Fan multiplier {0} is negative (no fans)",
                     "DuplicateSongId": "Shares its Id with an earlier song (shared progress)",
-                    "DuplicateTierId": "Shares its Id with an earlier show",
-                    "CareerPlaylist": "Session length Tour Setlist is not supported yet: its songs are played one by one",
+                    "DuplicateShowId": "Shares its Id with an earlier show",
+                    "TourSetlist": "Session length Tour Setlist is not supported yet: its songs are played one by one",
                     "SongSpeed": "Minimum song speed {0}% is outside 100 to 5000% (below 100% no score is saved)",
                     "SetlistSize": "Setlist size {0} is outside 1 to {1} (the songs of the set)",
                     "EncoreNeverPlayed": "Encore that can never be played: the show needs session length Show Setlist and an encore star bar from 0 to 5",
@@ -3244,7 +3244,7 @@
                     "UnlockCriteria": "Unlock Criteria",
                     "UnlockThreshold": "Unlock Threshold",
                     "UnlockText": "Unlock Text",
-                    "IsBonusTier": "Is Bonus Show",
+                    "IsBonusShow": "Is Bonus Show",
                     "SessionLength": "Session Length",
                     "VenueSize": "Venue Size",
                     "VenueHint": "Venue Hint",
@@ -3293,8 +3293,8 @@
                     },
                     "CareerCompletionMode": {
                         "SingleSong": "Individual Songs",
-                        "FullTierPlaylist": "Show Setlist",
-                        "FullCareerPlaylist": "Tour Setlist"
+                        "ShowSetlist": "Show Setlist",
+                        "TourSetlist": "Tour Setlist"
                     },
                     "VenueSize": {
                         "NotSpecified": "Not Specified",
@@ -3409,7 +3409,7 @@
                     "Description": "The orthographic view size (half the vertical view height in world units). Only used when Orthographic Camera is enabled."
                 }
             },
-            "CareerPreset": {
+            "TourPreset": {
                 "Description": {
                     "Name": "Description",
                     "Description": "The long text description of the tour."

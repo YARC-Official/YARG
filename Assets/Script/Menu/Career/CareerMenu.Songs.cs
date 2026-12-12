@@ -14,7 +14,7 @@ using YARG.Settings;
 namespace YARG.Menu.Career
 {
     // Song rows that behave like the music library's: the band's best result (who played what, how
-    // well), a preview of the highlighted song, and Confirm on a gig playing its next song.
+    // well), a preview of the highlighted song, and Confirm on a show playing its next song.
     public partial class CareerMenu
     {
         private const double PREVIEW_SCROLL_DELAY = 0.6;
@@ -90,13 +90,13 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Confirm: on a gig's header, play its next song; on any other row, what clicking it does.
+        /// Confirm: on a show's header, play its next song; on any other row, what clicking it does.
         /// </summary>
         private void Confirm()
         {
-            if (CurrentSelection is TierViewType { IsClickable: true } header)
+            if (CurrentSelection is TourShowViewType { IsClickable: true } header)
             {
-                PlayNextSong(header.Tier);
+                PlayNextSong(header.Show);
                 return;
             }
 
@@ -104,40 +104,40 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Plays the gig's first song the save has no stars on. A gig played as a show starts the show.
-        /// When every song has stars there is nothing "next", so the gig is opened to pick from.
+        /// Plays the show's first song the save has no stars on. A show played as a full set starts the show.
+        /// When every song has stars there is nothing "next", so the show is opened to pick from.
         /// </summary>
-        private void PlayNextSong(CareerTier tier)
+        private void PlayNextSong(TourShow show)
         {
-            if (_career is null)
+            if (_tour is null)
             {
                 return;
             }
 
-            var tierIndex = _career.Tiers.ToList().IndexOf(tier);
-            if (tierIndex < 0)
+            var showIndex = _tour.Shows.ToList().IndexOf(show);
+            if (showIndex < 0)
             {
                 return;
             }
 
-            if (CareerSetlists.IsShow(tier))
+            if (CareerSetlists.IsFullSet(show))
             {
-                StartShow(tierIndex);
+                StartFullSet(showIndex);
                 return;
             }
 
-            var results = _evaluation?.Tiers[tierIndex].Songs;
-            for (var songIndex = 0; songIndex < (tier.Songs?.Length ?? 0); songIndex++)
+            var results = _evaluation?.ShowResults[showIndex].Songs;
+            for (var songIndex = 0; songIndex < (show.Songs?.Length ?? 0); songIndex++)
             {
-                var song = tier.Songs[songIndex];
+                var song = show.Songs[songIndex];
                 var result = results is not null && songIndex < results.Count ? results[songIndex] : null;
                 if (song.IsEncore || song.SongEntry is null || result is { Completed: true, BestStars: > 0 })
                 {
                     continue;
                 }
 
-                new SongViewType(song, _career.Id, tier.Id, tierIndex, songIndex, tier.VenueHint,
-                    songIndex == tier.Songs.Length - 1, result, OnSongPlayed).ViewClick();
+                new SongViewType(song, _tour.Id, show.Id, showIndex, songIndex, show.VenueHint,
+                    songIndex == show.Songs.Length - 1, result, OnSongPlayed).ViewClick();
                 return;
             }
 
@@ -145,22 +145,22 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Orange: expand or collapse the gig the selection is on (its header or any of its rows).
+        /// Orange: expand or collapse the show the selection is on (its header or any of its rows).
         /// </summary>
-        private void ToggleSelectedTier()
+        private void ToggleSelectedShow()
         {
-            var tierId = CurrentSelection switch
+            var showId = CurrentSelection switch
             {
-                TierViewType { IsClickable: true } header => header.Tier.Id,
-                SongViewType song => song.TierId,
-                ShowViewType show => show.TierId,
+                TourShowViewType { IsClickable: true } header => header.Show.Id,
+                SongViewType song => song.ShowId,
+                TourShowPlayViewType playRow => playRow.ShowId,
                 _ => (Guid?) null,
             };
 
-            var tier = _career?.Tiers.FirstOrDefault(t => t.Id == tierId);
-            if (tier is not null)
+            var show = _tour?.Shows.FirstOrDefault(t => t.Id == showId);
+            if (show is not null)
             {
-                ToggleTier(tier);
+                ToggleShow(show);
             }
         }
 
@@ -208,7 +208,7 @@ namespace YARG.Menu.Career
 
         private void OnDestroy()
         {
-            ClearGigPictures();
+            ClearShowPictures();
             _previewPlayer.Dispose();
         }
     }

@@ -8,47 +8,47 @@ using YARG.Song;
 namespace YARG.Settings.Metadata
 {
     /// <summary>
-    /// Career editor fields for a gig's theme (see CareerGigTheme) and its user picks. Lists are typed
+    /// Career editor fields for a show's theme (see TourShowTheme) and its user picks. Lists are typed
     /// comma separated; the theme's own songs as "Artist - Title" separated by semicolons, looked up
     /// in the library when entered. Clearing every part removes the theme.
     /// </summary>
-    public partial class CareerPresetSubTab
+    public partial class TourPresetSubTab
     {
-        private IEnumerable<CareerPresetPreviewBuilder.Field> TierThemeFields(CareerTier tier, bool editable)
+        private IEnumerable<TourPresetPreviewBuilder.Field> ShowThemeFields(TourShow show, bool editable)
         {
             // 0 = no limit.
-            yield return new CareerPresetPreviewBuilder.Field(FieldText("ThemeYearMin"),
-                new IntSetting(tier.Theme?.YearMin ?? 0, min: 0, max: 2100, onChange: value =>
+            yield return new TourPresetPreviewBuilder.Field(FieldText("ThemeYearMin"),
+                new IntSetting(show.Theme?.YearMin ?? 0, min: 0, max: 2100, onChange: value =>
                 {
-                    EditTheme(tier, theme => theme.YearMin = value <= 0 ? null : value);
+                    EditTheme(show, theme => theme.YearMin = value <= 0 ? null : value);
                 }), editable);
 
-            yield return new CareerPresetPreviewBuilder.Field(FieldText("ThemeYearMax"),
-                new IntSetting(tier.Theme?.YearMax ?? 0, min: 0, max: 2100, onChange: value =>
+            yield return new TourPresetPreviewBuilder.Field(FieldText("ThemeYearMax"),
+                new IntSetting(show.Theme?.YearMax ?? 0, min: 0, max: 2100, onChange: value =>
                 {
-                    EditTheme(tier, theme => theme.YearMax = value <= 0 ? null : value);
+                    EditTheme(show, theme => theme.YearMax = value <= 0 ? null : value);
                 }), editable);
 
-            yield return new CareerPresetPreviewBuilder.Field(FieldText("ThemeGenres"),
-                new StringSetting(JoinList(tier.Theme?.Genres), value =>
+            yield return new TourPresetPreviewBuilder.Field(FieldText("ThemeGenres"),
+                new StringSetting(JoinList(show.Theme?.Genres), value =>
                 {
-                    EditTheme(tier, theme => theme.Genres = SplitList(value, ','));
+                    EditTheme(show, theme => theme.Genres = SplitList(value, ','));
                 }), editable);
 
-            yield return new CareerPresetPreviewBuilder.Field(FieldText("ThemeArtists"),
-                new StringSetting(JoinList(tier.Theme?.Artists), value =>
+            yield return new TourPresetPreviewBuilder.Field(FieldText("ThemeArtists"),
+                new StringSetting(JoinList(show.Theme?.Artists), value =>
                 {
-                    EditTheme(tier, theme => theme.Artists = SplitList(value, ','));
+                    EditTheme(show, theme => theme.Artists = SplitList(value, ','));
                 }), editable);
 
-            yield return new CareerPresetPreviewBuilder.Field(FieldText("ThemeSources"),
-                new StringSetting(JoinList(tier.Theme?.Sources), value =>
+            yield return new TourPresetPreviewBuilder.Field(FieldText("ThemeSources"),
+                new StringSetting(JoinList(show.Theme?.Sources), value =>
                 {
-                    EditTheme(tier, theme => theme.Sources = SplitList(value, ','));
+                    EditTheme(show, theme => theme.Sources = SplitList(value, ','));
                 }), editable);
 
-            yield return new CareerPresetPreviewBuilder.Field(FieldText("ThemeSongs"),
-                new StringSetting(FormatThemeSongs(tier.Theme?.Songs), value =>
+            yield return new TourPresetPreviewBuilder.Field(FieldText("ThemeSongs"),
+                new StringSetting(FormatThemeSongs(show.Theme?.Songs), value =>
                 {
                     var songs = ParseThemeSongs(value);
                     if (songs is null)
@@ -57,24 +57,24 @@ namespace YARG.Settings.Metadata
                         return;
                     }
 
-                    EditTheme(tier, theme => theme.Songs = songs.Length == 0 ? null : songs);
+                    EditTheme(show, theme => theme.Songs = songs.Length == 0 ? null : songs);
                 }), editable);
 
             // 0 = none.
-            yield return new CareerPresetPreviewBuilder.Field(FieldText("UserPicks"),
-                new IntSetting(tier.UserPicks ?? 0, min: 0, max: CareerTier.MAX_USER_PICKS, onChange: value =>
+            yield return new TourPresetPreviewBuilder.Field(FieldText("UserPicks"),
+                new IntSetting(show.UserPicks ?? 0, min: 0, max: TourShow.MAX_USER_PICKS, onChange: value =>
                 {
-                    tier.UserPicks = value <= 0 ? null : value;
-                    tier.RefreshUserPicks();
+                    show.UserPicks = value <= 0 ? null : value;
+                    show.RefreshUserPicks();
                     Save();
                 }), editable);
         }
 
-        private void EditTheme(CareerTier tier, Action<CareerGigTheme> edit)
+        private void EditTheme(TourShow show, Action<TourShowTheme> edit)
         {
-            var theme = tier.Theme ?? new CareerGigTheme();
+            var theme = show.Theme ?? new TourShowTheme();
             edit(theme);
-            tier.Theme = theme.IsEmpty ? null : theme;
+            show.Theme = theme.IsEmpty ? null : theme;
             Save();
         }
 

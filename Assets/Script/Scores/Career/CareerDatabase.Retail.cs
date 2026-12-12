@@ -4,7 +4,7 @@ using System.Linq;
 namespace YARG.Scores
 {
     // Retail mode (see YARG.Career.RetailMode): which songs career play has unlocked for quickplay,
-    // and the closers of gigs.
+    // and the finales of shows.
     public partial class CareerDatabase
     {
         private class ChecksumRow
@@ -14,7 +14,7 @@ namespace YARG.Scores
 
         /// <summary>
         /// The checksum of every song ever completed in a career, by anyone, in any save (reset ones
-        /// too): songs of the setlists, songs played in place of a bonus gig's song, and closers.
+        /// too): songs of the setlists, songs played in place of a bonus show's song, and finales.
         /// </summary>
         public List<byte[]> GetCareerSongChecksums()
         {
@@ -28,41 +28,41 @@ namespace YARG.Scores
         }
 
         /// <summary>
-        /// The closer of the gig in this save, or null if none has been played yet.
+        /// The finale of the show in this save, or null if none has been played yet.
         /// </summary>
-        public CareerCloser GetCloser(int careerSaveId, System.Guid tierId)
+        public CareerFinale GetFinale(int careerSaveId, System.Guid showId)
         {
-            return _db.FindWithQuery<CareerCloser>(
+            return _db.FindWithQuery<CareerFinale>(
                 "SELECT * FROM CareerClosers WHERE CareerSaveId = ? AND TierId = ? ORDER BY Id LIMIT 1",
-                careerSaveId, tierId);
+                careerSaveId, showId);
         }
 
-        public List<CareerCloser> GetClosers(int careerSaveId)
+        public List<CareerFinale> GetFinales(int careerSaveId)
         {
-            return _db.Query<CareerCloser>("SELECT * FROM CareerClosers WHERE CareerSaveId = ? ORDER BY Id", careerSaveId);
+            return _db.Query<CareerFinale>("SELECT * FROM CareerClosers WHERE CareerSaveId = ? ORDER BY Id", careerSaveId);
         }
 
         /// <summary>
-        /// Records the gig's closer. A gig has one: a later play of another song does not replace it
+        /// Records the show's finale. A show has one: a later play of another song does not replace it
         /// (a replay of the same song updates its result if better). Returns the row that stands.
         /// </summary>
-        public CareerCloser CommitCloser(CareerCloser closer)
+        public CareerFinale CommitFinale(CareerFinale finale)
         {
-            var existing = GetCloser(closer.CareerSaveId, closer.TierId);
+            var existing = GetFinale(finale.CareerSaveId, finale.ShowId);
             if (existing is null)
             {
-                _db.Insert(closer);
-                return closer;
+                _db.Insert(finale);
+                return finale;
             }
 
-            if (existing.SongChecksum is not null && closer.SongChecksum is not null &&
-                existing.SongChecksum.SequenceEqual(closer.SongChecksum) &&
-                (closer.IsGold && !existing.IsGold || closer.BandStars > existing.BandStars))
+            if (existing.SongChecksum is not null && finale.SongChecksum is not null &&
+                existing.SongChecksum.SequenceEqual(finale.SongChecksum) &&
+                (finale.IsGold && !existing.IsGold || finale.BandStars > existing.BandStars))
             {
-                existing.BandStars = closer.BandStars;
-                existing.IsGold = closer.IsGold;
-                existing.GameRecordId = closer.GameRecordId;
-                existing.PlayedAt = closer.PlayedAt;
+                existing.BandStars = finale.BandStars;
+                existing.IsGold = finale.IsGold;
+                existing.GameRecordId = finale.GameRecordId;
+                existing.PlayedAt = finale.PlayedAt;
                 _db.Update(existing);
             }
 

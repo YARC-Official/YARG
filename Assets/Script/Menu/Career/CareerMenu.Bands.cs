@@ -14,24 +14,24 @@ namespace YARG.Menu.Career
         private string _bandHometown;
 
         /// <summary>
-        /// The tier is a "Hometown show": its city is the active band's hometown (text only).
+        /// The show is a "Hometown show": its city is the active band's hometown (text only).
         /// </summary>
-        private bool IsHometown(CareerTier tier)
+        private bool IsHometown(TourShow show)
         {
             BandHeaderText();
-            return tier is not null &&
-                (IsOpeningGig(tier) || CareerBandSheet.IsHometown(tier.City, _bandHometown));
+            return show is not null &&
+                (IsOpeningShow(show) || CareerBandSheet.IsHometown(show.City, _bandHometown));
         }
 
         /// <summary>
-        /// A setlist's first gig is always played in the band's hometown, when it has one: wherever
-        /// the setlist puts that gig, the band starts out at home.
+        /// A setlist's first show is always played in the band's hometown, when it has one: wherever
+        /// the setlist puts that show, the band starts out at home.
         /// </summary>
-        private bool IsOpeningGig(CareerTier tier)
+        private bool IsOpeningShow(TourShow show)
         {
             BandHeaderText();
-            return !string.IsNullOrWhiteSpace(_bandHometown) && _career is { Tiers: { Count: > 0 } } &&
-                ReferenceEquals(_career.Tiers[0], tier);
+            return !string.IsNullOrWhiteSpace(_bandHometown) && _tour is { Shows: { Count: > 0 } } &&
+                ReferenceEquals(_tour.Shows[0], show);
         }
 
         /// <summary>

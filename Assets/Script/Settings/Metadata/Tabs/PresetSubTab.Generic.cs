@@ -1816,7 +1816,7 @@ namespace YARG.Settings.Metadata
                     CreateField(container, navGroup, typeof(T).Name, windowField.Field.Name, setting);
                 }
             }
-            else if (field.Field.FieldType == typeof(CareerTier))
+            else if (field.Field.FieldType == typeof(TourShow))
             {
 
             }

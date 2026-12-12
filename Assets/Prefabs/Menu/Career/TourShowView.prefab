@@ -510,7 +510,7 @@ GameObject:
   - component: {fileID: 6328737717469336903}
   - component: {fileID: 1959096559326165098}
   m_Layer: 0
-  m_Name: TierView
+  m_Name: TourShowView
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -548,7 +548,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7e7490a636e544c6948fdbc8c114ce36, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Career.TierView
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Career.TourShowView
   _canvasGroup: {fileID: 6328737717469336903}
   NormalBackground: {fileID: 9078626279178637900}
   SelectedBackground: {fileID: 2591087524475431675}

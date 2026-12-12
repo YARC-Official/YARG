@@ -5,15 +5,15 @@ using Newtonsoft.Json;
 namespace YARG.Career
 {
     /// <summary>
-    /// A gig's theme: which songs of the library fit it. Every part is optional. A song fits when it is
+    /// A show's theme: which songs of the library fit it. Every part is optional. A song fits when it is
     /// one of <see cref="Songs"/>, or when it meets every part that is set: its year is in
     /// <see cref="YearMin"/>..<see cref="YearMax"/>, it is from one of <see cref="Sources"/>, and it is of
     /// one of <see cref="Genres"/> or by one of <see cref="Artists"/> (either one, when both are set), and
     /// its band intensity is in <see cref="BandIntensityMin"/>..<see cref="BandIntensityMax"/>.
-    /// Songs played in a themed gig in place of its own (see RetailMode) and its user picks
-    /// (<see cref="CareerTier.UserPicks"/>) must fit (see <see cref="CareerThemes"/>).
+    /// Songs played in a themed show in place of its own (see RetailMode) and its user picks
+    /// (<see cref="TourShow.UserPicks"/>) must fit (see <see cref="CareerThemes"/>).
     /// </summary>
-    public class CareerGigTheme
+    public class TourShowTheme
     {
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int? YearMin;
@@ -43,11 +43,11 @@ namespace YARG.Career
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int? BandIntensityMax;
 
-        public CareerGigTheme()
+        public TourShowTheme()
         {
         }
 
-        public CareerGigTheme(CareerGigTheme other)
+        public TourShowTheme(TourShowTheme other)
         {
             YearMin = other.YearMin;
             YearMax = other.YearMax;
@@ -71,7 +71,7 @@ namespace YARG.Career
     }
 
     /// <summary>
-    /// Whether a song fits a gig's theme (see <see cref="CareerGigTheme"/>). The rule itself is pure, on
+    /// Whether a song fits a show's theme (see <see cref="TourShowTheme"/>). The rule itself is pure, on
     /// plain song facts, so it is covered by Tests/YARG.Career.Tests.
     /// </summary>
     public static partial class CareerThemes
@@ -91,7 +91,7 @@ namespace YARG.Career
         }
 
         /// <param name="listed">The song is one of the theme's own songs.</param>
-        public static bool Matches(CareerGigTheme theme, SongFacts song, bool listed)
+        public static bool Matches(TourShowTheme theme, SongFacts song, bool listed)
         {
             if (theme is null || theme.IsEmpty || listed)
             {

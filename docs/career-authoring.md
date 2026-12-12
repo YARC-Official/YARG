@@ -1,37 +1,38 @@
-# Custom careers: fans, venues, contracts and shows
+# Custom tours: fans, venues, contracts and shows
 
-This describes the parts of a career file that go beyond tiers of songs: fan-count unlocks, the fan
-table, the venue fields of a tier, gig contracts, and gigs played as shows (setlists, encores, gig
-rules). Everything here is optional. A career that uses none of it works exactly as before.
+This describes the parts of a tour file that go beyond shows of songs: fan-count unlocks, the fan
+table, the venue fields of a show, contracts, and shows played as full sets (setlists, encores, show
+rules). Everything here is optional. A tour that uses none of it works exactly as before.
 
-## Where career files live
+## Where tour files live
 
-Custom careers are JSON files in the `custom/careers` folder of the game's data folder. The game
+Custom tours are JSON files in the `custom/careers` folder of the game's data folder. The game
 renames each file to `<name, up to 20 characters>.<first 8 characters of its Id>.json` when it loads.
-The easiest way to start is to copy a career in **Settings > Presets > Tour Presets** (Copy) and edit
-the copy, in the game or in the file.
+The easiest way to start is to copy a tour in **Settings > Presets > Tour Presets** (Copy) and edit
+the copy, in the game or in the file. Files from older builds name the shows `Tiers` and the setlist
+modes `FullTierPlaylist` / `FullCareerPlaylist`; they still load, and the game writes the new names whenever it saves one.
 
-Every tier and every song needs a stable `Id` (a GUID). Progress is stored against these ids, so do not
-change them after people have played the career, and do not reuse one id for two songs.
+Every show and every song needs a stable `Id` (a GUID). Progress is stored against these ids, so do not
+change them after people have played the tour, and do not reuse one id for two songs.
 
 ## Fan-count unlocks
 
-A tier has an `UnlockType` and an `UnlockCriteria`:
+A show has an `UnlockType` and an `UnlockCriteria`:
 
-| `UnlockType` | The tier opens when ... |
+| `UnlockType` | The show opens when ... |
 |---|---|
-| `StarCount` | the best stars of the songs in the regular (non-bonus) tiers *before it in the list* add up to `UnlockCriteria` |
-| `CompletionCount` | that many songs of the regular tiers before it have been completed |
+| `StarCount` | the best stars of the songs in the regular (non-bonus) shows *before it in the list* add up to `UnlockCriteria` |
+| `CompletionCount` | that many songs of the regular shows before it have been completed |
 | `FanCount` | the save's total fans reach `UnlockCriteria` |
 
-The first tier is always open, whatever its unlock type. A star or completion tier needs at least one
-regular tier before it, otherwise it never opens.
+The first show is always open, whatever its unlock type. A star or completion show needs at least one
+regular show before it, otherwise it never opens.
 
-Fan-count tiers count the save's **total** fans, earned anywhere in the career (bonus tiers included),
-not the tiers before them. So several tiers with the same or nearby thresholds open together and the
-players choose which gig to play. Mixing unlock types in one career works.
+Fan-count shows count the save's **total** fans, earned anywhere in the tour (bonus shows included),
+not the shows before them. So several shows with the same or nearby thresholds open together and the
+players choose which show to play. Mixing unlock types in one tour works.
 
-Every career earns and shows fans (career header, tier rows, song rows, score screen, band sheet),
+Every tour earns and shows fans (career header, show rows, song rows, score screen, band sheet),
 whether or not it has fan-count unlocks.
 
 ## How many fans a song earns
@@ -45,20 +46,20 @@ earlier song again trades the slot back, and its earlier results count again.
 
 ```
 fans = 1,000 x multiplier x star factor
-       x 0.5                          (bonus tiers only)
-       x (100 + contract bonus) / 100 (only if that result met the tier's contract)
+       x 0.5                          (bonus shows only)
+       x (100 + contract bonus) / 100 (only if that result met the show's contract)
 ```
 
 rounded to the nearest whole fan (halves round up).
 
-The multiplier is the first of these that applies to the song's tier:
+The multiplier is the first of these that applies to the song's show:
 
-1. the tier's `FanMultiplier`, if set;
-2. the tier's `VenueSize`, if set to anything but `NotSpecified` (table below);
+1. the show's `FanMultiplier`, if set;
+2. the show's `VenueSize`, if set to anything but `NotSpecified` (table below);
 3. otherwise the **song's difficulty**: harder songs earn more.
 
 So a setlist that sets neither gets fans from how hard its songs are, and a setlist that wants its own
-amounts sets a venue size or a multiplier on the tier.
+amounts sets a venue size or a multiplier on the show.
 
 | Song difficulty (band rating, 0 to 6) | multiplier | fans at 5 stars |
 |---|---|---|
@@ -91,34 +92,34 @@ drums, keys and vocals ratings, and a song with no rating at all (or not in the 
 | gold | 1.25 |
 
 Example: a 4-star result at a `Large` venue is 512,000 x 0.75 = 384,000 fans; the same result in a bonus
-tier is 192,000.
+show is 192,000.
 
 A band's rank comes from its fans across all its setlists: Garage Band, Local Act (10,000), Club Regulars
 (100,000), Touring Band (1 million), Headliners (10 million), Arena Legends (100 million) and Biggest Band in
 the World (1 billion).
 
-Rule of thumb for thresholds: add up what the tiers that can be open before a tier give at the average
+Rule of thumb for thresholds: add up what the shows that can be open before a show give at the average
 you have in mind (4 stars is 0.75 of the 5-star column), and set the threshold a bit below that.
 
-## Tier fields
+## Show fields
 
 All optional. Leave a field out (or `null`) to use the default.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `VenueSize` | `NotSpecified`, `Starter`, `Small`, `Medium`, `Large`, `Epic` | Sets the venue multiplier above. Also used to pick an installed venue. |
-| `FanMultiplier` | number, e.g. `10.0` | Replaces the venue multiplier for this tier (fans at 5 stars = 1,000 x this). `null` = from `VenueSize`. |
-| `City` | text | In a career that uses fans, the selected tier's venue and city are shown in the career menu header ("Westbridge Dome, Westbridge"); both also appear in the band's gig history. When the active band's hometown matches the city (ignoring case), the tier gets a "Hometown show" tag. Flavor only, no extra fans. |
+| `FanMultiplier` | number, e.g. `10.0` | Replaces the venue multiplier for this show (fans at 5 stars = 1,000 x this). `null` = from `VenueSize`. |
+| `City` | text | In a tour that uses fans, the selected show's venue and city are shown in the career menu header ("Westbridge Dome, Westbridge"); both also appear in the band's show history. When the active band's hometown matches the city (ignoring case), the show gets a "Hometown show" tag. Flavor only, no extra fans. |
 | `VenueName` | text | The venue, shown with the city. |
-| `Contract` | contract, see below | A contract for every song of the tier. |
+| `Contract` | contract, see below | A contract for every song of the show. |
 
-`IsBonus: true` tiers earn fans at half rate. Their fans count towards fan-count unlocks like any
-other, but bonus tiers never count for star or completion unlocks, and a locked bonus tier is not shown.
+`IsBonus: true` shows earn fans at half rate. Their fans count towards fan-count unlocks like any
+other, but bonus shows never count for star or completion unlocks, and a locked bonus show is not shown.
 
-## Gig contracts
+## Show contracts
 
-A contract is an optional condition with a fan bonus. It goes on a tier and applies to every song of
-the tier. Missing a contract never blocks anything: the result just earns no bonus.
+A contract is an optional condition with a fan bonus. It goes on a show and applies to every song of
+the show. Missing a contract never blocks anything: the result just earns no bonus.
 
 ```json
 "Contract": {
@@ -147,36 +148,36 @@ the tier. Missing a contract never blocks anything: the result just earns no bon
 | `FullBand` | 1 or more | at least that many human players played. |
 
 The players judged are every human who played the song (band members and anyone sitting in). Solo
-players cannot meet `FullBand` or `FullCombo` with N of 2 or more; give such a gig another contract if
+players cannot meet `FullBand` or `FullCombo` with N of 2 or more; give such a show another contract if
 that matters to you.
 
-Each play stores the contract type it was judged under. If you later change a tier's contract to a
+Each play stores the contract type it was judged under. If you later change a show's contract to a
 different type, earlier plays no longer earn its bonus; changing only the parameter does not re-judge
 them.
 
-## Shows, setlists and gig rules
+## Full sets, setlists and show rules
 
-These tier fields change how a gig is played. All are optional and can be combined.
+These show fields change how a show is played. All are optional and can be combined.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `CompletionMode` | `SingleSong` (default), `FullTierPlaylist`, `FullCareerPlaylist` | `FullTierPlaylist`: the gig is played as one **show**. The tier's first row is "Play the full set" (clicking any of its songs does the same): the players pick instruments once, then the songs play one after another with the score screen in between, like a setlist from the music library. Every song counts on its own as soon as it ends, so leaving early (quitting, "End setlist early") keeps the songs already finished; the rest simply were not played. `FullCareerPlaylist` is not supported yet: such a tier is played song by song, and the game warns about it. |
-| `SetlistSize` | whole number | **Make your own setlist**: the tier is complete after this many of its songs are completed, not all of them. In a show tier the players pick this many songs ("Pick your set") and the show plays those. In a single-song tier they just play any of them. Leave it out for "every song". |
+| `CompletionMode` | `SingleSong` (default), `ShowSetlist`, `TourSetlist` | `ShowSetlist`: the show is played as one **full set**. The show's first row is "Play the full set" (clicking any of its songs does the same): the players pick instruments once, then the songs play one after another with the score screen in between, like a setlist from the music library. Every song counts on its own as soon as it ends, so leaving early (quitting, "End setlist early") keeps the songs already finished; the rest simply were not played. `TourSetlist` is not supported yet: such a show is played song by song, and the game warns about it. |
+| `SetlistSize` | whole number | **Make your own setlist**: the show is complete after this many of its songs are completed, not all of them. In a full-set show the players pick this many songs ("Pick your set") and the show plays those. In a single-song show they just play any of them. Leave it out for "every song". |
 | `Mystery` | `true` / `false` | **Mystery setlist**: each song's title and artist are hidden in the career list and on the instrument select ("Mystery song") until the band has played it once. |
-| `EncoreMinStars` | number, 0 to 5 | **Encore** (show tiers only): when the band's average stars over the songs of the set reach this bar, the tier's encore song(s) are added after the last song of the show. A song that was skipped or not saved counts as 0 stars; gold counts as 5. Mark the encore songs with `"IsEncore": true` on the song. An encore is hidden until it has been played, is never part of the set (not picked, not needed to complete the tier) and cannot be played on its own; its fans count like any song's. |
-| `ForcedModifiers` | modifier names, e.g. `"AllStrums"` or `"AllStrums, NoKicks"` | **Gig rules**: every player gets these modifiers for the gig's songs, on top of their own, as far as their instrument has them (e.g. `NoKicks` only for drums). A forced modifier replaces the player's own ones it conflicts with (All Strums replaces All HOPOs). Names: `AllStrums`, `AllHopos`, `AllTaps`, `HoposToTaps`, `TapsToHopos`, `NoKicks`, `NoDynamics`, `UnpitchedOnly`, `NoVocalPercussion`, `RangeCompress`, `OpensToGreens`. |
-| `MinSongSpeed` | whole number, percent, 100 to 5000 | **Gig rules**: the gig's songs play at least this fast (a faster speed the players chose is kept). Below 100 is ignored: scores below 100% speed are never saved. |
+| `EncoreMinStars` | number, 0 to 5 | **Encore** (full-set shows only): when the band's average stars over the songs of the set reach this bar, the show's encore song(s) are added after the last song of the set. A song that was skipped or not saved counts as 0 stars; gold counts as 5. Mark the encore songs with `"IsEncore": true` on the song. An encore is hidden until it has been played, is never part of the set (not picked, not needed to complete the show) and cannot be played on its own; its fans count like any song's. |
+| `ForcedModifiers` | modifier names, e.g. `"AllStrums"` or `"AllStrums, NoKicks"` | **Show rules**: every player gets these modifiers for the show's songs, on top of their own, as far as their instrument has them (e.g. `NoKicks` only for drums). A forced modifier replaces the player's own ones it conflicts with (All Strums replaces All HOPOs). Names: `AllStrums`, `AllHopos`, `AllTaps`, `HoposToTaps`, `TapsToHopos`, `NoKicks`, `NoDynamics`, `UnpitchedOnly`, `NoVocalPercussion`, `RangeCompress`, `OpensToGreens`. |
+| `MinSongSpeed` | whole number, percent, 100 to 5000 | **Show rules**: the show's songs play at least this fast (a faster speed the players chose is kept). Below 100 is ignored: scores below 100% speed are never saved. |
 
-Gig rules apply to that play only. They are never written to the players' profiles, so quitting the song or
+Show rules apply to that play only. They are never written to the players' profiles, so quitting the song or
 closing the game in the middle of it leaves everyone's own settings as they were. The instrument select shows
-the gig's contract and rules above the song's loading phrase.
+the show's contract and rules above the song's loading phrase.
 
 ```json
 {
   "Name": "Encore Night",
   "Id": "5b0e7e57-0000-4000-8000-000000000006",
   "UnlockType": "FanCount", "UnlockCriteria": 1200, "VenueSize": "Medium",
-  "CompletionMode": "FullTierPlaylist",
+  "CompletionMode": "ShowSetlist",
   "SetlistSize": 3,
   "EncoreMinStars": 4,
   "ForcedModifiers": "AllStrums",
@@ -191,21 +192,21 @@ the gig's contract and rules above the song's loading phrase.
 ```
 
 Here the players pick 3 of the 4 set songs and play them as a show, everyone on All Strums; three 4-star
-results bring out the encore. The tier is complete after 3 songs.
+results bring out the encore. The show is complete after 3 songs.
 
 ## Example
 
-A career with two gigs that open together at 3,000 fans, one of them with a contract:
+A tour with two shows that open together at 3,000 fans, one of them with a contract:
 
 ```json
 {
   "Id": "0b7f2a8e-6a1c-4d1f-9c33-2f6f1e7d4a10",
-  "Name": "My Career",
+  "Name": "My Tour",
   "Type": "Career",
-  "Description": "Start small, pick your gigs.",
+  "Description": "Start small, pick your shows.",
   "Source": "yarg",
   "Version": 1,
-  "Tiers": [
+  "Shows": [
     {
       "Name": "Open Mic",
       "Id": "6b1d6d84-3f0e-4bb9-a5d4-0a3c2f9f0c01",
@@ -252,46 +253,46 @@ A career with two gigs that open together at 3,000 fans, one of them with a cont
 ```
 
 At 4 stars the three Open Mic songs give 3 x 750 = 2,250 fans, not enough for 3,000; at 5 stars they give
-3,000 and both gigs open at once. The shipped career "YARG Setlist Headliner" is a full example (its source is
-`Assets/Script/Career/CareerPreset.Defaults.cs`).
+3,000 and both shows open at once. The shipped tour "YARG Setlist Headliner" is a full example (its source is
+`Assets/Script/Career/TourPreset.Defaults.cs`).
 
 ## Warnings
 
-When careers load, the game checks each one and writes a warning to its log (the `logs` folder of the
+When tours load, the game checks each one and writes a warning to its log (the `logs` folder of the
 data folder) for:
 
-- a tier that can never open: a fan-count tier needing more fans than all tiers that can open before it
-  could ever give (gold on every song and every contract bonus counted), a star or completion tier
-  needing more than the regular tiers before it hold, or a tier only an unreachable tier could open;
-- a fan-count tier that needs fans when no tier that can open before it has a song earning any (for
-  example `FanMultiplier: 0`, or tiers without songs);
+- a show that can never open: a fan-count show needing more fans than all shows that can open before it
+  could ever give (gold on every song and every contract bonus counted), a star or completion show
+  needing more than the regular shows before it hold, or a show only an unreachable show could open;
+- a fan-count show that needs fans when no show that can open before it has a song earning any (for
+  example `FanMultiplier: 0`, or shows without songs);
 - a contract parameter outside the ranges in the table above, or a negative `BonusPercent`;
 - a negative `FanMultiplier`;
-- two songs (or two tiers) with the same `Id`;
-- `CompletionMode: FullCareerPlaylist` (not supported yet);
+- two songs (or two shows) with the same `Id`;
+- `CompletionMode: TourSetlist` (not supported yet);
 - a `MinSongSpeed` outside 100 to 5000;
 - a `SetlistSize` below 1 or above the number of set songs (encores not counted);
-- an encore song that can never be played (its tier is not `FullTierPlaylist` or has no `EncoreMinStars`
+- an encore song that can never be played (its show is not `ShowSetlist` or has no `EncoreMinStars`
   from 0 to 5), or an `EncoreMinStars` without encore songs or outside 0 to 5. Encores that can never be
-  played earn no fans when the reachability of later tiers is checked.
+  played earn no fans when the reachability of later shows is checked.
 
-The same warnings show in the career preset editor: on the tier's summary row (`[!] ...`) and as the
-first lines of the tier's editor. They are warnings only; the career still loads.
+The same warnings show in the tour preset editor: on the show's summary row (`[!] ...`) and as the
+first lines of the show's editor. They are warnings only; the tour still loads.
 
 ## Editing in the game
 
-The career preset editor (Settings > Presets > Tour Presets, on a copied career) has fields for all of
-the above. On a tier: Unlock Criteria (including Fan Count) and Unlock Threshold, Venue Size, Fan
+The tour preset editor (Settings > Presets > Tour Presets, on a copied tour) has fields for all of
+the above. On a show: Unlock Criteria (including Fan Count) and Unlock Threshold, Venue Size, Fan
 Multiplier (leave it empty to use the venue size), City, Venue Name, and Contract with its parameter, fan
 bonus and text (leave the text empty for the generated description), Session Length (single songs or a
-full tier playlist), Forced Modifiers (names, comma separated; empty for none), Minimum Song Speed (0 for
+show setlist), Forced Modifiers (names, comma separated; empty for none), Minimum Song Speed (0 for
 none), Mystery Setlist, Setlist Size (0 for every song) and Encore Star Bar (empty for no encore). On a song:
 Encore Song. The contract parameter field's label says what the number means for the chosen type. A fan multiplier or parameter that is not a number is ignored
 (the saved value stays).
 
-## Themed gigs and user picks
+## Themed shows and user picks
 
-A tier can have a **theme**: which songs of the player's library fit the gig. Every part is optional:
+A show can have a **theme**: which songs of the player's library fit the show. Every part is optional:
 
 ```json
 "Theme": {
@@ -311,19 +312,19 @@ case. A song with no year never fits a year range.
 
 What the theme does:
 
-- **Swaps.** The songs of a bonus gig or a themed gig can be played as
-  another song (Orange, "Play Another Song Instead"). In a themed gig the replacement must fit the theme;
-  in an unthemed bonus gig it can be any song. The result counts for the song it replaced.
-- **User picks.** `"UserPicks": 3` adds three more songs to the gig that the players choose from their
-  library when they play them (in every mode). In a themed gig the picks must fit the theme. Picks count
-  like the gig's own songs: stars, fans (by the difficulty of the song played) and unlocks. A gig can be
-  nothing but picks (`"Songs": []`). A gig with picks is always played song by song, never as a show.
+- **Swaps.** The songs of a bonus show or a themed show can be played as
+  another song (Orange, "Play Another Song Instead"). In a themed show the replacement must fit the theme;
+  in an unthemed bonus show it can be any song. The result counts for the song it replaced.
+- **User picks.** `"UserPicks": 3` adds three more songs to the show that the players choose from their
+  library when they play them (in every mode). In a themed show the picks must fit the theme. Picks count
+  like the show's own songs: stars, fans (by the difficulty of the song played) and unlocks. A show can be
+  nothing but picks (`"Songs": []`). A show with picks is always played song by song, never as a full set.
 
-The career menu shows the theme on the gig ("Theme: 1980-1989, Metal or Punk, Rock Band 1"). In the preset
-editor the theme and the number of picks are fields of the tier.
+The career menu shows the theme on the show ("Theme: 1980-1989, Metal or Punk, Rock Band 1"). In the preset
+editor the theme and the number of picks are fields of the show.
 
 A theme can also limit the song's band intensity: `"BandIntensityMin": 1, "BandIntensityMax": 2` (0 to 6;
-a song with no band part never fits). The gig shows it as "Theme: Intensity 1-2".
+a song with no band part never fits). The show lists it as "Theme: Intensity 1-2".
 
 ## Create Your Own tours
 

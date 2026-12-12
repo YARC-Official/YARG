@@ -11,7 +11,7 @@ namespace YARG.Menu.Career
     public static class CareerScoreScreen
     {
         /// <summary>
-        /// "+350 fans", plus any tiers the result unlocked, plus whether the song's contract was met, for
+        /// "+350 fans", plus any shows the result unlocked, plus whether the song's contract was met, for
         /// the career song just shown. Null if the song was not a career song, nothing was committed for it,
         /// or its career neither uses fans nor gives the song a contract.
         /// </summary>
@@ -20,15 +20,15 @@ namespace YARG.Menu.Career
             var context = GlobalVariables.State.CurrentCareer;
             var outcome = CareerSongOutcome.Last;
 
-            // A gig's closer ("finale" on screen): it earns nothing but, in retail mode, the song itself.
-            if (context is { Closer: true })
+            // A show's finale: it earns nothing but, in retail mode, the song itself.
+            if (context is { Finale: true })
             {
-                return RetailMode.LastCloser is null ? null
-                    : Localize.Key(RetailMode.Enabled ? "Menu.Retail.ScoreCloser" : "Menu.Retail.ScoreCloserPlain");
+                return RetailMode.LastFinale is null ? null
+                    : Localize.Key(RetailMode.Enabled ? "Menu.Retail.ScoreFinale" : "Menu.Retail.ScoreFinalePlain");
             }
 
             if (context is null || outcome is null ||
-                outcome.CareerId != context.CareerId || outcome.CareerSongId != context.CareerSongId)
+                outcome.TourId != context.TourId || outcome.CareerSongId != context.CareerSongId)
             {
                 return null;
             }
@@ -41,7 +41,7 @@ namespace YARG.Menu.Career
                 : Localize.KeyFormat("Menu.Career.HeaderJoin", fans, contract);
 
             // This result earned the show its encore, which Continue plays next.
-            if (CareerShow.EncoreSongId == context.CareerSongId)
+            if (CareerFullSet.EncoreSongId == context.CareerSongId)
             {
                 var encore = Localize.Key("Menu.Career.Show.EncoreEarned");
                 line = line is null ? encore : Localize.KeyFormat("Menu.Career.HeaderJoin", line, encore);
@@ -61,7 +61,7 @@ namespace YARG.Menu.Career
                 ? Localize.KeyFormat("Menu.Career.FansGained", outcome.FansGained.ToString("N0"))
                 : Localize.Key("Menu.Career.FansNoGain");
 
-            var unlocked = outcome.UnlockedTierNames.Where(name => !string.IsNullOrEmpty(name)).ToList();
+            var unlocked = outcome.UnlockedShowNames.Where(name => !string.IsNullOrEmpty(name)).ToList();
             if (unlocked.Count > 0)
             {
                 text = Localize.KeyFormat("Menu.Career.FansUnlocked", text, Localize.List(unlocked));

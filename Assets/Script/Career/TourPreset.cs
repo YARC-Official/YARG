@@ -10,7 +10,7 @@ using YARG.Settings.Customization;
 
 namespace YARG.Career
 {
-    public partial class CareerPreset : BasePreset
+    public partial class TourPreset : BasePreset
     {
         public string Title;
         [SettingType(SettingType.String)]
@@ -26,37 +26,38 @@ namespace YARG.Career
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool CreateYourOwn;
 
-        private readonly List<CareerTier>          _tiers;
-        public           IReadOnlyList<CareerTier> Tiers => _tiers;
+        private readonly List<TourShow>          _shows;
+        public           IReadOnlyList<TourShow> Shows => _shows;
 
-        public CareerPreset(Guid id, string title, string description, bool defaultPreset) : base(title, defaultPreset)
+        public TourPreset(Guid id, string title, string description, bool defaultPreset) : base(title, defaultPreset)
         {
             Id = id;
             Title = title;
             Description = description;
-            _tiers = new List<CareerTier>();
+            _shows = new List<TourShow>();
         }
 
-        public CareerPreset(Guid id, string name, string description, string bgImage, bool defaultPreset, CareerTier[] tiers) : base(name, defaultPreset)
+        public TourPreset(Guid id, string name, string description, string bgImage, bool defaultPreset, TourShow[] shows) : base(name, defaultPreset)
         {
             Id = id;
             Name = name;
             Description = description;
-            _tiers = tiers?.ToList() ?? new List<CareerTier>();
+            _shows = shows?.ToList() ?? new List<TourShow>();
 
             BackgroundImageName = CreateFileInfo(bgImage);
         }
 
+        // Tours saved by nightly builds name their shows "Shows"
         [JsonConstructor]
-        public CareerPreset(Guid id, string name, string description, string backgroundImageName, string source, bool defaultPreset,
-            CareerTier[] tiers) : base(name, defaultPreset)
+        public TourPreset(Guid id, string name, string description, string backgroundImageName, string source, bool defaultPreset,
+            TourShow[] shows, TourShow[] tiers = null) : base(name, defaultPreset)
         {
             Id = id;
             Name = name;
             Description = description;
             BackgroundImageName = CreateFileInfo(backgroundImageName);
             Source = source;
-            _tiers = tiers?.ToList() ?? new List<CareerTier>();
+            _shows = (shows ?? tiers)?.ToList() ?? new List<TourShow>();
         }
 
         private static FileInfo CreateFileInfo(string filename)
@@ -66,7 +67,7 @@ namespace YARG.Career
 
         /// <summary>
         /// Fire after a song completion has been committed for this career: re-evaluate progress from
-        /// the raw rows and apply tier unlock/completion changes. Scaffolding for now — the trigger
+        /// the raw rows and apply show unlock/completion changes. Scaffolding for now — the trigger
         /// is a direct call from the score path; an event from GameManager can replace it later.
         /// Returns the evaluation it applied, or null if there is no save.
         /// </summary>
@@ -80,35 +81,35 @@ namespace YARG.Career
             var snapshot = careers.LoadProgressSnapshot(careerSaveId);
             var evaluation = CareerEvaluation.Evaluate(this, snapshot);
 
-            foreach (var tier in evaluation.Tiers)
+            foreach (var showResult in evaluation.ShowResults)
             {
-                if (tier.Unlocked)
+                if (showResult.Unlocked)
                 {
-                    careers.MarkTierUnlocked(careerSaveId, tier.TierId, tier.TierIndex);
+                    careers.MarkShowUnlocked(careerSaveId, showResult.ShowId, showResult.ShowIndex);
                 }
 
-                if (tier.Completed)
+                if (showResult.Completed)
                 {
-                    careers.MarkTierCompleted(careerSaveId, tier.TierId);
+                    careers.MarkShowCompleted(careerSaveId, showResult.ShowId);
                 }
             }
 
             return evaluation;
         }
 
-        public void AddTier(CareerTier tier)
+        public void AddShow(TourShow show)
         {
-            if (tier == null)
+            if (show == null)
             {
                 return;
             }
 
-            _tiers.Add(tier);
+            _shows.Add(show);
         }
 
-        public void InsertTier(int index, CareerTier tier)
+        public void InsertShow(int index, TourShow show)
         {
-            if (tier == null)
+            if (show == null)
             {
                 return;
             }
@@ -118,67 +119,67 @@ namespace YARG.Career
                 index = 0;
             }
 
-            if (index > _tiers.Count)
+            if (index > _shows.Count)
             {
-                index = _tiers.Count;
+                index = _shows.Count;
             }
 
-            _tiers.Insert(index, tier);
+            _shows.Insert(index, show);
         }
 
-        public bool RemoveTier(CareerTier tier)
+        public bool RemoveShow(TourShow show)
         {
-            return _tiers.Remove(tier);
+            return _shows.Remove(show);
         }
 
-        public void RemoveTierAt(int index)
+        public void RemoveShowAt(int index)
         {
-            if (index >= 0 && index < _tiers.Count)
+            if (index >= 0 && index < _shows.Count)
             {
-                _tiers.RemoveAt(index);
+                _shows.RemoveAt(index);
             }
         }
 
-        public void MoveTier(int fromIndex, int toIndex)
+        public void MoveShow(int fromIndex, int toIndex)
         {
-            if (fromIndex < 0 || fromIndex >= _tiers.Count || toIndex < 0 || toIndex >= _tiers.Count || fromIndex == toIndex)
+            if (fromIndex < 0 || fromIndex >= _shows.Count || toIndex < 0 || toIndex >= _shows.Count || fromIndex == toIndex)
                 return;
 
-            var tier = _tiers[fromIndex];
-            _tiers.RemoveAt(fromIndex);
-            _tiers.Insert(toIndex, tier);
+            var show = _shows[fromIndex];
+            _shows.RemoveAt(fromIndex);
+            _shows.Insert(toIndex, show);
         }
 
         public void RefreshSongEntries()
         {
-            foreach (var tier in _tiers)
+            foreach (var show in _shows)
             {
-                tier.RefreshSongEntries();
+                show.RefreshSongEntries();
             }
         }
 
         public override BasePreset CopyWithNewName(string name)
         {
-            var tiers = new CareerTier[_tiers.Count];
+            var shows = new TourShow[_shows.Count];
 
-            for (var i = 0; i < _tiers.Count; i++)
+            for (var i = 0; i < _shows.Count; i++)
             {
-                tiers[i] = new CareerTier(_tiers[i]);
+                shows[i] = new TourShow(_shows[i]);
             }
 
             // The copies have new Ids, so the shows they were added after do too.
-            for (var i = 0; i < tiers.Length; i++)
+            for (var i = 0; i < shows.Length; i++)
             {
-                if (tiers[i].ParentId is { } parentId)
+                if (shows[i].ParentId is { } parentId)
                 {
-                    var parent = _tiers.FindIndex(tier => tier.Id == parentId);
-                    tiers[i].ParentId = parent >= 0 ? tiers[parent].Id : null;
+                    var parent = _shows.FindIndex(show => show.Id == parentId);
+                    shows[i].ParentId = parent >= 0 ? shows[parent].Id : null;
                 }
             }
 
             // TODO: Create extra content folder and copy content from source preset
 
-            return new CareerPreset(Guid.NewGuid(), name, Description, BackgroundImageName?.Name, Source, false, tiers)
+            return new TourPreset(Guid.NewGuid(), name, Description, BackgroundImageName?.Name, Source, false, shows)
             {
                 CreateYourOwn = CreateYourOwn,
             };
@@ -186,7 +187,7 @@ namespace YARG.Career
 
         public override string ToString()
         {
-            return $"CareerPreset: {Title}, Tiers: {Tiers.Count}";
+            return $"TourPreset: {Title}, Shows: {Shows.Count}";
         }
     }
 }

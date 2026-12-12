@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 2692442145375190135}
   - component: {fileID: 8745869882295234708}
   m_Layer: 5
-  m_Name: CareerPresetEditor
+  m_Name: TourPresetEditor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

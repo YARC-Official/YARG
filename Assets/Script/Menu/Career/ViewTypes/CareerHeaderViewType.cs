@@ -12,35 +12,35 @@ namespace YARG.Menu.Career
 
         public override bool IsClickable => false;
 
-        private readonly CareerPreset _career;
+        private readonly TourPreset _tour;
         private readonly CareerEvaluation _evaluation;
-        private readonly CareerEvaluation.TierResult _currentTier;
+        private readonly CareerEvaluation.TourShowResult _currentShowResult;
         private readonly string _playerNames;
 
-        public CareerHeaderViewType(CareerPreset career, CareerEvaluation evaluation)
+        public CareerHeaderViewType(TourPreset tour, CareerEvaluation evaluation)
         {
-            _career = career;
+            _tour = tour;
             _evaluation = evaluation;
-            _currentTier = FindCurrentTier(evaluation);
+            _currentShowResult = FindCurrentShowResult(evaluation);
             _playerNames = ResolvePlayerNames();
         }
 
         public override CareerInfo? GetCareerInfo()
         {
-            var (earned, available) = TierStars(_currentTier);
+            var (earned, available) = ShowStars(_currentShowResult);
             var (totalEarned, totalAvailable) = RunStars(_evaluation);
 
             return new CareerInfo
             {
                 Kind               = CareerRowKind.CareerHeader,
                 Unlocked           = true,
-                Completed          = _evaluation?.Tiers.All(t => t.Completed) ?? false,
+                Completed          = _evaluation?.ShowResults.All(t => t.Completed) ?? false,
                 EarnedStars        = earned,
                 AvailableStars     = available,
                 TotalEarnedStars   = totalEarned,
                 TotalAvailableStars = totalAvailable,
                 PlayerNames        = _playerNames,
-                TierName           = TierDisplayName(_currentTier),
+                ShowName           = ShowDisplayName(_currentShowResult),
             };
         }
 
@@ -56,59 +56,59 @@ namespace YARG.Menu.Career
 
         public override string GetSecondaryText(bool selected)
         {
-            var tier = TierDisplayName(_currentTier);
+            var show = ShowDisplayName(_currentShowResult);
 
-            return FormatAs(string.IsNullOrEmpty(tier)
-                    ? _career.Name
-                    : Localize.KeyFormat("Menu.Career.HeaderTier", tier),
+            return FormatAs(string.IsNullOrEmpty(show)
+                    ? _tour.Name
+                    : Localize.KeyFormat("Menu.Career.HeaderShow", show),
                 TextType.Secondary, selected);
         }
 
-        private static CareerEvaluation.TierResult FindCurrentTier(CareerEvaluation evaluation)
+        private static CareerEvaluation.TourShowResult FindCurrentShowResult(CareerEvaluation evaluation)
         {
-            if (evaluation?.Tiers is null || evaluation.Tiers.Count == 0)
+            if (evaluation?.ShowResults is null || evaluation.ShowResults.Count == 0)
             {
                 return null;
             }
 
-            var unlocked = evaluation.Tiers.Where(tier => tier.Unlocked).ToList();
+            var unlocked = evaluation.ShowResults.Where(showResult => showResult.Unlocked).ToList();
             if (unlocked.Count == 0)
             {
                 return null;
             }
 
-            return unlocked.FirstOrDefault(tier => !tier.Completed) ?? unlocked[^1];
+            return unlocked.FirstOrDefault(showResult => !showResult.Completed) ?? unlocked[^1];
         }
 
-        private static (int earned, int available) TierStars(CareerEvaluation.TierResult tier)
+        private static (int earned, int available) ShowStars(CareerEvaluation.TourShowResult showResult)
         {
-            if (tier is null)
+            if (showResult is null)
             {
                 return (0, 0);
             }
 
-            return (tier.StarSum, tier.Songs.Count * STARS_PER_SONG);
+            return (showResult.StarSum, showResult.Songs.Count * STARS_PER_SONG);
         }
 
         private static (int earned, int available) RunStars(CareerEvaluation evaluation)
         {
-            if (evaluation?.Tiers is null)
+            if (evaluation?.ShowResults is null)
             {
                 return (0, 0);
             }
 
-            return (evaluation.Tiers.Sum(tier => tier.StarSum),
-                evaluation.Tiers.Sum(tier => tier.Songs.Count) * STARS_PER_SONG);
+            return (evaluation.ShowResults.Sum(showResult => showResult.StarSum),
+                evaluation.ShowResults.Sum(showResult => showResult.Songs.Count) * STARS_PER_SONG);
         }
 
-        private string TierDisplayName(CareerEvaluation.TierResult tier)
+        private string ShowDisplayName(CareerEvaluation.TourShowResult showResult)
         {
-            if (tier is null)
+            if (showResult is null)
             {
                 return string.Empty;
             }
 
-            return _career.Tiers[tier.TierIndex].Name;
+            return _tour.Shows[showResult.ShowIndex].Name;
         }
 
         private static string ResolvePlayerNames()

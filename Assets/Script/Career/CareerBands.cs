@@ -101,10 +101,10 @@ namespace YARG.Career
         /// <summary>
         /// Every installed career, default ones first.
         /// </summary>
-        public static IEnumerable<CareerPreset> AllCareers()
+        public static IEnumerable<TourPreset> AllTours()
         {
             return CustomContentManager.Careers is null
-                ? Enumerable.Empty<CareerPreset>()
+                ? Enumerable.Empty<TourPreset>()
                 : CustomContentManager.Careers.DefaultPresets.Concat(CustomContentManager.Careers.CustomPresets);
         }
 
@@ -149,9 +149,9 @@ namespace YARG.Career
         /// when the current players would not earn it credit (no member playing), so the menu still
         /// shows the band's progress.
         /// </summary>
-        public static int FindSaveId(CareerDatabase careers, CareerPreset career, CareerCredit credit)
+        public static int FindSaveId(CareerDatabase careers, TourPreset tour, CareerCredit credit)
         {
-            if (careers is null || career is null)
+            if (careers is null || tour is null)
             {
                 return 0;
             }
@@ -160,16 +160,16 @@ namespace YARG.Career
             {
                 return credit.Block == CareerCreditBlock.BandMissing
                     ? 0
-                    : careers.FindActiveSaveForBand(career.Id, bandId)?.Id ?? 0;
+                    : careers.FindActiveSaveForBand(tour.Id, bandId)?.Id ?? 0;
             }
 
-            return credit.Counts ? careers.FindActiveSaveForProfiles(career.Id, credit.ProfileIds)?.Id ?? 0 : 0;
+            return credit.Counts ? careers.FindActiveSaveForProfiles(tour.Id, credit.ProfileIds)?.Id ?? 0 : 0;
         }
 
         /// <summary>
         /// The active save the credit points at, created if needed. The credit must count.
         /// </summary>
-        public static int GetOrCreateSaveId(CareerDatabase careers, CareerPreset career, CareerCredit credit)
+        public static int GetOrCreateSaveId(CareerDatabase careers, TourPreset tour, CareerCredit credit)
         {
             if (!credit.Counts)
             {
@@ -177,33 +177,33 @@ namespace YARG.Career
             }
 
             return credit.BandId is { } bandId
-                ? careers.GetOrCreateSave(career.Id, career.Version, bandId)
-                : careers.GetOrCreateSave(career.Id, career.Version, credit.ProfileIds.ToList());
+                ? careers.GetOrCreateSave(tour.Id, tour.Version, bandId)
+                : careers.GetOrCreateSave(tour.Id, tour.Version, credit.ProfileIds.ToList());
         }
 
         /// <summary>
         /// The band's fans over all its active saves (see <see cref="CareerFans.BandFans"/>). Saves of
         /// careers that are no longer installed are skipped.
         /// </summary>
-        public static int BandFans(CareerDatabase careers, Guid bandId, IEnumerable<CareerPreset> allCareers)
+        public static int BandFans(CareerDatabase careers, Guid bandId, IEnumerable<TourPreset> allTours)
         {
             if (careers is null)
             {
                 return 0;
             }
 
-            var byId = new Dictionary<Guid, CareerPreset>();
-            foreach (var career in allCareers)
+            var byId = new Dictionary<Guid, TourPreset>();
+            foreach (var tour in allTours)
             {
-                byId.TryAdd(career.Id, career);
+                byId.TryAdd(tour.Id, tour);
             }
 
             var evaluations = new List<CareerEvaluation>();
             foreach (var save in careers.GetActiveSavesForBand(bandId))
             {
-                if (byId.TryGetValue(save.CareerId, out var career))
+                if (byId.TryGetValue(save.TourId, out var tour))
                 {
-                    evaluations.Add(CareerEvaluation.Evaluate(career, careers.LoadProgressSnapshot(save.Id)));
+                    evaluations.Add(CareerEvaluation.Evaluate(tour, careers.LoadProgressSnapshot(save.Id)));
                 }
             }
 

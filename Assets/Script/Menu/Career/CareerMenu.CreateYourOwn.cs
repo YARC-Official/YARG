@@ -16,23 +16,23 @@ namespace YARG.Menu.Career
     // adds the next show after a finished one. Also the show's rule on the map.
     public partial class CareerMenu
     {
-        private bool BuildsShows => _career is { CreateYourOwn: true };
+        private bool BuildsShows => _tour is { CreateYourOwn: true };
 
-        private List<ShowViewType> BuildRows(CareerTier tier, int tierIndex, CareerEvaluation.TierResult result)
+        private List<TourShowPlayViewType> BuildRows(TourShow show, int showIndex, CareerEvaluation.TourShowResult result)
         {
-            var rows = new List<ShowViewType>();
+            var rows = new List<TourShowPlayViewType>();
             if (!BuildsShows)
             {
                 return rows;
             }
 
-            if (CareerCustomTours.IsOpen(tier))
+            if (CareerCustomTours.IsOpen(show))
             {
-                if (PlayedPicks(tier, result).Count >= CareerCustomTours.SHOW_SONGS)
+                if (PlayedPicks(show, result).Count >= CareerCustomTours.SHOW_SONGS)
                 {
-                    rows.Add(new ShowViewType(tier.Id, Localize.Key("Menu.Career.CreateTour.Finish"),
+                    rows.Add(new TourShowPlayViewType(show.Id, Localize.Key("Menu.Career.CreateTour.Finish"),
                         Localize.Key("Menu.Career.CreateTour.FinishReady"), true,
-                        () => FinishShow(tier, tierIndex).Forget()));
+                        () => FinishShow(show, showIndex).Forget()));
                 }
             }
 
@@ -42,16 +42,16 @@ namespace YARG.Menu.Career
         /// <summary>
         /// An open show shows its picks up to the first one not played: each song played adds the next.
         /// </summary>
-        private bool HidesPick(CareerTier tier, int songIndex, CareerEvaluation.TierResult result)
+        private bool HidesPick(TourShow show, int songIndex, CareerEvaluation.TourShowResult result)
         {
-            if (!BuildsShows || !CareerCustomTours.IsOpen(tier) || !IsEmptyPick(tier, songIndex, result))
+            if (!BuildsShows || !CareerCustomTours.IsOpen(show) || !IsEmptyPick(show, songIndex, result))
             {
                 return false;
             }
 
             for (var i = 0; i < songIndex; i++)
             {
-                if (IsEmptyPick(tier, i, result))
+                if (IsEmptyPick(show, i, result))
                 {
                     return true;
                 }
@@ -60,57 +60,57 @@ namespace YARG.Menu.Career
             return false;
         }
 
-        private static bool IsEmptyPick(CareerTier tier, int songIndex, CareerEvaluation.TierResult result)
+        private static bool IsEmptyPick(TourShow show, int songIndex, CareerEvaluation.TourShowResult result)
         {
-            return tier.Songs[songIndex].IsUserPick &&
+            return show.Songs[songIndex].IsUserPick &&
                 !(songIndex < result.Songs.Count && result.Songs[songIndex] is { Completed: true });
         }
 
         /// <summary>An empty pick's line in a regular show: the intensity its song must have.</summary>
-        private string PickDetail(CareerTier tier)
+        private string PickDetail(TourShow show)
         {
-            if (!BuildsShows || tier.IsBonus || !CareerCustomTours.IsOpen(tier))
+            if (!BuildsShows || show.IsBonus || !CareerCustomTours.IsOpen(show))
             {
                 return null;
             }
 
-            var (min, max) = CareerCustomTours.IntensityRange(CareerCustomTours.ShowNumber(_career, tier));
+            var (min, max) = CareerCustomTours.IntensityRange(CareerCustomTours.ShowNumber(_tour, show));
             return Localize.KeyFormat("Menu.Career.CreateTour.PickDetail", CareerSetlistText.IntensityRange(min, max));
         }
 
         /// <summary>How many songs an open show takes.</summary>
-        private string ShowPicks(CareerTier tier)
+        private string ShowPicks(TourShow show)
         {
-            return BuildsShows && CareerCustomTours.IsOpen(tier)
-                ? Localize.KeyFormat("Menu.Career.CreateTour.Picks", CareerCustomTours.SHOW_SONGS, tier.UserPicks)
+            return BuildsShows && CareerCustomTours.IsOpen(show)
+                ? Localize.KeyFormat("Menu.Career.CreateTour.Picks", CareerCustomTours.SHOW_SONGS, show.UserPicks)
                 : null;
         }
 
         /// <summary>The map's text for an open show: what the players have to play to finish it.</summary>
-        private string ShowRule(CareerTier tier)
+        private string ShowRule(TourShow show)
         {
-            if (!BuildsShows || !CareerCustomTours.IsOpen(tier))
+            if (!BuildsShows || !CareerCustomTours.IsOpen(show))
             {
                 return null;
             }
 
-            if (tier.IsBonus)
+            if (show.IsBonus)
             {
                 return Localize.KeyFormat("Menu.Career.CreateTour.RuleBonus", CareerCustomTours.SHOW_SONGS);
             }
 
-            var (min, max) = CareerCustomTours.IntensityRange(CareerCustomTours.ShowNumber(_career, tier));
+            var (min, max) = CareerCustomTours.IntensityRange(CareerCustomTours.ShowNumber(_tour, show));
             return Localize.KeyFormat("Menu.Career.CreateTour.Rule", CareerCustomTours.SHOW_SONGS,
                 CareerSetlistText.IntensityRange(min, max));
         }
 
         /// <summary>The show's pick slots that have been played, with the song each was played on.</summary>
-        private List<CareerCustomTours.PlayedPick> PlayedPicks(CareerTier tier, CareerEvaluation.TierResult result)
+        private List<CareerCustomTours.PlayedPick> PlayedPicks(TourShow show, CareerEvaluation.TourShowResult result)
         {
             var picks = new List<CareerCustomTours.PlayedPick>();
-            for (var i = 0; i < tier.Songs.Length && i < result.Songs.Count; i++)
+            for (var i = 0; i < show.Songs.Length && i < result.Songs.Count; i++)
             {
-                if (!tier.Songs[i].IsUserPick || result.Songs[i] is not { Completed: true } songResult ||
+                if (!show.Songs[i].IsUserPick || result.Songs[i] is not { Completed: true } songResult ||
                     !_completionById.TryGetValue(songResult.CountedCompletionId, out var row) ||
                     row.SongChecksum is not { Length: > 0 } checksum)
                 {
@@ -120,7 +120,7 @@ namespace YARG.Menu.Career
                 var song = FindSong(HashWrapper.Create(checksum));
                 picks.Add(new CareerCustomTours.PlayedPick
                 {
-                    SlotId = tier.Songs[i].Id,
+                    SlotId = show.Songs[i].Id,
                     Checksum = checksum,
                     Description = song is null ? null : $"{song.Artist.Original} - {song.Name.Original}",
                 });
@@ -129,58 +129,58 @@ namespace YARG.Menu.Career
             return picks;
         }
 
-        private async UniTaskVoid FinishShow(CareerTier tier, int tierIndex)
+        private async UniTaskVoid FinishShow(TourShow show, int showIndex)
         {
-            if (_career is null || _evaluation is null || DialogManager.Instance.IsDialogShowing ||
-                tierIndex >= _evaluation.Tiers.Count)
+            if (_tour is null || _evaluation is null || DialogManager.Instance.IsDialogShowing ||
+                showIndex >= _evaluation.ShowResults.Count)
             {
                 return;
             }
 
-            if (!CareerCustomTours.Finish(tier, PlayedPicks(tier, _evaluation.Tiers[tierIndex])))
+            if (!CareerCustomTours.Finish(show, PlayedPicks(show, _evaluation.ShowResults[showIndex])))
             {
                 ToastManager.ToastInformation(Localize.KeyFormat("Menu.Career.CreateTour.FinishNeedsPicks",
                     CareerCustomTours.SHOW_SONGS));
                 return;
             }
 
-            SaveTour(tier);
+            SaveTour(show);
             await UniTask.Yield();
-            await AddNextShowAsync(tier);
+            await AddNextShowAsync(show);
         }
 
         /// <summary>The selected show, when it is finished and the next show can still be added after it.</summary>
-        private CareerTier NextShowAddable()
+        private TourShow NextShowAddable()
         {
             if (!BuildsShows)
             {
                 return null;
             }
 
-            var selected = SelectedGig();
-            return _career.Tiers.FirstOrDefault(tier => tier.Id == selected && !CareerCustomTours.IsOpen(tier) &&
-                (CareerCustomTours.CanAdd(_career, tier, false) || CareerCustomTours.CanAdd(_career, tier, true)));
+            var selected = SelectedShowId();
+            return _tour.Shows.FirstOrDefault(show => show.Id == selected && !CareerCustomTours.IsOpen(show) &&
+                (CareerCustomTours.CanAdd(_tour, show, false) || CareerCustomTours.CanAdd(_tour, show, true)));
         }
 
         private void AddNextToSelected()
         {
-            if (!_videoPlaying && !DialogManager.Instance.IsDialogShowing && NextShowAddable() is { } tier)
+            if (!_videoPlaying && !DialogManager.Instance.IsDialogShowing && NextShowAddable() is { } show)
             {
-                AddNextShowAsync(tier).Forget();
+                AddNextShowAsync(show).Forget();
             }
         }
 
         /// <summary>Asks which show comes next (regular or bonus, whichever is still free) and adds it.</summary>
-        private async UniTask AddNextShowAsync(CareerTier tier)
+        private async UniTask AddNextShowAsync(TourShow show)
         {
-            var canRegular = CareerCustomTours.CanAdd(_career, tier, false);
-            var canBonus = CareerCustomTours.CanAdd(_career, tier, true);
+            var canRegular = CareerCustomTours.CanAdd(_tour, show, false);
+            var canBonus = CareerCustomTours.CanAdd(_tour, show, true);
             if (!canRegular && !canBonus)
             {
                 return;
             }
 
-            var number = CareerCustomTours.ShowNumber(_career, tier);
+            var number = CareerCustomTours.ShowNumber(_tour, show);
             bool? bonus = null;
             var dialog = DialogManager.Instance.ShowList(Localize.Key("Menu.Career.CreateTour.AddTitle"));
             dialog.ClearButtons();
@@ -220,16 +220,16 @@ namespace YARG.Menu.Career
                 ? Localize.KeyFormat("Menu.Career.CreateTour.BonusName", number)
                 : Localize.KeyFormat("Menu.Career.CreateTour.ShowName", number + 1);
             var theme = edited?.Theme;
-            var show = CareerCustomTours.Add(_career, tier, bonus.Value, name, theme is { IsEmpty: false } ? theme : null);
-            if (show is not null)
+            var added = CareerCustomTours.Add(_tour, show, bonus.Value, name, theme is { IsEmpty: false } ? theme : null);
+            if (added is not null)
             {
-                show.CustomUnlockText = edited?.Description;
-                SaveTour(show);
+                added.CustomUnlockText = edited?.Description;
+                SaveTour(added);
             }
         }
 
         /// <summary>The Theme Editor page, over the tour screen; null if cancelled.</summary>
-        private async UniTask<CareerThemeEditor.Result> ThemePage(CareerGigTheme current, string description)
+        private async UniTask<CareerThemeEditor.Result> ThemePage(TourShowTheme current, string description)
         {
             var host = GetComponentInChildren<YARG.Menu.Overshell.OvershellInset>(true)?.transform as RectTransform ??
                 (RectTransform) transform;
@@ -246,51 +246,51 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>The selected show, when it is an open bonus show of a built tour (Orange edits its theme).</summary>
-        private CareerTier ThemeEditableShow()
+        private TourShow ThemeEditableShow()
         {
             if (!BuildsShows)
             {
                 return null;
             }
 
-            var selected = SelectedGig();
-            return _career.Tiers.FirstOrDefault(tier => tier.Id == selected && tier.IsBonus && CareerCustomTours.IsOpen(tier));
+            var selected = SelectedShowId();
+            return _tour.Shows.FirstOrDefault(show => show.Id == selected && show.IsBonus && CareerCustomTours.IsOpen(show));
         }
 
         private void EditSelectedTheme()
         {
-            if (!_videoPlaying && ThemeEditableShow() is { } tier)
+            if (!_videoPlaying && ThemeEditableShow() is { } show)
             {
-                EditTheme(tier).Forget();
+                EditTheme(show).Forget();
             }
         }
 
-        private async UniTaskVoid EditTheme(CareerTier tier)
+        private async UniTaskVoid EditTheme(TourShow show)
         {
             if (DialogManager.Instance.IsDialogShowing)
             {
                 return;
             }
 
-            var edited = await ThemePage(tier.Theme, tier.CustomUnlockText);
+            var edited = await ThemePage(show.Theme, show.CustomUnlockText);
             if (edited is null)
             {
                 return;
             }
 
-            tier.Theme = edited.Theme.IsEmpty ? null : edited.Theme;
-            tier.CustomUnlockText = edited.Description;
-            SaveTour(tier);
+            show.Theme = edited.Theme.IsEmpty ? null : edited.Theme;
+            show.CustomUnlockText = edited.Description;
+            SaveTour(show);
         }
 
         /// <summary>Writes the tour, then shows <paramref name="select"/> with the progress as it now is.</summary>
-        private void SaveTour(CareerTier select)
+        private void SaveTour(TourShow select)
         {
-            CustomContentManager.Careers.SavePresetFile(_career);
-            _career.RefreshSongEntries();
-            ApplyProgress(Evaluate(_career, _careerSaveId));
+            CustomContentManager.Careers.SavePresetFile(_tour);
+            _tour.RefreshSongEntries();
+            ApplyProgress(Evaluate(_tour, _careerSaveId));
             CheckUnlocks();
-            _expandedTier = select.Id;
+            _expandedShow = select.Id;
             RequestViewListUpdate();
             SelectedIndex = 0;
         }

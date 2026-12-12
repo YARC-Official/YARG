@@ -10,17 +10,17 @@ using YARG.Localization;
 
 namespace YARG.Menu.Career
 {
-    // The gigs are picked on a map (CareerGigMap) at the top of the right-hand panel; the list under
-    // it holds only the selected gig's songs; the gig's name, progress, fans and rules are shown
+    // The shows are picked on a map (TourMap) at the top of the right-hand panel; the list under
+    // it holds only the selected show's songs; the show's name, progress, fans and rules are shown
     // between the two. Left/Right move along the route.
     public partial class CareerMenu
     {
         // Share of the panel's height the map takes; the song list gets the rest.
         private const float MAP_HEIGHT_SHARE = 0.5f;
 
-        private CareerGigMap _gigMap;
+        private TourMap _showMap;
 
-        // Gigs that unlocked since the map last showed them, waiting to be celebrated there. Kept
+        // Shows that unlocked since the map last showed them, waiting to be celebrated there. Kept
         // until the map exists (progress is loaded before the menu first shows).
         private readonly List<Guid> _freshUnlocks = new();
 
@@ -28,9 +28,9 @@ namespace YARG.Menu.Career
         /// Splits the list's panel: the map on top, and under it a new viewport that the rows are moved
         /// into (the list lays itself out inside whatever its rows' parent sits in).
         /// </summary>
-        private void EnsureGigMap()
+        private void EnsureShowMap()
         {
-            if (_gigMap != null || ViewObjectParent is not RectTransform rows ||
+            if (_showMap != null || ViewObjectParent is not RectTransform rows ||
                 rows.parent is not RectTransform panel || _careerNameText == null)
             {
                 return;
@@ -46,7 +46,7 @@ namespace YARG.Menu.Career
             viewport.offsetMax = Vector2.zero;
             rows.SetParent(viewport, false);
 
-            var mapArea = new GameObject("Gig Map Area", typeof(RectTransform)).GetComponent<RectTransform>();
+            var mapArea = new GameObject("Show Map Area", typeof(RectTransform)).GetComponent<RectTransform>();
             mapArea.SetParent(panel, false);
             mapArea.anchorMin = new Vector2(0f, 1f - MAP_HEIGHT_SHARE);
             mapArea.anchorMax = Vector2.one;
@@ -58,38 +58,38 @@ namespace YARG.Menu.Career
                 mapArea.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             }
 
-            _gigMap = CareerGigMap.Create(mapArea, _careerNameText, SelectGig);
+            _showMap = TourMap.Create(mapArea, _careerNameText, ExpandShow);
         }
 
-        // The gigs' own pictures (a tier's image media), by tier; loaded once per career.
-        private readonly Dictionary<Guid, Texture2D> _gigPictures = new();
-        private Guid? _gigPicturesCareer;
+        // The shows' own pictures (a show's image media), by show; loaded once per career.
+        private readonly Dictionary<Guid, Texture2D> _showPictures = new();
+        private Guid? _showPicturesTour;
 
         private static readonly string[] PICTURE_EXTENSIONS = { ".png", ".jpg", ".jpeg" };
 
         /// <summary>
-        /// Loads the pictures of the career's gigs (the image a tier names as its media, in the
+        /// Loads the pictures of the career's shows (the image a show names as its media, in the
         /// career's content folder) for the map's stops. They appear as they finish decoding.
         /// </summary>
-        private void LoadGigPictures(CareerPreset career)
+        private void LoadShowPictures(TourPreset tour)
         {
-            if (_gigPicturesCareer == career.Id)
+            if (_showPicturesTour == tour.Id)
             {
                 return;
             }
 
-            ClearGigPictures();
-            _gigPicturesCareer = career.Id;
+            ClearShowPictures();
+            _showPicturesTour = tour.Id;
 
-            var folder = GetCareerContentFolder(career);
+            var folder = GetCareerContentFolder(tour);
             if (string.IsNullOrEmpty(folder))
             {
                 return;
             }
 
-            foreach (var tier in career.Tiers)
+            foreach (var show in tour.Shows)
             {
-                var name = tier.MediaFilename?.Name;
+                var name = show.MediaFilename?.Name;
                 if (string.IsNullOrEmpty(name) ||
                     !PICTURE_EXTENSIONS.Contains(System.IO.Path.GetExtension(name).ToLowerInvariant()))
                 {
@@ -99,12 +99,12 @@ namespace YARG.Menu.Career
                 var file = System.IO.Path.Combine(folder, name);
                 if (System.IO.File.Exists(file))
                 {
-                    LoadGigPicture(career.Id, tier.Id, file).Forget();
+                    LoadShowPicture(tour.Id, show.Id, file).Forget();
                 }
             }
         }
 
-        private async Cysharp.Threading.Tasks.UniTaskVoid LoadGigPicture(Guid careerId, Guid tierId, string file)
+        private async Cysharp.Threading.Tasks.UniTaskVoid LoadShowPicture(Guid tourId, Guid showId, string file)
         {
             Texture2D texture;
             try
@@ -121,24 +121,24 @@ namespace YARG.Menu.Career
             catch (Exception e)
             {
                 YARG.Core.Logging.YargLogger.LogFormatWarning<string, string>(
-                    "Career: could not load the gig picture `{0}`: {1}", file, e.Message);
+                    "Career: could not load the show picture `{0}`: {1}", file, e.Message);
                 return;
             }
 
             // The menu or the career may be gone by now.
-            if (this == null || _gigPicturesCareer != careerId)
+            if (this == null || _showPicturesTour != tourId)
             {
                 Destroy(texture);
                 return;
             }
 
-            _gigPictures[tierId] = texture;
-            UpdateGigMap();
+            _showPictures[showId] = texture;
+            UpdateShowMap();
         }
 
-        private void ClearGigPictures()
+        private void ClearShowPictures()
         {
-            foreach (var texture in _gigPictures.Values)
+            foreach (var texture in _showPictures.Values)
             {
                 if (texture != null)
                 {
@@ -146,151 +146,151 @@ namespace YARG.Menu.Career
                 }
             }
 
-            _gigPictures.Clear();
-            _gigPicturesCareer = null;
+            _showPictures.Clear();
+            _showPicturesTour = null;
         }
 
         /// <summary>
-        /// The gig the map has selected: the remembered one, else the one the band is working on. It
+        /// The show the map has selected: the remembered one, else the one the band is working on. It
         /// may be a locked one, which lists no songs.
         /// </summary>
-        private Guid? SelectedGig()
+        private Guid? SelectedShowId()
         {
             if (_evaluation is null)
             {
                 return null;
             }
 
-            if (_evaluation.Tiers.Any(tier => tier.TierId == _expandedTier))
+            if (_evaluation.ShowResults.Any(showResult => showResult.ShowId == _expandedShow))
             {
-                return _expandedTier;
+                return _expandedShow;
             }
 
-            _expandedTier = CurrentTierId(_evaluation);
-            return _expandedTier;
+            _expandedShow = CurrentShowId(_evaluation);
+            return _expandedShow;
         }
 
-        private void UpdateGigMap()
+        private void UpdateShowMap()
         {
-            if (_gigMap == null || _career is null || _evaluation is null)
+            if (_showMap == null || _tour is null || _evaluation is null)
             {
                 return;
             }
 
-            var selected = SelectedGig();
+            var selected = SelectedShowId();
             string info = null;
             string story = null;
 
-            var stops = new List<CareerGigMap.Stop>();
+            var stops = new List<TourMap.Stop>();
             var column = 0;
-            for (var i = 0; i < _career.Tiers.Count && i < _evaluation.Tiers.Count; i++)
+            for (var i = 0; i < _tour.Shows.Count && i < _evaluation.ShowResults.Count; i++)
             {
-                var tier = _career.Tiers[i];
-                var result = _evaluation.Tiers[i];
+                var show = _tour.Shows[i];
+                var result = _evaluation.ShowResults[i];
 
-                // A gig that unlocks on the same terms as the one before it unlocks with it: the two
-                // are a fork in the route (the first gig is open from the start, so it never forks).
-                if (i > 0 && !(i > 1 && UnlocksWith(tier, _career.Tiers[i - 1])))
+                // A show that unlocks on the same terms as the one before it unlocks with it: the two
+                // are a fork in the route (the first show is open from the start, so it never forks).
+                if (i > 0 && !(i > 1 && UnlocksWith(show, _tour.Shows[i - 1])))
                 {
                     column++;
                 }
 
-                // Stars, fans, and the gig's contract and rules; for a locked gig, what unlocks it.
-                if (tier.Id == selected)
+                // Stars, fans, and the show's contract and rules; for a locked show, what unlocks it.
+                if (show.Id == selected)
                 {
-                    info = new TierViewType(tier, result)
+                    info = new TourShowViewType(show, result)
                     {
                         ShowFans = _evaluation.UsesFans,
-                        HometownShow = IsHometown(tier),
-                        PicksText = ShowPicks(tier),
+                        HometownShow = IsHometown(show),
+                        PicksText = ShowPicks(show),
                     }.GetSecondaryText(false);
 
-                    // The gig's own text (what the unlock dialog used to say).
-                    story = string.Join("\n", new[] { tier.CustomUnlockText, ShowRule(tier) }
+                    // The show's own text (what the unlock dialog used to say).
+                    story = string.Join("\n", new[] { show.CustomUnlockText, ShowRule(show) }
                         .Where(text => !string.IsNullOrWhiteSpace(text)));
                 }
-                stops.Add(new CareerGigMap.Stop
+                stops.Add(new TourMap.Stop
                 {
-                    Id = tier.Id,
-                    Label = StopLabel(tier),
-                    Bonus = tier.IsBonus,
+                    Id = show.Id,
+                    Label = StopLabel(show),
+                    Bonus = show.IsBonus,
                     Unlocked = result.Unlocked,
                     Completed = result.Unlocked && result.Completed,
                     Column = column,
-                    Picture = _gigPictures.GetValueOrDefault(tier.Id),
+                    Picture = _showPictures.GetValueOrDefault(show.Id),
                 });
             }
 
-            _gigMap.Show(stops, selected, info, story);
-            RefreshNavigationForGig();
+            _showMap.Show(stops, selected, info, story);
+            RefreshNavigationForShow();
 
             if (_freshUnlocks.Count > 0)
             {
                 // Held back while the band panel is still counting in the new stars and fans.
-                _gigMap.Celebrate(_freshUnlocks, () => _bandHome != null && _bandHome.IsGaining);
+                _showMap.Celebrate(_freshUnlocks, () => _bandHome != null && _bandHome.IsGaining);
                 _freshUnlocks.Clear();
             }
         }
 
-        private static bool UnlocksWith(CareerTier tier, CareerTier previous)
+        private static bool UnlocksWith(TourShow show, TourShow previous)
         {
-            return tier.UnlockType == previous.UnlockType && tier.UnlockCriteria == previous.UnlockCriteria;
+            return show.UnlockType == previous.UnlockType && show.UnlockCriteria == previous.UnlockCriteria;
         }
 
         /// <summary>
-        /// A stop is named for its venue ("The Lantern Room, Westbridge"); a gig without one, for itself.
-        /// The setlist's first gig is in the band's hometown (see <see cref="IsOpeningGig"/>).
+        /// A stop is named for its venue ("The Lantern Room, Westbridge"); a show without one, for itself.
+        /// The setlist's first show is in the band's hometown (see <see cref="IsOpeningShow"/>).
         /// </summary>
-        private string StopLabel(CareerTier tier)
+        private string StopLabel(TourShow show)
         {
-            if (IsOpeningGig(tier))
+            if (IsOpeningShow(show))
             {
-                var place = string.IsNullOrWhiteSpace(tier.VenueName) ? tier.Name : tier.VenueName;
+                var place = string.IsNullOrWhiteSpace(show.VenueName) ? show.Name : show.VenueName;
                 return Localize.KeyFormat("Menu.Career.Venue", place, _bandHometown.Trim());
             }
 
-            var venue = CareerBandSheetDialogs.VenueText(tier);
-            return string.IsNullOrWhiteSpace(venue) ? tier.Name : venue;
+            var venue = CareerBandSheetDialogs.VenueText(show);
+            return string.IsNullOrWhiteSpace(venue) ? show.Name : venue;
         }
 
         /// <summary>
-        /// Selects the gig, from a click on its stop or Left/Right: an unlocked gig lists its songs, a
+        /// Selects the show, from a click on its stop or Left/Right: an unlocked show lists its songs, a
         /// locked one says what unlocks it.
         /// </summary>
-        private void SelectGig(Guid tierId)
+        private void ExpandShow(Guid showId)
         {
-            if (_evaluation is null || _videoPlaying || tierId == _expandedTier ||
-                !_evaluation.Tiers.Any(tier => tier.TierId == tierId))
+            if (_evaluation is null || _videoPlaying || showId == _expandedShow ||
+                !_evaluation.ShowResults.Any(showResult => showResult.ShowId == showId))
             {
                 return;
             }
 
-            _expandedTier = tierId;
+            _expandedShow = showId;
             RequestViewListUpdate();
             SelectedIndex = 0;
         }
 
         /// <summary>
-        /// Left/Right: the previous or next gig along the route. Next from the last gig goes back to the first.
+        /// Left/Right: the previous or next show along the route. Next from the last show goes back to the first.
         /// </summary>
-        private void StepGig(int direction)
+        private void StepShow(int direction)
         {
             if (_evaluation is null)
             {
                 return;
             }
 
-            var gigs = _evaluation.Tiers.Select(tier => tier.TierId).ToList();
-            var index = gigs.IndexOf(SelectedGig() ?? Guid.Empty);
+            var shows = _evaluation.ShowResults.Select(showResult => showResult.ShowId).ToList();
+            var index = shows.IndexOf(SelectedShowId() ?? Guid.Empty);
             var next = index + direction;
-            if (next == gigs.Count)
+            if (next == shows.Count)
             {
                 next = 0;
             }
 
-            if (index >= 0 && next >= 0 && next < gigs.Count)
+            if (index >= 0 && next >= 0 && next < shows.Count)
             {
-                SelectGig(gigs[next]);
+                ExpandShow(shows[next]);
             }
         }
     }

@@ -12,9 +12,11 @@ namespace YARG.Scores
         public int Id { get; set; }
 
         [Indexed]
-        public Guid CareerId { get; set; }
+        [Column("CareerId")]
+        public Guid TourId { get; set; }
 
-        public int CareerVersion { get; set; }
+        [Column("CareerVersion")]
+        public int TourVersion { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? LastPlayedAt { get; set; }
         public DateTime? CompletedAt { get; set; }

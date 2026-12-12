@@ -196,7 +196,7 @@ namespace YARG.Scores
         private static void CommitCareerCompletion(GameRecord gameRecord, List<PlayerScoreRecord> playerEntries)
         {
             CareerSongOutcome.Last = null;
-            RetailMode.LastCloser = null;
+            RetailMode.LastFinale = null;
 
             var context = GlobalVariables.State.CurrentCareer;
             if (context is null)
@@ -226,31 +226,31 @@ namespace YARG.Scores
 
             var career = CustomContentManager.Careers.DefaultPresets
                 .Concat(CustomContentManager.Careers.CustomPresets)
-                .FirstOrDefault(c => c.Id == context.CareerId);
+                .FirstOrDefault(c => c.Id == context.TourId);
             if (career is null)
             {
-                YargLogger.LogFormatError("Career: cannot find career content for ID {0}, skipping completion.", context.CareerId);
+                YargLogger.LogFormatError("Career: cannot find career content for ID {0}, skipping completion.", context.TourId);
                 return;
             }
 
             // Verify completion is valid for this career context
-            var contextTier = career.Tiers.FirstOrDefault(tier => tier.Id == context.TierId);
+            var contextTier = career.Shows.FirstOrDefault(tier => tier.Id == context.ShowId);
 
             // A gig's closer (retail mode) is any song of the library; it is recorded on its own and
             // only unlocks the song.
-            if (context.Closer)
+            if (context.Finale)
             {
                 if (contextTier is null)
                 {
-                    YargLogger.LogFormatError("Career: closer for an unknown tier {0}, skipping.", context.TierId);
+                    YargLogger.LogFormatError("Career: closer for an unknown tier {0}, skipping.", context.ShowId);
                     return;
                 }
 
-                RetailMode.LastCloser = Careers.CommitCloser(new CareerCloser
+                RetailMode.LastFinale = Careers.CommitFinale(new CareerFinale
                 {
                     CareerSaveId = CareerBands.GetOrCreateSaveId(Careers, career, credit),
-                    CareerId = career.Id,
-                    TierId = context.TierId,
+                    TourId = career.Id,
+                    ShowId = context.ShowId,
                     SongChecksum = gameRecord.SongChecksum,
                     GameRecordId = gameRecord.Id,
                     BandStars = gameRecord.BandStars.GetStarCount(),
@@ -267,7 +267,7 @@ namespace YARG.Scores
                 contextTier.Songs[context.SongIndex].Id != context.CareerSongId)
             {
                 YargLogger.LogFormatError("Career: context does not match career content (tier {0}), skipping completion.",
-                    context.TierId);
+                    context.ShowId);
                 return;
             }
 
@@ -282,7 +282,7 @@ namespace YARG.Scores
                     played.Count > 0 && CareerThemes.Matches(theme, played[0])))
             {
                 YargLogger.LogFormatError("Career: the song played does not fit the theme of tier {0}, skipping completion.",
-                    context.TierId);
+                    context.ShowId);
                 return;
             }
 
@@ -299,9 +299,9 @@ namespace YARG.Scores
             var commit = new CareerSongCompletionCommit
             {
                 CareerSaveId = saveId,
-                CareerId = career.Id,
-                TierId = context.TierId,
-                TierIndex = context.TierIndex,
+                TourId = career.Id,
+                ShowId = context.ShowId,
+                ShowIndex = context.ShowIndex,
                 CareerSongId = context.CareerSongId,
                 SongIndex = context.SongIndex,
                 SongChecksum = gameRecord.SongChecksum,
@@ -316,7 +316,7 @@ namespace YARG.Scores
             // The no-fail setting is not stored with scores; it cannot change during a valid play
             // (toggling it invalidates the score), so the current value is the play's.
             CareerContracts.Apply(commit,
-                CareerContracts.For(career, context.TierId, context.TierIndex),
+                CareerContracts.For(career, context.ShowId, context.ShowIndex),
                 gameRecord, playerEntries, SettingsManager.Settings.NoFail.Value == YARG.Gameplay.HUD.NoFailMode.Off);
 
             CareerSongOutcome.Commit(career, Careers, commit);

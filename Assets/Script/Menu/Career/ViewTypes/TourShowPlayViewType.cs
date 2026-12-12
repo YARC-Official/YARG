@@ -5,31 +5,31 @@ using YARG.Localization;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// The first row under a gig played as a show (<see cref="CareerCompletionMode.FullTierPlaylist"/>):
-    /// starts the whole set (see <see cref="CareerShow"/>). Drawn like a song row, without stars.
+    /// The first row under a show played as a full set (<see cref="CareerCompletionMode.ShowSetlist"/>):
+    /// starts the whole set (see <see cref="CareerFullSet"/>). Drawn like a song row, without stars.
     /// </summary>
-    public class ShowViewType : ViewType
+    public class TourShowPlayViewType : ViewType
     {
         public override BackgroundType Background => BackgroundType.Normal;
 
         private readonly string _primary;
         private readonly string _secondary;
-        private readonly bool _lastInTier;
+        private readonly bool _lastInShow;
         private readonly Action _onClick;
 
-        public Guid TierId { get; }
+        public Guid ShowId { get; }
 
         /// <summary>
-        /// Driven by <see cref="CareerMenu"/> while the tier expands or collapses.
+        /// Driven by <see cref="CareerMenu"/> while the show expands or collapses.
         /// </summary>
         public float Reveal { get; set; } = 1f;
 
-        public ShowViewType(Guid tierId, string primary, string secondary, bool lastInTier, Action onClick)
+        public TourShowPlayViewType(Guid showId, string primary, string secondary, bool lastInShow, Action onClick)
         {
-            TierId = tierId;
+            ShowId = showId;
             _primary = primary;
             _secondary = secondary;
-            _lastInTier = lastInTier;
+            _lastInShow = lastInShow;
             _onClick = onClick;
         }
 
@@ -40,7 +40,7 @@ namespace YARG.Menu.Career
                 Kind = CareerRowKind.Song,
                 Unlocked = true,
                 NoStars = true,
-                LastInGroup = _lastInTier,
+                LastInGroup = _lastInShow,
                 Reveal = Reveal,
             };
         }
@@ -61,10 +61,10 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>"Play the full set" / "4 songs, one after another".</summary>
-        public static ShowViewType FullSet(CareerTier tier, int songCount, bool lastInTier, Action onClick)
+        public static TourShowPlayViewType FullSet(TourShow show, int songCount, bool lastInShow, Action onClick)
         {
-            return new ShowViewType(tier.Id, Localize.Key("Menu.Career.Show.Play"),
-                Localize.KeyFormat("Menu.Career.Show.PlayDetail", songCount), lastInTier, onClick);
+            return new TourShowPlayViewType(show.Id, Localize.Key("Menu.Career.Show.Play"),
+                Localize.KeyFormat("Menu.Career.Show.PlayDetail", songCount), lastInShow, onClick);
         }
     }
 }

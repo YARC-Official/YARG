@@ -8,38 +8,38 @@ using YARG.Localization;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// Text for how a gig is played (full set, pick your set, encore, mystery setlist, gig rules), for the
+    /// Text for how a show is played (full set, pick your set, encore, mystery setlist, show rules), for the
     /// career list, the instrument select and the score screen (lang <c>Menu.Career.Show.*</c>).
     /// </summary>
     public static class CareerSetlistText
     {
         /// <summary>"Full set · Pick 2 of 4 · Encore at 4 stars average · Mystery setlist · All Strums", or null.</summary>
-        public static string TierLine(CareerTier tier, string picks = null)
+        public static string ShowLine(TourShow show, string picks = null)
         {
-            if (tier is null)
+            if (show is null)
             {
                 return null;
             }
 
             var parts = new List<string>();
-            var set = CareerSetlists.SetSongIndexes(tier).Count;
-            if (CareerSetlists.IsShow(tier))
+            var set = CareerSetlists.SetSongIndexes(show).Count;
+            if (CareerSetlists.IsFullSet(show))
             {
-                parts.Add(CareerSetlists.PicksSongs(tier)
-                    ? Localize.KeyFormat("Menu.Career.Show.Pick", CareerSetlists.RequiredSongs(tier), set)
-                    : Localize.Key("Menu.Career.Show.Tier"));
+                parts.Add(CareerSetlists.PicksSongs(show)
+                    ? Localize.KeyFormat("Menu.Career.Show.Pick", CareerSetlists.RequiredSongs(show), set)
+                    : Localize.Key("Menu.Career.Show.FullSet"));
             }
-            else if (CareerSetlists.PicksSongs(tier))
+            else if (CareerSetlists.PicksSongs(show))
             {
-                parts.Add(Localize.KeyFormat("Menu.Career.Show.Any", CareerSetlists.RequiredSongs(tier), set));
-            }
-
-            if (CareerSetlists.HasEncore(tier))
-            {
-                parts.Add(Localize.KeyFormat("Menu.Career.Show.Encore", Stars(tier.EncoreMinStars.Value)));
+                parts.Add(Localize.KeyFormat("Menu.Career.Show.Any", CareerSetlists.RequiredSongs(show), set));
             }
 
-            if (ThemeLine(tier.Theme) is { } theme)
+            if (CareerSetlists.HasEncore(show))
+            {
+                parts.Add(Localize.KeyFormat("Menu.Career.Show.Encore", Stars(show.EncoreMinStars.Value)));
+            }
+
+            if (ThemeLine(show.Theme) is { } theme)
             {
                 parts.Add(Localize.KeyFormat("Menu.Career.Theme.Line", theme));
             }
@@ -48,17 +48,17 @@ namespace YARG.Menu.Career
             {
                 parts.Add(picks);
             }
-            else if (tier.UserPicks is > 0 and var count)
+            else if (show.UserPicks is > 0 and var count)
             {
                 parts.Add(Localize.KeyFormat(count == 1 ? "Menu.Career.Theme.PicksOne" : "Menu.Career.Theme.Picks", count));
             }
 
-            if (tier.Mystery)
+            if (show.Mystery)
             {
                 parts.Add(Localize.Key("Menu.Career.Show.Mystery"));
             }
 
-            if (RulesLine(tier) is { } rules)
+            if (RulesLine(show) is { } rules)
             {
                 parts.Add(rules);
             }
@@ -69,7 +69,7 @@ namespace YARG.Menu.Career
         /// <summary>
         /// "1980-1989, Metal or Punk, Rock Band 1, or 3 listed songs", or null without a theme.
         /// </summary>
-        public static string ThemeLine(CareerGigTheme theme)
+        public static string ThemeLine(TourShowTheme theme)
         {
             if (theme is null || theme.IsEmpty)
             {
@@ -133,18 +133,18 @@ namespace YARG.Menu.Career
             return from == to ? from.ToString() : $"{from}-{to}";
         }
 
-        /// <summary>"All Strums, 125% speed or faster", or null if the tier has no gig rules.</summary>
-        public static string RulesLine(CareerTier tier)
+        /// <summary>"All Strums, 125% speed or faster", or null if the show has no show rules.</summary>
+        public static string RulesLine(TourShow show)
         {
-            if (!CareerGigRules.HasRules(tier))
+            if (!TourShowRules.HasRules(show))
             {
                 return null;
             }
 
-            var parts = CareerGigRules.Flags(CareerGigRules.ForcedModifiers(tier))
+            var parts = TourShowRules.Flags(TourShowRules.ForcedModifiers(show))
                 .Select(modifier => modifier.ToLocalizedName())
                 .ToList();
-            if (tier.MinSongSpeed is { } speed && speed > 100)
+            if (show.MinSongSpeed is { } speed && speed > 100)
             {
                 parts.Add(Localize.KeyFormat("Menu.Career.Show.RuleSpeed", speed));
             }
@@ -167,29 +167,29 @@ namespace YARG.Menu.Career
                 return false;
             }
 
-            var career = CareerBands.AllCareers().FirstOrDefault(c => c.Id == context.CareerId);
-            var tierIndex = career?.Tiers.ToList().FindIndex(tier => tier.Id == context.TierId) ?? -1;
-            if (tierIndex < 0)
+            var tour = CareerBands.AllTours().FirstOrDefault(c => c.Id == context.TourId);
+            var showIndex = tour?.Shows.ToList().FindIndex(show => show.Id == context.ShowId) ?? -1;
+            if (showIndex < 0)
             {
                 return false;
             }
 
-            var tier = career.Tiers[tierIndex];
-            var songIndex = System.Array.FindIndex(tier.Songs, song => song.Id == context.CareerSongId);
-            if (songIndex < 0 || !(tier.Mystery || tier.Songs[songIndex].IsEncore))
+            var show = tour.Shows[showIndex];
+            var songIndex = System.Array.FindIndex(show.Songs, song => song.Id == context.CareerSongId);
+            if (songIndex < 0 || !(show.Mystery || show.Songs[songIndex].IsEncore))
             {
                 return false;
             }
 
-            var evaluation = CareerMenu.Evaluate(career, CareerMenu.FindSaveId(career));
-            var completed = evaluation.Tiers[tierIndex].Songs[songIndex].Completed;
-            if (!CareerSetlists.IsHidden(tier, tier.Songs[songIndex], completed))
+            var evaluation = CareerMenu.Evaluate(tour, CareerMenu.FindSaveId(tour));
+            var completed = evaluation.ShowResults[showIndex].Songs[songIndex].Completed;
+            if (!CareerSetlists.IsHidden(show, show.Songs[songIndex], completed))
             {
                 return false;
             }
 
-            title = HiddenTitle(tier.Songs[songIndex]);
-            artist = HiddenDetail(tier, tier.Songs[songIndex]);
+            title = HiddenTitle(show.Songs[songIndex]);
+            artist = HiddenDetail(show, show.Songs[songIndex]);
             return true;
         }
 
@@ -198,9 +198,9 @@ namespace YARG.Menu.Career
             return Localize.Key(song.IsEncore ? "Menu.Career.Show.EncoreTitle" : "Menu.Career.Show.MysteryTitle");
         }
 
-        public static string HiddenDetail(CareerTier tier, CareerSong song)
+        public static string HiddenDetail(TourShow show, CareerSong song)
         {
-            return song.IsEncore && tier.EncoreMinStars is { } bar
+            return song.IsEncore && show.EncoreMinStars is { } bar
                 ? Localize.KeyFormat("Menu.Career.Show.EncoreHidden", Stars(bar))
                 : Localize.Key("Menu.Career.Show.MysteryDetail");
         }

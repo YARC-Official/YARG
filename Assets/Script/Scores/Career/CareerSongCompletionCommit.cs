@@ -7,9 +7,9 @@ namespace YARG.Scores
     public class CareerSongCompletionCommit
     {
         public int CareerSaveId;
-        public Guid CareerId;
-        public Guid TierId;
-        public int TierIndex;
+        public Guid TourId;
+        public Guid ShowId;
+        public int ShowIndex;
         public Guid CareerSongId;
         public int SongIndex;
         public byte[] SongChecksum;

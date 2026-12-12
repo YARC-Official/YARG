@@ -10,8 +10,8 @@ namespace YARG.Menu.Career
         public enum CareerRowKind
         {
             CareerHeader,
-            TierHeader,
-            LockedTierHeader,
+            ShowHeader,
+            LockedShowHeader,
             Song,
         }
 
@@ -34,14 +34,14 @@ namespace YARG.Menu.Career
             public int TotalEarnedStars;
             public int TotalAvailableStars;
             public string PlayerNames;
-            public string TierName;
+            public string ShowName;
 
             public string Artist;
             public string Album;
 
             public string LockHint;
 
-            // Whether this row closes its tier's box: the last song of a tier, or a locked tier
+            // Whether this row closes its show's box: the last song of a show, or a locked show
             // header (which lists no songs).
             public bool LastInGroup;
 
@@ -55,7 +55,7 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// The row is the first of its gig's box (there is no header row above it): it draws the
+        /// The row is the first of its show's box (there is no header row above it): it draws the
         /// box's top edge.
         /// </summary>
         public bool FirstInGroup { get; set; }

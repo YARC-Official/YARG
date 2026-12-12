@@ -8,7 +8,7 @@ using YARG.Scores;
 
 namespace YARG.Menu.Career
 {
-    // The band's home screen stays on the left from the lineup through to the gigs (see
+    // The band's home screen stays on the left from the lineup through to the shows (see
     // CareerBandHome and CareerListMenu). Without an active band the career's own name and
     // description show there instead.
     public partial class CareerMenu
@@ -87,7 +87,7 @@ namespace YARG.Menu.Career
             // The band's totals across all its careers, loaded again whenever this career's progress is.
             if (_sheet is null || _sheetBand != band.Id || _sheetEvaluation != _evaluation)
             {
-                _sheet = CareerBandSheet.Load(careers, band.Id, CareerBands.AllCareers());
+                _sheet = CareerBandSheet.Load(careers, band.Id, CareerBands.AllTours());
                 _sheetBand = band.Id;
                 _sheetEvaluation = _evaluation;
             }
@@ -151,8 +151,8 @@ namespace YARG.Menu.Career
                 info.Stars = result.BestStars;
                 info.Gold = result.BestIsGold;
                 info.Fans = result.Fans;
-                info.Contract = song.TierIndex < (_career?.Tiers.Count ?? 0)
-                    ? CareerContracts.For(_career.Tiers[song.TierIndex])
+                info.Contract = song.ShowIndex < (_tour?.Shows.Count ?? 0)
+                    ? CareerContracts.For(_tour.Shows[song.ShowIndex])
                     : null;
                 info.ContractMet = result.ContractMet;
                 if (_completionById.TryGetValue(result.CountedCompletionId, out var completion))

@@ -9,12 +9,12 @@ using YARG.Helpers;
 
 namespace YARG.Settings.Customization
 {
-    public class CareerContainer : CustomContent<CareerPreset>
+    public class TourPresetContainer : CustomContent<TourPreset>
     {
         protected override string ContentDirectory     => "careers";
         public override    string PresetTypeStringName => "Career";
 
-        public override IReadOnlyList<CareerPreset> DefaultPresets => CareerPreset.Defaults;
+        public override IReadOnlyList<TourPreset> DefaultPresets => TourPreset.Defaults;
 
         public override void Initialize()
         {
@@ -26,20 +26,20 @@ namespace YARG.Settings.Customization
         public override void ReloadPresetAtPath(string path)
         {
             base.ReloadPresetAtPath(path);
-            foreach (var career in CustomPresets)
+            foreach (var tour in CustomPresets)
             {
-                if (career.Path == path)
+                if (tour.Path == path)
                 {
-                    CareerValidationLog.Log(career);
+                    CareerValidationLog.Log(tour);
                 }
             }
         }
 
         public override BasePreset CopyPreset(BasePreset source, BasePreset destination)
         {
-            var newPreset = (CareerPreset) base.CopyPreset(source, destination);
+            var newPreset = (TourPreset) base.CopyPreset(source, destination);
 
-            if (source is not CareerPreset original || destination is not CareerPreset)
+            if (source is not TourPreset original || destination is not TourPreset)
             {
                 return newPreset;
             }
@@ -65,7 +65,7 @@ namespace YARG.Settings.Customization
 
         public override void ExportPreset(BasePreset preset, string path)
         {
-            if (preset is not CareerPreset career || career.DefaultPreset)
+            if (preset is not TourPreset tour || tour.DefaultPreset)
             {
                 return;
             }
@@ -75,7 +75,7 @@ namespace YARG.Settings.Customization
 
         public override BasePreset ImportPreset(string path)
         {
-            if (base.ImportPreset(path) is not CareerPreset career)
+            if (base.ImportPreset(path) is not TourPreset tour)
             {
                 return null;
             }
@@ -83,26 +83,26 @@ namespace YARG.Settings.Customization
             try
             {
                 using var archive = ZipFile.OpenRead(path);
-                SaveAdditionalFilesFromExport(archive, career);
+                SaveAdditionalFilesFromExport(archive, tour);
             }
             catch (Exception e)
             {
                 YargLogger.LogException(e, "Failed to extract career media from preset archive.");
             }
 
-            return career;
+            return tour;
         }
 
         // TODO: Refactor so highwaypresetcontainer can (mostly) share these next two
         public override void DeletePreset(BasePreset preset)
         {
-            if (preset is not CareerPreset career)
+            if (preset is not TourPreset tour)
             {
                 base.DeletePreset(preset);
                 return;
             }
 
-            var extra = career.GetExtraContentFolder();
+            var extra = tour.GetExtraContentFolder();
             if (extra != null && Directory.Exists(extra))
             {
                 Directory.Delete(extra, true);
@@ -114,13 +114,13 @@ namespace YARG.Settings.Customization
         public override void RenamePreset(BasePreset preset, string name)
         {
             // This is a little weird because the existing code deletes the original and renames it
-            if (preset is not CareerPreset career)
+            if (preset is not TourPreset tour)
             {
                 return;
             }
 
             // Rename the original extra files folder to a temp name
-            var extraContentFolder = career.GetExtraContentFolder();
+            var extraContentFolder = tour.GetExtraContentFolder();
 
             if (extraContentFolder == null || !Directory.Exists(extraContentFolder))
             {
@@ -134,7 +134,7 @@ namespace YARG.Settings.Customization
             base.RenamePreset(preset, name);
 
             // Now that preset has been renamed, it should have a valid path again, so move the extra files to the new folder
-            extraContentFolder = career.GetExtraContentFolder();
+            extraContentFolder = tour.GetExtraContentFolder();
             if (extraContentFolder == null)
             {
                 YargLogger.LogFormatError(
@@ -148,23 +148,23 @@ namespace YARG.Settings.Customization
 
         protected override void AddAdditionalFilesToExport(BasePreset preset, ZipArchive archive)
         {
-            var careerBase = (CareerPreset) preset;
+            var tourBase = (TourPreset) preset;
             var contentFolder = preset.GetExtraContentFolder();
 
-            if (careerBase.DefaultPreset || careerBase.Path == null || contentFolder == null)
+            if (tourBase.DefaultPreset || tourBase.Path == null || contentFolder == null)
             {
                 return;
             }
 
             var exportedFilenames = new HashSet<string>(StringComparer.Ordinal);
-            AddMediaFileToExport(archive, contentFolder, careerBase.BackgroundImageName, exportedFilenames);
-            foreach (var tier in careerBase.Tiers)
+            AddMediaFileToExport(archive, contentFolder, tourBase.BackgroundImageName, exportedFilenames);
+            foreach (var show in tourBase.Shows)
             {
-                AddMediaFileToExport(archive, contentFolder, tier.MediaFilename, exportedFilenames);
+                AddMediaFileToExport(archive, contentFolder, show.MediaFilename, exportedFilenames);
             }
         }
 
-        protected override void SaveAdditionalFilesFromExport(ZipArchive archive, CareerPreset preset)
+        protected override void SaveAdditionalFilesFromExport(ZipArchive archive, TourPreset preset)
         {
             var contentFolder = preset.GetExtraContentFolder();
             if (contentFolder == null)
@@ -175,23 +175,23 @@ namespace YARG.Settings.Customization
             Directory.CreateDirectory(contentFolder);
             ExtractMediaFileFromArchive(archive, contentFolder, preset.BackgroundImageName);
 
-            foreach (var tier in preset.Tiers)
+            foreach (var show in preset.Shows)
             {
-                ExtractMediaFileFromArchive(archive, contentFolder, tier.MediaFilename);
+                ExtractMediaFileFromArchive(archive, contentFolder, show.MediaFilename);
             }
         }
 
-        private static void CopyReferencedMedia(CareerPreset career, string sourceFolder, string destinationFolder)
+        private static void CopyReferencedMedia(TourPreset tour, string sourceFolder, string destinationFolder)
         {
             if (destinationFolder == null)
             {
                 return;
             }
 
-            CopyMediaFile(career.BackgroundImageName, sourceFolder, destinationFolder);
-            foreach (var tier in career.Tiers)
+            CopyMediaFile(tour.BackgroundImageName, sourceFolder, destinationFolder);
+            foreach (var show in tour.Shows)
             {
-                CopyMediaFile(tier.MediaFilename, sourceFolder, destinationFolder);
+                CopyMediaFile(show.MediaFilename, sourceFolder, destinationFolder);
             }
         }
 

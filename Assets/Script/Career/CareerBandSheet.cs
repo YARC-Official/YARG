@@ -7,7 +7,7 @@ using YARG.Scores;
 namespace YARG.Career
 {
     /// <summary>
-    /// A band's identity sheet: fans and rank, totals, per-member records and the gig history, all derived
+    /// A band's identity sheet: fans and rank, totals, per-member records and the show history, all derived
     /// on demand from the completion rows of the band's active saves and the score records they link to
     /// (<see cref="CareerSongCompletions.GameRecordId"/>). Nothing here is stored. <see cref="Build"/> is
     /// pure (covered by Tests/YARG.Career.Tests); <see cref="Load"/> only gathers the rows.
@@ -22,36 +22,36 @@ namespace YARG.Career
         /// </summary>
         public class Save
         {
-            public CareerPreset Career;
+            public TourPreset Tour;
             public CareerProgressSnapshot Snapshot;
         }
 
         /// <summary>
-        /// A member's records over the band's gigs. Best streak and star power use are not here: they are
+        /// A member's records over the band's shows. Best streak and star power use are not here: they are
         /// not stored per player (only in replay files).
         /// </summary>
         public class MemberRecord
         {
             public Guid ProfileId;
-            // Band gigs this member played in (has a score row on the gig's game record).
-            public int Gigs;
-            // Instruments played, most played first (then by instrument), with how many gigs each.
-            public List<(Instrument instrument, int gigs)> Instruments = new();
-            // Average note accuracy (0..1) over the member's gigs that had notes; null if none had.
+            // Band shows this member played in (has a score row on the show's game record).
+            public int Shows;
+            // Instruments played, most played first (then by instrument), with how many shows each.
+            public List<(Instrument instrument, int shows)> Instruments = new();
+            // Average note accuracy (0..1) over the member's shows that had notes; null if none had.
             public float? AverageAccuracy;
-            // Full combos (gigs with notes only).
+            // Full combos (shows with notes only).
             public int FullCombos;
         }
 
         /// <summary>
-        /// One play in the gig history.
+        /// One play in the show history.
         /// </summary>
-        public class Gig
+        public class PlayedShow
         {
             public CareerSongCompletions Row;
-            public CareerPreset Career;
-            // The tier and song as the career content has them now; null if no longer in the content.
-            public CareerTier Tier;
+            public TourPreset Tour;
+            // The show and song as the career content has them now; null if no longer in the content.
+            public TourShow Show;
             public CareerSong Song;
             // The score record of the play; null for debug grants (no score was recorded).
             public GameRecord Record;
@@ -74,21 +74,21 @@ namespace YARG.Career
         // The next rank and the fans still needed for it; null at the top rank.
         public (CareerRank rank, int fansNeeded)? NextRank;
 
-        // Careers with at least one gig.
+        // Careers with at least one show.
         public int CareersPlayed;
         // Every play (completion row), replays included.
-        public int GigsPlayed;
+        public int ShowsPlayed;
         // Best stars per song, summed over every career (a gold result counts 5).
         public int TotalStars;
         // Plays that met their contract, out of the plays that had one (stored outcomes).
         public int ContractsMet;
-        public int ContractGigs;
+        public int ContractShows;
 
         // Current members, in membership order.
         public List<MemberRecord> Members = new();
 
         // Newest first.
-        public List<Gig> History = new();
+        public List<PlayedShow> History = new();
 
         /// <summary>
         /// Build the sheet. <paramref name="members"/>: the band's members; <paramref name="records"/> and
@@ -110,16 +110,16 @@ namespace YARG.Career
                 .ToDictionary(group => group.Key, group => group.ToList());
 
             var evaluations = new List<CareerEvaluation>();
-            var gigRecordIds = new List<int>();
+            var showRecordIds = new List<int>();
 
             foreach (var save in saves ?? Enumerable.Empty<Save>())
             {
-                if (save?.Career is null || save.Snapshot is null)
+                if (save?.Tour is null || save.Snapshot is null)
                 {
                     continue;
                 }
 
-                var evaluation = CareerEvaluation.Evaluate(save.Career, save.Snapshot);
+                var evaluation = CareerEvaluation.Evaluate(save.Tour, save.Snapshot);
                 evaluations.Add(evaluation);
 
                 var rows = save.Snapshot.Completions;
@@ -129,30 +129,30 @@ namespace YARG.Career
                 }
 
                 sheet.CareersPlayed++;
-                sheet.TotalStars += evaluation.Tiers.Sum(tier => tier.StarSum);
+                sheet.TotalStars += evaluation.ShowResults.Sum(showResult => showResult.StarSum);
 
-                var counted = new HashSet<int>(evaluation.Tiers
-                    .SelectMany(tier => tier.Songs)
+                var counted = new HashSet<int>(evaluation.ShowResults
+                    .SelectMany(showResult => showResult.Songs)
                     .Where(song => song.Completed)
                     .Select(song => song.CountedCompletionId));
 
                 foreach (var row in rows)
                 {
-                    sheet.History.Add(GigFor(save.Career, evaluation, row, counted, recordsById));
+                    sheet.History.Add(PlayedShowFor(save.Tour, evaluation, row, counted, recordsById));
                     if (row.GameRecordId > 0)
                     {
-                        gigRecordIds.Add(row.GameRecordId);
+                        showRecordIds.Add(row.GameRecordId);
                     }
                 }
             }
 
-            sheet.GigsPlayed = sheet.History.Count;
-            sheet.ContractGigs = sheet.History.Count(gig => gig.ContractType is not null);
-            sheet.ContractsMet = sheet.History.Count(gig => gig.ContractType is not null && gig.ContractMet);
+            sheet.ShowsPlayed = sheet.History.Count;
+            sheet.ContractShows = sheet.History.Count(playedShow => playedShow.ContractType is not null);
+            sheet.ContractsMet = sheet.History.Count(playedShow => playedShow.ContractType is not null && playedShow.ContractMet);
 
             sheet.History = sheet.History
-                .OrderByDescending(gig => gig.Date)
-                .ThenByDescending(gig => gig.Row.Id)
+                .OrderByDescending(playedShow => playedShow.Date)
+                .ThenByDescending(playedShow => playedShow.Row.Id)
                 .ToList();
 
             sheet.Fans = CareerFans.BandFans(evaluations);
@@ -161,24 +161,24 @@ namespace YARG.Career
 
             foreach (var member in (members ?? Enumerable.Empty<Guid>()).Distinct())
             {
-                sheet.Members.Add(RecordFor(member, gigRecordIds, scoresByRecord));
+                sheet.Members.Add(RecordFor(member, showRecordIds, scoresByRecord));
             }
 
             return sheet;
         }
 
-        private static Gig GigFor(CareerPreset career, CareerEvaluation evaluation, CareerSongCompletions row,
+        private static PlayedShow PlayedShowFor(TourPreset tour, CareerEvaluation evaluation, CareerSongCompletions row,
             HashSet<int> counted, Dictionary<int, GameRecord> recordsById)
         {
-            var tier = career.Tiers.FirstOrDefault(t => t.Id == row.TierId);
-            var song = tier?.Songs?.FirstOrDefault(s => s.Id == row.CareerSongId);
+            var show = tour.Shows.FirstOrDefault(t => t.Id == row.ShowId);
+            var song = show?.Songs?.FirstOrDefault(s => s.Id == row.CareerSongId);
             recordsById.TryGetValue(row.GameRecordId, out var record);
 
-            var gig = new Gig
+            var playedShow = new PlayedShow
             {
                 Row = row,
-                Career = career,
-                Tier = tier,
+                Tour = tour,
+                Show = show,
                 Song = song,
                 Record = record,
                 Date = row.CompletedAt,
@@ -190,26 +190,26 @@ namespace YARG.Career
             };
 
             // Valued the way the evaluation values every row (see CareerEvaluation.ApplyBestFans).
-            if (tier is not null && song is not null)
+            if (show is not null && song is not null)
             {
-                var contract = CareerContracts.For(tier);
+                var contract = CareerContracts.For(show);
                 var met = CareerContracts.RowMet(contract, row);
-                gig.Fans = CareerFans.SongFans(tier, song, row.IsGold ? CareerFans.GOLD_STARS : row.BandStars,
+                playedShow.Fans = CareerFans.SongFans(show, song, row.IsGold ? CareerFans.GOLD_STARS : row.BandStars,
                     met ? contract.BonusPercent : 0, row.SongChecksum);
-                gig.Counts = counted.Contains(row.Id);
+                playedShow.Counts = counted.Contains(row.Id);
             }
 
-            return gig;
+            return playedShow;
         }
 
-        private static MemberRecord RecordFor(Guid member, List<int> gigRecordIds,
+        private static MemberRecord RecordFor(Guid member, List<int> showRecordIds,
             Dictionary<int, List<PlayerScoreRecord>> scoresByRecord)
         {
             var record = new MemberRecord { ProfileId = member };
             var instruments = new Dictionary<Instrument, int>();
             var accuracies = new List<float>();
 
-            foreach (var recordId in gigRecordIds.Distinct())
+            foreach (var recordId in showRecordIds.Distinct())
             {
                 if (!scoresByRecord.TryGetValue(recordId, out var scores))
                 {
@@ -222,7 +222,7 @@ namespace YARG.Career
                     continue;
                 }
 
-                record.Gigs++;
+                record.Shows++;
                 foreach (var score in own)
                 {
                     instruments[score.Instrument] = instruments.GetValueOrDefault(score.Instrument) + 1;
@@ -255,7 +255,7 @@ namespace YARG.Career
         }
 
         /// <summary>
-        /// A tier's city matches the band's hometown: both set, equal ignoring case and surrounding
+        /// A show's city matches the band's hometown: both set, equal ignoring case and surrounding
         /// spaces. Text only ("Hometown show"); it earns nothing extra.
         /// </summary>
         public static bool IsHometown(string city, string hometown)
@@ -268,20 +268,20 @@ namespace YARG.Career
         /// Gather the band's rows (thin queries) and build the sheet. Saves of careers that are not
         /// installed are skipped, as for the band's fans.
         /// </summary>
-        public static CareerBandSheet Load(CareerDatabase careers, Guid bandId, IEnumerable<CareerPreset> allCareers)
+        public static CareerBandSheet Load(CareerDatabase careers, Guid bandId, IEnumerable<TourPreset> allTours)
         {
-            var byId = new Dictionary<Guid, CareerPreset>();
-            foreach (var career in allCareers ?? Enumerable.Empty<CareerPreset>())
+            var byId = new Dictionary<Guid, TourPreset>();
+            foreach (var tour in allTours ?? Enumerable.Empty<TourPreset>())
             {
-                byId.TryAdd(career.Id, career);
+                byId.TryAdd(tour.Id, tour);
             }
 
             var saves = new List<Save>();
             foreach (var save in careers.GetActiveSavesForBand(bandId))
             {
-                if (byId.TryGetValue(save.CareerId, out var career))
+                if (byId.TryGetValue(save.TourId, out var tour))
                 {
-                    saves.Add(new Save { Career = career, Snapshot = careers.LoadProgressSnapshot(save.Id) });
+                    saves.Add(new Save { Tour = tour, Snapshot = careers.LoadProgressSnapshot(save.Id) });
                 }
             }
 

@@ -7,25 +7,25 @@ using UnityEngine.UI;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// The gigs of a setlist as a map: one stop per gig along a winding route, in the setlist's
-    /// order. Bonus gigs are smaller stops. Stops the band has not unlocked are dimmed; the selected
+    /// The shows of a setlist as a map: one stop per show along a winding route, in the setlist's
+    /// order. Bonus shows are smaller stops. Stops the band has not unlocked are dimmed; the selected
     /// stop is enlarged and named. Built in code, sized from its
     /// own rect; the stops are drawn with shapes made here, so the map needs no art.
     /// </summary>
-    public class CareerGigMap : MonoBehaviour
+    public class TourMap : MonoBehaviour
     {
         public struct Stop
         {
             public Guid Id;
-            // The venue (or, without one, the gig's name).
+            // The venue (or, without one, the show's name).
             public string Label;
             public bool Bonus;
             public bool Unlocked;
             public bool Completed;
-            // Where along the route the stop is. Stops sharing a column are a fork: gigs that unlock
+            // Where along the route the stop is. Stops sharing a column are a fork: shows that unlock
             // together, drawn one above the other with the route splitting to them and joining after.
             public int Column;
-            // The gig's own picture, shown in the stop instead of its number. Null: none.
+            // The show's own picture, shown in the stop instead of its number. Null: none.
             public Texture Picture;
         }
 
@@ -93,9 +93,9 @@ namespace YARG.Menu.Career
         /// A map filling <paramref name="parent"/>. <paramref name="onPick"/> is called with a stop's id
         /// when it is clicked.
         /// </summary>
-        public static CareerGigMap Create(RectTransform parent, TextMeshProUGUI textTemplate, Action<Guid> onPick)
+        public static TourMap Create(RectTransform parent, TextMeshProUGUI textTemplate, Action<Guid> onPick)
         {
-            var root = new GameObject("Gig Map", typeof(RectTransform));
+            var root = new GameObject("Show Map", typeof(RectTransform));
             var rect = root.GetComponent<RectTransform>();
             rect.SetParent(parent, false);
             rect.anchorMin = Vector2.zero;
@@ -103,7 +103,7 @@ namespace YARG.Menu.Career
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
 
-            var map = root.AddComponent<CareerGigMap>();
+            var map = root.AddComponent<TourMap>();
             map._rect = rect;
             map._template = textTemplate;
             map._onPick = onPick;
@@ -125,7 +125,7 @@ namespace YARG.Menu.Career
 
         /// <summary>
         /// <paramref name="info"/>: what goes under the selected stop's name (its progress, fans and
-        /// rules), up to two lines. <paramref name="story"/>: the gig's own text under that, up to
+        /// rules), up to two lines. <paramref name="story"/>: the show's own text under that, up to
         /// three lines.
         /// </summary>
         public void Show(List<Stop> stops, Guid? selected, string info, string story)
@@ -374,7 +374,7 @@ namespace YARG.Menu.Career
                     number++;
                 }
 
-                // The gig's picture takes the number's place.
+                // The show's picture takes the number's place.
                 var pictured = stop.Picture != null;
                 dot.PictureMask.SetActive(pictured);
                 dot.Number.gameObject.SetActive(!pictured);
@@ -411,7 +411,7 @@ namespace YARG.Menu.Career
             _infoLabel.rectTransform.anchoredPosition = new Vector2(width / 2f, -(top + infoHeight / 2f));
             top += infoHeight + height * 0.02f;
 
-            // The gig's own text takes what is left above the songs.
+            // The show's own text takes what is left above the songs.
             var storyHeight = Mathf.Max(0f, height * 0.985f - top);
             _storyLabel.gameObject.SetActive(!string.IsNullOrEmpty(_story) && storyHeight > height * 0.05f);
             _storyLabel.text = _story ?? string.Empty;
@@ -443,7 +443,7 @@ namespace YARG.Menu.Career
             dot.Ring = Disc("Ring", dot.Root, 0f);
             dot.Fill = Disc("Fill", dot.Root, 0.1f);
 
-            // The gig's picture, cut to the stop's shape.
+            // The show's picture, cut to the stop's shape.
             var mask = Disc("Picture", dot.Root, 0.1f);
             mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             dot.PictureMask = mask.gameObject;

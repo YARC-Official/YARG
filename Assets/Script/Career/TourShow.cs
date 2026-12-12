@@ -14,8 +14,22 @@ namespace YARG.Career
     public enum CareerCompletionMode
     {
         SingleSong = 0,
-        FullTierPlaylist = 1,
-        FullCareerPlaylist = 2,
+        ShowSetlist = 1,
+        TourSetlist = 2,
+    }
+
+    // Also reads the names nightly builds wrote
+    public class CareerCompletionModeConverter : StringEnumConverter
+    {
+        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        {
+            return reader.Value switch
+            {
+                "FullTierPlaylist"   => CareerCompletionMode.ShowSetlist,
+                "FullCareerPlaylist" => CareerCompletionMode.TourSetlist,
+                _                    => base.ReadJson(reader, objectType, existingValue, serializer),
+            };
+        }
     }
 
     public enum UnlockType
@@ -23,7 +37,7 @@ namespace YARG.Career
         StarCount,
         CompletionCount,
         // Unlocks when the save's total fans (see CareerFans) reach UnlockCriteria, regardless of
-        // which tiers they came from, so several tiers can be open at once.
+        // which shows they came from, so several shows can be open at once.
         FanCount,
     }
 
@@ -46,7 +60,7 @@ namespace YARG.Career
         Epic
     }
 
-    public class CareerTier
+    public class TourShow
     {
         public string       Name;
         public Guid         Id;
@@ -67,13 +81,13 @@ namespace YARG.Career
         public UnlockType          UnlockType;
         public int                 UnlockCriteria;
 
-        // How this tier's songs are played. FullTierPlaylist: the tier is played as one show, its songs
-        // queued through the setlist (CareerShow); each song still counts on its own when it ends.
-        // FullCareerPlaylist is not supported yet: such a tier is played song by song.
-        [JsonConverter(typeof(StringEnumConverter))]
+        // How this show's songs are played. ShowSetlist: the show is played as one full set, its songs
+        // queued through the setlist (CareerFullSet); each song still counts on its own when it ends.
+        // TourSetlist is not supported yet: such a show is played song by song.
+        [JsonConverter(typeof(CareerCompletionModeConverter))]
         public CareerCompletionMode CompletionMode;
 
-        // Bonus is not counted towards other tier unlocks
+        // Bonus is not counted towards other show unlocks
         public bool IsBonus;
 
         // Fans per song relative to the Starter venue (see CareerFans). Null: from VenueSize.
@@ -86,11 +100,11 @@ namespace YARG.Career
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string VenueName;
 
-        // Optional gig contract for every song of the tier (a song's own contract overrides it).
+        // Optional show contract for every song of the show (a song's own contract overrides it).
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public CareerContract Contract;
 
-        // Gig rules (see CareerGigRules): modifiers every player gets for the tier's songs, on top of their
+        // Show rules (see TourShowRules): modifiers every player gets for the show's songs, on top of their
         // own (only those their instrument supports), and the slowest song speed allowed, in percent (100
         // or more; a faster chosen speed is kept). Applied for the play only, never saved to the profiles.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -99,30 +113,30 @@ namespace YARG.Career
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int? MinSongSpeed;
 
-        // Mystery setlist: the titles and artists of the tier's songs stay hidden until they have been
+        // Mystery setlist: the titles and artists of the show's songs stay hidden until they have been
         // played (career list, instrument select).
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool Mystery;
 
-        // Make your own setlist: the players pick this many of the tier's songs (encore songs not counted)
-        // for a show, and the tier is complete after this many of its songs are completed. Null: all.
+        // Make your own setlist: the players pick this many of the show's songs (encore songs not counted)
+        // for a show, and the show is complete after this many of its songs are completed. Null: all.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int? SetlistSize;
 
-        // Encore: when the band's average stars over the songs of a show reach this, the tier's encore
+        // Encore: when the band's average stars over the songs of a show reach this, the show's encore
         // song(s) (CareerSong.IsEncore) are revealed and played after the set. Null: no encore.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public float? EncoreMinStars;
 
-        // A themed gig (see CareerGigTheme): songs played in place of its own (retail mode) and its user
+        // A themed show (see TourShowTheme): songs played in place of its own (retail mode) and its user
         // picks must fit the theme. Null: no theme.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public CareerGigTheme Theme;
+        public TourShowTheme Theme;
 
-        // User picks: this many more songs in the gig, each one picked by the players from their library
-        // (fitting the theme, if any) when they play it. They count like the gig's own songs. Each is a
-        // CareerSong slot (IsUserPick) after the gig's own songs, made at load with an Id derived from the
-        // gig's Id, and never saved. Null or 0: none.
+        // User picks: this many more songs in the show, each one picked by the players from their library
+        // (fitting the theme, if any) when they play it. They count like the show's own songs. Each is a
+        // CareerSong slot (IsUserPick) after the show's own songs, made at load with an Id derived from the
+        // show's Id, and never saved. Null or 0: none.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int? UserPicks;
 
@@ -133,7 +147,7 @@ namespace YARG.Career
         public Guid? ParentId;
 
         /// <summary>
-        /// Makes the gig's user-pick slots match <see cref="UserPicks"/>: the gig's own songs, then one
+        /// Makes the show's user-pick slots match <see cref="UserPicks"/>: the show's own songs, then one
         /// slot per pick.
         /// </summary>
         public void RefreshUserPicks()
@@ -153,11 +167,11 @@ namespace YARG.Career
             Songs = own.ToArray();
         }
 
-        /// <summary>The stable Id of a gig's user-pick slot, so its progress stays linked.</summary>
-        public static Guid UserPickId(Guid tierId, int index)
+        /// <summary>The stable Id of a show's user-pick slot, so its progress stays linked.</summary>
+        public static Guid UserPickId(Guid showId, int index)
         {
             using var md5 = System.Security.Cryptography.MD5.Create();
-            return new Guid(md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes($"{tierId}/user-pick/{index}")));
+            return new Guid(md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes($"{showId}/user-pick/{index}")));
         }
 
         // User-pick slots are not content: they are left out of the saved file and made again on load.
@@ -185,16 +199,16 @@ namespace YARG.Career
             if (Id == Guid.Empty)
             {
                 YargLogger.LogFormatError(
-                    "CareerTier: missing stable Id in content for tier '{0}'. Career progress will not be able to track this tier.",
+                    "TourShow: missing stable Id in content for show '{0}'. Career progress will not be able to track this show.",
                     Name);
             }
         }
 
-        public CareerTier()
+        public TourShow()
         {
         }
 
-        public CareerTier(CareerTier other)
+        public TourShow(TourShow other)
         {
             Name = other.Name;
             Id = Guid.NewGuid();
@@ -230,7 +244,7 @@ namespace YARG.Career
             Mystery = other.Mystery;
             SetlistSize = other.SetlistSize;
             EncoreMinStars = other.EncoreMinStars;
-            Theme = other.Theme is null ? null : new CareerGigTheme(other.Theme);
+            Theme = other.Theme is null ? null : new TourShowTheme(other.Theme);
             UserPicks = other.UserPicks;
             ParentId = other.ParentId;
 
@@ -244,7 +258,7 @@ namespace YARG.Career
             song.Parent = this;
             var list = Songs != null ? new List<CareerSong>(Songs) : new List<CareerSong>();
 
-            // The gig's own songs come before its user picks.
+            // The show's own songs come before its user picks.
             var firstPick = list.FindIndex(existing => existing.IsUserPick);
             list.Insert(firstPick < 0 ? list.Count : firstPick, song);
             Songs = list.ToArray();
@@ -295,7 +309,7 @@ namespace YARG.Career
 
         public override string ToString()
         {
-            return $"CareerTier: {Name}";
+            return $"TourShow: {Name}";
         }
 
         public void RefreshSongEntries()

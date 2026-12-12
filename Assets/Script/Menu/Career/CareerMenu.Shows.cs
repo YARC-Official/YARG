@@ -11,44 +11,44 @@ using YARG.Menu.Persistent;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// Gigs played as a show (<see cref="CareerCompletionMode.FullTierPlaylist"/>): the "Play the full set" or
+    /// Shows played as a show (<see cref="CareerCompletionMode.ShowSetlist"/>): the "Play the full set" or
     /// "Pick your set" row, the song picker of a make-your-own setlist, and starting the show (see
-    /// <see cref="CareerShow"/>).
+    /// <see cref="CareerFullSet"/>).
     /// </summary>
     public partial class CareerMenu
     {
-        private ShowViewType ShowRow(CareerTier tier, float reveal, Action startShow)
+        private TourShowPlayViewType FullSetRow(TourShow show, float reveal, Action startFullSet)
         {
-            var set = CareerSetlists.SetSongIndexes(tier).Count;
-            var row = CareerSetlists.PicksSongs(tier)
-                ? new ShowViewType(tier.Id, Localize.Key("Menu.Career.Show.PickRow"),
-                    Localize.KeyFormat("Menu.Career.Show.PickDetail", CareerSetlists.RequiredSongs(tier), set),
-                    (tier.Songs?.Length ?? 0) == 0, startShow)
-                : ShowViewType.FullSet(tier, set, (tier.Songs?.Length ?? 0) == 0, startShow);
+            var set = CareerSetlists.SetSongIndexes(show).Count;
+            var row = CareerSetlists.PicksSongs(show)
+                ? new TourShowPlayViewType(show.Id, Localize.Key("Menu.Career.Show.PickRow"),
+                    Localize.KeyFormat("Menu.Career.Show.PickDetail", CareerSetlists.RequiredSongs(show), set),
+                    (show.Songs?.Length ?? 0) == 0, startFullSet)
+                : TourShowPlayViewType.FullSet(show, set, (show.Songs?.Length ?? 0) == 0, startFullSet);
             row.Reveal = reveal;
             return row;
         }
 
-        private void StartShow(int tierIndex)
+        private void StartFullSet(int showIndex)
         {
-            if (_career is null || DialogManager.Instance.IsDialogShowing)
+            if (_tour is null || DialogManager.Instance.IsDialogShowing)
             {
                 return;
             }
 
-            var tier = _career.Tiers[tierIndex];
-            if (CareerSetlists.PicksSongs(tier))
+            var show = _tour.Shows[showIndex];
+            if (CareerSetlists.PicksSongs(show))
             {
-                PickAndStartShow(tierIndex).Forget();
+                PickAndStartFullSet(showIndex).Forget();
                 return;
             }
 
-            StartShow(tierIndex, CareerSetlists.ShowSongIndexes(tier));
+            StartFullSet(showIndex, CareerSetlists.ShowSongIndexes(show));
         }
 
-        private void StartShow(int tierIndex, IReadOnlyList<int> songIndexes)
+        private void StartFullSet(int showIndex, IReadOnlyList<int> songIndexes)
         {
-            if (!CareerShow.TryStart(_career, tierIndex, songIndexes, CareerBands.ActiveBandId, out _))
+            if (!CareerFullSet.TryStart(_tour, showIndex, songIndexes, CareerBands.ActiveBandId, out _))
             {
                 ToastManager.ToastWarning(Localize.Key("Menu.Career.Show.Failed"));
                 return;
@@ -62,11 +62,11 @@ namespace YARG.Menu.Career
         /// Make your own setlist: a list of the set's songs to tick (mystery songs stay hidden), then the show
         /// of the picked songs.
         /// </summary>
-        private async UniTaskVoid PickAndStartShow(int tierIndex)
+        private async UniTaskVoid PickAndStartFullSet(int showIndex)
         {
-            var career = _career;
-            var tier = career.Tiers[tierIndex];
-            var required = CareerSetlists.RequiredSongs(tier);
+            var tour = _tour;
+            var show = tour.Shows[showIndex];
+            var required = CareerSetlists.RequiredSongs(show);
             var evaluation = _evaluation;
 
             var chosen = new HashSet<int>();
@@ -75,10 +75,10 @@ namespace YARG.Menu.Career
             var dialog = DialogManager.Instance.ShowList(Localize.KeyFormat("Menu.Career.Show.PickTitle", required));
             dialog.ClearButtons();
 
-            foreach (var songIndex in CareerSetlists.SetSongIndexes(tier))
+            foreach (var songIndex in CareerSetlists.SetSongIndexes(show))
             {
                 var index = songIndex;
-                var name = PickName(tier, tierIndex, index, evaluation);
+                var name = PickName(show, showIndex, index, evaluation);
                 ColoredButton button = null;
                 button = CareerBandDialogs.AddNavigableListButton(dialog, PickText(name, false), () =>
                 {
@@ -107,29 +107,29 @@ namespace YARG.Menu.Career
 
             await dialog.WaitUntilClosed();
 
-            if (!confirmed || _career != career)
+            if (!confirmed || _tour != tour)
             {
                 return;
             }
 
-            var picked = CareerSetlists.ShowSongIndexes(tier, chosen);
+            var picked = CareerSetlists.ShowSongIndexes(show, chosen);
             if (picked is not null)
             {
-                StartShow(tierIndex, picked);
+                StartFullSet(showIndex, picked);
             }
         }
 
-        private static string PickName(CareerTier tier, int tierIndex, int songIndex, CareerEvaluation evaluation)
+        private static string PickName(TourShow show, int showIndex, int songIndex, CareerEvaluation evaluation)
         {
-            var song = tier.Songs[songIndex];
-            var completed = evaluation?.Tiers[tierIndex].Songs[songIndex].Completed ?? false;
-            if (CareerSetlists.IsHidden(tier, song, completed))
+            var song = show.Songs[songIndex];
+            var completed = evaluation?.ShowResults[showIndex].Songs[songIndex].Completed ?? false;
+            if (CareerSetlists.IsHidden(show, song, completed))
             {
                 return CareerSetlistText.HiddenTitle(song);
             }
 
             return song.SongEntry is { } entry
-                ? Localize.KeyFormat("Menu.Career.Sheet.GigSong", entry.Name, entry.Artist)
+                ? Localize.KeyFormat("Menu.Career.Sheet.ShowSong", entry.Name, entry.Artist)
                 : song.Description ?? Localize.Key("Menu.Career.SongMissing");
         }
 

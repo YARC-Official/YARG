@@ -6,7 +6,7 @@ using YARG.Core.Song;
 namespace YARG.Career
 {
     /// <summary>
-    /// Tours the players build show by show ("Create Your Own", <see cref="CareerPreset.CreateYourOwn"/>).
+    /// Tours the players build show by show ("Create Your Own", <see cref="TourPreset.CreateYourOwn"/>).
     /// A show is up to <see cref="MAX_SHOW_SONGS"/> user picks; a regular show's picks must have a band
     /// intensity in its range (<see cref="IntensityRange"/>), a bonus show's must fit the theme the
     /// players gave it. Once at least <see cref="SHOW_SONGS"/> picks are played, the show can be
@@ -46,30 +46,30 @@ namespace YARG.Career
             return INTENSITY[Math.Clamp(showNumber, 1, MAX_SHOWS) - 1];
         }
 
-        public static CareerPreset NewTour(string name, string description, string firstShowName)
+        public static TourPreset NewTour(string name, string description, string firstShowName)
         {
-            var tour = new CareerPreset(Guid.NewGuid(), name, description, null, false, null)
+            var tour = new TourPreset(Guid.NewGuid(), name, description, null, false, null)
             {
                 CreateYourOwn = true,
             };
-            tour.AddTier(NewShow(firstShowName, 1, null, false, null, 0));
+            tour.AddShow(NewShow(firstShowName, 1, null, false, null, 0));
             return tour;
         }
 
-        public static CareerTier Parent(CareerPreset tour, CareerTier show)
+        public static TourShow Parent(TourPreset tour, TourShow show)
         {
-            return show?.ParentId is { } id ? tour.Tiers.FirstOrDefault(tier => tier.Id == id) : null;
+            return show?.ParentId is { } id ? tour.Shows.FirstOrDefault(other => other.Id == id) : null;
         }
 
         /// <summary>
         /// A regular show's place in the tour, from 1. A bonus show has the number of the show it
         /// follows.
         /// </summary>
-        public static int ShowNumber(CareerPreset tour, CareerTier show)
+        public static int ShowNumber(TourPreset tour, TourShow show)
         {
             var number = 0;
             var steps = 0;
-            for (var current = show; current is not null && steps <= tour.Tiers.Count; current = Parent(tour, current))
+            for (var current = show; current is not null && steps <= tour.Shows.Count; current = Parent(tour, current))
             {
                 if (!current.IsBonus)
                 {
@@ -83,25 +83,25 @@ namespace YARG.Career
         }
 
         /// <summary>The players still pick the show's songs.</summary>
-        public static bool IsOpen(CareerTier show) => (show?.UserPicks ?? 0) > 0;
+        public static bool IsOpen(TourShow show) => (show?.UserPicks ?? 0) > 0;
 
-        public static CareerTier Child(CareerPreset tour, CareerTier show, bool bonus)
+        public static TourShow Child(TourPreset tour, TourShow show, bool bonus)
         {
-            return tour.Tiers.FirstOrDefault(tier => tier.ParentId == show.Id && tier.IsBonus == bonus);
+            return tour.Shows.FirstOrDefault(other => other.ParentId == show.Id && other.IsBonus == bonus);
         }
 
-        public static bool CanAdd(CareerPreset tour, CareerTier show, bool bonus)
+        public static bool CanAdd(TourPreset tour, TourShow show, bool bonus)
         {
             return tour is { CreateYourOwn: true } && show is { IsBonus: false } && !IsOpen(show) &&
-                tour.Tiers.Contains(show) && ShowNumber(tour, show) < MAX_SHOWS && Child(tour, show, bonus) is null;
+                tour.Shows.Contains(show) && ShowNumber(tour, show) < MAX_SHOWS && Child(tour, show, bonus) is null;
         }
 
         /// <summary>
         /// Adds the show that follows <paramref name="after"/>: the next regular show, or a bonus show
         /// with <paramref name="theme"/>. Null if it cannot be added.
         /// </summary>
-        public static CareerTier Add(CareerPreset tour, CareerTier after, bool bonus, string name,
-            CareerGigTheme theme = null)
+        public static TourShow Add(TourPreset tour, TourShow after, bool bonus, string name,
+            TourShowTheme theme = null)
         {
             if (!CanAdd(tour, after, bonus))
             {
@@ -121,7 +121,7 @@ namespace YARG.Career
 
             var number = ShowNumber(tour, after);
             var show = NewShow(name, bonus ? number : number + 1, after.Id, bonus, theme, songsBefore);
-            tour.AddTier(show);
+            tour.AddShow(show);
             Order(tour);
             return show;
         }
@@ -130,7 +130,7 @@ namespace YARG.Career
         /// Makes the played picks the show's own songs, keeping each slot's Id so its progress stays, and
         /// drops the slots not played. False, changing nothing, unless <see cref="SHOW_SONGS"/> were played.
         /// </summary>
-        public static bool Finish(CareerTier show, IReadOnlyCollection<PlayedPick> played)
+        public static bool Finish(TourShow show, IReadOnlyCollection<PlayedPick> played)
         {
             if (!IsOpen(show))
             {
@@ -167,16 +167,16 @@ namespace YARG.Career
             return true;
         }
 
-        private static CareerTier NewShow(string name, int number, Guid? parentId, bool bonus, CareerGigTheme theme,
+        private static TourShow NewShow(string name, int number, Guid? parentId, bool bonus, TourShowTheme theme,
             int songsBefore)
         {
             if (!bonus)
             {
                 var (min, max) = IntensityRange(number);
-                theme = new CareerGigTheme { BandIntensityMin = min, BandIntensityMax = max };
+                theme = new TourShowTheme { BandIntensityMin = min, BandIntensityMax = max };
             }
 
-            var show = new CareerTier
+            var show = new TourShow
             {
                 Name = name,
                 Id = Guid.NewGuid(),
@@ -197,28 +197,28 @@ namespace YARG.Career
         /// Regular shows in order, each followed by the bonus show of the one before it, so a fork
         /// stands together on the map. Progress is kept by Id, so the order can change.
         /// </summary>
-        private static void Order(CareerPreset tour)
+        private static void Order(TourPreset tour)
         {
-            var ordered = tour.Tiers
-                .Select((tier, index) => (tier, index))
-                .OrderBy(entry => entry.tier.UnlockCriteria)
-                .ThenBy(entry => entry.tier.IsBonus)
+            var ordered = tour.Shows
+                .Select((show, index) => (show, index))
+                .OrderBy(entry => entry.show.UnlockCriteria)
+                .ThenBy(entry => entry.show.IsBonus)
                 .ThenBy(entry => entry.index)
-                .Select(entry => entry.tier)
+                .Select(entry => entry.show)
                 .ToList();
 
             for (var i = 0; i < ordered.Count; i++)
             {
-                var from = IndexOf(tour.Tiers, ordered[i]);
-                tour.MoveTier(from, i);
+                var from = IndexOf(tour.Shows, ordered[i]);
+                tour.MoveShow(from, i);
             }
         }
 
-        private static int IndexOf(IReadOnlyList<CareerTier> tiers, CareerTier tier)
+        private static int IndexOf(IReadOnlyList<TourShow> shows, TourShow show)
         {
-            for (var i = 0; i < tiers.Count; i++)
+            for (var i = 0; i < shows.Count; i++)
             {
-                if (ReferenceEquals(tiers[i], tier))
+                if (ReferenceEquals(shows[i], show))
                 {
                     return i;
                 }

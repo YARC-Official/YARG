@@ -13,10 +13,13 @@ namespace YARG.Scores
         [Indexed]
         public int CareerSaveId { get; set; }
         [Indexed]
-        public Guid CareerId { get; set; }
+        [Column("CareerId")]
+        public Guid TourId { get; set; }
 
-        public Guid TierId { get; set; }
-        public int TierIndex { get; set; }
+        [Column("TierId")]
+        public Guid ShowId { get; set; }
+        [Column("TierIndex")]
+        public int ShowIndex { get; set; }
 
         public Guid CareerSongId { get; set; }
         public int SongIndex { get; set; }
@@ -37,7 +40,7 @@ namespace YARG.Scores
 
         public DateTime CompletedAt { get; set; }
 
-        // The kind of completion (single song, tier playlist, debug grant)
+        // The kind of completion (single song, show playlist, debug grant)
         public CareerCompletionSource Source { get; set; }
     }
 }

@@ -248,14 +248,14 @@ namespace YARG.Menu.Career
 
         private void AddCareerRows(List<ViewType> viewList)
         {
-            foreach (var career in CustomContentManager.Careers.DefaultPresets)
+            foreach (var tour in CustomContentManager.Careers.DefaultPresets)
             {
-                viewList.Add(new CareerViewType(career));
+                viewList.Add(new CareerViewType(tour));
             }
 
-            foreach (var career in CustomContentManager.Careers.CustomPresets)
+            foreach (var tour in CustomContentManager.Careers.CustomPresets)
             {
-                viewList.Add(new CareerViewType(career));
+                viewList.Add(new CareerViewType(tour));
             }
 
             viewList.Add(new CareerActionViewType(Localize.Key("Menu.Career.CreateTour.Row"),
@@ -443,7 +443,7 @@ namespace YARG.Menu.Career
             // band may have changed.
             if (_sheet is null || _sheetBand != band.Id)
             {
-                _sheet = CareerBandSheet.Load(ScoreContainer.Careers, band.Id, CareerBands.AllCareers());
+                _sheet = CareerBandSheet.Load(ScoreContainer.Careers, band.Id, CareerBands.AllTours());
                 _sheetBand = band.Id;
             }
 
@@ -519,11 +519,11 @@ namespace YARG.Menu.Career
         {
             try
             {
-                var sheet = CareerBandSheet.Load(ScoreContainer.Careers, band.Id, CareerBands.AllCareers());
+                var sheet = CareerBandSheet.Load(ScoreContainer.Careers, band.Id, CareerBands.AllTours());
                 var songs = sheet.History
-                    .Where(gig => gig.Song?.SongEntry is not null && gig.Stars > 0)
-                    .GroupBy(gig => gig.Song.SongEntry)
-                    .Select(group => (song: group.Key, stars: group.Max(gig => gig.Stars)))
+                    .Where(playedShow => playedShow.Song?.SongEntry is not null && playedShow.Stars > 0)
+                    .GroupBy(playedShow => playedShow.Song.SongEntry)
+                    .Select(group => (song: group.Key, stars: group.Max(playedShow => playedShow.Stars)))
                     .ToList();
 
                 var weights = songs.Select(entry => entry.stars).ToList();

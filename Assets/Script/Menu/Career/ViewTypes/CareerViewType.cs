@@ -9,29 +9,29 @@ namespace YARG.Menu.Career
     {
         public override BackgroundType Background => BackgroundType.Normal;
 
-        private readonly CareerPreset _career;
-        public CareerPreset Career => _career;
+        private readonly TourPreset _tour;
+        public TourPreset Tour => _tour;
 
-        public CareerViewType(CareerPreset career)
+        public CareerViewType(TourPreset tour)
         {
-            _career = career;
+            _tour = tour;
         }
 
         public override string GetPrimaryText(bool selected)
         {
-            return FormatAs(_career.Name, TextType.Primary, selected);
+            return FormatAs(_tour.Name, TextType.Primary, selected);
         }
 
         public override string GetSecondaryText(bool selected)
         {
-            return FormatAs(_career.Description ?? "", TextType.Secondary, selected);
+            return FormatAs(_tour.Description ?? "", TextType.Secondary, selected);
         }
 
         #nullable enable
         public override Sprite? GetIcon()
         #nullable restore
         {
-            var source = string.IsNullOrEmpty(_career.Source) ? "unknown" : _career.Source;
+            var source = string.IsNullOrEmpty(_tour.Source) ? "unknown" : _tour.Source;
             return SongSources.SourceToIcon(source);
         }
 
@@ -43,7 +43,7 @@ namespace YARG.Menu.Career
             {
                 // The save and its progress are resolved once, here, and handed over for the menu to
                 // cache. Browsing the list afterwards never reads the database again.
-                careerMenu.Initialize(_career, CareerMenu.LoadProgress(_career));
+                careerMenu.Initialize(_tour, CareerMenu.LoadProgress(_tour));
                 menu.gameObject.SetActive(true);
             }
             else

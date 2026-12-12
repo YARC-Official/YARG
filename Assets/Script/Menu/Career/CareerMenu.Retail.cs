@@ -10,69 +10,69 @@ using YARG.Song;
 namespace YARG.Menu.Career
 {
     // The two ways to play a song that is in no setlist (and, in retail mode, to unlock it: see
-    // YARG.Career.RetailMode). They are offered whether or not retail mode is on. A gig's closer (called its finale on screen): once every song of the gig has 3 stars, the players pick any song
-    // to close it out. A bonus gig's songs: any song can be played in place of one of them (not in a tour the
+    // YARG.Career.RetailMode). They are offered whether or not retail mode is on. A show's finale (called its finale on screen): once every song of the show has 3 stars, the players pick any song
+    // to close it out. A bonus show's songs: any song can be played in place of one of them (not in a tour the
     // players build).
     public partial class CareerMenu
     {
         /// <summary>
-        /// The row that ends a gig's list: what its closer was, or the offer to pick one, or what it
-        /// takes to get to. Null for a gig without songs.
+        /// The row that ends a show's list: what its finale was, or the offer to pick one, or what it
+        /// takes to get to. Null for a show without songs.
         /// </summary>
-        private ShowViewType CloserRow(CareerTier tier, int tierIndex, CareerEvaluation.TierResult result)
+        private TourShowPlayViewType FinaleRow(TourShow show, int showIndex, CareerEvaluation.TourShowResult result)
         {
-            if (tier.Songs is null || tier.Songs.Length == 0)
+            if (show.Songs is null || show.Songs.Length == 0)
             {
                 return null;
             }
 
-            // Already played: the gig keeps its closer, which can be played again.
-            var closer = _careerSaveId > 0 ? ScoreContainer.Careers?.GetCloser(_careerSaveId, tier.Id) : null;
-            if (closer is not null)
+            // Already played: the show keeps its finale, which can be played again.
+            var finale = _careerSaveId > 0 ? ScoreContainer.Careers?.GetFinale(_careerSaveId, show.Id) : null;
+            if (finale is not null)
             {
-                var song = closer.SongChecksum is null ? null : FindSong(HashWrapper.Create(closer.SongChecksum));
+                var song = finale.SongChecksum is null ? null : FindSong(HashWrapper.Create(finale.SongChecksum));
                 var name = song is null ? Localize.Key("Menu.Career.SongMissing") : song.Name.ToString();
-                return new ShowViewType(tier.Id, Localize.KeyFormat("Menu.Retail.CloserPlayed", name),
+                return new TourShowPlayViewType(show.Id, Localize.KeyFormat("Menu.Retail.FinalePlayed", name),
                     // Unlocking only means something in retail mode
                     song is null ? string.Empty : RetailMode.Enabled
-                        ? Localize.KeyFormat("Menu.Retail.CloserPlayedDetail", song.Artist)
+                        ? Localize.KeyFormat("Menu.Retail.FinalePlayedDetail", song.Artist)
                         : song.Artist.ToString(),
                     true, () =>
                     {
                         if (song is not null)
                         {
-                            StartPicked(song, CloserContext(tier, tierIndex), false);
+                            StartPicked(song, FinaleContext(show, showIndex), false);
                         }
                     });
             }
 
-            if (!CloserEarned(tier, result))
+            if (!FinaleEarned(show, result))
             {
-                return new ShowViewType(tier.Id, Localize.Key("Menu.Retail.Closer"),
+                return new TourShowPlayViewType(show.Id, Localize.Key("Menu.Retail.Finale"),
                     Localize.Key("Menu.Career.Locked"), true, () =>
                         ToastManager.ToastInformation(
-                            Localize.KeyFormat("Menu.Retail.CloserLocked", RetailMode.CLOSER_MIN_STARS)));
+                            Localize.KeyFormat("Menu.Retail.FinaleLocked", RetailMode.FINALE_MIN_STARS)));
             }
 
-            return new ShowViewType(tier.Id, Localize.Key("Menu.Retail.CloserPick"), string.Empty, true, () =>
-                    MusicLibraryMenu.OpenSongPicker(Localize.Key("Menu.Retail.CloserPick"),
-                        song => StartPicked(song, CloserContext(tier, tierIndex), true)));
+            return new TourShowPlayViewType(show.Id, Localize.Key("Menu.Retail.FinalePick"), string.Empty, true, () =>
+                    MusicLibraryMenu.OpenSongPicker(Localize.Key("Menu.Retail.FinalePick"),
+                        song => StartPicked(song, FinaleContext(show, showIndex), true)));
         }
 
         /// <summary>
-        /// Every song of the gig that can be played has the stars a closer takes.
+        /// Every song of the show that can be played has the stars a finale takes.
         /// </summary>
-        private static bool CloserEarned(CareerTier tier, CareerEvaluation.TierResult result)
+        private static bool FinaleEarned(TourShow show, CareerEvaluation.TourShowResult result)
         {
-            for (var i = 0; i < tier.Songs.Length; i++)
+            for (var i = 0; i < show.Songs.Length; i++)
             {
-                if (!CareerSetlists.CanBePlayed(tier, tier.Songs[i]) || tier.Songs[i].IsEncore)
+                if (!CareerSetlists.CanBePlayed(show, show.Songs[i]) || show.Songs[i].IsEncore)
                 {
                     continue;
                 }
 
                 var song = i < result.Songs.Count ? result.Songs[i] : null;
-                if (song is null || !song.Completed || song.BestStars < RetailMode.CLOSER_MIN_STARS)
+                if (song is null || !song.Completed || song.BestStars < RetailMode.FINALE_MIN_STARS)
                 {
                     return false;
                 }
@@ -82,22 +82,22 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// The selected gig offers "Play Another Song Instead": a bonus or themed gig.
+        /// The selected show offers "Play Another Song Instead": a bonus or themed show.
         /// </summary>
         private bool SubstituteOffered()
         {
-            if (_career is null)
+            if (_tour is null)
             {
                 return false;
             }
 
-            var selected = SelectedGig();
-            // Only a gig with songs of its own: user picks are chosen freely already.
-            return _career.Tiers.Any(tier => tier.Id == selected && SwapsAllowed(tier) &&
-                tier.Songs.Any(song => !song.IsUserPick && !song.IsEncore));
+            var selected = SelectedShowId();
+            // Only a show with songs of its own: user picks are chosen freely already.
+            return _tour.Shows.Any(show => show.Id == selected && SwapsAllowed(show) &&
+                show.Songs.Any(song => !song.IsUserPick && !song.IsEncore));
         }
 
-        // What the button bar was last built for; it is rebuilt when the selected gig changes that.
+        // What the button bar was last built for; it is rebuilt when the selected show changes that.
         private bool _navigationSet;
         private enum Orange
         {
@@ -116,7 +116,7 @@ namespace YARG.Menu.Career
             : SubstituteOffered() ? Orange.Substitute
             : Orange.None;
 
-        private void RefreshNavigationForGig()
+        private void RefreshNavigationForShow()
         {
             if (_navigationSet && !_videoPlaying && _navigationOrange != OrangeUse())
             {
@@ -124,17 +124,17 @@ namespace YARG.Menu.Career
             }
         }
 
-        private CareerContext CloserContext(CareerTier tier, int tierIndex)
+        private CareerContext FinaleContext(TourShow show, int showIndex)
         {
             return new CareerContext
             {
-                CareerId = _career.Id,
-                TierId = tier.Id,
-                TierIndex = tierIndex,
-                VenueHint = tier.VenueHint,
+                TourId = _tour.Id,
+                ShowId = show.Id,
+                ShowIndex = showIndex,
+                VenueHint = show.VenueHint,
                 SongIndex = -1,
                 BandId = CareerBands.ActiveBandId,
-                Closer = true,
+                Finale = true,
             };
         }
 
@@ -144,29 +144,29 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Orange on a song of a bonus gig: pick any song to play in its place. The result counts for
-        /// that song of the gig, and the song played is unlocked.
+        /// Orange on a song of a bonus show: pick any song to play in its place. The result counts for
+        /// that song of the show, and the song played is unlocked.
         /// </summary>
         private void PickSubstitute()
         {
-            if (_career is null || _videoPlaying || CurrentSelection is not SongViewType row ||
-                row.TierIndex >= _career.Tiers.Count)
+            if (_tour is null || _videoPlaying || CurrentSelection is not SongViewType row ||
+                row.ShowIndex >= _tour.Shows.Count)
             {
                 return;
             }
 
-            var tier = _career.Tiers[row.TierIndex];
-            if (!SwapsAllowed(tier) || row.Song.IsEncore || row.Song.IsUserPick || CareerSetlists.IsShow(tier))
+            var show = _tour.Shows[row.ShowIndex];
+            if (!SwapsAllowed(show) || row.Song.IsEncore || row.Song.IsUserPick || CareerSetlists.IsFullSet(show))
             {
                 return;
             }
 
             var context = new CareerContext
             {
-                CareerId = _career.Id,
-                TierId = tier.Id,
-                TierIndex = row.TierIndex,
-                VenueHint = tier.VenueHint,
+                TourId = _tour.Id,
+                ShowId = show.Id,
+                ShowIndex = row.ShowIndex,
+                VenueHint = show.VenueHint,
                 CareerSongId = row.Song.Id,
                 SongIndex = row.SongIndex,
                 BandId = CareerBands.ActiveBandId,
@@ -175,30 +175,30 @@ namespace YARG.Menu.Career
 
             var replaced = row.SongEntry?.Name.ToString() ?? Localize.Key("Menu.Career.SongMissing");
             MusicLibraryMenu.OpenSongPicker(Localize.KeyFormat("Menu.Retail.SubstituteTitle", replaced),
-                song => StartPicked(song, context, true), CareerThemes.Filter(tier.Theme));
+                song => StartPicked(song, context, true), CareerThemes.Filter(show.Theme));
         }
 
         /// <summary>
-        /// A gig whose songs can be swapped for others: any song in a bonus gig, a song that fits the
-        /// theme in a themed gig. Never in a tour the players build: they picked its songs as they went.
+        /// A show whose songs can be swapped for others: any song in a bonus show, a song that fits the
+        /// theme in a themed show. Never in a tour the players build: they picked its songs as they went.
         /// </summary>
-        private bool SwapsAllowed(CareerTier tier)
+        private bool SwapsAllowed(TourShow show)
         {
-            return !BuildsShows && tier is not null && (tier.IsBonus || tier.Theme is { IsEmpty: false });
+            return !BuildsShows && show is not null && (show.IsBonus || show.Theme is { IsEmpty: false });
         }
 
         /// <summary>
-        /// One of a gig's user picks: the players pick any song of their library that fits the gig's
-        /// theme, and play it as that song of the gig. In every mode, not only retail mode.
+        /// One of a show's user picks: the players pick any song of their library that fits the show's
+        /// theme, and play it as that song of the show. In every mode, not only retail mode.
         /// </summary>
-        private void PickUserSong(CareerTier tier, int tierIndex, int songIndex)
+        private void PickUserSong(TourShow show, int showIndex, int songIndex)
         {
-            if (_career is null || _videoPlaying || songIndex < 0 || songIndex >= tier.Songs.Length)
+            if (_tour is null || _videoPlaying || songIndex < 0 || songIndex >= show.Songs.Length)
             {
                 return;
             }
 
-            var filter = CareerThemes.Filter(tier.Theme);
+            var filter = CareerThemes.Filter(show.Theme);
             if (filter is not null && !SongContainer.Songs.Any(filter))
             {
                 ToastManager.ToastWarning(Localize.Key("Menu.Career.Theme.NoSongs"));
@@ -207,11 +207,11 @@ namespace YARG.Menu.Career
 
             var context = new CareerContext
             {
-                CareerId = _career.Id,
-                TierId = tier.Id,
-                TierIndex = tierIndex,
-                VenueHint = tier.VenueHint,
-                CareerSongId = tier.Songs[songIndex].Id,
+                TourId = _tour.Id,
+                ShowId = show.Id,
+                ShowIndex = showIndex,
+                VenueHint = show.VenueHint,
+                CareerSongId = show.Songs[songIndex].Id,
                 SongIndex = songIndex,
                 BandId = CareerBands.ActiveBandId,
                 Substitute = true,

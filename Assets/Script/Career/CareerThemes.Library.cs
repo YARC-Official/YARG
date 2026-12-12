@@ -7,7 +7,7 @@ namespace YARG.Career
     // The theme rule on songs of the library.
     public static partial class CareerThemes
     {
-        public static bool Matches(CareerGigTheme theme, SongEntry song)
+        public static bool Matches(TourShowTheme theme, SongEntry song)
         {
             if (song is null)
             {
@@ -34,9 +34,9 @@ namespace YARG.Career
         }
 
         /// <summary>
-        /// The filter the music library applies while picking a song for a themed gig. Null: no theme.
+        /// The filter the music library applies while picking a song for a themed show. Null: no theme.
         /// </summary>
-        public static System.Func<SongEntry, bool> Filter(CareerGigTheme theme)
+        public static System.Func<SongEntry, bool> Filter(TourShowTheme theme)
         {
             return theme is null || theme.IsEmpty ? null : song => Matches(theme, song);
         }

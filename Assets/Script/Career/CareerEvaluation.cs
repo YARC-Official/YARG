@@ -5,7 +5,7 @@ using YARG.Scores;
 
 namespace YARG.Career
 {
-    // Computed career progress for a single save: best stars per song, tier stars, fans, and unlock
+    // Computed career progress for a single save: best stars per song, show stars, fans, and unlock
     // state. Evaluated above the database layer from raw rows (CareerProgressSnapshot), never from
     // general score records.
     public class CareerEvaluation
@@ -21,7 +21,7 @@ namespace YARG.Career
             // Fans from the best result (see CareerFans); 0 if not completed. The best result is the
             // one worth the most fans, its contract bonus included.
             public int Fans;
-            // The song is played under a contract (its own or its tier's).
+            // The song is played under a contract (its own or its show's).
             public bool HasContract;
             // The result counted for fans met the contract (so its fans include the bonus).
             public bool ContractMet;
@@ -29,51 +29,51 @@ namespace YARG.Career
             public bool ContractEverMet;
             // Nothing more to gain on this song for this save: the row is shown struck through. Fan
             // careers: its fans are at the most it can earn (gold, and the contract met if it has a
-            // bonus). Other careers: what its tier's unlock type counts is maxed (completed, or 5 stars).
+            // bonus). Other careers: what its show's unlock type counts is maxed (completed, or 5 stars).
             public bool Done;
             // Id of the completion row whose fans count (the first of equal ones); 0 if not completed.
             public int CountedCompletionId;
-            // Set when the song can no longer improve unlock criteria for its tier
+            // Set when the song can no longer improve unlock criteria for its show
             // (e.g. finished for CompletionCount, or 5+ stars for StarCount).
             public bool CriteriaSatisfied;
         }
 
-        public class TierResult
+        public class TourShowResult
         {
-            public Guid TierId;
-            public int TierIndex;
+            public Guid ShowId;
+            public int ShowIndex;
             public bool IsBonus;
             public bool Unlocked;
             public bool Completed;
-            // Average of the tier's songs' best stars (display value, 0..5 scale)
+            // Average of the show's songs' best stars (display value, 0..5 scale)
             public float Stars;
-            // Sum of the tier's songs' best stars (used for StarCount unlocks)
+            // Sum of the show's songs' best stars (used for StarCount unlocks)
             public int StarSum;
-            // Number of the tier's songs that have been completed (used for CompletionCount display)
+            // Number of the show's songs that have been completed (used for CompletionCount display)
             public int CompletedSongs;
             public int RemainingToUnlock;
-            // Sum of the tier's songs' fans
+            // Sum of the show's songs' fans
             public int Fans;
             public List<SongResult> Songs = new();
         }
 
         public int CareerSaveId;
-        public List<TierResult> Tiers = new();
+        public List<TourShowResult> ShowResults = new();
 
         // Fans are earned and shown in every career (CareerFans.UsesFans).
         public bool UsesFans;
         // The career has fan-count unlocks (CareerFans.FanGated): a song is done at its top fans.
         public bool FanGated;
-        // The save's fans: every song's best result, bonus tiers included (at their reduced rate).
+        // The save's fans: every song's best result, bonus shows included (at their reduced rate).
         public int TotalFans;
 
-        public static CareerEvaluation Evaluate(CareerPreset career, CareerProgressSnapshot snapshot)
+        public static CareerEvaluation Evaluate(TourPreset tour, CareerProgressSnapshot snapshot)
         {
             var evaluation = new CareerEvaluation
             {
                 CareerSaveId = snapshot.CareerSaveId,
-                UsesFans = CareerFans.UsesFans(career),
-                FanGated = CareerFans.FanGated(career),
+                UsesFans = CareerFans.UsesFans(tour),
+                FanGated = CareerFans.FanGated(tour),
             };
 
             // The rows of each career song. Only those of the song last played in its place count (see
@@ -103,23 +103,23 @@ namespace YARG.Career
                 }
             }
 
-            TierResult previousRegularTier = null;
+            TourShowResult previousRegularShowResult = null;
             var completedCount = 0;
             var starSum = 0;
 
-            for (var tierIndex = 0; tierIndex < career.Tiers.Count; tierIndex++)
+            for (var showIndex = 0; showIndex < tour.Shows.Count; showIndex++)
             {
-                var tier = career.Tiers[tierIndex];
-                var result = new TierResult
+                var show = tour.Shows[showIndex];
+                var result = new TourShowResult
                 {
-                    TierId = tier.Id,
-                    TierIndex = tierIndex,
-                    IsBonus = tier.IsBonus,
+                    ShowId = show.Id,
+                    ShowIndex = showIndex,
+                    IsBonus = show.IsBonus,
                 };
 
-                for (var songIndex = 0; songIndex < tier.Songs.Length; songIndex++)
+                for (var songIndex = 0; songIndex < show.Songs.Length; songIndex++)
                 {
-                    var song = tier.Songs[songIndex];
+                    var song = show.Songs[songIndex];
                     var completed = bestStarsBySong.ContainsKey(song.Id);
                     var bestStars = bestStarsBySong.GetValueOrDefault(song.Id);
                     var songResult = new SongResult
@@ -130,91 +130,91 @@ namespace YARG.Career
                         BestStars = bestStars,
                         BestIsGold = goldSongs.Contains(song.Id),
                         CriteriaSatisfied =
-                            tier.UnlockType == UnlockType.CompletionCount && completed ||
-                            tier.UnlockType == UnlockType.StarCount && bestStars >= 5,
+                            show.UnlockType == UnlockType.CompletionCount && completed ||
+                            show.UnlockType == UnlockType.StarCount && bestStars >= 5,
                     };
 
-                    var contract = CareerContracts.For(tier);
+                    var contract = CareerContracts.For(show);
                     songResult.HasContract = contract is not null;
                     if (songResult.Completed)
                     {
-                        ApplyBestFans(songResult, tier, song, contract, rowsBySong[song.Id]);
+                        ApplyBestFans(songResult, show, song, contract, rowsBySong[song.Id]);
                     }
 
                     songResult.Done = evaluation.FanGated
                         ? songResult.Completed && songResult.Fans >=
-                            CareerFans.SongFans(tier, song, CareerFans.GOLD_STARS, contract?.BonusPercent ?? 0)
-                        : tier.UnlockType == UnlockType.CompletionCount && songResult.Completed
-                            || tier.UnlockType == UnlockType.StarCount && songResult.BestStars >= 5;
+                            CareerFans.SongFans(show, song, CareerFans.GOLD_STARS, contract?.BonusPercent ?? 0)
+                        : show.UnlockType == UnlockType.CompletionCount && songResult.Completed
+                            || show.UnlockType == UnlockType.StarCount && songResult.BestStars >= 5;
 
                     result.Songs.Add(songResult);
                 }
 
                 // Every song of the set, or as many as the players pick (encores never count towards it).
-                result.Completed = CareerSetlists.IsComplete(tier, songIndex => result.Songs[songIndex].Completed);
+                result.Completed = CareerSetlists.IsComplete(show, songIndex => result.Songs[songIndex].Completed);
                 result.StarSum = result.Songs.Sum(song => song.BestStars);
                 result.Fans = result.Songs.Sum(song => song.Fans);
                 result.CompletedSongs = result.Songs.Count(song => song.Completed);
                 result.Stars = result.Songs.Count == 0 ? 0 : (float) result.StarSum / result.Songs.Count;
 
-                // The first tier is always unlocked. Otherwise, the previous *regular* tier must meet
-                // this tier's unlock criteria: bonus tiers are excluded from unlocking other tiers.
-                if (tierIndex == 0)
+                // The first show is always unlocked. Otherwise, the previous *regular* show must meet
+                // this show's unlock criteria: bonus shows are excluded from unlocking other shows.
+                if (showIndex == 0)
                 {
                     result.Unlocked = true;
                 }
-                else if (tier.UnlockType == UnlockType.FanCount)
+                else if (show.UnlockType == UnlockType.FanCount)
                 {
-                    // Needs the save's total fans, so it is decided below, after every tier.
+                    // Needs the save's total fans, so it is decided below, after every show.
                 }
-                else if (previousRegularTier is not null)
+                else if (previousRegularShowResult is not null)
                 {
-                    switch (tier.UnlockType)
+                    switch (show.UnlockType)
                     {
                         case UnlockType.CompletionCount:
                         {
-                            result.Unlocked = completedCount >= tier.UnlockCriteria;
+                            result.Unlocked = completedCount >= show.UnlockCriteria;
 
-                            result.RemainingToUnlock = Math.Max(0, tier.UnlockCriteria - completedCount);
+                            result.RemainingToUnlock = Math.Max(0, show.UnlockCriteria - completedCount);
                             break;
                         }
                         case UnlockType.StarCount:
                         {
-                            result.Unlocked = starSum >= tier.UnlockCriteria;
-                            result.RemainingToUnlock = Math.Max(0, tier.UnlockCriteria - starSum);
+                            result.Unlocked = starSum >= show.UnlockCriteria;
+                            result.RemainingToUnlock = Math.Max(0, show.UnlockCriteria - starSum);
                             break;
                         }
                     }
                 }
                 else
                 {
-                    // Only bonus tiers precede this one, and bonus tiers do not count towards
+                    // Only bonus shows precede this one, and bonus shows do not count towards
                     // unlocks, so no progress can reach it. Left locked; the menu reports the full
                     // criteria as still required. Content should not be authored this way.
-                    result.RemainingToUnlock = Math.Max(0, tier.UnlockCriteria);
+                    result.RemainingToUnlock = Math.Max(0, show.UnlockCriteria);
                 }
 
-                if (!tier.IsBonus)
+                if (!show.IsBonus)
                 {
                     completedCount += result.Songs.Count(song => song.Completed);
                     starSum += result.StarSum;
-                    previousRegularTier = result;
+                    previousRegularShowResult = result;
                 }
 
-                evaluation.Tiers.Add(result);
+                evaluation.ShowResults.Add(result);
             }
 
-            // Fan-count tiers unlock against the save's total fans rather than the tiers before them,
+            // Fan-count shows unlock against the save's total fans rather than the shows before them,
             // so several can be open at once and the players pick their path.
-            evaluation.TotalFans = evaluation.Tiers.Sum(tier => tier.Fans);
-            for (var tierIndex = 1; tierIndex < career.Tiers.Count; tierIndex++)
+            evaluation.TotalFans = evaluation.ShowResults.Sum(showResult => showResult.Fans);
+            for (var showIndex = 1; showIndex < tour.Shows.Count; showIndex++)
             {
-                var tier = career.Tiers[tierIndex];
-                if (tier.UnlockType == UnlockType.FanCount)
+                var show = tour.Shows[showIndex];
+                if (show.UnlockType == UnlockType.FanCount)
                 {
-                    var result = evaluation.Tiers[tierIndex];
-                    result.Unlocked = evaluation.TotalFans >= tier.UnlockCriteria;
-                    result.RemainingToUnlock = Math.Max(0, tier.UnlockCriteria - evaluation.TotalFans);
+                    var result = evaluation.ShowResults[showIndex];
+                    result.Unlocked = evaluation.TotalFans >= show.UnlockCriteria;
+                    result.RemainingToUnlock = Math.Max(0, show.UnlockCriteria - evaluation.TotalFans);
                 }
             }
 
@@ -254,14 +254,14 @@ namespace YARG.Career
         /// result that met the contract counts instead of a better one that missed it whenever it is worth
         /// more fans; on a tie, the one that met the contract counts.
         /// </summary>
-        private static void ApplyBestFans(SongResult songResult, CareerTier tier, CareerSong song,
+        private static void ApplyBestFans(SongResult songResult, TourShow show, CareerSong song,
             CareerContract contract, List<CareerSongCompletions> rows)
         {
             songResult.Fans = -1;
             foreach (var row in rows)
             {
                 var met = CareerContracts.RowMet(contract, row);
-                var fans = CareerFans.SongFans(tier, song, row.IsGold ? CareerFans.GOLD_STARS : row.BandStars,
+                var fans = CareerFans.SongFans(show, song, row.IsGold ? CareerFans.GOLD_STARS : row.BandStars,
                     met ? contract.BonusPercent : 0, row.SongChecksum);
 
                 songResult.ContractEverMet |= met;

@@ -55,7 +55,7 @@ namespace YARG.Menu.Career
                 ? Localize.Key("Menu.Career.Band.NoMembers")
                 : Localize.List(members)));
 
-            var fans = CareerBands.BandFans(careers, band.Id, CareerBands.AllCareers());
+            var fans = CareerBands.BandFans(careers, band.Id, CareerBands.AllTours());
             parts.Add(Localize.KeyFormat("Menu.Career.Band.FansRank", fans.ToString("N0"),
                 CareerBandSheetDialogs.RankName(CareerFans.Rank(fans))));
 

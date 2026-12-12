@@ -9,11 +9,11 @@ namespace YARG.Career
 {
     public enum CareerIssueType
     {
-        // A tier can never open: its fan, star or completion requirement is more than the tiers that can
+        // A show can never open: its fan, star or completion requirement is more than the shows that can
         // open before it can ever give (gold stars and every contract bonus counted).
-        UnreachableTier,
+        UnreachableShow,
 
-        // A fan-count tier that needs fans while no tier that can open before it has a song that earns any.
+        // A fan-count show that needs fans while no show that can open before it has a song that earns any.
         NoFanSongs,
 
         // A contract's parameter is outside what its type accepts (see CareerContractType).
@@ -22,17 +22,17 @@ namespace YARG.Career
         // A contract with a negative fan bonus (counted as 0).
         NegativeContractBonus,
 
-        // A tier's FanMultiplier is negative (counted as no fans).
+        // A show's FanMultiplier is negative (counted as no fans).
         NegativeFanMultiplier,
 
         // Two songs of the career share a career song Id, so they share progress.
         DuplicateSongId,
 
-        // Two tiers of the career share a tier Id.
-        DuplicateTierId,
+        // Two shows of the career share a show Id.
+        DuplicateShowId,
 
-        // CompletionMode FullCareerPlaylist, which gameplay does not support: the tier is played song by song.
-        CareerPlaylistUnsupported,
+        // CompletionMode TourSetlist, which gameplay does not support: the show is played song by song.
+        TourSetlistUnsupported,
 
         // MinSongSpeed below 100 (scores below 100% speed are never saved, so no song could count) or
         // above 5000. Value: the speed.
@@ -42,11 +42,11 @@ namespace YARG.Career
         // Available: the set songs.
         SetlistSizeOutOfRange,
 
-        // Encore songs that can never be played: the tier is not played as a show, or has no EncoreMinStars
+        // Encore songs that can never be played: the show is not played as a show, or has no EncoreMinStars
         // (or one above 5). They stay hidden for good.
         EncoreNeverPlayed,
 
-        // EncoreMinStars set on a tier without encore songs, or outside 0..5. Value: the bar.
+        // EncoreMinStars set on a show without encore songs, or outside 0..5. Value: the bar.
         EncoreBarInvalid,
     }
 
@@ -57,11 +57,11 @@ namespace YARG.Career
     public sealed class CareerIssue
     {
         public CareerIssueType Type;
-        public int TierIndex;
-        // -1 for issues of the tier itself.
+        public int ShowIndex;
+        // -1 for issues of the show itself.
         public int SongIndex = -1;
 
-        // UnreachableTier: what the tier needs and the most it can get (fans, stars or songs, by its
+        // UnreachableTier: what the show needs and the most it can get (fans, stars or songs, by its
         // unlock type). NoFanSongs: Required only.
         public UnlockType UnlockType;
         public int Required;
@@ -72,25 +72,25 @@ namespace YARG.Career
         public float Value;
 
         /// <summary>English, for the log.</summary>
-        public string Describe(CareerPreset career)
+        public string Describe(TourPreset tour)
         {
-            var tier = career?.Tiers != null && TierIndex >= 0 && TierIndex < career.Tiers.Count
-                ? career.Tiers[TierIndex]
+            var show = tour?.Shows != null && ShowIndex >= 0 && ShowIndex < tour.Shows.Count
+                ? tour.Shows[ShowIndex]
                 : null;
-            var where = $"tier {TierIndex + 1} '{tier?.Name}'" + (SongIndex >= 0 ? $", song {SongIndex + 1}" : "");
+            var where = $"show {ShowIndex + 1} '{show?.Name}'" + (SongIndex >= 0 ? $", song {SongIndex + 1}" : "");
 
             return Type switch
             {
-                CareerIssueType.UnreachableTier => UnlockType switch
+                CareerIssueType.UnreachableShow => UnlockType switch
                 {
-                    UnlockType.FanCount => $"{where} needs {Required:N0} fans, but the tiers that can open before it " +
+                    UnlockType.FanCount => $"{where} needs {Required:N0} fans, but the shows that can open before it " +
                         $"give at most {Available:N0} (gold stars and every contract bonus counted). It can never open.",
-                    UnlockType.StarCount => $"{where} needs {Required:N0} stars, but the regular tiers before it " +
+                    UnlockType.StarCount => $"{where} needs {Required:N0} stars, but the regular shows before it " +
                         $"that can open hold at most {Available:N0}. It can never open.",
-                    _ => $"{where} needs {Required:N0} completed songs, but the regular tiers before it that can " +
+                    _ => $"{where} needs {Required:N0} completed songs, but the regular shows before it that can " +
                         $"open hold only {Available:N0}. It can never open.",
                 },
-                CareerIssueType.NoFanSongs => $"{where} needs {Required:N0} fans, but no tier that can open before " +
+                CareerIssueType.NoFanSongs => $"{where} needs {Required:N0} fans, but no show that can open before " +
                     "it has a song that earns fans. It can never open.",
                 CareerIssueType.ContractParameterOutOfRange => $"{where}: contract {ContractType} has parameter " +
                     $"{Value.ToString(CultureInfo.InvariantCulture)}, expected {CareerValidation.ParameterRange(ContractType)}.",
@@ -100,15 +100,15 @@ namespace YARG.Career
                     $"{Value.ToString(CultureInfo.InvariantCulture)} is negative, so its songs earn no fans.",
                 CareerIssueType.DuplicateSongId => $"{where} uses a career song Id that an earlier song already " +
                     "uses, so the two share their progress.",
-                CareerIssueType.DuplicateTierId => $"{where} uses a tier Id that an earlier tier already uses.",
-                CareerIssueType.CareerPlaylistUnsupported => $"{where}: CompletionMode FullCareerPlaylist is not " +
+                CareerIssueType.DuplicateShowId => $"{where} uses a show Id that an earlier show already uses.",
+                CareerIssueType.TourSetlistUnsupported => $"{where}: CompletionMode TourSetlist is not " +
                     "supported yet; its songs are played one by one.",
                 CareerIssueType.SongSpeedOutOfRange => $"{where}: MinSongSpeed {Value.ToString(CultureInfo.InvariantCulture)} " +
                     "is outside 100..5000 (below 100% no score is saved, so no song could count).",
                 CareerIssueType.SetlistSizeOutOfRange => $"{where}: SetlistSize {Value.ToString(CultureInfo.InvariantCulture)} " +
                     $"is outside 1..{Available} (the songs of its set, encores not counted).",
-                CareerIssueType.EncoreNeverPlayed => $"{where} is an encore that can never be played: its tier needs " +
-                    "CompletionMode FullTierPlaylist and an EncoreMinStars from 0 to 5.",
+                CareerIssueType.EncoreNeverPlayed => $"{where} is an encore that can never be played: its show needs " +
+                    "CompletionMode ShowSetlist and an EncoreMinStars from 0 to 5.",
                 CareerIssueType.EncoreBarInvalid => $"{where}: EncoreMinStars {Value.ToString(CultureInfo.InvariantCulture)} " +
                     "needs encore songs (IsEncore) and a value from 0 to 5.",
                 _ => $"{where}: {Type}",
@@ -122,32 +122,32 @@ namespace YARG.Career
     /// </summary>
     public static class CareerValidation
     {
-        public static List<CareerIssue> Validate(CareerPreset career)
+        public static List<CareerIssue> Validate(TourPreset tour)
         {
             var issues = new List<CareerIssue>();
-            if (career?.Tiers is null || career.Tiers.Count == 0)
+            if (tour?.Shows is null || tour.Shows.Count == 0)
             {
                 return issues;
             }
 
-            CheckReachability(career, issues);
-            CheckContent(career, issues);
+            CheckReachability(tour, issues);
+            CheckContent(tour, issues);
 
             return issues
-                .OrderBy(issue => issue.TierIndex)
+                .OrderBy(issue => issue.ShowIndex)
                 .ThenBy(issue => issue.SongIndex)
                 .ToList();
         }
 
         /// <summary>
-        /// Opens tiers the way <see cref="CareerEvaluation"/> does, but with every song of every open tier
-        /// at its best possible result (gold, contract met), until nothing more opens. Tiers still closed
+        /// Opens shows the way <see cref="CareerEvaluation"/> does, but with every song of every open show
+        /// at its best possible result (gold, contract met), until nothing more opens. Shows still closed
         /// then can never open.
         /// </summary>
-        private static void CheckReachability(CareerPreset career, List<CareerIssue> issues)
+        private static void CheckReachability(TourPreset tour, List<CareerIssue> issues)
         {
-            var tiers = career.Tiers;
-            var open = new bool[tiers.Count];
+            var shows = tour.Shows;
+            var open = new bool[shows.Count];
             open[0] = true;
 
             bool changed;
@@ -155,17 +155,17 @@ namespace YARG.Career
             {
                 changed = false;
                 var fans = 0;
-                for (var i = 0; i < tiers.Count; i++)
+                for (var i = 0; i < shows.Count; i++)
                 {
                     if (open[i])
                     {
-                        fans += MaxTierFans(tiers[i]);
+                        fans += MaxShowFans(shows[i]);
                     }
                 }
 
-                for (var i = 1; i < tiers.Count; i++)
+                for (var i = 1; i < shows.Count; i++)
                 {
-                    if (!open[i] && Requirement(tiers, open, i, fans).met)
+                    if (!open[i] && Requirement(shows, open, i, fans).met)
                     {
                         open[i] = true;
                         changed = true;
@@ -173,49 +173,49 @@ namespace YARG.Career
                 }
             } while (changed);
 
-            var finalFans = Enumerable.Range(0, tiers.Count).Where(i => open[i]).Sum(i => MaxTierFans(tiers[i]));
-            for (var i = 1; i < tiers.Count; i++)
+            var finalFans = Enumerable.Range(0, shows.Count).Where(i => open[i]).Sum(i => MaxShowFans(shows[i]));
+            for (var i = 1; i < shows.Count; i++)
             {
                 if (open[i])
                 {
                     continue;
                 }
 
-                var (_, available) = Requirement(tiers, open, i, finalFans);
-                var type = tiers[i].UnlockType == UnlockType.FanCount && available == 0
+                var (_, available) = Requirement(shows, open, i, finalFans);
+                var type = shows[i].UnlockType == UnlockType.FanCount && available == 0
                     ? CareerIssueType.NoFanSongs
-                    : CareerIssueType.UnreachableTier;
+                    : CareerIssueType.UnreachableShow;
                 issues.Add(new CareerIssue
                 {
                     Type = type,
-                    TierIndex = i,
-                    UnlockType = tiers[i].UnlockType,
-                    Required = tiers[i].UnlockCriteria,
+                    ShowIndex = i,
+                    UnlockType = shows[i].UnlockType,
+                    Required = shows[i].UnlockCriteria,
                     Available = available,
                 });
             }
         }
 
         /// <summary>
-        /// Whether tier <paramref name="index"/> opens given which tiers are open and the fans they can
+        /// Whether show <paramref name="index"/> opens given which shows are open and the fans they can
         /// give, and the most its unlock type can count.
         /// </summary>
-        private static (bool met, int available) Requirement(IReadOnlyList<CareerTier> tiers, bool[] open, int index,
+        private static (bool met, int available) Requirement(IReadOnlyList<TourShow> shows, bool[] open, int index,
             int fans)
         {
-            var tier = tiers[index];
-            if (tier.UnlockType == UnlockType.FanCount)
+            var show = shows[index];
+            if (show.UnlockType == UnlockType.FanCount)
             {
-                return (fans >= tier.UnlockCriteria, fans);
+                return (fans >= show.UnlockCriteria, fans);
             }
 
-            // Star and completion tiers count the regular tiers before them (bonus tiers do not count), and
+            // Star and completion shows count the regular shows before them (bonus shows do not count), and
             // stay locked if there is none (see CareerEvaluation).
             var anyRegularBefore = false;
             var available = 0;
             for (var i = 0; i < index; i++)
             {
-                if (tiers[i].IsBonus)
+                if (shows[i].IsBonus)
                 {
                     continue;
                 }
@@ -223,79 +223,79 @@ namespace YARG.Career
                 anyRegularBefore = true;
                 if (open[i])
                 {
-                    var songs = tiers[i].Songs?.Count(song => CareerSetlists.CanBePlayed(tiers[i], song)) ?? 0;
-                    available += tier.UnlockType == UnlockType.StarCount ? songs * 5 : songs;
+                    var songs = shows[i].Songs?.Count(song => CareerSetlists.CanBePlayed(shows[i], song)) ?? 0;
+                    available += show.UnlockType == UnlockType.StarCount ? songs * 5 : songs;
                 }
             }
 
-            return (anyRegularBefore && available >= tier.UnlockCriteria, available);
+            return (anyRegularBefore && available >= show.UnlockCriteria, available);
         }
 
-        /// <summary>The most fans a tier's songs can earn: gold on every song, every contract met.</summary>
-        public static int MaxTierFans(CareerTier tier)
+        /// <summary>The most fans a show's songs can earn: gold on every song, every contract met.</summary>
+        public static int MaxShowFans(TourShow show)
         {
-            if (tier.Songs is null)
+            if (show.Songs is null)
             {
                 return 0;
             }
 
             var total = 0;
-            foreach (var song in tier.Songs)
+            foreach (var song in show.Songs)
             {
                 // An encore that can never be played earns nothing.
-                if (!CareerSetlists.CanBePlayed(tier, song))
+                if (!CareerSetlists.CanBePlayed(show, song))
                 {
                     continue;
                 }
 
-                var contract = CareerContracts.For(tier);
-                total += Math.Max(0, CareerFans.SongFans(tier, song, CareerFans.GOLD_STARS, contract?.BonusPercent ?? 0));
+                var contract = CareerContracts.For(show);
+                total += Math.Max(0, CareerFans.SongFans(show, song, CareerFans.GOLD_STARS, contract?.BonusPercent ?? 0));
             }
 
             return total;
         }
 
-        private static void CheckContent(CareerPreset career, List<CareerIssue> issues)
+        private static void CheckContent(TourPreset tour, List<CareerIssue> issues)
         {
-            var tierIds = new HashSet<Guid>();
+            var showIds = new HashSet<Guid>();
             var songIds = new HashSet<Guid>();
 
-            for (var tierIndex = 0; tierIndex < career.Tiers.Count; tierIndex++)
+            for (var showIndex = 0; showIndex < tour.Shows.Count; showIndex++)
             {
-                var tier = career.Tiers[tierIndex];
+                var show = tour.Shows[showIndex];
 
-                if (tier.Id != Guid.Empty && !tierIds.Add(tier.Id))
+                if (show.Id != Guid.Empty && !showIds.Add(show.Id))
                 {
-                    issues.Add(new CareerIssue { Type = CareerIssueType.DuplicateTierId, TierIndex = tierIndex });
+                    issues.Add(new CareerIssue { Type = CareerIssueType.DuplicateShowId, ShowIndex = showIndex });
                 }
 
-                if (tier.FanMultiplier is < 0f)
+                if (show.FanMultiplier is < 0f)
                 {
                     issues.Add(new CareerIssue
                     {
                         Type = CareerIssueType.NegativeFanMultiplier,
-                        TierIndex = tierIndex,
-                        Value = tier.FanMultiplier.Value,
+                        ShowIndex = showIndex,
+                        Value = show.FanMultiplier.Value,
                     });
                 }
 
-                CheckContract(tier.Contract, tierIndex, -1, issues);
+                CheckContract(show.Contract, showIndex, -1, issues);
 
-                if (tier.CompletionMode == CareerCompletionMode.FullCareerPlaylist)
+                if (show.CompletionMode == CareerCompletionMode.TourSetlist)
                 {
-                    issues.Add(new CareerIssue { Type = CareerIssueType.CareerPlaylistUnsupported, TierIndex = tierIndex });
+                    issues.Add(new CareerIssue { Type = CareerIssueType.TourSetlistUnsupported, ShowIndex = showIndex });
                 }
 
-                CheckSetlist(tier, tierIndex, issues);
+                CheckSetlist(show, showIndex, issues);
 
-                if (tier.Songs is null)
+                if (show.Songs is null)
                 {
                     continue;
                 }
 
-                for (var songIndex = 0; songIndex < tier.Songs.Length; songIndex++)
+                for (var songIndex = 0; songIndex < show.Songs.Length; songIndex++)
                 {
-                    var song = tier.Songs[songIndex];
+                    var song = show.Songs[songIndex];
                     if (song is null)
                     {
                         continue;
@@ -306,7 +306,7 @@ namespace YARG.Career
                         issues.Add(new CareerIssue
                         {
                             Type = CareerIssueType.DuplicateSongId,
-                            TierIndex = tierIndex,
+                            ShowIndex = showIndex,
                             SongIndex = songIndex,
                         });
                     }
@@ -314,42 +314,42 @@ namespace YARG.Career
             }
         }
 
-        /// <summary>Gig rules, make-your-own-setlist size and encores.</summary>
-        private static void CheckSetlist(CareerTier tier, int tierIndex, List<CareerIssue> issues)
+        /// <summary>Show rules, make-your-own-setlist size and encores.</summary>
+        private static void CheckSetlist(TourShow show, int showIndex, List<CareerIssue> issues)
         {
-            if (tier.MinSongSpeed is { } speed && speed is < 100 or > 5000)
+            if (show.MinSongSpeed is { } speed && speed is < 100 or > 5000)
             {
-                issues.Add(new CareerIssue { Type = CareerIssueType.SongSpeedOutOfRange, TierIndex = tierIndex, Value = speed });
+                issues.Add(new CareerIssue { Type = CareerIssueType.SongSpeedOutOfRange, ShowIndex = showIndex, Value = speed });
             }
 
-            var setSongs = CareerSetlists.SetSongIndexes(tier).Count;
-            if (tier.SetlistSize is { } size && (size < 1 || size > setSongs))
+            var setSongs = CareerSetlists.SetSongIndexes(show).Count;
+            if (show.SetlistSize is { } size && (size < 1 || size > setSongs))
             {
                 issues.Add(new CareerIssue
                 {
                     Type = CareerIssueType.SetlistSizeOutOfRange,
-                    TierIndex = tierIndex,
+                    ShowIndex = showIndex,
                     Value = size,
                     Available = setSongs,
                 });
             }
 
-            var encores = CareerSetlists.EncoreSongIndexes(tier);
-            if (tier.EncoreMinStars is { } bar && (encores.Count == 0 || bar < 0f || bar > 5f))
+            var encores = CareerSetlists.EncoreSongIndexes(show);
+            if (show.EncoreMinStars is { } bar && (encores.Count == 0 || bar < 0f || bar > 5f))
             {
-                issues.Add(new CareerIssue { Type = CareerIssueType.EncoreBarInvalid, TierIndex = tierIndex, Value = bar });
+                issues.Add(new CareerIssue { Type = CareerIssueType.EncoreBarInvalid, ShowIndex = showIndex, Value = bar });
             }
 
-            if (!CareerSetlists.HasEncore(tier))
+            if (!CareerSetlists.HasEncore(show))
             {
                 foreach (var songIndex in encores)
                 {
-                    issues.Add(new CareerIssue { Type = CareerIssueType.EncoreNeverPlayed, TierIndex = tierIndex, SongIndex = songIndex });
+                    issues.Add(new CareerIssue { Type = CareerIssueType.EncoreNeverPlayed, ShowIndex = showIndex, SongIndex = songIndex });
                 }
             }
         }
 
-        private static void CheckContract(CareerContract contract, int tierIndex, int songIndex,
+        private static void CheckContract(CareerContract contract, int showIndex, int songIndex,
             List<CareerIssue> issues)
         {
             if (contract is not { IsActive: true })
@@ -362,7 +362,7 @@ namespace YARG.Career
                 issues.Add(new CareerIssue
                 {
                     Type = CareerIssueType.ContractParameterOutOfRange,
-                    TierIndex = tierIndex,
+                    ShowIndex = showIndex,
                     SongIndex = songIndex,
                     ContractType = contract.Type,
                     Value = contract.Parameter,
@@ -374,7 +374,7 @@ namespace YARG.Career
                 issues.Add(new CareerIssue
                 {
                     Type = CareerIssueType.NegativeContractBonus,
-                    TierIndex = tierIndex,
+                    ShowIndex = showIndex,
                     SongIndex = songIndex,
                     ContractType = contract.Type,
                     Value = contract.BonusPercent,
@@ -423,30 +423,30 @@ namespace YARG.Career
     /// </summary>
     public static class CareerValidationLog
     {
-        public static void LogAll(IEnumerable<CareerPreset> careers)
+        public static void LogAll(IEnumerable<TourPreset> tours)
         {
-            foreach (var career in careers)
+            foreach (var tour in tours)
             {
-                Log(career);
+                Log(tour);
             }
         }
 
-        public static int Log(CareerPreset career)
+        public static int Log(TourPreset tour)
         {
             List<CareerIssue> issues;
             try
             {
-                issues = CareerValidation.Validate(career);
+                issues = CareerValidation.Validate(tour);
             }
             catch (Exception e)
             {
-                YargLogger.LogException(e, $"Career validation failed for '{career?.Name}'.");
+                YargLogger.LogException(e, $"Career validation failed for '{tour?.Name}'.");
                 return 0;
             }
 
             foreach (var issue in issues)
             {
-                YargLogger.LogFormatWarning<string, string>("Career '{0}': {1}", career.Name, issue.Describe(career));
+                YargLogger.LogFormatWarning<string, string>("Career '{0}': {1}", tour.Name, issue.Describe(tour));
             }
 
             return issues.Count;

@@ -127,21 +127,21 @@ namespace YARG.Scores
         /// The band's active save for this career, or null. There is at most one: a new save is only
         /// created when none is active, and "new career" soft-deletes the old one.
         /// </summary>
-        public CareerSaves FindActiveSaveForBand(Guid careerId, Guid bandId)
+        public CareerSaves FindActiveSaveForBand(Guid tourId, Guid bandId)
         {
             return _db.FindWithQuery<CareerSaves>(
                 @"SELECT * FROM CareerSaves
                   WHERE CareerId = ? AND BandId = ? AND IsDeleted = 0
                   ORDER BY Id DESC",
-                careerId, bandId);
+                tourId, bandId);
         }
 
         /// <summary>
         /// Resolve the band's active save for this career, creating one if none exists.
         /// </summary>
-        public int GetOrCreateSave(Guid careerId, int careerVersion, Guid bandId)
+        public int GetOrCreateSave(Guid tourId, int tourVersion, Guid bandId)
         {
-            var existing = FindActiveSaveForBand(careerId, bandId);
+            var existing = FindActiveSaveForBand(tourId, bandId);
             if (existing is not null)
             {
                 return existing.Id;
@@ -149,8 +149,8 @@ namespace YARG.Scores
 
             var save = new CareerSaves
             {
-                CareerId = careerId,
-                CareerVersion = careerVersion,
+                TourId = tourId,
+                TourVersion = tourVersion,
                 CreatedAt = DateTime.Now,
                 BandId = bandId,
             };
@@ -176,7 +176,7 @@ namespace YARG.Scores
         {
             var save = _db.FindWithQuery<CareerSaves>(
                 "SELECT * FROM CareerSaves WHERE Id = ? AND IsDeleted = 0 AND BandId IS NULL", careerSaveId);
-            if (save is null || FindActiveSaveForBand(save.CareerId, bandId) is not null)
+            if (save is null || FindActiveSaveForBand(save.TourId, bandId) is not null)
             {
                 return false;
             }

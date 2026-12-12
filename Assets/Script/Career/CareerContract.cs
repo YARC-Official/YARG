@@ -10,8 +10,8 @@ using YARG.Scores;
 namespace YARG.Career
 {
     /// <summary>
-    /// What a gig contract asks for. Phase A types are judged from one song's result alone (see
-    /// <see cref="CareerContracts.IsMet"/>). Phase B types (forced modifiers, playlist gigs, ...) go after
+    /// What a show contract asks for. Phase A types are judged from one song's result alone (see
+    /// <see cref="CareerContracts.IsMet"/>). Phase B types (forced modifiers, playlist shows, ...) go after
     /// these; keep the stored numbers stable, completion rows store them.
     /// </summary>
     public enum CareerContractType
@@ -40,7 +40,7 @@ namespace YARG.Career
     }
 
     /// <summary>
-    /// An optional condition on a tier (the gig), for every song of it, with a fan bonus when met. Failing
+    /// An optional condition on a show (the show), for every song of it, with a fan bonus when met. Failing
     /// a contract never blocks progress; the result just earns no bonus.
     /// </summary>
     public class CareerContract
@@ -80,28 +80,28 @@ namespace YARG.Career
     public static class CareerContracts
     {
         /// <summary>
-        /// The contract every song of the tier is played under, or null if it has no active one.
+        /// The contract every song of the show is played under, or null if it has no active one.
         /// </summary>
-        public static CareerContract For(CareerTier tier)
+        public static CareerContract For(TourShow show)
         {
-            return tier?.Contract is { IsActive: true } contract ? contract : null;
+            return show?.Contract is { IsActive: true } contract ? contract : null;
         }
 
         /// <summary>
-        /// The contract of a tier by its id and index, as a <see cref="CareerContext"/> carries them.
+        /// The contract of a show by its id and index, as a <see cref="CareerContext"/> carries them.
         /// </summary>
-        public static CareerContract For(CareerPreset career, Guid tierId, int tierIndex)
+        public static CareerContract For(TourPreset tour, Guid showId, int showIndex)
         {
-            if (career?.Tiers is null)
+            if (tour?.Shows is null)
             {
                 return null;
             }
 
-            var tier = tierIndex >= 0 && tierIndex < career.Tiers.Count && career.Tiers[tierIndex].Id == tierId
-                ? career.Tiers[tierIndex]
-                : career.Tiers.FirstOrDefault(t => t.Id == tierId);
+            var show = showIndex >= 0 && showIndex < tour.Shows.Count && tour.Shows[showIndex].Id == showId
+                ? tour.Shows[showIndex]
+                : tour.Shows.FirstOrDefault(t => t.Id == showId);
 
-            return For(tier);
+            return For(show);
         }
 
         /// <summary>

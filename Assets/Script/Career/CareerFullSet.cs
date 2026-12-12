@@ -9,28 +9,28 @@ using YARG.Scores;
 namespace YARG.Career
 {
     /// <summary>
-    /// A career gig played as a show: a tier with <see cref="CareerCompletionMode.FullTierPlaylist"/> queued
+    /// A career show played as a full set: a show with <see cref="CareerCompletionMode.ShowSetlist"/> queued
     /// through the setlist owner (<see cref="Setlist"/>), so it plays like a show from the music library:
     /// instrument select once, then song after song, with the score screen in between.
     ///
     /// The setlist's songs are the music library's queue; a show borrows it and gives the queued songs back
     /// when it ends. While the show plays, <c>GlobalVariables.State.CurrentCareer</c> follows the setlist's
     /// position (the score screen keeps the state between the songs of a show), so every song is committed
-    /// on its own, with its own career song, when it ends (<see cref="CareerCompletionSource.FullTierPlaylist"/>).
+    /// on its own, with its own career song, when it ends (<see cref="CareerCompletionSource.ShowSetlist"/>).
     ///
     /// Leaving early (quitting from the pause menu, "End setlist early", backing out of the instrument
     /// select): the songs finished so far count like any completion; the rest are simply not played. The
     /// career menu ends a show that is still marked as playing when it opens again.
     /// </summary>
-    public static class CareerShow
+    public static class CareerFullSet
     {
-        private sealed class Show
+        private sealed class Run
         {
-            public CareerPreset Career;
-            public int TierIndex;
+            public TourPreset Tour;
+            public int ShowIndex;
             public Guid? BandId;
 
-            // Indexes into the tier's songs, in play order; parallel to the setlist's songs.
+            // Indexes into the show's songs, in play order; parallel to the setlist's songs.
             public readonly List<int> SongIndexes = new();
 
             // Stars of each song's committed result, in play order (null: no result yet, skipped or not saved).
@@ -45,30 +45,30 @@ namespace YARG.Career
             public string SavedName;
         }
 
-        private static Show _show;
+        private static Run _run;
 
-        public static bool IsActive => _show is not null;
+        public static bool IsActive => _run is not null;
 
         /// <summary>
-        /// Start a show of these songs of the tier (indexes into its songs, in play order). Songs not in the
+        /// Start a show of these songs of the show (indexes into its songs, in play order). Songs not in the
         /// library are left out. Sets the current song and career context for the first song; the caller
         /// opens the instrument select. False, changing nothing, if no song can be played.
         /// </summary>
-        public static bool TryStart(CareerPreset career, int tierIndex, IReadOnlyList<int> songIndexes,
+        public static bool TryStart(TourPreset tour, int showIndex, IReadOnlyList<int> songIndexes,
             Guid? bandId, out string error)
         {
             EndIfRunning();
 
-            var tier = career.Tiers[tierIndex];
-            var show = new Show { Career = career, TierIndex = tierIndex, BandId = bandId };
+            var show = tour.Shows[showIndex];
+            var run = new Run { Tour = tour, ShowIndex = showIndex, BandId = bandId };
             var hashes = new List<HashWrapper>();
             foreach (var songIndex in songIndexes)
             {
-                var entry = songIndex >= 0 && songIndex < tier.Songs.Length ? tier.Songs[songIndex]?.SongEntry : null;
+                var entry = songIndex >= 0 && songIndex < show.Songs.Length ? show.Songs[songIndex]?.SongEntry : null;
                 if (entry is null)
                 {
-                    YargLogger.LogFormatWarning<int, string>("Career show: song {0} of tier '{1}' is not in the library, left out.",
-                        songIndex + 1, tier.Name);
+                    YargLogger.LogFormatWarning<int, string>("Career show: song {0} of show '{1}' is not in the library, left out.",
+                        songIndex + 1, show.Name);
                     continue;
                 }
 
@@ -79,44 +79,44 @@ namespace YARG.Career
                 }
 
                 hashes.Add(entry.Hash);
-                show.SongIndexes.Add(songIndex);
-                show.Stars.Add(null);
+                run.SongIndexes.Add(songIndex);
+                run.Stars.Add(null);
             }
 
-            show.SetCount = show.SongIndexes.Count;
+            run.SetCount = run.SongIndexes.Count;
 
             if (hashes.Count == 0)
             {
-                error = "none of the gig's songs are in the library";
+                error = "none of the show's songs are in the library";
                 return false;
             }
 
             var playlist = Setlist.Playlist;
-            show.SavedHashes = new List<HashWrapper>(playlist.SongHashes);
-            show.SavedName = playlist.Name;
+            run.SavedHashes = new List<HashWrapper>(playlist.SongHashes);
+            run.SavedName = playlist.Name;
 
             Setlist.EndShow();
             playlist.SongHashes.Clear();
             playlist.SongHashes.AddRange(hashes);
-            playlist.Name = tier.Name;
+            playlist.Name = show.Name;
 
-            _show = show;
+            _run = run;
             EncoreSongId = null;
             Setlist.Changed += OnSetlistChanged;
             CareerSongOutcome.Committed += OnCommitted;
 
-            if (!Setlist.TryStart(out var first) || Setlist.ResolveSongs().Count != show.SongIndexes.Count)
+            if (!Setlist.TryStart(out var first) || Setlist.ResolveSongs().Count != run.SongIndexes.Count)
             {
                 // Should not happen (every hash came from a library entry); never play a show whose songs
                 // and career songs could be out of step.
                 Finish();
-                error = "the setlist did not take the gig's songs";
+                error = "the setlist did not take the show's songs";
                 return false;
             }
 
             GlobalVariables.State.SetPlaybackSong(first, ContextFor(0));
 
-            YargLogger.LogFormatInfo<string, int>("Career show started: '{0}', {1} songs.", tier.Name, show.SongIndexes.Count);
+            YargLogger.LogFormatInfo<string, int>("Career show started: '{0}', {1} songs.", show.Name, run.SongIndexes.Count);
             error = null;
             return true;
         }
@@ -127,7 +127,7 @@ namespace YARG.Career
         /// </summary>
         public static void EndIfRunning()
         {
-            if (_show is null)
+            if (_run is null)
             {
                 return;
             }
@@ -143,7 +143,7 @@ namespace YARG.Career
 
         private static void OnSetlistChanged()
         {
-            if (_show is null)
+            if (_run is null)
             {
                 return;
             }
@@ -156,7 +156,7 @@ namespace YARG.Career
 
             // The setlist moved on (the score screen's Continue, or Skip in the pause menu): the next song
             // is played as the next career song. Fires before the caller sets the current song.
-            if (Setlist.Index >= 0 && Setlist.Index < _show.SongIndexes.Count)
+            if (Setlist.Index >= 0 && Setlist.Index < _run.SongIndexes.Count)
             {
                 GlobalVariables.State.CurrentCareer = ContextFor(Setlist.Index);
             }
@@ -169,40 +169,40 @@ namespace YARG.Career
 
         /// <summary>
         /// The between-songs decision point: every song of the show is committed when it ends (before the
-        /// score screen). After the set's last song, if the set's average stars reach the tier's bar, the
+        /// score screen). After the set's last song, if the set's average stars reach the show's bar, the
         /// encore songs are added to the setlist, so the score screen's Continue plays them.
         /// </summary>
         private static void OnCommitted(CareerSongCompletionCommit commit, CareerSongOutcome outcome)
         {
-            var show = _show;
-            if (show is null || !Setlist.IsPlaying || Setlist.Index < 0 || Setlist.Index >= show.SongIndexes.Count)
+            var run = _run;
+            if (run is null || !Setlist.IsPlaying || Setlist.Index < 0 || Setlist.Index >= run.SongIndexes.Count)
             {
                 return;
             }
 
-            var tier = show.Career.Tiers[show.TierIndex];
+            var show = run.Tour.Shows[run.ShowIndex];
             var position = Setlist.Index;
-            if (commit.CareerId != show.Career.Id || commit.CareerSongId != tier.Songs[show.SongIndexes[position]].Id)
+            if (commit.TourId != run.Tour.Id || commit.CareerSongId != show.Songs[run.SongIndexes[position]].Id)
             {
                 return;
             }
 
-            show.Stars[position] = commit.BandStars;
+            run.Stars[position] = commit.BandStars;
 
-            if (show.EncoreQueued || position != show.SetCount - 1)
+            if (run.EncoreQueued || position != run.SetCount - 1)
             {
                 return;
             }
 
-            var setStars = show.Stars.Take(show.SetCount).Select(stars => stars ?? 0).ToList();
-            if (!CareerSetlists.EncoreEarned(tier, setStars))
+            var setStars = run.Stars.Take(run.SetCount).Select(stars => stars ?? 0).ToList();
+            if (!CareerSetlists.EncoreEarned(show, setStars))
             {
                 return;
             }
 
-            foreach (var songIndex in CareerSetlists.EncoreSongIndexes(tier))
+            foreach (var songIndex in CareerSetlists.EncoreSongIndexes(show))
             {
-                var entry = tier.Songs[songIndex].SongEntry;
+                var entry = show.Songs[songIndex].SongEntry;
                 if (entry is null || Setlist.Playlist.SongHashes.Contains(entry.Hash))
                 {
                     continue;
@@ -210,16 +210,16 @@ namespace YARG.Career
 
                 // Straight into the list (no Edited event): the setlist's position stays where it is.
                 Setlist.Playlist.SongHashes.Add(entry.Hash);
-                show.SongIndexes.Add(songIndex);
-                show.Stars.Add(null);
-                show.EncoreQueued = true;
+                run.SongIndexes.Add(songIndex);
+                run.Stars.Add(null);
+                run.EncoreQueued = true;
             }
 
-            if (show.EncoreQueued)
+            if (run.EncoreQueued)
             {
                 EncoreSongId = commit.CareerSongId;
                 YargLogger.LogFormatInfo<string, float>("Career show: encore earned at '{0}' (average {1} stars).",
-                    tier.Name, (float) setStars.Average());
+                    show.Name, (float) setStars.Average());
             }
         }
 
@@ -228,46 +228,46 @@ namespace YARG.Career
         /// the setlist on passes this to <c>SetPlaybackSong</c>, which otherwise clears the career context.
         /// </summary>
         public static CareerContext CurrentContext =>
-            _show is not null && Setlist.IsPlaying && Setlist.Index >= 0 && Setlist.Index < _show.SongIndexes.Count
+            _run is not null && Setlist.IsPlaying && Setlist.Index >= 0 && Setlist.Index < _run.SongIndexes.Count
                 ? ContextFor(Setlist.Index)
                 : null;
 
         private static CareerContext ContextFor(int position)
         {
-            var tier = _show.Career.Tiers[_show.TierIndex];
-            var songIndex = _show.SongIndexes[position];
+            var show = _run.Tour.Shows[_run.ShowIndex];
+            var songIndex = _run.SongIndexes[position];
             return new CareerContext
             {
-                CareerId = _show.Career.Id,
-                TierId = tier.Id,
-                TierIndex = _show.TierIndex,
-                VenueHint = tier.VenueHint,
-                CareerSongId = tier.Songs[songIndex].Id,
+                TourId = _run.Tour.Id,
+                ShowId = show.Id,
+                ShowIndex = _run.ShowIndex,
+                VenueHint = show.VenueHint,
+                CareerSongId = show.Songs[songIndex].Id,
                 SongIndex = songIndex,
-                BandId = _show.BandId,
-                Source = CareerCompletionSource.FullTierPlaylist,
+                BandId = _run.BandId,
+                Source = CareerCompletionSource.ShowSetlist,
             };
         }
 
         private static void Finish()
         {
-            var show = _show;
-            if (show is null)
+            var run = _run;
+            if (run is null)
             {
                 return;
             }
 
-            _show = null;
+            _run = null;
             EncoreSongId = null;
             Setlist.Changed -= OnSetlistChanged;
             CareerSongOutcome.Committed -= OnCommitted;
-            CareerGigSession.Restore();
+            TourShowSession.Restore();
 
             // Give the library its queued songs back.
             var playlist = Setlist.Playlist;
             playlist.SongHashes.Clear();
-            playlist.SongHashes.AddRange(show.SavedHashes);
-            playlist.Name = show.SavedName;
+            playlist.SongHashes.AddRange(run.SavedHashes);
+            playlist.Name = run.SavedName;
 
             YargLogger.LogInfo("Career show ended.");
         }

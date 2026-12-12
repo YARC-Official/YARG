@@ -9,7 +9,7 @@ namespace YARG.Menu.MusicLibrary
 {
     // Retail mode in the library (see YARG.Career.RetailMode): quickplay lists only the songs career
     // play has unlocked, with a way to see all songs for now; and the library can be opened to pick one
-    // song for someone else (a gig's closer, a song to play in place of a bonus gig's).
+    // song for someone else (a show's finale, a song to play in place of a bonus show's).
     public partial class MusicLibraryMenu
     {
         /// <summary>
@@ -18,7 +18,7 @@ namespace YARG.Menu.MusicLibrary
         /// </summary>
         private static Action<SongEntry> _songPicker;
         private static string _songPickerTitle;
-        // Only these songs can be picked (a themed gig's theme). Null: any song.
+        // Only these songs can be picked (a themed show's theme). Null: any song.
         private static Func<SongEntry, bool> _songPickerFilter;
 
         public static bool PickMode => _songPicker is not null;

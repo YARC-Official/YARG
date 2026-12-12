@@ -53,7 +53,7 @@ namespace YARG.Settings.Metadata
                 null,
                 true),
 
-            new CareerPresetSubTab(
+            new TourPresetSubTab(
                 CustomContentManager.Careers,
                 null, // TODO: Make a different kind of preview for these
                 true)
@@ -65,11 +65,11 @@ namespace YARG.Settings.Metadata
         private PresetSubTab CurrentSubTab => _presetTabs
             .FirstOrDefault(i => i.CustomContent == SelectedContent);
 
-        public bool IsCareerPresetSelected => CurrentSubTab is CareerPresetSubTab;
+        public bool IsCareerPresetSelected => CurrentSubTab is TourPresetSubTab;
 
         public void ClearCareerEditor()
         {
-            if (CurrentSubTab is CareerPresetSubTab careerSubTab)
+            if (CurrentSubTab is TourPresetSubTab careerSubTab)
             {
                 careerSubTab.ClearEditor();
             }

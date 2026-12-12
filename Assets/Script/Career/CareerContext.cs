@@ -9,9 +9,9 @@ namespace YARG.Career
     // save ID is carried here.
     public class CareerContext
     {
-        public Guid CareerId;
-        public Guid TierId;
-        public int TierIndex;
+        public Guid TourId;
+        public Guid ShowId;
+        public int ShowIndex;
         public string VenueHint;
         public Guid CareerSongId;
         public int SongIndex;
@@ -20,15 +20,15 @@ namespace YARG.Career
         // the exact set of players who played.
         public Guid? BandId;
 
-        // How the song is played: on its own, or as part of a show (a tier played as a setlist, see
-        // CareerShow). Stored on the completion row.
+        // How the song is played: on its own, or as part of a show (a show played as a setlist, see
+        // CareerFullSet). Stored on the completion row.
         public CareerCompletionSource Source;
 
-        // Retail mode (see RetailMode). Closer: the song is the gig's closer, any song of the library
-        // picked by the players; it is recorded on its own, not as one of the gig's songs (CareerSongId
-        // and SongIndex are not used). Substitute: the song is played in place of the bonus gig's song
+        // Retail mode (see RetailMode). Finale: the song is the show's finale, any song of the library
+        // picked by the players; it is recorded on its own, not as one of the show's songs (CareerSongId
+        // and SongIndex are not used). Substitute: the song is played in place of the bonus show's song
         // the context names, and counts for it.
-        public bool Closer;
+        public bool Finale;
         public bool Substitute;
     }
 }

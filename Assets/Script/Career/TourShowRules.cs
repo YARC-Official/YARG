@@ -6,29 +6,29 @@ using YARG.Core.Game;
 namespace YARG.Career
 {
     /// <summary>
-    /// Gig rules of a tier: modifiers every player gets (<see cref="CareerTier.ForcedModifiers"/>) and the
-    /// slowest song speed allowed (<see cref="CareerTier.MinSongSpeed"/>). Pure (no UnityEngine), covered by
-    /// Tests/YARG.Career.Tests; <c>CareerGigSession</c> applies them to the players for the play only.
+    /// Show rules of a show: modifiers every player gets (<see cref="TourShow.ForcedModifiers"/>) and the
+    /// slowest song speed allowed (<see cref="TourShow.MinSongSpeed"/>). Pure (no UnityEngine), covered by
+    /// Tests/YARG.Career.Tests; <c>TourShowSession</c> applies them to the players for the play only.
     /// </summary>
-    public static class CareerGigRules
+    public static class TourShowRules
     {
-        public static bool HasRules(CareerTier tier)
+        public static bool HasRules(TourShow show)
         {
-            return tier is not null && (ForcedModifiers(tier) != Modifier.None || tier.MinSongSpeed is > 100);
+            return show is not null && (ForcedModifiers(show) != Modifier.None || show.MinSongSpeed is > 100);
         }
 
-        public static Modifier ForcedModifiers(CareerTier tier)
+        public static Modifier ForcedModifiers(TourShow show)
         {
-            return tier?.ForcedModifiers ?? Modifier.None;
+            return show?.ForcedModifiers ?? Modifier.None;
         }
 
         /// <summary>
-        /// The song speed of the play: the chosen one, or the tier's minimum if that is faster. A minimum
+        /// The song speed of the play: the chosen one, or the show's minimum if that is faster. A minimum
         /// below 100% is ignored (no score below 100% is saved; CareerValidation warns about it).
         /// </summary>
-        public static float SongSpeed(CareerTier tier, float chosen)
+        public static float SongSpeed(TourShow show, float chosen)
         {
-            if (tier?.MinSongSpeed is not { } percent || percent < 100)
+            if (show?.MinSongSpeed is not { } percent || percent < 100)
             {
                 return chosen;
             }

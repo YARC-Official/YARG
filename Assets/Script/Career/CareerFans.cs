@@ -23,13 +23,13 @@ namespace YARG.Career
     /// one-file change. Pure (no UnityEngine), so it is covered by Tests/YARG.Career.Tests.
     ///
     /// <code>
-    /// songFans = BASE_FANS * multiplier * starFactor(stars) * (bonus tier ? BONUS_RATE : 1)
+    /// songFans = BASE_FANS * multiplier * starFactor(stars) * (bonus show ? BONUS_RATE : 1)
     ///            * (1 + contractBonusPercent / 100, if that result met the song's contract)
     /// </code>
     ///
     /// The multiplier comes from the song's difficulty (<see cref="DifficultyMultiplier"/>: harder songs
-    /// earn more), unless the setlist sets its own amount for the tier: its
-    /// <see cref="CareerTier.FanMultiplier"/>, or else its venue size (<see cref="VenueMultiplier"/>).
+    /// earn more), unless the setlist sets its own amount for the show: its
+    /// <see cref="TourShow.FanMultiplier"/>, or else its venue size (<see cref="VenueMultiplier"/>).
     ///
     /// Only the song's best result counts (see <see cref="CareerEvaluation"/>): the one result worth the
     /// most fans, contract bonus included. Replaying improves the total but cannot farm it. Every career
@@ -40,15 +40,15 @@ namespace YARG.Career
         /// <summary>Fans for a 5-star song at a Starter venue (or of the easiest difficulty).</summary>
         public const int BASE_FANS = 1000;
 
-        /// <summary>Bonus tiers earn fans at this rate.</summary>
+        /// <summary>Bonus shows earn fans at this rate.</summary>
         public const float BONUS_RATE = 0.5f;
 
         /// <summary>Star value used for a gold result (one more than a full 5 stars).</summary>
         public const int GOLD_STARS = 6;
 
         /// <summary>
-        /// How many times <see cref="BASE_FANS"/> a venue size is worth. A tier's
-        /// <see cref="CareerTier.FanMultiplier"/> overrides this.
+        /// How many times <see cref="BASE_FANS"/> a venue size is worth. A show's
+        /// <see cref="TourShow.FanMultiplier"/> overrides this.
         /// </summary>
         public static float VenueMultiplier(VenueSize size)
         {
@@ -80,9 +80,9 @@ namespace YARG.Career
             };
         }
 
-        public static float TierMultiplier(CareerTier tier)
+        public static float ShowMultiplier(TourShow show)
         {
-            return tier.FanMultiplier ?? VenueMultiplier(tier.VenueSize);
+            return show.FanMultiplier ?? VenueMultiplier(show.VenueSize);
         }
 
         /// <summary>Intensity used for a song whose difficulty is not known (or not in the library).</summary>
@@ -130,7 +130,7 @@ namespace YARG.Career
 
         /// <summary>
         /// The rating of the song a result was played on: the career's song, or, when another song was
-        /// played in its place (a bonus gig's substitute, see RetailMode), that song.
+        /// played in its place (a bonus show's substitute, see RetailMode), that song.
         /// </summary>
         public static int Intensity(CareerSong song, byte[] playedChecksum)
         {
@@ -168,49 +168,49 @@ namespace YARG.Career
         }
 
         /// <summary>
-        /// The multiplier for one song: the setlist's own amount if the tier sets one (its
-        /// <see cref="CareerTier.FanMultiplier"/>, else its venue size when one is specified), else from
+        /// The multiplier for one song: the setlist's own amount if the show sets one (its
+        /// <see cref="TourShow.FanMultiplier"/>, else its venue size when one is specified), else from
         /// the song's difficulty.
         /// </summary>
-        public static float SongMultiplier(CareerTier tier, CareerSong song, byte[] playedChecksum = null)
+        public static float SongMultiplier(TourShow show, CareerSong song, byte[] playedChecksum = null)
         {
-            if (tier.FanMultiplier is { } multiplier)
+            if (show.FanMultiplier is { } multiplier)
             {
                 return multiplier;
             }
 
-            return tier.VenueSize != VenueSize.NotSpecified
-                ? VenueMultiplier(tier.VenueSize)
+            return show.VenueSize != VenueSize.NotSpecified
+                ? VenueMultiplier(show.VenueSize)
                 : DifficultyMultiplier(Intensity(song, playedChecksum));
         }
 
         /// <summary>
-        /// Fans <paramref name="song"/> of <paramref name="tier"/> earns for a result of
+        /// Fans <paramref name="song"/> of <paramref name="show"/> earns for a result of
         /// <paramref name="stars"/> with a contract bonus of <paramref name="contractBonusPercent"/>
         /// (0 if it did not meet a contract).
         /// </summary>
-        public static int SongFans(CareerTier tier, CareerSong song, int stars, int contractBonusPercent)
+        public static int SongFans(TourShow show, CareerSong song, int stars, int contractBonusPercent)
         {
-            return Fans(SongMultiplier(tier, song), tier.IsBonus, stars, contractBonusPercent);
+            return Fans(SongMultiplier(show, song), show.IsBonus, stars, contractBonusPercent);
         }
 
         /// <summary>
         /// Fans for one stored result. <paramref name="playedChecksum"/> is the song the result was
         /// played on: when it is not the career's own song (a substitute), its difficulty decides.
         /// </summary>
-        public static int SongFans(CareerTier tier, CareerSong song, int stars, int contractBonusPercent,
+        public static int SongFans(TourShow show, CareerSong song, int stars, int contractBonusPercent,
             byte[] playedChecksum)
         {
-            return Fans(SongMultiplier(tier, song, playedChecksum), tier.IsBonus, stars, contractBonusPercent);
+            return Fans(SongMultiplier(show, song, playedChecksum), show.IsBonus, stars, contractBonusPercent);
         }
 
         /// <summary>
-        /// Fans one song of <paramref name="tier"/> earns with a best result of <paramref name="stars"/>,
-        /// by the tier's own amount (multiplier or venue size), whatever the song.
+        /// Fans one song of <paramref name="show"/> earns with a best result of <paramref name="stars"/>,
+        /// by the show's own amount (multiplier or venue size), whatever the song.
         /// </summary>
-        public static int SongFans(CareerTier tier, int stars)
+        public static int SongFans(TourShow show, int stars)
         {
-            return SongFans(tier, stars, 0);
+            return SongFans(show, stars, 0);
         }
 
         /// <summary>
@@ -218,15 +218,15 @@ namespace YARG.Career
         /// <paramref name="contractBonusPercent"/> (0 if it did not meet a contract). Negative bonuses
         /// count as 0.
         /// </summary>
-        public static int SongFans(CareerTier tier, int stars, int contractBonusPercent)
+        public static int SongFans(TourShow show, int stars, int contractBonusPercent)
         {
-            return Fans(TierMultiplier(tier), tier.IsBonus, stars, contractBonusPercent);
+            return Fans(ShowMultiplier(show), show.IsBonus, stars, contractBonusPercent);
         }
 
-        private static int Fans(float multiplier, bool bonusTier, int stars, int contractBonusPercent)
+        private static int Fans(float multiplier, bool bonusShow, int stars, int contractBonusPercent)
         {
             double fans = BASE_FANS * multiplier * StarFactor(stars);
-            if (bonusTier)
+            if (bonusShow)
             {
                 fans *= BONUS_RATE;
             }
@@ -238,19 +238,19 @@ namespace YARG.Career
         }
 
         /// <summary>
-        /// The career gates a tier on <see cref="UnlockType.FanCount"/>: there a song is done once it
+        /// The career gates a show on <see cref="UnlockType.FanCount"/>: there a song is done once it
         /// has earned its top fans.
         /// </summary>
-        public static bool FanGated(CareerPreset career)
+        public static bool FanGated(TourPreset tour)
         {
-            if (career?.Tiers is null)
+            if (tour?.Shows is null)
             {
                 return false;
             }
 
-            foreach (var tier in career.Tiers)
+            foreach (var show in tour.Shows)
             {
-                if (tier.UnlockType == UnlockType.FanCount)
+                if (show.UnlockType == UnlockType.FanCount)
                 {
                     return true;
                 }
@@ -262,9 +262,9 @@ namespace YARG.Career
         /// <summary>
         /// Every career earns and shows fans.
         /// </summary>
-        public static bool UsesFans(CareerPreset career)
+        public static bool UsesFans(TourPreset tour)
         {
-            return career?.Tiers is not null;
+            return tour?.Shows is not null;
         }
 
         /// <summary>

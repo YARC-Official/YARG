@@ -6,7 +6,7 @@ using YARG.Player;
 namespace YARG.Career
 {
     /// <summary>
-    /// Applies a career song's gig rules (<see cref="CareerGigRules"/>) to the play, and only to the play.
+    /// Applies a career song's show rules (<see cref="TourShowRules"/>) to the play, and only to the play.
     ///
     /// Modifiers go on as session modifiers (<see cref="YargProfile.ApplySessionModifiers"/>): they change what
     /// gameplay reads (<see cref="YargProfile.CurrentModifiers"/>) but not the selection saved with the profile,
@@ -15,13 +15,13 @@ namespace YARG.Career
     /// and by the instrument select itself (which starts every selection from the saved modifiers). The song
     /// speed only changes <c>GlobalVariables.State.SongSpeed</c>, which is reset after every song outside a show.
     /// </summary>
-    public static class CareerGigSession
+    public static class TourShowSession
     {
         private static bool _applied;
 
         /// <summary>
         /// Called by the instrument select right before gameplay loads. Does nothing unless a career song
-        /// whose tier has gig rules is being started.
+        /// whose show has show rules is being started.
         /// </summary>
         public static void Apply()
         {
@@ -31,16 +31,16 @@ namespace YARG.Career
                 return;
             }
 
-            var career = CareerBands.AllCareers().FirstOrDefault(c => c.Id == context.CareerId);
-            var tier = career?.Tiers.FirstOrDefault(t => t.Id == context.TierId);
-            if (!CareerGigRules.HasRules(tier))
+            var tour = CareerBands.AllTours().FirstOrDefault(c => c.Id == context.TourId);
+            var show = tour?.Shows.FirstOrDefault(t => t.Id == context.ShowId);
+            if (!TourShowRules.HasRules(show))
             {
                 return;
             }
 
-            GlobalVariables.State.SongSpeed = CareerGigRules.SongSpeed(tier, GlobalVariables.State.SongSpeed);
+            GlobalVariables.State.SongSpeed = TourShowRules.SongSpeed(show, GlobalVariables.State.SongSpeed);
 
-            var forced = CareerGigRules.ForcedModifiers(tier);
+            var forced = TourShowRules.ForcedModifiers(show);
             if (forced == Modifier.None)
             {
                 return;
@@ -55,7 +55,7 @@ namespace YARG.Career
 
                 var profile = player.Profile;
                 var (possible, _) = profile.GameMode.PossibleModifiers(profile.CurrentInstrument);
-                var modifiers = CareerGigRules.PlayerModifiers(profile.CurrentModifiers, forced, possible);
+                var modifiers = TourShowRules.PlayerModifiers(profile.CurrentModifiers, forced, possible);
                 if (modifiers == profile.CurrentModifiers)
                 {
                     continue;
@@ -63,7 +63,7 @@ namespace YARG.Career
 
                 // ApplySessionModifiers copies from a profile; a scratch one carries the set.
                 var session = new YargProfile();
-                foreach (var modifier in CareerGigRules.Flags(modifiers))
+                foreach (var modifier in TourShowRules.Flags(modifiers))
                 {
                     session.AddSingleModifier(modifier);
                 }
@@ -72,12 +72,12 @@ namespace YARG.Career
                 _applied = true;
             }
 
-            YargLogger.LogFormatInfo<string, float>("Career: gig rules of '{0}' applied (song speed {1}).", tier.Name,
+            YargLogger.LogFormatInfo<string, float>("Career: show rules of '{0}' applied (song speed {1}).", show.Name,
                 GlobalVariables.State.SongSpeed);
         }
 
         /// <summary>
-        /// Puts every player's own modifiers back, if gig rules changed them.
+        /// Puts every player's own modifiers back, if show rules changed them.
         /// </summary>
         public static void Restore()
         {

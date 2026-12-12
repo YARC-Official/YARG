@@ -963,7 +963,7 @@ namespace YARG.Menu.DifficultySelect
             GlobalVariables.State.SongSpeed = speed;
 
             // A career gig's rules (forced modifiers, minimum speed), for this play only.
-            YARG.Career.CareerGigSession.Apply();
+            YARG.Career.TourShowSession.Apply();
 
             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
         }

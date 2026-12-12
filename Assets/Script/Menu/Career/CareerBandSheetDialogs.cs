@@ -18,7 +18,7 @@ using YARG.Scores;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// The band sheet and the gig history, shown in the stock list dialog: its scrolling list holds plain
+    /// The band sheet and the show history, shown in the stock list dialog: its scrolling list holds plain
     /// text lines instead of buttons. Every number comes from <see cref="CareerBandSheet"/>, derived when
     /// the dialog opens.
     /// </summary>
@@ -35,7 +35,7 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            var sheet = CareerBandSheet.Load(careers, band.Id, CareerBands.AllCareers());
+            var sheet = CareerBandSheet.Load(careers, band.Id, CareerBands.AllTours());
             var dialog = DialogManager.Instance.ShowList(band.Name);
             dialog.ClearButtons();
 
@@ -60,7 +60,7 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            var sheet = CareerBandSheet.Load(careers, band.Id, CareerBands.AllCareers());
+            var sheet = CareerBandSheet.Load(careers, band.Id, CareerBands.AllTours());
             var dialog = DialogManager.Instance.ShowList(Localize.KeyFormat("Menu.Career.Sheet.HistoryTitle", band.Name));
             dialog.ClearButtons();
 
@@ -102,8 +102,8 @@ namespace YARG.Menu.Career
                 ? Localize.Key("Menu.Career.Band.NoMembers")
                 : Localize.List(members)));
 
-            lines.Add(Localize.KeyFormat("Menu.Career.Sheet.Totals", sheet.CareersPlayed, sheet.GigsPlayed,
-                sheet.TotalStars, sheet.ContractsMet, sheet.ContractGigs));
+            lines.Add(Localize.KeyFormat("Menu.Career.Sheet.Totals", sheet.CareersPlayed, sheet.ShowsPlayed,
+                sheet.TotalStars, sheet.ContractsMet, sheet.ContractShows));
 
             if (sheet.Members.Count > 0)
             {
@@ -111,9 +111,9 @@ namespace YARG.Menu.Career
                 lines.AddRange(sheet.Members.Select(MemberLine));
             }
 
-            if (sheet.GigsPlayed == 0)
+            if (sheet.ShowsPlayed == 0)
             {
-                lines.Add(Localize.Key("Menu.Career.Sheet.NoGigs"));
+                lines.Add(Localize.Key("Menu.Career.Sheet.NoShows"));
             }
 
             return lines;
@@ -122,16 +122,16 @@ namespace YARG.Menu.Career
         private static string MemberLine(CareerBandSheet.MemberRecord member)
         {
             var name = PlayerContainer.GetProfileById(member.ProfileId)?.Name ?? Localize.Key("Menu.Career.Sheet.UnknownPlayer");
-            if (member.Gigs == 0)
+            if (member.Shows == 0)
             {
-                return Localize.KeyFormat("Menu.Career.Sheet.Member", name, Localize.Key("Menu.Career.Sheet.MemberNoGigs"));
+                return Localize.KeyFormat("Menu.Career.Sheet.Member", name, Localize.Key("Menu.Career.Sheet.MemberNoShows"));
             }
 
             var parts = new List<string>
             {
-                Localize.KeyFormat("Menu.Career.Sheet.MemberGigs", member.Gigs),
+                Localize.KeyFormat("Menu.Career.Sheet.MemberShows", member.Shows),
                 Localize.List(member.Instruments.Select(played =>
-                    Localize.KeyFormat("Menu.Career.Sheet.MemberInstrument", played.instrument.ToLocalizedName(), played.gigs))),
+                    Localize.KeyFormat("Menu.Career.Sheet.MemberInstrument", played.instrument.ToLocalizedName(), played.shows))),
             };
 
             if (member.AverageAccuracy is { } accuracy)
@@ -145,45 +145,45 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// The history as text, one entry per gig (newest first), after a note on how fans count.
+        /// The history as text, one entry per show (newest first), after a note on how fans count.
         /// </summary>
         public static List<string> HistoryLines(CareerBand band, CareerBandSheet sheet)
         {
             var lines = new List<string>();
             if (sheet.History.Count == 0)
             {
-                lines.Add(Localize.Key("Menu.Career.Sheet.NoGigs"));
+                lines.Add(Localize.Key("Menu.Career.Sheet.NoShows"));
                 return lines;
             }
 
-            if (sheet.History.Any(gig => gig.UsesFans))
+            if (sheet.History.Any(playedShow => playedShow.UsesFans))
             {
                 lines.Add($"<i>{Localize.Key("Menu.Career.Sheet.HistoryNote")}</i>");
             }
 
-            lines.AddRange(sheet.History.Select(gig => GigLine(band, gig)));
+            lines.AddRange(sheet.History.Select(playedShow => ShowLine(band, playedShow)));
             return lines;
         }
 
-        private static string GigLine(CareerBand band, CareerBandSheet.Gig gig)
+        private static string ShowLine(CareerBand band, CareerBandSheet.PlayedShow playedShow)
         {
-            var song = gig.Record?.SongName ?? gig.Song?.SongEntry?.Name ?? Localize.Key("Menu.Career.Sheet.UnknownSong");
-            var artist = gig.Record?.SongArtist ?? gig.Song?.SongEntry?.Artist;
+            var song = playedShow.Record?.SongName ?? playedShow.Song?.SongEntry?.Name ?? Localize.Key("Menu.Career.Sheet.UnknownSong");
+            var artist = playedShow.Record?.SongArtist ?? playedShow.Song?.SongEntry?.Artist;
             var title = string.IsNullOrWhiteSpace(artist)
                 ? $"<b>{song}</b>"
-                : Localize.KeyFormat("Menu.Career.Sheet.GigSong", song, artist);
+                : Localize.KeyFormat("Menu.Career.Sheet.ShowSong", song, artist);
 
-            // Where: date, career, tier (venue, city), hometown tag.
+            // Where: date, career, show (venue, city), hometown tag.
             var where = new List<string>
             {
-                gig.Date.ToString("g", CultureInfo.CurrentCulture),
-                gig.Career.Name,
+                playedShow.Date.ToString("g", CultureInfo.CurrentCulture),
+                playedShow.Tour.Name,
             };
-            if (gig.Tier is not null)
+            if (playedShow.Show is not null)
             {
-                var venue = VenueText(gig.Tier);
-                where.Add(venue is null ? gig.Tier.Name : Localize.KeyFormat("Menu.Career.Sheet.GigTier", gig.Tier.Name, venue));
-                if (CareerBandSheet.IsHometown(gig.Tier.City, band.Hometown))
+                var venue = VenueText(playedShow.Show);
+                where.Add(venue is null ? playedShow.Show.Name : Localize.KeyFormat("Menu.Career.Sheet.ShowVenue", playedShow.Show.Name, venue));
+                if (CareerBandSheet.IsHometown(playedShow.Show.City, band.Hometown))
                 {
                     where.Add(Localize.Key("Menu.Career.Hometown"));
                 }
@@ -192,23 +192,23 @@ namespace YARG.Menu.Career
             // How: stars, fans, contract.
             var how = new List<string>
             {
-                gig.Gold
-                    ? Localize.Key("Menu.Career.Sheet.GigGold")
-                    : Localize.KeyFormat("Menu.Career.Sheet.GigStars", gig.Stars),
+                playedShow.Gold
+                    ? Localize.Key("Menu.Career.Sheet.ShowGold")
+                    : Localize.KeyFormat("Menu.Career.Sheet.ShowStars", playedShow.Stars),
             };
-            if (gig.UsesFans && gig.Tier is not null)
+            if (playedShow.UsesFans && playedShow.Show is not null)
             {
-                how.Add(Localize.KeyFormat(gig.Counts ? "Menu.Career.Sheet.GigFansCounts" : "Menu.Career.Sheet.GigFans",
-                    gig.Fans.ToString("N0")));
+                how.Add(Localize.KeyFormat(playedShow.Counts ? "Menu.Career.Sheet.ShowFansCounts" : "Menu.Career.Sheet.ShowFans",
+                    playedShow.Fans.ToString("N0")));
             }
 
-            if (gig.ContractType is { } type)
+            if (playedShow.ContractType is { } type)
             {
-                var current = gig.Tier is null ? null : CareerContracts.For(gig.Tier);
+                var current = playedShow.Show is null ? null : CareerContracts.For(playedShow.Show);
                 var condition = current?.Type == type ? CareerContractText.Condition(current) : null;
                 how.Add(condition is null
-                    ? Localize.Key(gig.ContractMet ? "Menu.Career.Sheet.GigContractMet" : "Menu.Career.Sheet.GigContractMissed")
-                    : Localize.KeyFormat(gig.ContractMet ? "Menu.Career.Contract.Met" : "Menu.Career.Contract.Missed", condition));
+                    ? Localize.Key(playedShow.ContractMet ? "Menu.Career.Sheet.ShowContractMet" : "Menu.Career.Sheet.ShowContractMissed")
+                    : Localize.KeyFormat(playedShow.ContractMet ? "Menu.Career.Contract.Met" : "Menu.Career.Contract.Missed", condition));
             }
 
             return $"{title}\n{string.Join("  ·  ", where)}\n{string.Join("  ·  ", how)}";
@@ -220,12 +220,12 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// "Venue, City", either one alone, or null if the tier names neither.
+        /// "Venue, City", either one alone, or null if the show names neither.
         /// </summary>
-        public static string VenueText(CareerTier tier)
+        public static string VenueText(TourShow show)
         {
-            var venue = tier?.VenueName;
-            var city = tier?.City;
+            var venue = show?.VenueName;
+            var city = show?.City;
 
             if (Blank(venue))
             {

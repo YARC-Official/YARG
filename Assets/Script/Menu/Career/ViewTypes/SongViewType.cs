@@ -12,13 +12,13 @@ namespace YARG.Menu.Career
     {
         public override BackgroundType Background => BackgroundType.Normal;
         public bool HasSongEntry => _songEntry != null;
-        public Guid TierId => _tierId;
+        public Guid ShowId => _showId;
         public CareerSong Song => _song;
-        public int TierIndex => _tierIndex;
+        public int ShowIndex => _showIndex;
         public int SongIndex => _songIndex;
 
         /// <summary>
-        /// Driven by <see cref="CareerMenu"/> while the tier expands or collapses.
+        /// Driven by <see cref="CareerMenu"/> while the show expands or collapses.
         /// </summary>
         public float Reveal { get; set; } = 1f;
 
@@ -28,16 +28,16 @@ namespace YARG.Menu.Career
         public bool ShowFans { get; set; }
 
         /// <summary>
-        /// The song's gig is played as a show (see <see cref="CareerShow"/>): clicking the song starts the
+        /// The song's show is played as a show (see <see cref="CareerFullSet"/>): clicking the song starts the
         /// whole set instead of the song alone.
         /// </summary>
-        public Action StartShow { get; set; }
+        public Action StartFullSet { get; set; }
 
         /// <summary>
         /// The song's title and artist are hidden (a mystery setlist's song or an encore not yet played,
-        /// see <see cref="CareerSetlists.IsHidden"/>); the tier tells what to show instead.
+        /// see <see cref="CareerSetlists.IsHidden"/>); the show tells what to show instead.
         /// </summary>
-        public CareerTier HiddenBy { get; set; }
+        public TourShow HiddenBy { get; set; }
 
         private bool Hidden => HiddenBy is not null;
 
@@ -61,7 +61,7 @@ namespace YARG.Menu.Career
         public SongEntry SongEntry => _songEntry;
 
         /// <summary>
-        /// A user pick (see <see cref="CareerTier.UserPicks"/>): what clicking it does (pick a song).
+        /// A user pick (see <see cref="TourShow.UserPicks"/>): what clicking it does (pick a song).
         /// </summary>
         public Action PickSong { get; set; }
 
@@ -70,7 +70,7 @@ namespace YARG.Menu.Career
 
         /// <summary>
         /// The song's best result was played on another song in its place (a swap, see RetailMode):
-        /// that song is shown, with the gig's own song named under it.
+        /// that song is shown, with the show's own song named under it.
         /// </summary>
         public SongEntry PlayedInstead
         {
@@ -91,7 +91,7 @@ namespace YARG.Menu.Career
         private bool _playedInstead;
         private SongEntry _replaced;
 
-        /// <summary>The gig's own song when another was played in its place (a swap), else null.</summary>
+        /// <summary>The show's own song when another was played in its place (a swap), else null.</summary>
         public SongEntry ReplacedSong => _playedInstead ? _replaced : null;
 
         /// <summary>This song's row of the setlist's evaluation (its best result), or null.</summary>
@@ -123,12 +123,12 @@ namespace YARG.Menu.Career
 
         private readonly CareerSong _song;
         private SongEntry  _songEntry;
-        private readonly Guid  _careerId;
-        private readonly Guid  _tierId;
-        private readonly int   _tierIndex;
+        private readonly Guid  _tourId;
+        private readonly Guid  _showId;
+        private readonly int   _showIndex;
         private readonly int   _songIndex;
-        private readonly string _tierVenueHint;
-        private readonly bool  _lastInTier;
+        private readonly string _showVenueHint;
+        private readonly bool  _lastInShow;
         private readonly CareerEvaluation.SongResult _result;
         private readonly Action _onPlay;
 
@@ -140,18 +140,18 @@ namespace YARG.Menu.Career
         /// Invoked when the song is actually launched, so the menu knows its cached progress is stale
         /// and only reloads it when something could have changed.
         /// </param>
-        public SongViewType(CareerSong song, Guid careerId, Guid tierId, int tierIndex, int songIndex,
-            string tierVenueHint, bool lastInTier, CareerEvaluation.SongResult result = null,
+        public SongViewType(CareerSong song, Guid tourId, Guid showId, int showIndex, int songIndex,
+            string showVenueHint, bool lastInShow, CareerEvaluation.SongResult result = null,
             Action onPlay = null)
         {
             _song = song;
             _songEntry = song.SongEntry;
-            _careerId = careerId;
-            _tierId = tierId;
-            _tierIndex = tierIndex;
+            _tourId = tourId;
+            _showId = showId;
+            _showIndex = showIndex;
             _songIndex = songIndex;
-            _tierVenueHint = tierVenueHint;
-            _lastInTier = lastInTier;
+            _showVenueHint = showVenueHint;
+            _lastInShow = lastInShow;
             _result = result;
             _onPlay = onPlay;
         }
@@ -161,14 +161,14 @@ namespace YARG.Menu.Career
             return new CareerInfo
             {
                 Kind        = CareerRowKind.Song,
-                Unlocked    = true, // songs are only listed once their tier is unlocked
+                Unlocked    = true, // songs are only listed once their show is unlocked
                 Completed   = _result?.Completed ?? false,
                 BestStars   = _result?.BestStars ?? 0,
                 BestIsGold  = _result?.BestIsGold ?? false,
                 Scores      = BandScores,
                 Artist      = Hidden ? string.Empty : _songEntry?.Artist.ToString() ?? string.Empty,
                 Album       = Hidden ? string.Empty : _songEntry?.Album.ToString() ?? string.Empty,
-                LastInGroup = _lastInTier,
+                LastInGroup = _lastInShow,
                 Reveal      = Reveal,
             };
         }
@@ -179,7 +179,7 @@ namespace YARG.Menu.Career
                 ? CareerSetlistText.HiddenTitle(_song)
                 : _songEntry?.Name ?? Localize.Key(_song.IsUserPick ? "Menu.Career.Theme.Pick" : "Menu.Career.SongMissing");
 
-            // A song played in place of the gig's own (a swap) is in italics; Song Details tells more.
+            // A song played in place of the show's own (a swap) is in italics; Song Details tells more.
             if (_playedInstead)
             {
                 name = $"<i>{name}</i>";
@@ -196,8 +196,8 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// A song with its own contract shows it (the tier header shows the tier's); a song exempt from
-        /// its tier's contract says so; a song whose counted result met its contract says that.
+        /// A song with its own contract shows it (the show header shows the show's); a song exempt from
+        /// its show's contract says so; a song whose counted result met its contract says that.
         /// </summary>
         private string AddStrikethrough(string text)
         {
@@ -249,13 +249,13 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            if (StartShow is not null)
+            if (StartFullSet is not null)
             {
-                StartShow();
+                StartFullSet();
                 return;
             }
 
-            // A swapped song shows what was played, but the gig's own song is what it plays.
+            // A swapped song shows what was played, but the show's own song is what it plays.
             var song = _playedInstead ? _replaced : _songEntry;
             if (song is null)
             {
@@ -265,10 +265,10 @@ namespace YARG.Menu.Career
 
             GlobalVariables.State.SetPlaybackSong(song, new CareerContext
             {
-                CareerId = _careerId,
-                TierId = _tierId,
-                TierIndex = _tierIndex,
-                VenueHint = _tierVenueHint,
+                TourId = _tourId,
+                ShowId = _showId,
+                ShowIndex = _showIndex,
+                VenueHint = _showVenueHint,
                 CareerSongId = _song.Id,
                 SongIndex = _songIndex,
                 BandId = CareerBands.ActiveBandId,

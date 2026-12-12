@@ -20,21 +20,21 @@ using Object = UnityEngine.Object;
 
 namespace YARG.Settings.Metadata
 {
-    public partial class CareerPresetSubTab : PresetSubTab<CareerPreset>
+    public partial class TourPresetSubTab : PresetSubTab<TourPreset>
     {
-        private const string CAREER_EDITOR_KEY = "Settings.PresetSetting.CareerEditor";
+        private const string TOUR_EDITOR_KEY = "Settings.PresetSetting.TourEditor";
 
         private GameObject _careerInfoPrefab;
         private GameObject _careerAddRowPrefab;
-        private GameObject _careerTierPrefab;
+        private GameObject _tourShowPrefab;
         private GameObject _careerSongPrefab;
-        private readonly CareerPresetPreviewBuilder _careerPreview;
+        private readonly TourPresetPreviewBuilder _careerPreview;
 
-        public CareerPresetSubTab(CustomContent<CareerPreset> customContent, IPreviewBuilder previewBuilder = null,
+        public TourPresetSubTab(CustomContent<TourPreset> customContent, IPreviewBuilder previewBuilder = null,
             bool hasDescriptions = true) : base(customContent,
-            previewBuilder ?? new CareerPresetPreviewBuilder(), hasDescriptions)
+            previewBuilder ?? new TourPresetPreviewBuilder(), hasDescriptions)
         {
-            _careerPreview = (CareerPresetPreviewBuilder) PreviewBuilder;
+            _careerPreview = (TourPresetPreviewBuilder) PreviewBuilder;
         }
 
         public override void BuildSettingTab(Transform container, NavigationGroup navGroup)
@@ -47,105 +47,105 @@ namespace YARG.Settings.Metadata
             _fieldIndex = 0;
 
             // Header: Career Information
-            _ = SpawnHeader(container, "CareerInformation");
+            _ = SpawnHeader(container, "TourInformation");
             _fieldIndex++;
 
-            // Editable CareerPreset metadata fields
-            CreateField(container, navGroup, nameof(CareerPreset), nameof(CareerPreset.Description),
+            // Editable TourPreset metadata fields
+            CreateField(container, navGroup, nameof(TourPreset), nameof(TourPreset.Description),
                 new StringSetting(_presetRef.Description ?? string.Empty, val =>
                 {
                     _presetRef.Description = val;
                     Save();
                 }));
 
-            CreateField(container, navGroup, nameof(CareerPreset), nameof(CareerPreset.BackgroundImageName),
+            CreateField(container, navGroup, nameof(TourPreset), nameof(TourPreset.BackgroundImageName),
                 new FileInfoSetting(_presetRef.BackgroundImageName, _presetRef,
-                    nameof(CareerPreset.BackgroundImageName), val =>
+                    nameof(TourPreset.BackgroundImageName), val =>
                     {
                         _presetRef.BackgroundImageName = val;
                         Save();
                     }));
 
-            CreateField(container, navGroup, nameof(CareerPreset), nameof(CareerPreset.Source),
+            CreateField(container, navGroup, nameof(TourPreset), nameof(TourPreset.Source),
                 new StringSetting(_presetRef.Source ?? string.Empty, val =>
                 {
                     _presetRef.Source = val;
                     Save();
                 }));
 
-            // Header: Career Tiers
-            var tiersHeader = SpawnCareerInfo(container);
-            Action onAddTier = ReadOnlyFields
+            // Header: Career Shows
+            var showsHeader = SpawnCareerInfo(container);
+            Action onAddShow = ReadOnlyFields
                 ? null
-                : AddEmptyTierAndEdit;
-            tiersHeader.Initialize(Localize.Key("Settings.Header.CareerSetlist"), null, null, null, null, null);
-            tiersHeader.SetButtonsVisible(false);
+                : AddEmptyShowAndEdit;
+            showsHeader.Initialize(Localize.Key("Settings.Header.TourShows"), null, null, null, null, null);
+            showsHeader.SetButtonsVisible(false);
             _fieldIndex++;
 
-            var tiers = _presetRef.Tiers;
-            if (tiers == null || tiers.Count == 0)
+            var shows = _presetRef.Shows;
+            if (shows == null || shows.Count == 0)
             {
-                AddTrailingTierButton(container, navGroup, onAddTier, false);
+                AddTrailingShowButton(container, navGroup, onAddShow, false);
                 return;
             }
 
             int summaryRowIndex = 0;
-            for (int t = 0; t < tiers.Count; t++)
+            for (int t = 0; t < shows.Count; t++)
             {
-                int tierIndex = t;
-                var tier = tiers[tierIndex];
+                int showIndex = t;
+                var show = shows[showIndex];
 
-                string tierName = string.IsNullOrWhiteSpace(tier.Name) ? "..." : tier.Name;
-                string tierTitle = Localize.KeyFormat(CAREER_EDITOR_KEY + ".TierTitle", tierIndex + 1, tierName);
-                string tierDetails = FormatTierDetails(tier);
+                string showName = string.IsNullOrWhiteSpace(show.Name) ? "..." : show.Name;
+                string showTitle = Localize.KeyFormat(TOUR_EDITOR_KEY + ".ShowTitle", showIndex + 1, showName);
+                string showDetails = FormatShowDetails(show);
 
-                var tierHeader = SpawnCareerTier(container);
-                void RefreshTierSummary()
+                var showHeader = SpawnTourShow(container);
+                void RefreshShowSummary()
                 {
-                    string currentName = string.IsNullOrWhiteSpace(tier.Name) ? "..." : tier.Name;
-                    string currentDetails = FormatTierDetails(tier);
-                    tierHeader.SetText(Localize.KeyFormat(CAREER_EDITOR_KEY + ".TierTitle",
-                        tierIndex + 1, currentName) + currentDetails);
-                    tierHeader.SetDetailsTitle(currentName);
+                    string currentName = string.IsNullOrWhiteSpace(show.Name) ? "..." : show.Name;
+                    string currentDetails = FormatShowDetails(show);
+                    showHeader.SetText(Localize.KeyFormat(TOUR_EDITOR_KEY + ".ShowTitle",
+                        showIndex + 1, currentName) + currentDetails);
+                    showHeader.SetDetailsTitle(currentName);
                 }
-                Action onAddSong = ReadOnlyFields ? null : () => AddEmptySongAndEdit(tier);
-                Action onEditTier = ReadOnlyFields ? null : () => ShowEditTierDialog(tier, RefreshTierSummary);
-                Action onUpTier = (ReadOnlyFields || tierIndex == 0)
+                Action onAddSong = ReadOnlyFields ? null : () => AddEmptySongAndEdit(show);
+                Action onEditShow = ReadOnlyFields ? null : () => ShowEditShowDialog(show, RefreshShowSummary);
+                Action onUpShow = (ReadOnlyFields || showIndex == 0)
                     ? null
                     : () =>
                     {
-                        _presetRef.MoveTier(tierIndex, tierIndex - 1);
-                        SaveAndRefresh(tier);
+                        _presetRef.MoveShow(showIndex, showIndex - 1);
+                        SaveAndRefresh(show);
                     };
-                Action onDownTier = (ReadOnlyFields || tierIndex >= tiers.Count - 1)
+                Action onDownShow = (ReadOnlyFields || showIndex >= shows.Count - 1)
                     ? null
                     : () =>
                     {
-                        _presetRef.MoveTier(tierIndex, tierIndex + 1);
-                        SaveAndRefresh(tier);
+                        _presetRef.MoveShow(showIndex, showIndex + 1);
+                        SaveAndRefresh(show);
                     };
-                Action onRemoveTier = ReadOnlyFields
+                Action onRemoveShow = ReadOnlyFields
                     ? null
                     : () =>
                     {
-                        _presetRef.RemoveTierAt(tierIndex);
+                        _presetRef.RemoveShowAt(showIndex);
                         SaveAndRefresh();
                     };
 
-                tierHeader.Initialize(tierTitle + tierDetails, onAddSong, onEditTier, onUpTier, onDownTier,
-                    onRemoveTier, marquee: true);
-                tierHeader.UseSettingRowStyle(summaryRowIndex++ % 2 != 0);
+                showHeader.Initialize(showTitle + showDetails, onAddSong, onEditShow, onUpShow, onDownShow,
+                    onRemoveShow, marquee: true);
+                showHeader.UseSettingRowStyle(summaryRowIndex++ % 2 != 0);
                 // An empty details title is treated by SettingsMenu as a row with
                 // no editor, so use the same visible placeholder as the summary.
-                tierHeader.SetDetailsTitle(tierName);
-                tierHeader.SetRowIdentity(tier);
-                tierHeader.SetRowActions(false, onUpTier, onDownTier, onRemoveTier);
-                AddCareerRowNavigation(navGroup, tierHeader,
-                    () => ShowEditTierDialog(tier, RefreshTierSummary));
+                showHeader.SetDetailsTitle(showName);
+                showHeader.SetRowIdentity(show);
+                showHeader.SetRowActions(false, onUpShow, onDownShow, onRemoveShow);
+                AddCareerRowNavigation(navGroup, showHeader,
+                    () => ShowEditShowDialog(show, RefreshShowSummary));
                 _fieldIndex++;
 
-                // Render songs in this tier
-                var songs = tier.Songs;
+                // Render songs in this show
+                var songs = show.Songs;
                 if (songs == null || songs.Length == 0)
                 {
                     // The Add Song action below is the empty-state affordance.
@@ -157,7 +157,7 @@ namespace YARG.Settings.Metadata
                         int songIndex = s;
                         var song = songs[songIndex];
 
-                        // User-pick slots are made from the gig's User Picks field, not edited as songs.
+                        // User-pick slots are made from the show's User Picks field, not edited as songs.
                         if (song.IsUserPick)
                         {
                             continue;
@@ -179,8 +179,8 @@ namespace YARG.Settings.Metadata
                         }
                         Action onEditSong = ReadOnlyFields ? null : () =>
                             ShowEditSongDialog(song, RefreshSongSummary);
-                        bool isFirstSongInCareer = tierIndex == 0 && songIndex == 0;
-                        bool isLastSongInCareer = tierIndex == tiers.Count - 1 &&
+                        bool isFirstSongInCareer = showIndex == 0 && songIndex == 0;
+                        bool isLastSongInCareer = showIndex == shows.Count - 1 &&
                             songIndex >= songs.Length - 1;
 
                         Action onUpSong = (ReadOnlyFields || isFirstSongInCareer)
@@ -189,12 +189,12 @@ namespace YARG.Settings.Metadata
                             {
                                 if (songIndex > 0)
                                 {
-                                    tier.MoveSong(songIndex, songIndex - 1);
+                                    show.MoveSong(songIndex, songIndex - 1);
                                 }
                                 else
                                 {
-                                    tier.RemoveSongAt(songIndex);
-                                    tiers[tierIndex - 1].AddSong(song);
+                                    show.RemoveSongAt(songIndex);
+                                    shows[showIndex - 1].AddSong(song);
                                 }
                                 SaveAndRefresh(song);
                             };
@@ -204,12 +204,12 @@ namespace YARG.Settings.Metadata
                             {
                                 if (songIndex < songs.Length - 1)
                                 {
-                                    tier.MoveSong(songIndex, songIndex + 1);
+                                    show.MoveSong(songIndex, songIndex + 1);
                                 }
                                 else
                                 {
-                                    tier.RemoveSongAt(songIndex);
-                                    tiers[tierIndex + 1].InsertSong(0, song);
+                                    show.RemoveSongAt(songIndex);
+                                    shows[showIndex + 1].InsertSong(0, song);
                                 }
                                 SaveAndRefresh(song);
                             };
@@ -217,7 +217,7 @@ namespace YARG.Settings.Metadata
                             ? null
                             : () =>
                             {
-                                tier.RemoveSongAt(songIndex);
+                                show.RemoveSongAt(songIndex);
                                 SaveAndRefresh();
                             };
 
@@ -236,23 +236,23 @@ namespace YARG.Settings.Metadata
                 AddTrailingSongButton(container, navGroup, onAddSong, summaryRowIndex++ % 2 != 0);
             }
 
-            AddTrailingTierButton(container, navGroup, onAddTier, summaryRowIndex % 2 != 0);
+            AddTrailingShowButton(container, navGroup, onAddShow, summaryRowIndex % 2 != 0);
         }
 
-        private void AddTrailingTierButton(Transform container, NavigationGroup navGroup, Action onAddTier,
+        private void AddTrailingShowButton(Transform container, NavigationGroup navGroup, Action onAddShow,
             bool alternate)
         {
-            if (onAddTier == null)
+            if (onAddShow == null)
             {
                 return;
             }
 
-            var addTierRow = SpawnCareerAddRow(container);
-            addTierRow.Initialize(string.Empty, onAddTier, null, null, null, null);
-            addTierRow.ConfigureAsStandaloneAddButton(EditorText("AddTier"), 24, alternate);
+            var addShowRow = SpawnCareerAddRow(container);
+            addShowRow.Initialize(string.Empty, onAddShow, null, null, null, null);
+            addShowRow.ConfigureAsStandaloneAddButton(EditorText("AddShow"), 24, alternate);
 
-            var navigatable = RuntimeNavigatable.Attach(addTierRow.gameObject, onAddTier);
-            addTierRow.TightenStandaloneButtonOutline();
+            var navigatable = RuntimeNavigatable.Attach(addShowRow.gameObject, onAddShow);
+            addShowRow.TightenStandaloneButtonOutline();
             navGroup.AddNavigatable(navigatable);
             _fieldIndex++;
         }
@@ -300,7 +300,7 @@ namespace YARG.Settings.Metadata
 
         public void ClearEditor()
         {
-            _careerPreview.Show(Array.Empty<CareerPresetPreviewBuilder.Field>());
+            _careerPreview.Show(Array.Empty<TourPresetPreviewBuilder.Field>());
         }
 
         private void AddCareerRowNavigation(NavigationGroup navGroup, CareerHeader row, Action showActions)
@@ -348,21 +348,21 @@ namespace YARG.Settings.Metadata
             return setting;
         }
 
-        private static string EditorText(string key) => Localize.Key($"{CAREER_EDITOR_KEY}.{key}");
+        private static string EditorText(string key) => Localize.Key($"{TOUR_EDITOR_KEY}.{key}");
 
-        private static string FieldText(string key) => Localize.Key($"{CAREER_EDITOR_KEY}.Fields.{key}");
+        private static string FieldText(string key) => Localize.Key($"{TOUR_EDITOR_KEY}.Fields.{key}");
 
         private static string FormatEnumValue<T>(T value) where T : Enum =>
-            Localize.Key($"{CAREER_EDITOR_KEY}.Enums.{typeof(T).Name}.{value}");
+            Localize.Key($"{TOUR_EDITOR_KEY}.Enums.{typeof(T).Name}.{value}");
 
         private static string FormatSessionLength(CareerCompletionMode value) => FormatEnumValue(value);
 
-        private string FormatTierDetails(CareerTier tier)
+        private string FormatShowDetails(TourShow show)
         {
-            string bonus = tier.IsBonus ? EditorText("BonusSummary") : string.Empty;
-            return Localize.KeyFormat(CAREER_EDITOR_KEY + ".TierDetails", bonus, tier.UnlockCriteria,
-                FormatEnumValue(tier.UnlockType), FormatSessionLength(tier.CompletionMode),
-                FormatEnumValue(tier.VenueSize)) + TierWarningSummary(tier);
+            string bonus = show.IsBonus ? EditorText("BonusSummary") : string.Empty;
+            return Localize.KeyFormat(TOUR_EDITOR_KEY + ".ShowDetails", bonus, show.UnlockCriteria,
+                FormatEnumValue(show.UnlockType), FormatSessionLength(show.CompletionMode),
+                FormatEnumValue(show.VenueSize)) + ShowWarningSummary(show);
         }
 
         private static string FormatSongSummary(CareerSong song, int songIndex, out string detailsTitle)
@@ -394,88 +394,88 @@ namespace YARG.Settings.Metadata
             bool isClearedSong = song.SongEntry == null && !hasSelectedIdentifier;
             detailsTitle = isClearedSong ? "..." : songName;
             return isClearedSong
-                ? Localize.KeyFormat(CAREER_EDITOR_KEY + ".EmptySongSummary", songIndex + 1,
+                ? Localize.KeyFormat(TOUR_EDITOR_KEY + ".EmptySongSummary", songIndex + 1,
                     FormatEnumValue(song.Identifier))
-                : Localize.KeyFormat(CAREER_EDITOR_KEY + ".SongSummary", songIndex + 1, artistName,
+                : Localize.KeyFormat(TOUR_EDITOR_KEY + ".SongSummary", songIndex + 1, artistName,
                     songName, FormatEnumValue(song.Identifier));
         }
 
-        private void ShowEditTierDialog(CareerTier tier, Action onInputBlur = null, string selectLabel = null)
+        private void ShowEditShowDialog(TourShow show, Action onInputBlur = null, string selectLabel = null)
         {
             bool editable = !ReadOnlyFields;
-            bool isFirstTier = _presetRef?.Tiers.Count > 0 && ReferenceEquals(_presetRef.Tiers[0], tier);
+            bool isFirstShow = _presetRef?.Shows.Count > 0 && ReferenceEquals(_presetRef.Shows[0], show);
 
-            var fields = new List<CareerPresetPreviewBuilder.Field>
+            var fields = new List<TourPresetPreviewBuilder.Field>
             {
-                new(FieldText("Name"), new StringSetting(tier.Name ?? string.Empty, value =>
+                new(FieldText("Name"), new StringSetting(show.Name ?? string.Empty, value =>
                 {
-                    tier.Name = value;
+                    show.Name = value;
                     Save();
                 }), editable),
-                new(FieldText("Description"), new StringSetting(tier.Description ?? string.Empty, value =>
+                new(FieldText("Description"), new StringSetting(show.Description ?? string.Empty, value =>
                 {
-                    tier.Description = value;
+                    show.Description = value;
                     Save();
                 }), editable),
             };
 
-            fields.AddRange(new CareerPresetPreviewBuilder.Field[]
+            fields.AddRange(new TourPresetPreviewBuilder.Field[]
             {
-                new(FieldText("UnlockCriteria"), CreateEnumSetting(tier.UnlockType, value => tier.UnlockType = value), editable),
-                new(FieldText("UnlockThreshold"), new IntSetting(tier.UnlockCriteria, min: 0, onChange: value =>
+                new(FieldText("UnlockCriteria"), CreateEnumSetting(show.UnlockType, value => show.UnlockType = value), editable),
+                new(FieldText("UnlockThreshold"), new IntSetting(show.UnlockCriteria, min: 0, onChange: value =>
                 {
-                    tier.UnlockCriteria = value;
+                    show.UnlockCriteria = value;
                     Save();
-                }), editable, !isFirstTier),
-                new(FieldText("UnlockText"), new StringSetting(tier.CustomUnlockText ?? string.Empty, value =>
+                }), editable, !isFirstShow),
+                new(FieldText("UnlockText"), new StringSetting(show.CustomUnlockText ?? string.Empty, value =>
                 {
-                    tier.CustomUnlockText = value;
+                    show.CustomUnlockText = value;
                     Save();
-                }), editable, !isFirstTier),
-                new(FieldText("IsBonusTier"), new ToggleSetting(tier.IsBonus, value =>
+                }), editable, !isFirstShow),
+                new(FieldText("IsBonusShow"), new ToggleSetting(show.IsBonus, value =>
                 {
-                    tier.IsBonus = value;
-                    Save();
-                }), editable),
-                new(FieldText("SessionLength"), CreateEnumSetting(tier.CompletionMode,
-                    value => tier.CompletionMode = value, FormatSessionLength), editable),
-                new(FieldText("VenueSize"), CreateEnumSetting(tier.VenueSize, value => tier.VenueSize = value), editable),
-                new(FieldText("VenueHint"), new StringSetting(tier.VenueHint ?? string.Empty, value =>
-                {
-                    tier.VenueHint = value;
+                    show.IsBonus = value;
                     Save();
                 }), editable),
-                new(FieldText("BonusMediaType"), CreateEnumSetting(tier.CompletionBonus, value =>
+                new(FieldText("SessionLength"), CreateEnumSetting(show.CompletionMode,
+                    value => show.CompletionMode = value, FormatSessionLength), editable),
+                new(FieldText("VenueSize"), CreateEnumSetting(show.VenueSize, value => show.VenueSize = value), editable),
+                new(FieldText("VenueHint"), new StringSetting(show.VenueHint ?? string.Empty, value =>
                 {
-                    tier.CompletionBonus = value;
-                    bool hasBonusMedia = !isFirstTier && value != CompletionBonusType.None;
+                    show.VenueHint = value;
+                    Save();
+                }), editable),
+                new(FieldText("BonusMediaType"), CreateEnumSetting(show.CompletionBonus, value =>
+                {
+                    show.CompletionBonus = value;
+                    bool hasBonusMedia = !isFirstShow && value != CompletionBonusType.None;
                     _careerPreview.SetFieldVisible(FieldText("BonusMediaFile"), hasBonusMedia);
                     _careerPreview.SetFieldVisible(FieldText("BonusMediaText"), hasBonusMedia);
-                }), editable, !isFirstTier),
-                new(FieldText("BonusMediaFile"), new FileInfoSetting(tier.MediaFilename, _presetRef,
-                    nameof(CareerTier.MediaFilename), value =>
+                }), editable, !isFirstShow),
+                new(FieldText("BonusMediaFile"), new FileInfoSetting(show.MediaFilename, _presetRef,
+                    nameof(TourShow.MediaFilename), value =>
                     {
-                        tier.MediaFilename = value;
+                        show.MediaFilename = value;
                         Save();
-                    }), editable, !isFirstTier && tier.CompletionBonus != CompletionBonusType.None),
-                new(FieldText("BonusMediaText"), new StringSetting(tier.CompletionBonusText ?? string.Empty, value =>
+                    }), editable, !isFirstShow && show.CompletionBonus != CompletionBonusType.None),
+                new(FieldText("BonusMediaText"), new StringSetting(show.CompletionBonusText ?? string.Empty, value =>
                 {
-                    tier.CompletionBonusText = value;
+                    show.CompletionBonusText = value;
                     Save();
-                }), editable, !isFirstTier && tier.CompletionBonus != CompletionBonusType.None),
+                }), editable, !isFirstShow && show.CompletionBonus != CompletionBonusType.None),
             });
 
-            fields.InsertRange(0, TierWarningFields(tier));
-            fields.AddRange(TierFanFields(tier, editable, onInputBlur));
-            fields.AddRange(TierSetlistFields(tier, editable));
-            fields.AddRange(TierThemeFields(tier, editable));
+            fields.InsertRange(0, ShowWarningFields(show));
+            fields.AddRange(ShowFanFields(show, editable, onInputBlur));
+            fields.AddRange(ShowSetlistFields(show, editable));
+            fields.AddRange(ShowThemeFields(show, editable));
 
             int selected = fields.FindIndex(field => field.Label == selectLabel);
             _careerPreview.Show(fields, selected >= 0 ? selected : (int?) null, onInputBlur);
         }
 
 
-        private void AddEmptySongAndEdit(CareerTier tier)
+        private void AddEmptySongAndEdit(TourShow show)
         {
             var song = new CareerSong
             {
@@ -484,14 +484,14 @@ namespace YARG.Settings.Metadata
                 Description = string.Empty,
             };
 
-            tier.AddSong(song);
+            show.AddSong(song);
             SaveAndRefresh(song);
             _careerPreview.FocusFirstDropdownAndOpen();
         }
 
-        private void AddEmptyTierAndEdit()
+        private void AddEmptyShowAndEdit()
         {
-            var tier = new CareerTier
+            var show = new TourShow
             {
                 Id = Guid.NewGuid(),
                 Name = string.Empty,
@@ -503,8 +503,8 @@ namespace YARG.Settings.Metadata
                 Songs = Array.Empty<CareerSong>(),
             };
 
-            _presetRef.AddTier(tier);
-            SaveAndRefresh(tier);
+            _presetRef.AddShow(show);
+            SaveAndRefresh(show);
             _careerPreview.FocusFirstInput();
         }
 
@@ -599,7 +599,7 @@ namespace YARG.Settings.Metadata
             }
             identifierSetting.Add(CareerSongIdentifier.SongTuple);
 
-            _careerPreview.Show(new CareerPresetPreviewBuilder.Field[]
+            _careerPreview.Show(new TourPresetPreviewBuilder.Field[]
             {
                 new(FieldText("Song"), CreateSongFacetSetting(state, SongFacet.Song), editable),
                 new(FieldText("Artist"), CreateSongFacetSetting(state, SongFacet.Artist), editable),
@@ -852,19 +852,19 @@ namespace YARG.Settings.Metadata
         }
 
         /// <summary>
-        /// Spawns a career tier into <see cref="container"/>. Caller is responsible for calling Initialize on the returned tier.
+        /// Spawns a career show into <see cref="container"/>. Caller is responsible for calling Initialize on the returned show.
         /// </summary>
         /// <param name="container"></param>
         /// <returns></returns>
-        private CareerHeader SpawnCareerTier(Transform container)
+        private CareerHeader SpawnTourShow(Transform container)
         {
-            if (_careerTierPrefab == null)
+            if (_tourShowPrefab == null)
             {
-                _careerTierPrefab =
-                    Addressables.LoadAssetAsync<GameObject>("SettingTab/CareerTier").WaitForCompletion();
+                _tourShowPrefab =
+                    Addressables.LoadAssetAsync<GameObject>("SettingTab/TourShow").WaitForCompletion();
             }
 
-            var go = Object.Instantiate(_careerTierPrefab, container);
+            var go = Object.Instantiate(_tourShowPrefab, container);
             var header = go.GetComponent<CareerHeader>();
             return header;
         }

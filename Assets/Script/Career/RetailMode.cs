@@ -10,7 +10,7 @@ namespace YARG.Career
     /// <summary>
     /// Retail mode (Settings > Experimental): the game plays like one bought in a box. Songs start
     /// locked for quickplay and are unlocked by completing them in a career: a setlist's songs, a song
-    /// played in place of a bonus gig's song, or the "closer" the players pick once every song of a gig
+    /// played in place of a bonus show's song, or the "finale" the players pick once every song of a show
     /// has 3 stars. Game Modes becomes the main menu's first entry, with Quickplay inside it.
     ///
     /// Unlocks are not stored on their own: a song is unlocked when the career database holds a
@@ -18,8 +18,8 @@ namespace YARG.Career
     /// </summary>
     public static class RetailMode
     {
-        /// <summary>Stars every song of a gig needs before its closer can be picked.</summary>
-        public const int CLOSER_MIN_STARS = 3;
+        /// <summary>Stars every song of a show needs before its finale can be picked.</summary>
+        public const int FINALE_MIN_STARS = 3;
 
         public static bool Enabled => SettingsManager.Settings?.RetailMode.Value ?? false;
 
@@ -44,10 +44,10 @@ namespace YARG.Career
         }
 
         /// <summary>
-        /// The closer the score path just recorded, for the score screen (null: the last career song
-        /// was not a closer, or it did not count).
+        /// The finale the score path just recorded, for the score screen (null: the last career song
+        /// was not a finale, or it did not count).
         /// </summary>
-        public static CareerCloser LastCloser { get; set; }
+        public static CareerFinale LastFinale { get; set; }
 
         private static HashSet<HashWrapper> _unlocked;
 

@@ -85,8 +85,8 @@ MonoBehaviour:
   _secondaryTextContainer: {fileID: 1373350832727564366}
   _headerContainer: {fileID: 0}
   _playerNamesText: {fileID: 0}
-  _currentTierText: {fileID: 0}
-  _tierStarsText: {fileID: 0}
+  _currentShowText: {fileID: 0}
+  _showStarsText: {fileID: 0}
   _totalStarsText: {fileID: 0}
   _starView: {fileID: 0}
   _starViewPrefab: {fileID: 2470621721023489253, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
@@ -842,8 +842,8 @@ MonoBehaviour:
   _secondaryTextContainer: {fileID: 0}
   _headerContainer: {fileID: 0}
   _playerNamesText: {fileID: 0}
-  _currentTierText: {fileID: 0}
-  _tierStarsText: {fileID: 0}
+  _currentShowText: {fileID: 0}
+  _showStarsText: {fileID: 0}
   _totalStarsText: {fileID: 0}
   _starView: {fileID: 0}
   _headerRowHeight: 70

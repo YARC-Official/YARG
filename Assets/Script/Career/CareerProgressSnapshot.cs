@@ -10,6 +10,6 @@ namespace YARG.Career
         public int CareerSaveId;
 
         public List<CareerSongCompletions> Completions = new();
-        public List<CareerTierProgress> TierProgress = new();
+        public List<TourShowProgress> ShowProgress = new();
     }
 }

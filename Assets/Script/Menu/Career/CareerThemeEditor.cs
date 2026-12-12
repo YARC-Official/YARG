@@ -25,13 +25,13 @@ namespace YARG.Menu.Career
     {
         public sealed class Result
         {
-            public CareerGigTheme Theme;
-            // Shown under the show's name (CareerTier.CustomUnlockText); null for none.
+            public TourShowTheme Theme;
+            // Shown under the show's name (TourShow.CustomUnlockText); null for none.
             public string Description;
         }
 
         /// <summary>The edited theme (a copy) and description, or null if cancelled.</summary>
-        public static UniTask<Result> Edit(RectTransform host, CareerGigTheme current, string description)
+        public static UniTask<Result> Edit(RectTransform host, TourShowTheme current, string description)
         {
             return CareerThemePage.Open(host, current, description);
         }
@@ -322,7 +322,7 @@ namespace YARG.Menu.Career
         private const int DESCRIPTION_LIMIT = 300;
 
         private UniTaskCompletionSource<CareerThemeEditor.Result> _done;
-        private CareerGigTheme _original;
+        private TourShowTheme _original;
         private CareerSettingsParts _parts;
         private RectTransform _column;
 
@@ -353,7 +353,7 @@ namespace YARG.Menu.Career
         private List<string> _artists;
         private List<string> _sources;
 
-        public static UniTask<CareerThemeEditor.Result> Open(RectTransform host, CareerGigTheme current,
+        public static UniTask<CareerThemeEditor.Result> Open(RectTransform host, TourShowTheme current,
             string description)
         {
             var root = CareerSettingsParts.Rect("Bonus Show Theme", host);
@@ -367,9 +367,9 @@ namespace YARG.Menu.Career
             return page._done.Task;
         }
 
-        private void Build(CareerGigTheme current, string description)
+        private void Build(TourShowTheme current, string description)
         {
-            _original = current is null ? new CareerGigTheme() : new CareerGigTheme(current);
+            _original = current is null ? new TourShowTheme() : new TourShowTheme(current);
             _parts = new CareerSettingsParts(transform);
             _genres = Clean(_original.Genres);
             _artists = Clean(_original.Artists);
@@ -865,7 +865,7 @@ namespace YARG.Menu.Career
                 }
             }
 
-            var theme = new CareerGigTheme(_original)
+            var theme = new TourShowTheme(_original)
             {
                 YearMin = null,
                 YearMax = null,

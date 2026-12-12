@@ -3,23 +3,23 @@ using System.Collections.Generic;
 
 namespace YARG.Career
 {
-    public partial class CareerPreset
+    public partial class TourPreset
     {
-        public static CareerPreset YargRock = YargRockCareer();
-        public static CareerPreset YargSetlistPop = YargSetlistPopCareer();
-        public static CareerPreset YargSetlistHeadliner = YargSetlistHeadlinerCareer();
+        public static TourPreset YargRock = YargRockTour();
+        public static TourPreset YargSetlistPop = YargSetlistPopTour();
+        public static TourPreset YargSetlistHeadliner = YargSetlistHeadlinerTour();
 
-        public static readonly List<CareerPreset> Defaults = new()
+        public static readonly List<TourPreset> Defaults = new()
         {
             YargRock,
             YargSetlistPop,
             YargSetlistHeadliner,
         };
 
-        private static CareerPreset YargRockCareer()
+        private static TourPreset YargRockTour()
         {
             // Set 1 [92aa777c-c33d-5eba-a180-a90d591065f4] - 5 charted song(s)
-            CareerSong[] tierSet1 = new[]
+            CareerSong[] showSet1 = new[]
             {
                 new CareerSong(Guid.Parse("a1a97c1d-19ea-48b4-aa2d-8e0bb69c9992")), // Jets Overhead - No Nations
                 new CareerSong(Guid.Parse("c0fddcf4-deeb-4b98-8d00-0b98f0ff3882")), // TrackTribe - Guess I'll Never Know
@@ -29,7 +29,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 1 (bonus) [dcf2e5b2-8708-58b2-9c22-ce036d043787] - 10 charted song(s)
-            CareerSong[] tierBonusSongs1 = new[]
+            CareerSong[] showBonusSongs1 = new[]
             {
                 new CareerSong(Guid.Parse("f492da61-1cb4-4635-a0c7-099d3d0ea4f2")), // Alohaii - Seasons (feat. Shiki Miyoshino)
                 new CareerSong(Guid.Parse("530a0afc-da9c-4951-abdd-9d63df35165a")), // NyxTheShield - Numb the Mind
@@ -44,7 +44,7 @@ namespace YARG.Career
             };
 
             // Set 2 [239b6ac6-ed4b-597a-95fc-14666ba263ea] - 5 charted song(s)
-            CareerSong[] tierSet2 = new[]
+            CareerSong[] showSet2 = new[]
             {
                 new CareerSong(Guid.Parse("4420cda8-b7cd-4f81-a104-3a587ea823ed")), // JW Francis - John, Take Me with You
                 new CareerSong(Guid.Parse("d21e5db8-e372-42bf-bbcb-9fb8a0c74462")), // Davvn - Third Degree
@@ -54,7 +54,7 @@ namespace YARG.Career
             };
 
             // Set 3 [512bf8db-e5d3-58f3-b961-a27114a633b4] - 5 charted song(s)
-            CareerSong[] tierSet3 = new[]
+            CareerSong[] showSet3 = new[]
             {
                 new CareerSong(Guid.Parse("56390e0b-debb-4743-a1ba-0e8a401af492")), // Last Dinosaurs - Eleven
                 new CareerSong(Guid.Parse("2c69588b-c01d-4df9-ac7f-1dc0fe5884a1")), // King Gizzard and the Lizard Wizard - Plastic Boogie
@@ -64,7 +64,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 2 (bonus) [560ef7da-a2ad-5485-9c15-fdb9c5057de8] - 10 charted song(s)
-            CareerSong[] tierBonusSongs2 = new[]
+            CareerSong[] showBonusSongs2 = new[]
             {
                 new CareerSong(Guid.Parse("b5e52cdb-914d-4a56-8e08-675920d549cd")), // Heartsick - Sadness (feat. Sapphire Noel)
                 new CareerSong(Guid.Parse("2672fd8a-574e-4bd2-8429-87fe57967226")), // FIG - Splinter
@@ -79,7 +79,7 @@ namespace YARG.Career
             };
 
             // Set 4 [76c85f05-30f7-57a0-8e2b-48ec97613929] - 5 charted song(s)
-            CareerSong[] tierSet4 = new[]
+            CareerSong[] showSet4 = new[]
             {
                 new CareerSong(Guid.Parse("e1cdf591-ab4f-4f7f-944f-4874e50d774d")), // Adamic - All of a Sudden
                 new CareerSong(Guid.Parse("783e6fa5-2d5f-4a8c-8004-3172830d7f8e")), // Another One Down! - Exeter
@@ -89,7 +89,7 @@ namespace YARG.Career
             };
 
             // Set 5 [c0ef3129-c420-544b-ae68-d4b4edc4a9cc] - 5 charted song(s)
-            CareerSong[] tierSet5 = new[]
+            CareerSong[] showSet5 = new[]
             {
                 new CareerSong(Guid.Parse("bfced079-86df-4720-b7ae-c98f3508120b")), // Telethon - Positively Clark Street
                 new CareerSong(Guid.Parse("42d0e0f8-7767-4148-8cfc-1b5eb2c529d6")), // Saturdays at Your Place - Eat Me Alive
@@ -99,7 +99,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 3 (bonus) [095ae288-b533-50ac-81ae-daee9c29e9fe] - 10 charted song(s)
-            CareerSong[] tierBonusSongs3 = new[]
+            CareerSong[] showBonusSongs3 = new[]
             {
                 new CareerSong(Guid.Parse("6c379b52-b62a-4882-b07d-ed80ec630d51")), // See You at Rogers - Choked Up
                 new CareerSong(Guid.Parse("065a1e09-7735-4cb2-a633-01b764c3743a")), // Prismia - Don't Look!
@@ -114,7 +114,7 @@ namespace YARG.Career
             };
 
             // Set 6 [54b25571-bcbd-54c5-8950-ddf5784c538e] - 5 charted song(s)
-            CareerSong[] tierSet6 = new[]
+            CareerSong[] showSet6 = new[]
             {
                 new CareerSong(Guid.Parse("af0b1b71-10ca-493e-99c3-6256633340f3")), // RinRin - The Game
                 new CareerSong(Guid.Parse("c0d6bd2c-b49a-4464-bb43-3de18fef6366")), // Luminism - Poser
@@ -124,7 +124,7 @@ namespace YARG.Career
             };
 
             // Set 7 [02f5d98e-82f2-536f-9ea0-8e9202b2e03a] - 5 charted song(s)
-            CareerSong[] tierSet7 = new[]
+            CareerSong[] showSet7 = new[]
             {
                 new CareerSong(Guid.Parse("1f36bed1-8e79-40fc-aabb-bce036b03903")), // Auris - They Call
                 new CareerSong(Guid.Parse("ffcd4b9a-c0a2-4546-94a6-5bf60c035a19")), // Vera Kay - Alibi
@@ -134,7 +134,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 4 (bonus) [a38b05e2-641f-56c1-8363-bd43309ba918] - 10 charted song(s)
-            CareerSong[] tierBonusSongs4 = new[]
+            CareerSong[] showBonusSongs4 = new[]
             {
                 new CareerSong(Guid.Parse("1fb2ce9a-4f52-40e6-8a23-df02b6136308")), // Frantic Memories - Song of November
                 new CareerSong(Guid.Parse("54a0e0e2-1fca-4e17-985d-0d442e93e2c1")), // Flying Raccoon Suit - Long in the Tooth
@@ -149,7 +149,7 @@ namespace YARG.Career
             };
 
             // Set 8 [89904050-9cd4-54f4-adb2-fb038dd006a8] - 5 charted song(s)
-            CareerSong[] tierSet8 = new[]
+            CareerSong[] showSet8 = new[]
             {
                 new CareerSong(Guid.Parse("9647a6b9-7cd4-48f2-b5f7-42da96d156c6")), // Blight Town - Al Gore Rhythm
                 new CareerSong(Guid.Parse("f6a4fa3b-518b-41b7-a46a-7e7dda58b7cc")), // Groundlift - Bottleneck
@@ -158,7 +158,7 @@ namespace YARG.Career
                 new CareerSong(Guid.Parse("43ea77fb-adcf-470e-873d-0b88ce386a0e")), // Krilloan - Emperor Rising
             };
 
-            CareerTier[] tiers =
+            TourShow[] shows =
             {
                 new()
                 {
@@ -166,7 +166,7 @@ namespace YARG.Career
                     Name = "Playing in the Backyard",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 0,
-                    Songs = tierSet1,
+                    Songs = showSet1,
                 },
                 new()
                 {
@@ -174,13 +174,13 @@ namespace YARG.Career
                     Name = "Tunnel Tripping",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 18,
-                    Songs = tierBonusSongs1,
+                    Songs = showBonusSongs1,
                     IsBonus = true,
                     CustomUnlockText = "Uh... where are we? What did we say about eating the YARG gems? Now you'll need to play yourself out of this neon stupor. Go on, swap in anything poppy or synthy you like, it's all a dream.",
                     VenueHint = "Venue/TunnelTrip",
                     // A pop fever dream: its songs (always on theme) or any poppy or electronic song of the
                     // 2020s, as most of its songs are.
-                    Theme = new CareerGigTheme
+                    Theme = new TourShowTheme
                     {
                         YearMin = 2020,
                         Genres = new[] { "Pop", "Pop-Rock", "Synthpop", "R&B/Soul/Funk", "Electronic Rock" },
@@ -192,7 +192,7 @@ namespace YARG.Career
                     Name = "Getting in the Groove",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 18,
-                    Songs = tierSet2,
+                    Songs = showSet2,
                     CustomUnlockText = "Getting the hang of it? Now you can start cranking up the energy. You're sure to impress your acquaintances with faster and more intricate songs.",
                 },
                 new()
@@ -201,8 +201,8 @@ namespace YARG.Career
                     Name = "Garage Band",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 36,
-                    Songs = tierSet3,
-                    CustomUnlockText = "Think you can make it as a band? The club in your area has a large garage where up-and-coming acts play shows on the regular. Sign up for a gig and see what you've got!",
+                    Songs = showSet3,
+                    CustomUnlockText = "Think you can make it as a band? The club in your area has a large garage where up-and-coming acts play shows on the regular. Sign up for a show and see what you've got!",
                 },
                 new()
                 {
@@ -210,7 +210,7 @@ namespace YARG.Career
                     Name = "Locked Up",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 54,
-                    Songs = tierBonusSongs2,
+                    Songs = showBonusSongs2,
                     IsBonus = true,
                     CustomUnlockText = "So you're telling me that you played some illegal songs, and the police got you trapped in this cell? That's just great. Perhaps you could play them some songs and they'll let you go.",
                 },
@@ -220,7 +220,7 @@ namespace YARG.Career
                     Name = "Rocking Harder",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 54,
-                    Songs = tierSet4,
+                    Songs = showSet4,
                     CustomUnlockText = "Seems like the local patronage has taken a interest to you. Now that you've got the experience, it's time to captivate the crowd with your harder-hitting songs! Get the word out there.",
                 },
                 new()
@@ -229,8 +229,8 @@ namespace YARG.Career
                     Name = "Cathedral Concert",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 72,
-                    Songs = tierSet5,
-                    CustomUnlockText = "You've booked a church for your next gig? That's wild. But with a larger space for a crowd, your range of influence ever grows. Bless these lands with your music!",
+                    Songs = showSet5,
+                    CustomUnlockText = "You've booked a church for your next show? That's wild. But with a larger space for a crowd, your range of influence ever grows. Bless these lands with your music!",
                     VenueHint = "Venue/Church",
                 },
                 new()
@@ -239,7 +239,7 @@ namespace YARG.Career
                     Name = "Devil's Work",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 90,
-                    Songs = tierBonusSongs3,
+                    Songs = showBonusSongs3,
                     IsBonus = true,
                     CustomUnlockText = "Don't tell me you tried playing \"The Devil Went Down to Georgia\" of all songs... Now it seems you've got an audience with the underworld. Entertain them, or be damned for eternity...",
                     VenueHint = "Venue/MagiaAlliance",
@@ -250,7 +250,7 @@ namespace YARG.Career
                     Name = "Soaring Higher",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 90,
-                    Songs = tierSet6,
+                    Songs = showSet6,
                     CustomUnlockText = "In a place where acts can give you wings, your band can take the jump and ascend ever higher! Serenade the crowd with soaring melodies and complex progressions, and take the next step towards stardom.",
                 },
                 new()
@@ -259,7 +259,7 @@ namespace YARG.Career
                     Name = "Festival Frenzy",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 108,
-                    Songs = tierSet7,
+                    Songs = showSet7,
                     CustomUnlockText = "You're finally here: the grand music festival, localized entirely within your city! So many bands take turns fighting for attention over a wave of visitors from all over the area. Make a name for yourself!",
                     VenueHint = "Venue/OutdoorConcert",
                 },
@@ -269,7 +269,7 @@ namespace YARG.Career
                     Name = "Own the Studio",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 126,
-                    Songs = tierBonusSongs4,
+                    Songs = showBonusSongs4,
                     IsBonus = true,
                     CustomUnlockText = "This is your first opportunity to record your own music? With professional equipment and a white room? Choose whichever songs you please, I'm sure it'll turn out great!",
                 },
@@ -279,26 +279,26 @@ namespace YARG.Career
                     Name = "Pinnacle of Performance",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 126,
-                    Songs = tierSet8,
+                    Songs = showSet8,
                     CustomUnlockText = "Out of all acts in the festival, your band stands out on top. You have the final set: send the crowd home with an experience they'll never forget!",
                     VenueHint = "Venue/Festival",
                 },
             };
 
-            return new CareerPreset(
+            return new TourPreset(
                 new Guid("1cb75c48-ef17-52aa-bb40-f48fe0fcf2d4"),
                 "YARG Setlist Rock",
                 "Starting a band has never been easier! Bring your friends to the YARG and begin playing the songs you've rehearsed. Even if you flub a few notes, everyone's here for a good time!",
                 null,
                 "yarg",
                 true,
-                tiers);
+                shows);
         }
 
-        private static CareerPreset YargSetlistPopCareer()
+        private static TourPreset YargSetlistPopTour()
         {
             // Set 1 [92aa777c-c33d-5eba-a180-a90d591065f4] - 5 charted song(s)
-            CareerSong[] tierSet1 = new[]
+            CareerSong[] showSet1 = new[]
             {
                 new CareerSong(Guid.Parse("a1a97c1d-19ea-48b4-aa2d-8e0bb69c9992")), // Jets Overhead - No Nations
                 new CareerSong(Guid.Parse("c0fddcf4-deeb-4b98-8d00-0b98f0ff3882")), // TrackTribe - Guess I'll Never Know
@@ -308,7 +308,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 1 (bonus) [dcf2e5b2-8708-58b2-9c22-ce036d043787] - 10 charted song(s)
-            CareerSong[] tierBonusSongs1 = new[]
+            CareerSong[] showBonusSongs1 = new[]
             {
                 new CareerSong(Guid.Parse("f2f32625-8362-4824-a457-31e365d032c6")), // Pinegrove - Need 2
                 new CareerSong(Guid.Parse("530a0afc-da9c-4951-abdd-9d63df35165a")), // NyxTheShield - Numb the Mind
@@ -323,7 +323,7 @@ namespace YARG.Career
             };
 
             // Set 2 [239b6ac6-ed4b-597a-95fc-14666ba263ea] - 5 charted song(s)
-            CareerSong[] tierSet2 = new[]
+            CareerSong[] showSet2 = new[]
             {
                 new CareerSong(Guid.Parse("bbc23ee6-4336-4fb5-990e-e03a9841bb8c")), // Marta Vega - Oxygen
                 new CareerSong(Guid.Parse("45faef17-1e4b-4349-a907-d7b0ae0f6b95")), // Red Vox - In the Garden
@@ -333,7 +333,7 @@ namespace YARG.Career
             };
 
             // Set 3 [512bf8db-e5d3-58f3-b961-a27114a633b4] - 5 charted song(s)
-            CareerSong[] tierSet3 = new[]
+            CareerSong[] showSet3 = new[]
             {
                 new CareerSong(Guid.Parse("2672fd8a-574e-4bd2-8429-87fe57967226")), // FIG - Splinter
                 new CareerSong(Guid.Parse("815e8f4d-6568-437a-86e4-cef5e3ab3f95")), // Nine Inch Nails - Discipline
@@ -343,7 +343,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 2 (bonus) [560ef7da-a2ad-5485-9c15-fdb9c5057de8] - 10 charted song(s)
-            CareerSong[] tierBonusSongs2 = new[]
+            CareerSong[] showBonusSongs2 = new[]
             {
                 new CareerSong(Guid.Parse("1570dbb7-fbf7-488d-83c4-b8edc8cf3c51")), // Alex Sandra - Over Again
                 new CareerSong(Guid.Parse("56390e0b-debb-4743-a1ba-0e8a401af492")), // Last Dinosaurs - Eleven
@@ -358,7 +358,7 @@ namespace YARG.Career
             };
 
             // Set 4 [76c85f05-30f7-57a0-8e2b-48ec97613929] - 5 charted song(s)
-            CareerSong[] tierSet4 = new[]
+            CareerSong[] showSet4 = new[]
             {
                 new CareerSong(Guid.Parse("d21e5db8-e372-42bf-bbcb-9fb8a0c74462")), // Davvn - Third Degree
                 new CareerSong(Guid.Parse("7544dbdb-4eda-4a77-8e59-bb6c235504cb")), // Carter Vail - I Don't Wanna Talk
@@ -368,7 +368,7 @@ namespace YARG.Career
             };
 
             // Set 5 [c0ef3129-c420-544b-ae68-d4b4edc4a9cc] - 5 charted song(s)
-            CareerSong[] tierSet5 = new[]
+            CareerSong[] showSet5 = new[]
             {
                 new CareerSong(Guid.Parse("44fc0692-9d15-4cab-9156-05432ad7dc7d")), // Electric Swing Circus - Empires
                 new CareerSong(Guid.Parse("35094d70-ad1f-47e7-9b97-9e8a23ac697c")), // Boom Kitty - Boom Slayer (feat. Scott Foster Harris)
@@ -378,7 +378,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 3 (bonus) [095ae288-b533-50ac-81ae-daee9c29e9fe] - 10 charted song(s)
-            CareerSong[] tierBonusSongs3 = new[]
+            CareerSong[] showBonusSongs3 = new[]
             {
                 new CareerSong(Guid.Parse("6c379b52-b62a-4882-b07d-ed80ec630d51")), // See You at Rogers - Choked Up
                 new CareerSong(Guid.Parse("eb0354b7-7687-4ea1-a9ab-f04fcaa3530f")), // Lemon Demon - Fine
@@ -393,7 +393,7 @@ namespace YARG.Career
             };
 
             // Set 6 [54b25571-bcbd-54c5-8950-ddf5784c538e] - 5 charted song(s)
-            CareerSong[] tierSet6 = new[]
+            CareerSong[] showSet6 = new[]
             {
                 new CareerSong(Guid.Parse("065a1e09-7735-4cb2-a633-01b764c3743a")), // Prismia - Don't Look!
                 new CareerSong(Guid.Parse("78496b73-17c6-434c-a8ef-7a0687fd6d91")), // Jamie Paige - I Wish That I Could Fall (feat. GUMI)
@@ -403,7 +403,7 @@ namespace YARG.Career
             };
 
             // Set 7 [02f5d98e-82f2-536f-9ea0-8e9202b2e03a] - 5 charted song(s)
-            CareerSong[] tierSet7 = new[]
+            CareerSong[] showSet7 = new[]
             {
                 new CareerSong(Guid.Parse("a370639a-64b9-4f4f-a054-07754a8632a2")), // Atomic Guava - Cowboy Tanaka
                 new CareerSong(Guid.Parse("baa78ac2-9f45-408a-8b9b-e19bd1219e3e")), // Palette Knife - Avatar the Last Cakebender
@@ -413,7 +413,7 @@ namespace YARG.Career
             };
 
             // Bonus Songs 4 (bonus) [a38b05e2-641f-56c1-8363-bd43309ba918] - 10 charted song(s)
-            CareerSong[] tierBonusSongs4 = new[]
+            CareerSong[] showBonusSongs4 = new[]
             {
                 new CareerSong(Guid.Parse("96f805fb-379e-4388-a3d8-d277ac0126a6")), // Hadson - Human God
                 new CareerSong(Guid.Parse("a2d0564b-d1d7-4ed6-9af3-3912528341e1")), // Snail's House - Pixel Galaxy
@@ -428,7 +428,7 @@ namespace YARG.Career
             };
 
             // Set 8 [89904050-9cd4-54f4-adb2-fb038dd006a8] - 5 charted song(s)
-            CareerSong[] tierSet8 = new[]
+            CareerSong[] showSet8 = new[]
             {
                 new CareerSong(Guid.Parse("15d01f78-486a-4324-aa1d-593e1378c653")), // Creo - 322
                 new CareerSong(Guid.Parse("6119a336-1d5b-40ea-a5ff-fbddcc14c4f3")), // LilDeuceDeuce - Everybody Do the Flop
@@ -437,7 +437,7 @@ namespace YARG.Career
                 new CareerSong(Guid.Parse("0155ec33-35c8-4a4f-b415-e4b26870e474")), // Bitbreaker - God Only Knows (feat. Kasane Teto)
             };
 
-            CareerTier[] tiers =
+            TourShow[] shows =
             {
                 new()
                 {
@@ -445,7 +445,7 @@ namespace YARG.Career
                     Name = "Set 1",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 0,
-                    Songs = tierSet1,
+                    Songs = showSet1,
                 },
                 new()
                 {
@@ -453,7 +453,7 @@ namespace YARG.Career
                     Name = "Bonus Songs 1",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 18,
-                    Songs = tierBonusSongs1,
+                    Songs = showBonusSongs1,
                     IsBonus = true,
                 },
                 new()
@@ -462,7 +462,7 @@ namespace YARG.Career
                     Name = "Set 2",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 18,
-                    Songs = tierSet2,
+                    Songs = showSet2,
                 },
                 new()
                 {
@@ -470,7 +470,7 @@ namespace YARG.Career
                     Name = "Set 3",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 36,
-                    Songs = tierSet3,
+                    Songs = showSet3,
                 },
                 new()
                 {
@@ -478,7 +478,7 @@ namespace YARG.Career
                     Name = "Bonus Songs 2",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 54,
-                    Songs = tierBonusSongs2,
+                    Songs = showBonusSongs2,
                     IsBonus = true,
                 },
                 new()
@@ -487,7 +487,7 @@ namespace YARG.Career
                     Name = "Set 4",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 54,
-                    Songs = tierSet4,
+                    Songs = showSet4,
                 },
                 new()
                 {
@@ -495,7 +495,7 @@ namespace YARG.Career
                     Name = "Set 5",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 72,
-                    Songs = tierSet5,
+                    Songs = showSet5,
                 },
                 new()
                 {
@@ -503,7 +503,7 @@ namespace YARG.Career
                     Name = "Bonus Songs 3",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 90,
-                    Songs = tierBonusSongs3,
+                    Songs = showBonusSongs3,
                     IsBonus = true,
                 },
                 new()
@@ -512,7 +512,7 @@ namespace YARG.Career
                     Name = "Set 6",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 90,
-                    Songs = tierSet6,
+                    Songs = showSet6,
                 },
                 new()
                 {
@@ -520,7 +520,7 @@ namespace YARG.Career
                     Name = "Set 7",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 108,
-                    Songs = tierSet7,
+                    Songs = showSet7,
                 },
                 new()
                 {
@@ -528,7 +528,7 @@ namespace YARG.Career
                     Name = "Bonus Songs 4",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 126,
-                    Songs = tierBonusSongs4,
+                    Songs = showBonusSongs4,
                     IsBonus = true,
                 },
                 new()
@@ -537,29 +537,29 @@ namespace YARG.Career
                     Name = "Set 8",
                     UnlockType = UnlockType.StarCount,
                     UnlockCriteria = 126,
-                    Songs = tierSet8,
+                    Songs = showSet8,
                 },
             };
 
-            return new CareerPreset(
+            return new TourPreset(
                 new Guid("7e9ba306-2dc8-4dbf-83f4-80325844b1c4"),
                 "YARG Setlist Pop",
                 "So you wanna be a pop star. Get to it!",
                 null,
                 "yarg",
                 true,
-                tiers);
+                shows);
         }
 
-        private static CareerPreset YargSetlistHeadlinerCareer()
+        private static TourPreset YargSetlistHeadlinerTour()
         {
-            // Fan-count career: every tier after the first unlocks on the save's total fans (see
-            // CareerFans), so gigs at the same threshold open together and the players pick a path.
+            // Fan-count career: every show after the first unlocks on the save's total fans (see
+            // CareerFans), so shows at the same threshold open together and the players pick a path.
             // Thresholds are checked by Tests/YARG.Career.Tests (DefaultCareerTests): 4 stars a song
-            // reaches the final tier comfortably, 3 stars only by playing most songs.
+            // reaches the final show comfortably, 3 stars only by playing most songs.
 
             // Open Mic Night (Starter, 0 fans) [72aa086a-1ea1-4146-83b8-5054b7f40707]
-            CareerSong[] tierOpenMic = new[]
+            CareerSong[] showOpenMic = new[]
             {
                 new CareerSong(Guid.Parse("a1a97c1d-19ea-48b4-aa2d-8e0bb69c9992")) { Id = Guid.Parse("42b6736b-4103-401a-bb0c-3ba197a922bb") }, // Jets Overhead - No Nations
                 new CareerSong(Guid.Parse("c0fddcf4-deeb-4b98-8d00-0b98f0ff3882")) { Id = Guid.Parse("4369f800-8f87-4783-92a8-7d6b077e0e42") }, // TrackTribe - Guess I'll Never Know
@@ -568,7 +568,7 @@ namespace YARG.Career
             };
 
             // House Party (Starter, 150 fans) [0e9a3176-33a7-433e-9675-28bb5a76ecb4]
-            CareerSong[] tierHouseParty = new[]
+            CareerSong[] showHouseParty = new[]
             {
                 new CareerSong(Guid.Parse("dca3cc66-f65d-4709-bcda-eb5250c2e4b7")) { Id = Guid.Parse("714c279b-ad6b-409e-b413-50c26e02c0aa") }, // Used to Be Valentines - Beverly
                 new CareerSong(Guid.Parse("11ffcf43-64a5-4caf-9986-d53b78d73e3e")) { Id = Guid.Parse("f532925e-4835-4095-9241-2ecb4675c508") }, // Bottom Bunk - Pizza Rolls
@@ -577,7 +577,7 @@ namespace YARG.Career
             };
 
             // Coffee House Set (Small, 350 fans) [2bb14293-7784-4c37-803f-b5c55e0d890d]
-            CareerSong[] tierCoffeeHouse = new[]
+            CareerSong[] showCoffeeHouse = new[]
             {
                 new CareerSong(Guid.Parse("4420cda8-b7cd-4f81-a104-3a587ea823ed")) { Id = Guid.Parse("7f2a7784-8c94-4e4d-94ba-875a12ff364a") }, // JW Francis - John, Take Me with You
                 new CareerSong(Guid.Parse("ef6121fa-9aee-4b96-a644-16fba205d4c8")) { Id = Guid.Parse("e91f0c73-d391-4341-ad50-41d3287dc806") }, // Tilly Louise - Join the Club
@@ -586,7 +586,7 @@ namespace YARG.Career
             };
 
             // Street Fair (Small, 350 fans) [e304a74c-185c-4255-b968-79023f618277]
-            CareerSong[] tierStreetFair = new[]
+            CareerSong[] showStreetFair = new[]
             {
                 new CareerSong(Guid.Parse("06a92c7e-b1db-4159-9471-7c3bc6505155")) { Id = Guid.Parse("90f9a975-053c-4307-a8cd-8ebba074b1e9") }, // The Covasettes - Duvet Thief
                 new CareerSong(Guid.Parse("35e9770e-ac25-4339-8ae7-c6abcf89156c")) { Id = Guid.Parse("8b54eb84-7cde-4610-93f8-87f61abc33ce") }, // Troubled Minds - Buds
@@ -595,7 +595,7 @@ namespace YARG.Career
             };
 
             // Battle of the Bands (bonus, Small, 900 fans) [7e95b97a-b29a-4989-ba7e-060239a9e298]
-            CareerSong[] tierBattle = new[]
+            CareerSong[] showBattle = new[]
             {
                 new CareerSong(Guid.Parse("d21e5db8-e372-42bf-bbcb-9fb8a0c74462")) { Id = Guid.Parse("2c1e72a6-56e2-4a05-8618-70bb2ebf02fe") }, // Davvn - Third Degree
                 new CareerSong(Guid.Parse("902cb8e9-3e51-4894-b3d9-cdb3726b7ff6")) { Id = Guid.Parse("08763cad-8726-47bf-9224-8d8dfe745cf3") }, // Daniel Thrasher - Igowallah
@@ -605,7 +605,7 @@ namespace YARG.Career
             };
 
             // Club Debut (Medium, 1300 fans) [f86c4d66-3892-460b-ade9-0aaee2a0fb48]
-            CareerSong[] tierClubDebut = new[]
+            CareerSong[] showClubDebut = new[]
             {
                 new CareerSong(Guid.Parse("56390e0b-debb-4743-a1ba-0e8a401af492")) { Id = Guid.Parse("f5a920b0-40fd-4621-be6f-2d5b34e05449") }, // Last Dinosaurs - Eleven
                 new CareerSong(Guid.Parse("2c69588b-c01d-4df9-ac7f-1dc0fe5884a1")) { Id = Guid.Parse("21d0c4eb-971c-4e13-b42f-f84c012239c1") }, // King Gizzard and the Lizard Wizard - Plastic Boogie
@@ -614,7 +614,7 @@ namespace YARG.Career
             };
 
             // Rooftop Sessions (Medium, 2300 fans) [01f58ede-102f-4e2b-a980-6776f514ccdf]
-            CareerSong[] tierRooftop = new[]
+            CareerSong[] showRooftop = new[]
             {
                 new CareerSong(Guid.Parse("7544dbdb-4eda-4a77-8e59-bb6c235504cb")) { Id = Guid.Parse("4eb6b04e-5e08-4fec-8d50-3a888bb8c541") }, // Carter Vail - I Don't Wanna Talk
                 new CareerSong(Guid.Parse("3e7849c4-bac4-4749-bfca-e5ccb349bef9")) { Id = Guid.Parse("5aa3a660-8b3a-4125-8671-e1c08581cea8") }, // Thousand Thoughts - Circles
@@ -623,7 +623,7 @@ namespace YARG.Career
             };
 
             // Campus Nights (Medium, 2300 fans) [6c1c9ecf-1350-4d49-ab6d-2d40b5efa7fd]
-            CareerSong[] tierCampus = new[]
+            CareerSong[] showCampus = new[]
             {
                 new CareerSong(Guid.Parse("e1cdf591-ab4f-4f7f-944f-4874e50d774d")) { Id = Guid.Parse("2a0113f1-83b9-4f37-a43e-a6b516ba7646") }, // Adamic - All of a Sudden
                 new CareerSong(Guid.Parse("783e6fa5-2d5f-4a8c-8004-3172830d7f8e")) { Id = Guid.Parse("142f2bee-2267-4cfc-bb81-a74d33511aee") }, // Another One Down! - Exeter
@@ -632,7 +632,7 @@ namespace YARG.Career
             };
 
             // Late Night Radio (bonus, Medium, 4000 fans) [19139458-9ee9-451f-97c6-4639eb2cd30b]
-            CareerSong[] tierRadio = new[]
+            CareerSong[] showRadio = new[]
             {
                 new CareerSong(Guid.Parse("b5e52cdb-914d-4a56-8e08-675920d549cd")) { Id = Guid.Parse("9c525c8a-f54e-4d3c-b02d-018acea79b44") }, // Heartsick - Sadness (feat. Sapphire Noel)
                 new CareerSong(Guid.Parse("2672fd8a-574e-4bd2-8429-87fe57967226")) { Id = Guid.Parse("f2c4f171-cb3c-4645-ba1c-84fbefb20599") }, // FIG - Splinter
@@ -642,7 +642,7 @@ namespace YARG.Career
             };
 
             // Theater Night (Large, 5000 fans) [57bcc44c-ea39-4096-a1dc-28a8d87b7e2b]
-            CareerSong[] tierTheater = new[]
+            CareerSong[] showTheater = new[]
             {
                 new CareerSong(Guid.Parse("ece8093f-07f3-49ea-9111-efe6776c67c2")) { Id = Guid.Parse("1aa01db1-852c-43ea-a287-e182b71ad00e") }, // Vessel - Overdrive
                 new CareerSong(Guid.Parse("815e8f4d-6568-437a-86e4-cef5e3ab3f95")) { Id = Guid.Parse("39036701-3d2f-4d16-add1-641b0ffd0552") }, // Nine Inch Nails - Discipline
@@ -651,7 +651,7 @@ namespace YARG.Career
             };
 
             // Summer Festival (Large, 5000 fans) [6e32fae8-a7f1-4388-b274-2a8d739adc12]
-            CareerSong[] tierFestival = new[]
+            CareerSong[] showFestival = new[]
             {
                 new CareerSong(Guid.Parse("1f36bed1-8e79-40fc-aabb-bce036b03903")) { Id = Guid.Parse("5dd271a3-697e-4fe4-ad14-535b7cc7fb21") }, // Auris - They Call
                 new CareerSong(Guid.Parse("ffcd4b9a-c0a2-4546-94a6-5bf60c035a19")) { Id = Guid.Parse("5613f9ee-ad36-4e0d-b479-6ff16eff592b") }, // Vera Kay - Alibi
@@ -660,7 +660,7 @@ namespace YARG.Career
             };
 
             // Arena Headliner (Epic, 11000 fans) [1e25e648-87c6-4726-aa58-b9f0fef2b3e3]
-            CareerSong[] tierArena = new[]
+            CareerSong[] showArena = new[]
             {
                 new CareerSong(Guid.Parse("9647a6b9-7cd4-48f2-b5f7-42da96d156c6")) { Id = Guid.Parse("452a15ed-aeac-4843-b79e-d38f6fc3dc39") }, // Blight Town - Al Gore Rhythm
                 new CareerSong(Guid.Parse("5c13bf2c-7830-43df-a64e-d8529d418722")) { Id = Guid.Parse("a21da9bc-e004-4e37-881c-9a61cffe4bf7") }, // Four Year Strong - We All Float Down Here
@@ -669,7 +669,7 @@ namespace YARG.Career
                 new CareerSong(Guid.Parse("9e3f47e3-7d12-4399-8a48-3e47155b6c15")) { Id = Guid.Parse("992b1ee6-19cb-4276-971d-309fc9eb574c") }, // Bob Kulick and David Glen Eisley - Sweet Victory
             };
 
-            CareerTier[] tiers =
+            TourShow[] shows =
             {
                 new()
                 {
@@ -677,7 +677,7 @@ namespace YARG.Career
                     Name = "Open Mic Night",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 0,
-                    Songs = tierOpenMic,
+                    Songs = showOpenMic,
                     VenueSize = VenueSize.Starter,
                     City = "Millbrook",
                     VenueName = "The Lantern Room",
@@ -688,7 +688,7 @@ namespace YARG.Career
                     Name = "House Party",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 1_500,
-                    Songs = tierHouseParty,
+                    Songs = showHouseParty,
                     CustomUnlockText = "Word got around after the open mic. A friend is throwing a party and wants a live band in the basement. Keep it clean and the crowd will remember you.",
                     VenueSize = VenueSize.Starter,
                     City = "Millbrook",
@@ -705,7 +705,7 @@ namespace YARG.Career
                     Name = "Coffee House Set",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 3_500,
-                    Songs = tierCoffeeHouse,
+                    Songs = showCoffeeHouse,
                     CustomUnlockText = "Two offers came in at once: a quiet set at the cafe on Main Street, or the street fair down in Port Ellis. Play one, or play both.",
                     VenueSize = VenueSize.Small,
                     City = "Millbrook",
@@ -723,7 +723,7 @@ namespace YARG.Career
                     Name = "Street Fair",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 3_500,
-                    Songs = tierStreetFair,
+                    Songs = showStreetFair,
                     CustomUnlockText = "Two offers came in at once: a quiet set at the cafe on Main Street, or the street fair down in Port Ellis. Play one, or play both.",
                     VenueSize = VenueSize.Small,
                     City = "Port Ellis",
@@ -741,7 +741,7 @@ namespace YARG.Career
                     Name = "Battle of the Bands",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 25_000,
-                    Songs = tierBattle,
+                    Songs = showBattle,
                     IsBonus = true,
                     CustomUnlockText = "The community hall is holding a battle of the bands. Nothing rides on it, but there are fans to win.",
                     VenueSize = VenueSize.Small,
@@ -754,7 +754,7 @@ namespace YARG.Career
                     Name = "Club Debut",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 35_000,
-                    Songs = tierClubDebut,
+                    Songs = showClubDebut,
                     CustomUnlockText = "A real club with a real stage. The Velvet Anchor books you for a weeknight. Show them you belong on the weekend.",
                     VenueSize = VenueSize.Medium,
                     City = "Port Ellis",
@@ -766,7 +766,7 @@ namespace YARG.Career
                     Name = "Rooftop Sessions",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 140_000,
-                    Songs = tierRooftop,
+                    Songs = showRooftop,
                     CustomUnlockText = "Ridgeview wants you, twice over: an evening on the Skyline Terrace, or a string of campus nights. Pick your crowd.",
                     VenueSize = VenueSize.Medium,
                     City = "Ridgeview",
@@ -778,7 +778,7 @@ namespace YARG.Career
                     Name = "Campus Nights",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 140_000,
-                    Songs = tierCampus,
+                    Songs = showCampus,
                     CustomUnlockText = "Ridgeview wants you, twice over: an evening on the Skyline Terrace, or a string of campus nights. Pick your crowd.",
                     VenueSize = VenueSize.Medium,
                     City = "Ridgeview",
@@ -796,7 +796,7 @@ namespace YARG.Career
                     Name = "Late Night Radio",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 400_000,
-                    Songs = tierRadio,
+                    Songs = showRadio,
                     IsBonus = true,
                     CustomUnlockText = "The late-night radio show wants a live session. Just you, the microphones, and whoever is still awake.",
                     VenueSize = VenueSize.Medium,
@@ -809,7 +809,7 @@ namespace YARG.Career
                     Name = "Theater Night",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 475_000,
-                    Songs = tierTheater,
+                    Songs = showTheater,
                     CustomUnlockText = "The big stages are calling: a seated night at the Old Mill Theater, or the summer festival in Crescent Valley. Either one could make your name.",
                     VenueSize = VenueSize.Large,
                     City = "Lakeside",
@@ -821,7 +821,7 @@ namespace YARG.Career
                     Name = "Summer Festival",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 475_000,
-                    Songs = tierFestival,
+                    Songs = showFestival,
                     CustomUnlockText = "The big stages are calling: a seated night at the Old Mill Theater, or the summer festival in Crescent Valley. Either one could make your name.",
                     VenueSize = VenueSize.Large,
                     VenueHint = "Venue/OutdoorConcert",
@@ -834,7 +834,7 @@ namespace YARG.Career
                     Name = "Arena Headliner",
                     UnlockType = UnlockType.FanCount,
                     UnlockCriteria = 2_300_000,
-                    Songs = tierArena,
+                    Songs = showArena,
                     CustomUnlockText = "Your name is at the top of the poster. Twenty thousand people in the Westbridge Dome came to see you. Give them a night they will not forget.",
                     VenueSize = VenueSize.Epic,
                     City = "Westbridge",
@@ -848,14 +848,14 @@ namespace YARG.Career
                 },
             };
 
-            return new CareerPreset(
+            return new TourPreset(
                 new Guid("88a08607-4394-4f58-a39d-85b6781791a1"),
                 "YARG Setlist Headliner",
-                "From an open mic in Millbrook to the top of the poster in Westbridge. Every gig wins fans, and fans open the next stages: when two gigs open at once, play the one you like. Contracts on some gigs pay extra fans, but you never need them to move on.",
+                "From an open mic in Millbrook to the top of the poster in Westbridge. Every show wins fans, and fans open the next stages: when two shows open at once, play the one you like. Contracts on some shows pay extra fans, but you never need them to move on.",
                 null,
                 "yarg",
                 true,
-                tiers);
+                shows);
         }
     }
 }

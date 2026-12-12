@@ -6,13 +6,13 @@ using YARG.Scores;
 namespace YARG.Career
 {
     /// <summary>
-    /// What one committed career song changed: fans gained and tiers unlocked, from the evaluations
+    /// What one committed career song changed: fans gained and shows unlocked, from the evaluations
     /// before and after the commit, and whether the play met the song's contract. Nothing is stored; the score path keeps the latest one in
     /// <see cref="Last"/> for the score screen.
     /// </summary>
     public class CareerSongOutcome
     {
-        public Guid CareerId;
+        public Guid TourId;
         public Guid CareerSongId;
         public bool UsesFans;
 
@@ -24,9 +24,9 @@ namespace YARG.Career
         public int FansAfter;
         public int FansGained => FansAfter - FansBefore;
 
-        // The tiers this result unlocked, in career order.
-        public List<int> UnlockedTiers = new();
-        public List<string> UnlockedTierNames = new();
+        // The shows this result unlocked, in career order.
+        public List<int> UnlockedShows = new();
+        public List<string> UnlockedShowNames = new();
 
         /// <summary>
         /// The outcome of the career song committed last by the score path, for the score screen that
@@ -42,25 +42,25 @@ namespace YARG.Career
         public static event Action<CareerSongCompletionCommit, CareerSongOutcome> Committed;
 
         /// <summary>
-        /// Commit a song completion, sync tier progress, and remember the outcome in <see cref="Last"/>.
+        /// Commit a song completion, sync show progress, and remember the outcome in <see cref="Last"/>.
         /// </summary>
-        public static CareerSongOutcome Commit(CareerPreset career, CareerDatabase careers,
+        public static CareerSongOutcome Commit(TourPreset tour, CareerDatabase careers,
             CareerSongCompletionCommit commit)
         {
-            var before = CareerEvaluation.Evaluate(career, careers.LoadProgressSnapshot(commit.CareerSaveId));
+            var before = CareerEvaluation.Evaluate(tour, careers.LoadProgressSnapshot(commit.CareerSaveId));
 
             careers.CommitSongCompletion(commit);
-            YARG.Core.Logging.YargLogger.LogFormatInfo("Career: recorded {0} stars for song {1} of tier {2} in save {3}.",
-                commit.IsGold ? "gold" : commit.BandStars.ToString(), commit.SongIndex, commit.TierIndex, commit.CareerSaveId);
-            var after = career.SyncProgress(careers, commit.CareerSaveId);
+            YARG.Core.Logging.YargLogger.LogFormatInfo("Career: recorded {0} stars for song {1} of show {2} in save {3}.",
+                commit.IsGold ? "gold" : commit.BandStars.ToString(), commit.SongIndex, commit.ShowIndex, commit.CareerSaveId);
+            var after = tour.SyncProgress(careers, commit.CareerSaveId);
 
             // Whatever was just completed is now unlocked for quickplay.
             RetailMode.Invalidate();
 
-            Last = after is null ? null : Compare(career, commit.CareerSongId, before, after);
+            Last = after is null ? null : Compare(tour, commit.CareerSongId, before, after);
             if (Last is not null)
             {
-                Last.Contract = ContractFor(career, commit.TierId, commit.TierIndex, commit.CareerSongId);
+                Last.Contract = ContractFor(tour, commit.ShowId, commit.ShowIndex, commit.CareerSongId);
                 Last.ContractMet = commit.ContractMet;
             }
 
@@ -71,38 +71,38 @@ namespace YARG.Career
         /// <summary>
         /// The outcome a result would have, without committing it: the snapshot plus one more row.
         /// </summary>
-        public static CareerSongOutcome Preview(CareerPreset career, CareerProgressSnapshot snapshot,
+        public static CareerSongOutcome Preview(TourPreset tour, CareerProgressSnapshot snapshot,
             CareerSongCompletions completion)
         {
-            var before = CareerEvaluation.Evaluate(career, snapshot);
+            var before = CareerEvaluation.Evaluate(tour, snapshot);
 
             var withResult = new CareerProgressSnapshot
             {
                 CareerSaveId = snapshot.CareerSaveId,
                 Completions = new List<CareerSongCompletions>(snapshot.Completions) { completion },
-                TierProgress = snapshot.TierProgress,
+                ShowProgress = snapshot.ShowProgress,
             };
 
-            var outcome = Compare(career, completion.CareerSongId, before, CareerEvaluation.Evaluate(career, withResult));
-            outcome.Contract = ContractFor(career, completion.TierId, completion.TierIndex, completion.CareerSongId);
+            var outcome = Compare(tour, completion.CareerSongId, before, CareerEvaluation.Evaluate(tour, withResult));
+            outcome.Contract = ContractFor(tour, completion.ShowId, completion.ShowIndex, completion.CareerSongId);
             outcome.ContractMet = CareerContracts.RowMet(outcome.Contract, completion);
             return outcome;
         }
 
-        private static CareerContract ContractFor(CareerPreset career, Guid tierId, int tierIndex, Guid careerSongId)
+        private static CareerContract ContractFor(TourPreset tour, Guid showId, int showIndex, Guid careerSongId)
         {
-            if (career.Tiers.Any(tier => tier.Id == tierId))
+            if (tour.Shows.Any(show => show.Id == showId))
             {
-                return CareerContracts.For(career, tierId, tierIndex);
+                return CareerContracts.For(tour, showId, showIndex);
             }
 
-            foreach (var tier in career.Tiers)
+            foreach (var show in tour.Shows)
             {
-                foreach (var song in tier.Songs ?? Array.Empty<CareerSong>())
+                foreach (var song in show.Songs ?? Array.Empty<CareerSong>())
                 {
                     if (song.Id == careerSongId)
                     {
-                        return CareerContracts.For(tier);
+                        return CareerContracts.For(show);
                     }
                 }
             }
@@ -110,24 +110,24 @@ namespace YARG.Career
             return null;
         }
 
-        public static CareerSongOutcome Compare(CareerPreset career, Guid careerSongId, CareerEvaluation before,
+        public static CareerSongOutcome Compare(TourPreset tour, Guid careerSongId, CareerEvaluation before,
             CareerEvaluation after)
         {
             var outcome = new CareerSongOutcome
             {
-                CareerId = career.Id,
+                TourId = tour.Id,
                 CareerSongId = careerSongId,
                 UsesFans = after.UsesFans,
                 FansBefore = before.TotalFans,
                 FansAfter = after.TotalFans,
             };
 
-            for (var i = 0; i < after.Tiers.Count && i < before.Tiers.Count; i++)
+            for (var i = 0; i < after.ShowResults.Count && i < before.ShowResults.Count; i++)
             {
-                if (after.Tiers[i].Unlocked && !before.Tiers[i].Unlocked)
+                if (after.ShowResults[i].Unlocked && !before.ShowResults[i].Unlocked)
                 {
-                    outcome.UnlockedTiers.Add(i);
-                    outcome.UnlockedTierNames.Add(i < career.Tiers.Count ? career.Tiers[i].Name : null);
+                    outcome.UnlockedShows.Add(i);
+                    outcome.UnlockedShowNames.Add(i < tour.Shows.Count ? tour.Shows[i].Name : null);
                 }
             }
 

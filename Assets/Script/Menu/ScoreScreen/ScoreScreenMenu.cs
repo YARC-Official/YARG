@@ -464,7 +464,7 @@ namespace YARG.Menu.ScoreScreen
                         if (Setlist.TryAdvance(out var nextSong))
                         {
                             // Reset CurrentSong and launch back into the Gameplay scene
-                            GlobalVariables.State.SetPlaybackSong(nextSong, YARG.Career.CareerShow.CurrentContext);
+                            GlobalVariables.State.SetPlaybackSong(nextSong, YARG.Career.CareerFullSet.CurrentContext);
                             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
                         }
                         else

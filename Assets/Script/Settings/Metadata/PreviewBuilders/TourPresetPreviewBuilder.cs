@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 
 namespace YARG.Settings.Metadata
 {
-    public sealed class CareerPresetPreviewBuilder : IPreviewBuilder
+    public sealed class TourPresetPreviewBuilder : IPreviewBuilder
     {
         public readonly struct Field
         {
@@ -60,7 +60,7 @@ namespace YARG.Settings.Metadata
 
         public UniTask BuildPreviewUI(Transform uiContainer)
         {
-            var prefab = Addressables.LoadAssetAsync<GameObject>("SettingPreviews/CareerPresetEditor")
+            var prefab = Addressables.LoadAssetAsync<GameObject>("SettingPreviews/TourPresetEditor")
                 .WaitForCompletion();
             var root = Object.Instantiate(prefab, uiContainer);
             var rect = root.GetComponent<RectTransform>();
@@ -192,7 +192,7 @@ namespace YARG.Settings.Metadata
                 var go = Object.Instantiate(prefab, _content);
                 _fieldObjects[field.Label] = go;
                 var visual = go.GetComponent<BaseSettingVisual>();
-                visual.AssignPresetSetting("CareerEditor.Field", hasDescription: false, field.Setting);
+                visual.AssignPresetSetting("TourEditor.Field", hasDescription: false, field.Setting);
                 visual.SettingLabel.text = field.Label;
                 ApplyCareerInputWidth(go, field.Setting);
                 visual.AssignIndex(index++);

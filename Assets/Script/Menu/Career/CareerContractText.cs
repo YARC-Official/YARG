@@ -7,7 +7,7 @@ using YARG.Localization;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// One-line descriptions of gig contracts for the career list, the song's difficulty select and the
+    /// One-line descriptions of show contracts for the career list, the song's difficulty select and the
     /// score screen ("Clean show: no-fail off, +25% fans").
     /// </summary>
     public static class CareerContractText
@@ -82,13 +82,13 @@ namespace YARG.Menu.Career
                 return null;
             }
 
-            var career = CareerBands.AllCareers().FirstOrDefault(c => c.Id == context.CareerId);
-            var line = Line(CareerContracts.For(career, context.TierId, context.TierIndex),
-                CareerFans.UsesFans(career));
+            var tour = CareerBands.AllTours().FirstOrDefault(c => c.Id == context.TourId);
+            var line = Line(CareerContracts.For(tour, context.ShowId, context.ShowIndex),
+                CareerFans.UsesFans(tour));
             var contract = line is null ? null : Localize.KeyFormat("Menu.Career.Contract.Upcoming", line);
 
-            // The gig's rules (forced modifiers, minimum speed) go on the same line.
-            var rules = CareerSetlistText.RulesLine(career?.Tiers.FirstOrDefault(tier => tier.Id == context.TierId));
+            // The show's rules (forced modifiers, minimum speed) go on the same line.
+            var rules = CareerSetlistText.RulesLine(tour?.Shows.FirstOrDefault(show => show.Id == context.ShowId));
             if (rules is null)
             {
                 return contract;

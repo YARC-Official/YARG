@@ -10,7 +10,7 @@ using YARG.Menu.MusicLibrary;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// The left panel of the gig screen while Blue (Song Details) is on: the highlighted song's
+    /// The left panel of the show screen while Blue (Song Details) is on: the highlighted song's
     /// parts and difficulty, as the music library shows them, and the band's best result of it in this
     /// setlist (stars, points, fans, who played what, and whether it was played on another song).
     /// Built in code, sized from its own rect.
@@ -20,7 +20,7 @@ namespace YARG.Menu.Career
         public class Info
         {
             public SongEntry Song;
-            // The song was played on Song in place of this gig song (a swap).
+            // The song was played on Song in place of this show song (a swap).
             public string ReplacedName;
             public bool IsUserPick;
 
@@ -30,7 +30,7 @@ namespace YARG.Menu.Career
             public int Points;
             public int Fans;
             public bool ShowFans;
-            // The gig's contract, if it has one, and whether the counted result met it.
+            // The show's contract, if it has one, and whether the counted result met it.
             public CareerContract Contract;
             public bool ContractMet;
             public List<string> Players = new();

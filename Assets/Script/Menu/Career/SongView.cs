@@ -10,15 +10,15 @@ using YARG.Menu.ListMenu;
 namespace YARG.Menu.Career
 {
     /// <summary>
-    /// The one pool object CareerMenu uses for every row kind (progress header, tier header, locked
-    /// tier header, song), so it switches layout from the row's <see cref="ViewType.CareerInfo"/>.
+    /// The one pool object CareerMenu uses for every row kind (progress header, show header, locked
+    /// show header, song), so it switches layout from the row's <see cref="ViewType.CareerInfo"/>.
     /// Every reference is optional: unwired parts are simply skipped and the row falls back to the
     /// primary/secondary text that <see cref="ViewObject{TViewType}"/> already fills in.
     /// </summary>
     public class SongView : ViewObject<ViewType>, IPointerClickHandler
     {
         // Song-only widgets (the star display). Deliberately not the primary/secondary text nodes:
-        // tier headers use those too.
+        // show headers use those too.
         [SerializeField]
         private GameObject _songExtrasContainer;
 
@@ -36,9 +36,9 @@ namespace YARG.Menu.Career
         [SerializeField]
         private TextMeshProUGUI _playerNamesText;
         [SerializeField]
-        private TextMeshProUGUI _currentTierText;
+        private TextMeshProUGUI _currentShowText;
         [SerializeField]
-        private TextMeshProUGUI _tierStarsText;
+        private TextMeshProUGUI _showStarsText;
         [SerializeField]
         private TextMeshProUGUI _totalStarsText;
 
@@ -65,10 +65,10 @@ namespace YARG.Menu.Career
         private float _songRowHeight = 105f;
 
         [Space]
-        [Header("Tier Groups")]
-        // Each tier header and its songs are drawn inside one box. Since every row is its own pooled
+        [Header("Show Groups")]
+        // Each show header and its songs are drawn inside one box. Since every row is its own pooled
         // object, each row draws its own slice of that box: the header the top edge, songs the
-        // sides, and the last row of a tier the bottom edge.
+        // sides, and the last row of a show the bottom edge.
         [SerializeField]
         private TextMeshProUGUI _primaryLabel;
         [SerializeField]
@@ -84,11 +84,11 @@ namespace YARG.Menu.Career
         // Horizontal inset of the box from the list edges, so the sides are not clipped.
         [SerializeField]
         private float _groupSideInset = 8f;
-        // Space above each tier header, separating it from the previous tier's box.
+        // Space above each show header, separating it from the previous show's box.
         [SerializeField]
         private float _groupSpacing = 16f;
         [SerializeField]
-        private float _tierHeaderFontSize = 36f;
+        private float _showHeaderFontSize = 36f;
         [SerializeField]
         private float _songIndent = 0f;
 
@@ -101,13 +101,13 @@ namespace YARG.Menu.Career
         private int _defaultInfoPadding;
         private int _defaultInfoPaddingRight;
 
-        // The secondary column: beside the name on a song row, pushed to the right edge on a gig header.
+        // The secondary column: beside the name on a song row, pushed to the right edge on a show header.
         private TextMeshProUGUI _secondaryLabel;
         private LayoutElement _secondaryLayout;
         private float _defaultSecondaryWidth;
         private TextAlignmentOptions _defaultSecondaryAlignment;
 
-        // Between a gig header's progress text and the right edge of its box.
+        // Between a show header's progress text and the right edge of its box.
         private const int HEADER_RIGHT_PADDING = 24;
 
         // The stars and score displays on a song row's right edge.
@@ -124,7 +124,7 @@ namespace YARG.Menu.Career
         private Image _borderTop;
         private Image _borderBottom;
 
-        // Clips the row's contents while it is shorter than full height during a tier animation.
+        // Clips the row's contents while it is shorter than full height during a show animation.
         private RectMask2D _revealMask;
 
         private static readonly Type[] MarqueeScrollTypes = { typeof(SongViewType) };
@@ -173,7 +173,7 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Clicking a tier header expands or collapses the tier. In the career menu, clicking any
+        /// Clicking a show header expands or collapses the show. In the career menu, clicking any
         /// other row selects it and does what Confirm does on it, as in the music library: a song
         /// goes on to be played.
         /// </summary>
@@ -202,7 +202,7 @@ namespace YARG.Menu.Career
             }
 
             // Rows listed elsewhere keep their own buttons.
-            if (ViewType.GetCareerInfo()?.Kind == ViewType.CareerRowKind.TierHeader)
+            if (ViewType.GetCareerInfo()?.Kind == ViewType.CareerRowKind.ShowHeader)
             {
                 OnClick();
             }
@@ -233,12 +233,12 @@ namespace YARG.Menu.Career
             var isSong = kind == ViewType.CareerRowKind.Song;
             var isCareerHeader = kind == ViewType.CareerRowKind.CareerHeader;
 
-            var isTierHeader = !isSong && !isCareerHeader;
+            var isShowHeader = !isSong && !isCareerHeader;
 
-            // A row in a gig's song list without an icon (the closer) keeps the icon's room, so its texts
+            // A row in a show's song list without an icon (the finale) keeps the icon's room, so its texts
             // line up with the song names and artists above it.
             KeepIconSlot(isSong);
-            var topGap = isTierHeader ? _groupSpacing : 0f;
+            var topGap = isShowHeader ? _groupSpacing : 0f;
 
             var reveal = isSong ? Mathf.Clamp01(info?.Reveal ?? 1f) : 1f;
 
@@ -257,7 +257,7 @@ namespace YARG.Menu.Career
             // Before the grouping, which reserves the width the stars and scores take.
             PopulateScores(info);
 
-            ApplyTierGrouping(isTierHeader, isSong, info?.LastInGroup ?? false, topGap);
+            ApplyShowGrouping(isShowHeader, isSong, info?.LastInGroup ?? false, topGap);
 
             SetActive(_songExtrasContainer, isSong);
             SetActive(_headerContainer, isCareerHeader);
@@ -274,13 +274,13 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Sizes the tier header text, indents song names, and draws this row's slice of its tier's box.
+        /// Sizes the show header text, indents song names, and draws this row's slice of its show's box.
         /// </summary>
-        private void ApplyTierGrouping(bool isTierHeader, bool isSong, bool lastInGroup, float topGap)
+        private void ApplyShowGrouping(bool isShowHeader, bool isSong, bool lastInGroup, float topGap)
         {
             if (_primaryLabel != null)
             {
-                var fontSize = isTierHeader ? _tierHeaderFontSize : _defaultPrimaryFontSize;
+                var fontSize = isShowHeader ? _showHeaderFontSize : _defaultPrimaryFontSize;
                 _primaryLabel.fontSize = fontSize;
 
                 // The label truncates overflow, so a line taller than its rect is dropped entirely.
@@ -290,7 +290,7 @@ namespace YARG.Menu.Career
             }
 
             // The song name column gives up the width it is indented by, so the secondary column
-            // stays lined up with the tier header's.
+            // stays lined up with the show header's.
             var indent = isSong ? Mathf.RoundToInt(_songIndent) : 0;
             if (_infoLayout != null)
             {
@@ -298,17 +298,17 @@ namespace YARG.Menu.Career
                 // Song text stops short of the stars and scores on the right.
                 var padding = _infoLayout.padding;
                 var right = _defaultInfoPaddingRight +
-                    (isSong ? Mathf.CeilToInt(_scoreWidth) : isTierHeader ? HEADER_RIGHT_PADDING : 0);
+                    (isSong ? Mathf.CeilToInt(_scoreWidth) : isShowHeader ? HEADER_RIGHT_PADDING : 0);
                 _infoLayout.padding = new RectOffset(_defaultInfoPadding + indent, right, padding.top,
                     padding.bottom);
             }
 
-            _columnsHeader = isTierHeader;
+            _columnsHeader = isShowHeader;
             _columnsSong = isSong;
             _columnsIndent = indent;
-            LayoutColumns(isTierHeader, isSong, indent);
+            LayoutColumns(isShowHeader, isSong, indent);
 
-            var grouped = isTierHeader || isSong;
+            var grouped = isShowHeader || isSong;
             var sideInset = grouped ? _groupSideInset : 0f;
 
             // The selection highlight and text sit inside the box, below the gap above a header.
@@ -328,17 +328,17 @@ namespace YARG.Menu.Career
 
             SetInsets(_groupFrame, sideInset, topGap);
 
-            _borderTop.enabled = isTierHeader || (ViewType?.FirstInGroup ?? false);
+            _borderTop.enabled = isShowHeader || (ViewType?.FirstInGroup ?? false);
             _borderBottom.enabled = lastInGroup;
         }
 
         /// <summary>
-        /// Splits the row between its two texts. A gig header: the progress ("20 / 25 · 814 fans") keeps
+        /// Splits the row between its two texts. A show header: the progress ("20 / 25 · 814 fans") keeps
         /// exactly what it needs at the right edge and the name gets the rest. A song: the name column is
         /// a fixed share of the row (a longer name ends in "..."), so the artists line up, and the artist
         /// gets the rest.
         /// </summary>
-        private void LayoutColumns(bool isTierHeader, bool isSong, int indent)
+        private void LayoutColumns(bool isShowHeader, bool isSong, int indent)
         {
             if (_primaryLabel == null || _primaryLayout == null || _secondaryLabel == null ||
                 _secondaryLayout == null || _infoLayout == null)
@@ -346,7 +346,7 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            if (isTierHeader)
+            if (isShowHeader)
             {
                 var needed = Mathf.Ceil(_secondaryLabel.GetPreferredValues(_secondaryLabel.text).x) + 2f;
                 Column(_secondaryLayout, needed, needed);
@@ -382,7 +382,7 @@ namespace YARG.Menu.Career
 
             width -= _infoLayout.spacing * (columns - 1);
 
-            // A row without stars (the closer) has the stars' room to spare: its columns are measured as
+            // A row without stars (the finale) has the stars' room to spare: its columns are measured as
             // if it had them, so its texts line up with the songs above.
             width -= Mathf.Ceil(SongScoreWidth()) - (padding.right - _defaultInfoPaddingRight);
 
@@ -526,7 +526,7 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            var frame = new GameObject("Tier Group Frame", typeof(RectTransform));
+            var frame = new GameObject("Show Group Frame", typeof(RectTransform));
             _groupFrame = frame.GetComponent<RectTransform>();
             _groupFrame.SetParent(_rect, false);
             _groupFrame.anchorMin = Vector2.zero;
@@ -571,8 +571,8 @@ namespace YARG.Menu.Career
         private void PopulateHeader(ViewType.CareerInfo info)
         {
             SetText(_playerNamesText, info.PlayerNames);
-            SetText(_currentTierText, info.TierName);
-            SetText(_tierStarsText, StarText(info.EarnedStars, info.AvailableStars));
+            SetText(_currentShowText, info.ShowName);
+            SetText(_showStarsText, StarText(info.EarnedStars, info.AvailableStars));
             SetText(_totalStarsText, StarText(info.TotalEarnedStars, info.TotalAvailableStars));
         }
 
