@@ -12,6 +12,12 @@ Shader "UI/Fan Overlay"
         _BackTint ("Back Row Tint", Vector) = (0.42, 0.52, 0.68, 1)
         _Highlights ("Highlight Contrast", Range(0, 1)) = 1
         _Shadows ("Shadow Contrast", Range(0, 1)) = 1
+        // Fans are drawn far smaller than painted; the default mip level softens their edges into a pale
+        // fringe against the background at 1080p and below.
+        _MipBias ("Mip Bias", Range(-2, 0)) = -1
+        // Darkens the partly covered pixels along a layer's outline, so its anti-aliased edge blends dark
+        // into what is behind it instead of a pale gray (the canvas renders in linear colour).
+        _EdgeDarken ("Edge Darken", Range(0, 1)) = 0.6
 
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
@@ -57,7 +63,7 @@ Shader "UI/Fan Overlay"
         CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 2.0
+            #pragma target 3.0
 
             #include "UnityCG.cginc"
             #include "UnityUI.cginc"
@@ -91,6 +97,8 @@ Shader "UI/Fan Overlay"
             float4 _BackTint;
             half _Highlights;
             half _Shadows;
+            float _MipBias;
+            half _EdgeDarken;
 
             v2f vert(appdata_t v)
             {
@@ -107,7 +115,7 @@ Shader "UI/Fan Overlay"
 
             fixed4 frag(v2f IN) : SV_Target
             {
-                half4 tex = tex2D(_MainTex, IN.texcoord) + _TextureSampleAdd;
+                half4 tex = tex2Dbias(_MainTex, float4(IN.texcoord, 0, _MipBias)) + _TextureSampleAdd;
 
                 half3 base = tex.rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
@@ -128,6 +136,10 @@ Shader "UI/Fan Overlay"
                 }
 
                 rgb *= lerp(half3(1, 1, 1), _BackTint.rgb, saturate(IN.fan.a));
+
+                // Only where alpha changes quickly on screen: an outline, not a translucent area
+                half edge = saturate(fwidth(tex.a) * 2) * saturate((1 - tex.a) * 4);
+                rgb *= 1 - _EdgeDarken * edge;
 
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb = GammaToLinearSpace(rgb);

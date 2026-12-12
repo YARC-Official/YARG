@@ -77,5 +77,5 @@ MonoBehaviour:
       Palette: 0
       Chance: 0.15
   OverlayShader: {fileID: 4800000, guid: 881054a595c34ffa8f3f3efb26109165, type: 3}
-  Highlights: 0.12
-  Shadows: 0.45
+  Highlights: 0.35
+  Shadows: 0.7
