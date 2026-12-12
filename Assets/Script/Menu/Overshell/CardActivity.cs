@@ -19,7 +19,8 @@ namespace YARG.Menu.Overshell
         private const float HOLD_SECONDS = 0.1f;
         private const float FADE_SECONDS = 0.08f;
         private const float MIC_GLOW_LEVEL = 0.25f;
-        private const float MIC_FULL_SCALE_LEVEL = 0.6f;
+        private const float MIC_FULL_SCALE_LEVEL = 0.9f;
+        private const float MIC_MAX_PUNCH_SHARE = 0.5f;
         private const float NAME_TINT = 0.6f;
 
         [SerializeField]
@@ -131,7 +132,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _micAmount = Mathf.Clamp01(level / MIC_FULL_SCALE_LEVEL);
+            _micAmount = Mathf.InverseLerp(MIC_GLOW_LEVEL, MIC_FULL_SCALE_LEVEL, level) * MIC_MAX_PUNCH_SHARE;
             ApplyHeaderScale();
 
             bool micLit = level >= MIC_GLOW_LEVEL;
