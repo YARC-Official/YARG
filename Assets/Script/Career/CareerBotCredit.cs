@@ -8,7 +8,7 @@ namespace YARG.Career
     /// Development-only: bots count for career credit, as if they were human players, so a bot can play
     /// career songs unattended in tests. Two ways in, both only in the editor, development builds and
     /// playtest builds (YARG_TEST_BUILD):
-    ///  - the switch: the launch argument <c>-career-bots-count</c> or the dev remote (<c>career-bots on</c>);
+    ///  - the switch: the launch argument <c>-career-bots-count</c>;
     ///  - a test band: a bot can be made a member of a band, and while that band is the active one bots
     ///    count.
     /// Always off in release builds, where bots cannot join bands and careers never credit bot play.
@@ -28,7 +28,7 @@ namespace YARG.Career
         private static bool _testBand;
 
         /// <summary>
-        /// The switch alone, without the active band (what "career-bots" reports and sets).
+        /// The switch alone, without the active band.
         /// </summary>
         public static bool Switch
         {

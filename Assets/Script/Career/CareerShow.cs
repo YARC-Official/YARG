@@ -271,18 +271,5 @@ namespace YARG.Career
 
             YargLogger.LogInfo("Career show ended.");
         }
-
-        /// <summary>For the dev remote: the running show, if any.</summary>
-        public static string Describe()
-        {
-            if (_show is null)
-            {
-                return "no career show";
-            }
-
-            var tier = _show.Career.Tiers[_show.TierIndex];
-            return $"career show '{tier.Name}' songs=[{string.Join(",", _show.SongIndexes)}] set={_show.SetCount} " +
-                $"stars=[{string.Join(",", _show.Stars.Select(stars => stars?.ToString() ?? "-"))}] encore={_show.EncoreQueued}";
-        }
     }
 }
