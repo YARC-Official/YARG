@@ -12,9 +12,12 @@ using Debug = UnityEngine.Debug;
 // Windows: a VLC 4 install or nightly .zip, preloaded with LoadLibraryEx. Untested.
 public static partial class VlcLibraryLoader
 {
-    private const string DROP_IN_HINT =
-        "put a libVLC 4 nightly .zip (artifacts.videolan.org/vlc/nightly-win64, vlc-4.0.0-dev-win64-*.zip), " +
-        "a folder extracted from one, or a shortcut or symlink to either, into the first folder listed.";
+    private static string NightlyUrl => "https://artifacts.videolan.org/vlc/nightly-win64/";
+
+    private static string InstallInstructions(string dropIn) =>
+        $"download a recent build's vlc-4.0.0-dev-win64-*.zip from {NightlyUrl} and put the .zip (or a " +
+        $"folder extracted from it, or a shortcut to either) into {dropIn}\\ (create the folder if " +
+        "needed), or install that build with its .exe or .msi installer.";
 
     private static string ArchiveExtension => ".zip";
 
