@@ -125,7 +125,11 @@ public static partial class VlcLibraryLoader
         Environment.SetEnvironmentVariable("VLC_PLUGIN_PATH", pluginDir);
 
         // The Gameplay scene's VLCMediaPlayer has no Configuration or libVLCArguments to carry over.
-        var libVlc = new LibVLC(enableDebugLogs: false, ExtraLibVlcArgs().ToArray());
+        // Videos play with :no-audio, but libVLC still creates an audio output per player. On Linux
+        // that is pulse, whose mainloop thread blocks all signals; if it ever calls into managed code
+        // (a libVLC log callback), Mono registers it and the next GC waits forever for it to suspend.
+        var args = new[] { "--aout=adummy" }.Concat(ExtraLibVlcArgs()).ToArray();
+        var libVlc = new LibVLC(enableDebugLogs: false, args);
         // As CreateLibVLC does: libVLC's log records would otherwise each carry a managed stack trace.
         Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
 
