@@ -33,10 +33,11 @@ namespace YARG.Career
             new uint[] { 0x4B301F, 0x442A1B, 0x3C2619, 0x342015, 0x2D1912 },
         };
 
-        private static readonly uint[] Alien = { 0x83B65A, 0x4091C6, 0xEE4E77, 0xD9CAEB };
-
-        /// <summary>Out of 1000 fans, how many are aliens.</summary>
-        public const int ALIENS_PER_THOUSAND = 40;
+        // Alien skin tones, kept for special fans later; no random fan gets one.
+        // private static readonly uint[] Alien = { 0x83B65A, 0x4091C6, 0xEE4E77, 0xD9CAEB };
+        //
+        // /// <summary>Out of 1000 fans, how many are aliens.</summary>
+        // public const int ALIENS_PER_THOUSAND = 40;
 
         private static readonly uint[] NaturalHair =
         {
@@ -69,10 +70,10 @@ namespace YARG.Career
             switch (palette)
             {
                 case Palette.Skin:
-                    if (hash % 1000 < ALIENS_PER_THOUSAND)
-                    {
-                        return From(Alien, hash / 1000);
-                    }
+                    // if (hash % 1000 < ALIENS_PER_THOUSAND)
+                    // {
+                    //     return From(Alien, hash / 1000);
+                    // }
 
                     return From(SkinGroups[hash / 1000 % (uint) SkinGroups.Length], hash / 1000 / (uint) SkinGroups.Length);
                 case Palette.Hair:
@@ -90,11 +91,11 @@ namespace YARG.Career
             }
         }
 
-        /// <summary>Whether a skin colour is one of the alien ones.</summary>
-        public static bool IsAlien(uint color)
-        {
-            return System.Array.IndexOf(Alien, color) >= 0;
-        }
+        // /// <summary>Whether a skin colour is one of the alien ones.</summary>
+        // public static bool IsAlien(uint color)
+        // {
+        //     return System.Array.IndexOf(Alien, color) >= 0;
+        // }
 
         private static uint From(uint[] colors, uint hash)
         {
