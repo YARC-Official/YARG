@@ -155,14 +155,14 @@ namespace YARG.Input.Bindings
             {
                 ActionStrings.MENU_LEFT,
                 new ReusableButtonBinding(
-                    ReusableBindingSetTemplates.MENU[ActionStrings.MENU_UP],
+                    ReusableBindingSetTemplates.MENU[ActionStrings.MENU_LEFT],
                     new ReusableSingleButtonBindingConfig(ControllerFamily.Gamepad, ControlStrings.GAMEPAD_DPAD_LEFT)
                 )
             },
             {
                 ActionStrings.MENU_RIGHT,
                 new ReusableButtonBinding(
-                    ReusableBindingSetTemplates.MENU[ActionStrings.MENU_DOWN],
+                    ReusableBindingSetTemplates.MENU[ActionStrings.MENU_RIGHT],
                     new ReusableSingleButtonBindingConfig(ControllerFamily.Gamepad, ControlStrings.GAMEPAD_DPAD_RIGHT)
                 )
             },
