@@ -16,9 +16,17 @@ using Debug = UnityEngine.Debug;
 // the command to start the Editor with instead.
 public static partial class VlcLibraryLoader
 {
-    private const string DROP_IN_HINT =
-        "put a libVLC 4 nightly .snap (artifacts.videolan.org/vlc/nightly-snap), a folder extracted from " +
-        "one, or a symlink to either, into the first folder listed.";
+    private static string NightlyUrl => "https://artifacts.videolan.org/vlc/nightly-snap/";
+
+    private static string InstallInstructions(string dropIn) =>
+        $"download a recent build's vlc_4.0.0-dev-*_amd64.snap from {NightlyUrl} and put it (or a folder " +
+        $"extracted from it, or a symlink to either) into {dropIn}/ (create the folder if needed). " +
+        "Extracting it needs unsquashfs (the squashfs-tools package)." +
+#if UNITY_EDITOR
+        " The Editor then logs the command to restart it with so it can load the snap.";
+#else
+        "";
+#endif
 
     // Set across the relaunch: the original LD_LIBRARY_PATH ("" if unset), which also stops a second one.
     private const string RELAUNCH_ENV = "YARG_VLC_RELAUNCH";

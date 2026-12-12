@@ -9,9 +9,14 @@ using System.Text;
 // macOS: a VLC 4 app bundle (the nightly .dmg's VLC.app) or a libVLC SDK, preloaded with dlopen.
 public static partial class VlcLibraryLoader
 {
-    private const string DROP_IN_HINT =
-        "copy VLC.app from a libVLC 4 nightly .dmg (artifacts.videolan.org/vlc/nightly-macos-*), or a " +
-        "symlink or Finder alias to one, into the first folder listed.";
+    private static string NightlyUrl =>
+        "https://artifacts.videolan.org/vlc/nightly-macos-" +
+        (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x86_64") + "/";
+
+    private static string InstallInstructions(string dropIn) =>
+        $"download a recent build's .dmg from {NightlyUrl} and copy its VLC.app (or a symlink or Finder " +
+        $"alias to one) into {dropIn}/ (create the folder if needed). A libVLC 4 SDK folder works there " +
+        "too, as does the nightly VLC.app installed in /Applications.";
 
     private static string ArchiveExtension => null;
 

@@ -24,7 +24,7 @@ using Debug = UnityEngine.Debug;
 /// <see cref="PluginDirCandidates"/>, <see cref="IsLibVlc4Dir"/>, <see cref="ArchiveExtension"/>,
 /// <see cref="ExtractArchive"/>, <see cref="RemoveTree"/>, <see cref="ResolveEntry"/>,
 /// <see cref="AlreadyActive"/>, <see cref="Activate"/>, <see cref="ExtraLibVlcArgs"/> and
-/// <see cref="DROP_IN_HINT"/>. Activation is what differs: macOS and Windows preload the libraries by
+/// <see cref="NightlyUrl"/> and <see cref="InstallInstructions"/>. Activation is what differs: macOS and Windows preload the libraries by
 /// absolute path; Linux re-executes the player with them on the library search path.
 /// </para>
 /// </summary>
@@ -37,6 +37,10 @@ public static partial class VlcLibraryLoader
     private const string LOADED_DIR_ENV = "YARG_VLC_LOADED_DIR";
 
     private static string DropInRoot => Path.Combine(PathHelper.PersistentDataPath, "vlc");
+
+    // Why Load didn't set up libVLC, and whether installing one is the fix (rather than the reason's own).
+    private static string _failure;
+    private static bool _failureNeedsInstall;
 
     // AfterAssembliesLoaded runs before BeforeSceneLoad, where vlc-unity's OnLoad first calls the plugin.
     // A [DllImport] whose library fails to load keeps failing for the rest of the process, so libvlc
@@ -66,8 +70,8 @@ public static partial class VlcLibraryLoader
                 libDir = FindLibDir(problems, out var searched);
                 if (libDir == null)
                 {
-                    Fail($"no libVLC 4 found. Searched {string.Join(", ", searched)}. To use VLC, {DROP_IN_HINT}" +
-                        string.Concat(problems.Select(p => "\n  - " + p)));
+                    Fail($"no libVLC 4 found. Searched {string.Join(", ", searched)}." +
+                        string.Concat(problems.Select(p => "\n  - " + p)), needsInstall: true);
                     return;
                 }
 
@@ -260,9 +264,36 @@ public static partial class VlcLibraryLoader
         return cache;
     }
 
+    /// <summary>
+    /// Why VLC isn't playing videos, and what to do about it on this OS: where to put a libVLC 4 and
+    /// where to download one. For when Unity's own player then can't play a video either.
+    /// </summary>
+    public static string MissingVlcHint()
+    {
+        string loaded = Environment.GetEnvironmentVariable(LOADED_DIR_ENV);
+        if (VLCMediaPlayer.LibVLC != null && loaded != null)
+        {
+            return $"VLC (libVLC from {loaded}) couldn't open it either; see the 'VLC failed to open the video' " +
+                "line above. If that names a missing function, this libVLC is from another API era than " +
+                $"YARG: get a build from closer to this YARG build's date from {NightlyUrl}";
+        }
+        if (_failure == null)
+        {
+            return $"VLC isn't loaded. To play it, {InstallInstructions(DropInRoot)} Then restart YARG.";
+        }
+        return _failureNeedsInstall
+            ? $"VLC isn't loaded: {_failure}\nTo play it, {InstallInstructions(DropInRoot)} Then restart YARG."
+            : $"VLC isn't loaded: {_failure}";
+    }
+
     private static void Log(string message) => Debug.Log(LOG_PREFIX + message);
 
-    private static void Fail(string reason) =>
-        Debug.LogWarning($"{LOG_PREFIX}Using Unity's video player: {reason}");
+    private static void Fail(string reason, bool needsInstall = false)
+    {
+        _failure = reason;
+        _failureNeedsInstall = needsInstall;
+        Debug.LogWarning($"{LOG_PREFIX}Using Unity's video player: {reason}" +
+            (needsInstall ? $"\nTo use VLC, {InstallInstructions(DropInRoot)}" : ""));
+    }
 }
 #endif
