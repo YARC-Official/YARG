@@ -1555,7 +1555,8 @@
                 "SetBPosition": "Set B Position",
                 "ClearAB": "Clear A/B",
                 "SelectNewSections": "Select New Sections",
-                "Quickplay": "Quickplay"
+                "Quickplay": "Quickplay",
+                "RestoreLast": "Restore Last Session"
             },
             "Quickplay": {
                 "SaveReplay": "Save Replay"
@@ -2505,6 +2506,10 @@
             "PracticeRestartDelay": {
                 "Name": "Practice Restart Delay",
                 "Description": "The amount of time (in seconds) to delay the beginning of a section in Practice Mode."
+            },
+             "UseMeasureSnapping": {
+                "Name": "Use Measure Snapping",
+                "Description": "Snap A/B sections to nearest measure in Practice Mode."
             },
             "PreviewVolume": {
                 "Name": "Preview Volume",
