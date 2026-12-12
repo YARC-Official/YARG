@@ -98,6 +98,7 @@ namespace YARG.Helpers.Extensions
                 {
                     (ProfileSettingStrings.RANGE_DISABLE, "5-LANE RANGE SHIFT MARKERS"),
                     (ProfileSettingStrings.OPEN_LANE_DISPLAY_TYPE, "DEDICATED OPEN NOTE LANE"),
+                    (ProfileSettingStrings.PRO_KEYS_CHORD_NAMES, null),
                 },
                 GameMode.Vocals or GameMode.PartyVocals => new()
                 {

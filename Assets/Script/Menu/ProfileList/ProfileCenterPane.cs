@@ -68,6 +68,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _useCymbalModelsToggle;
         [SerializeField]
+        private Toggle _proKeysChordNamesToggle;
+        [SerializeField]
         private TMP_Dropdown _starPowerActivationTypeDropdown;
         [SerializeField]
         private TMP_Dropdown _engineDropdown;
@@ -539,6 +541,11 @@ namespace YARG.Menu.ProfileList
         public void ChangeUseCymbalModels()
         {
             Profile.UseCymbalModels = _useCymbalModelsToggle.isOn;
+        }
+
+        public void ChangeProKeysChordNames()
+        {
+            Profile.ProKeysChordNames = _proKeysChordNamesToggle.isOn;
         }
 
         public void ChangeEngine()
