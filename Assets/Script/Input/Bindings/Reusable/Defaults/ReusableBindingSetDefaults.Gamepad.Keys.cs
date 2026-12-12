@@ -48,7 +48,7 @@ namespace YARG.Input.Bindings
             {
                 ActionStrings.KEYS_FIVE_LANE_OPEN,
                 new ReusableButtonBinding(
-                    ReusableBindingSetTemplates.KEYS[ActionStrings.KEYS_FIVE_LANE_GREEN],
+                    ReusableBindingSetTemplates.KEYS[ActionStrings.KEYS_FIVE_LANE_OPEN],
                     new List<ReusableSingleButtonBindingConfig>() {
                         new(ControllerFamily.Gamepad, ControlStrings.GAMEPAD_DPAD_UP),
                         new(ControllerFamily.Gamepad, ControlStrings.GAMEPAD_DPAD_DOWN),
