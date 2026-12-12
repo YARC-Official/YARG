@@ -270,6 +270,11 @@ macOS and Windows load the libraries without a restart.
   a library failed to load: macOS quarantine (with the `xattr` command to
   clear it), App Translocation, a wrong CPU architecture, a missing DLL, or a
   glibc that's too old.
+- `[YargVideoPlayer] Unity's video player can't play '…'`: logged once per
+  session, for the first video that neither VLC nor Unity's player can play.
+  It says why VLC isn't playing it and, for this OS, which nightly to download
+  (`nightly-macos-arm64`/`-x86_64`, `nightly-win64`, `nightly-snap`), what to
+  put where in this build's drop-in folder.
 - `VLC failed to open the video, falling back to Unity VideoPlayer`: the
   nightly's API doesn't match this YARG build's `LibVLCSharp.dll` (see below).
   Try a nightly from closer to the build's `vlc/BUILT_WITH` date.

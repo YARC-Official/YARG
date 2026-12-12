@@ -1049,5 +1049,22 @@ public class YargVideoPlayer : MonoBehaviour
     private void OnUnityVideoError(VideoPlayer vp, string message)
     {
         YargLogger.LogError(message);
+#if VLC_SUPPORTED
+        // Once per session: every later video that fails would repeat the same advice.
+        if (!_vlcHintLogged)
+        {
+            _vlcHintLogged = true;
+            YargLogger.LogWarning(
+                $"[YargVideoPlayer] Unity's video player can't play '{_url}'. {VlcLibraryLoader.MissingVlcHint()}");
+        }
+#endif
     }
+
+#if VLC_SUPPORTED
+    private static bool _vlcHintLogged;
+
+    // Statics survive Editor Play sessions when domain reload is disabled.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetVlcHint() => _vlcHintLogged = false;
+#endif
 }
