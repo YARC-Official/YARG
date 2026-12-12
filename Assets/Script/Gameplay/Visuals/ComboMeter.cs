@@ -64,6 +64,7 @@ namespace YARG.Gameplay.Visuals
             _judgeWing.enabled = false;
             _accuracy.enabled = false;
             _accuracy.text = string.Empty;
+            _neckPlayerName.SetText("");
             _textCache = MultiplierTextHelper.CreateMultiplierTextCache(maxMultiplier, _multiplierText, isMultiplayer);
 
             Color color;
