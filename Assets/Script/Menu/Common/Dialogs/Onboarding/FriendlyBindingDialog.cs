@@ -181,20 +181,20 @@ namespace YARG.Menu.Dialogs
                     // For now we just take the first thing actuated
                     // TODO: Make that more robust; the Record interface allows for selecting from multiple options
 
-                    var path = BindingSetHelper.TrimControllerName(possibleControls[0], Controller);
+                    var control = possibleControls[0];
 
                     switch (action.Type)
                     {
                         case BindingType.Button or BindingType.Impulse:
                             var buttonBinding = _bindingSet.Bindings[action.Key] as ReusableButtonBinding;
                             buttonBinding.ClearBindings();
-                            var buttonConfig = new ReusableSingleButtonBindingConfig(_controllerFamily, path);
+                            var buttonConfig = CreateButtonConfig(control);
                             buttonBinding.AddBinding(new ReusableSingleButtonBinding(buttonConfig));
                             break;
                         case BindingType.Axis:
                             var axisBinding = _bindingSet.Bindings[action.Key] as ReusableAxisBinding;
                             axisBinding.ClearBindings();
-                            var axisConfig = new ReusableSingleAxisBindingConfig(_controllerFamily, path);
+                            var axisConfig = CreateAxisConfig(control);
                             axisBinding.AddBinding(new ReusableSingleAxisBinding(axisConfig));
                             break;
                         case BindingType.Integer:
@@ -218,6 +218,40 @@ namespace YARG.Menu.Dialogs
 
             _state = State.Done;
             return true;
+        }
+
+        private ReusableSingleButtonBindingConfig CreateButtonConfig(InputControl control)
+        {
+            var path = BindingSetHelper.TrimControllerName(control, Controller);
+
+            if (_controllerFamily is not ControllerFamily.Other)
+            {
+                return new ReusableSingleButtonBindingConfig(_controllerFamily, path);
+            }
+
+            return new ReusableSingleButtonBindingConfig
+            {
+                ControlPath = path,
+                DisplayName = control.displayName,
+                SourceLayout = Controller.layout
+            };
+        }
+
+        private ReusableSingleAxisBindingConfig CreateAxisConfig(InputControl control)
+        {
+            var path = BindingSetHelper.TrimControllerName(control, Controller);
+
+            if (_controllerFamily is not ControllerFamily.Other)
+            {
+                return new ReusableSingleAxisBindingConfig(_controllerFamily, path);
+            }
+
+            return new ReusableSingleAxisBindingConfig
+            {
+                ControlPath = path,
+                DisplayName = control.displayName,
+                SourceLayout = Controller.layout
+            };
         }
 
         protected virtual bool IsKeyValid(GameMode mode, string key)

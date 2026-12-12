@@ -6,7 +6,8 @@ using UnityEngine.UI;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// An empty band seat that shows the join prompt and joins a player into its seat when clicked.
+    /// An empty band seat that shows the join prompt, or a small add tab for the spare seat, and joins a player into
+    /// its seat when clicked.
     /// </summary>
     internal sealed class JoinSlot : MonoBehaviour
     {
@@ -14,6 +15,8 @@ namespace YARG.Menu.Overshell
         private RectTransform _card;
         [SerializeField]
         private TextMeshProUGUI _label;
+        [SerializeField]
+        private TextMeshProUGUI _addTabLabel;
         [SerializeField]
         private Button _button;
 
@@ -28,6 +31,17 @@ namespace YARG.Menu.Overshell
             _button.onClick.AddListener(() => Clicked?.Invoke(Seat));
         }
 
-        public void SetPrompt(string text) => _label.text = text;
+        public void ShowPrompt(string text)
+        {
+            _label.text = text;
+            _label.gameObject.SetActive(true);
+            _addTabLabel.gameObject.SetActive(false);
+        }
+
+        public void ShowAddTab()
+        {
+            _label.gameObject.SetActive(false);
+            _addTabLabel.gameObject.SetActive(true);
+        }
     }
 }

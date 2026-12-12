@@ -52,6 +52,7 @@ namespace YARG.Menu.ProfileList
             ProfileSettingStrings.MICROPHONES,
             ProfileSettingStrings.INPUT_CALIBRATION,
             ProfileSettingStrings.MENU_CONTROL,
+            ProfileSettingStrings.OVERSHELL_CONTROL,
         };
 
         /// <summary>
@@ -77,8 +78,16 @@ namespace YARG.Menu.ProfileList
         /// </summary>
         public static void ApplyGameModeDefaults(YargProfile profile, GameMode mode)
         {
-            profile.GameMode = mode;
-            profile.CurrentInstrument = mode.PossibleInstruments()[0];
+            if (mode == GameMode.Vocals)
+            {
+                VocalProfileMigration.SelectVocals(profile);
+            }
+            else
+            {
+                profile.GameMode = mode;
+                profile.CurrentInstrument = mode.PossibleInstruments()[0];
+            }
+
             if (!IsEngineAllowed(mode, profile.EnginePreset))
             {
                 profile.EnginePreset = EnginePreset.Default.Id;

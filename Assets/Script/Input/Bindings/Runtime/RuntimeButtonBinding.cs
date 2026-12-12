@@ -10,7 +10,7 @@ namespace YARG.Input.Bindings
     {
         public bool State { get; protected set; }
 
-        protected DebounceTimer<bool> _debounceTimer;
+        private readonly DebounceTimer<bool> _debounceTimer;
 
         public long DebounceThreshold
         {
@@ -53,83 +53,63 @@ namespace YARG.Input.Bindings
 
         protected override void OnStateChanged(RuntimeSingleButtonBinding singleBinding, double time)
         {
-            var state = singleBinding.IsPressed;
-            foreach (var other in _bindings)
-            {
-                if (other == singleBinding)
-                {
-                    continue;
-                }
-
-                other.UpdateDebounce(time);
-                OnBindingDebounceUpdated(other, time);
-                state |= other.IsPressed;
-            }
-
-            // Ignore presses/releases within the debounce threshold
-            _debounceTimer.UpdateValue(state);
-
-            // Ignore if state is unchanged
-            if (state == State)
-            {
-                return;
-            }
-
-            if (!_debounceTimer.HasElapsed(time))
-            {
-                return;
-            }
-
-            State = _debounceTimer.Stop();
-            FireStateInputEvent(time, State);
-
-            // Only start collective debounce on button press
-            if (State && !_debounceTimer.IsRunning)
-                _debounceTimer.Start(time);
+            bool collectiveState = UpdateBindings(time, singleBinding);
+            UpdateCollectiveState(time, collectiveState);
         }
 
         public override void UpdateForFrame(double updateTime)
         {
-            UpdateDebounce(updateTime);
+            bool previousState = State;
+            bool collectiveState = UpdateBindings(updateTime);
+            UpdateCollectiveState(updateTime, collectiveState);
+            if (State != previousState)
+            {
+                FireStateChanged();
+            }
+        }
+
+        protected bool UpdateBindings(double time, RuntimeSingleButtonBinding alreadyUpdated = null)
+        {
+            bool collectiveState = false;
+            foreach (var binding in _bindings)
+            {
+                if (binding != alreadyUpdated)
+                {
+                    binding.UpdateDebounce(time);
+                }
+
+                collectiveState |= binding.IsPressed;
+            }
+
+            return collectiveState;
+        }
+
+        protected bool UpdateCollectiveState(double time, bool collectiveState)
+        {
+            _debounceTimer.UpdateValue(collectiveState);
+            if (!_debounceTimer.HasElapsed(time))
+            {
+                return false;
+            }
+
+            bool nextState = _debounceTimer.Stop();
+            if (nextState != State)
+            {
+                State = nextState;
+                FireStateInputEvent(time, State);
+
+                if (State)
+                {
+                    _debounceTimer.Start(time);
+                }
+            }
+
+            return true;
         }
 
         protected virtual void FireStateInputEvent(double time, bool state)
         {
             FireInputEvent(time, state);
-        }
-
-        /// <summary>
-        /// Called after <paramref name="singleBinding"/> had its debounce window resolved, so
-        /// subclasses can react to states that were deferred past the originating input event.
-        /// </summary>
-        protected virtual void OnBindingDebounceUpdated(RuntimeSingleButtonBinding singleBinding, double time)
-        {
-        }
-
-        private void UpdateDebounce(double updateTime)
-        {
-            // Update individual debounces
-            bool collectiveState = false;
-            foreach (var binding in _bindings)
-            {
-                binding.UpdateDebounce(updateTime);
-                OnBindingDebounceUpdated(binding, updateTime);
-                collectiveState |= binding.IsPressed;
-            }
-
-            // Ignore presses/releases within the debounce threshold
-            _debounceTimer.UpdateValue(collectiveState);
-            if (!_debounceTimer.HasElapsed(updateTime))
-                return;
-
-            bool state = _debounceTimer.Stop();
-            // Ignore if state is unchanged
-            if (state == State)
-                return;
-
-            State = state;
-            FireStateInputEvent(updateTime, state);
-            FireStateChanged();
         }
     }
 
@@ -143,26 +123,50 @@ namespace YARG.Input.Bindings
     {
         public event GameInputProcessed Pressed;
 
+        private readonly DebounceTimer<bool> _pressTimer;
+
         public RuntimeImpulseBinding(InputDevice controller, ReusableButtonBinding reusableBinding)
-            : base(controller, reusableBinding) { }
+            : base(controller, reusableBinding)
+        {
+            _pressTimer = new()
+            {
+                TimeThreshold = reusableBinding.DebounceThreshold
+            };
+        }
 
         protected override void OnStateChanged(RuntimeSingleButtonBinding singleBinding, double time)
         {
-            base.OnStateChanged(singleBinding, time);
-
-            if (singleBinding.JustPressed)
+            bool collectiveState = UpdateBindings(time, singleBinding);
+            if (UpdateCollectiveState(time, collectiveState))
             {
-                FirePressedEvent(singleBinding, time);
+                FirePendingPresses(time);
             }
         }
 
-        protected override void OnBindingDebounceUpdated(RuntimeSingleButtonBinding singleBinding, double time)
+        public override void UpdateForFrame(double updateTime)
         {
-            base.OnBindingDebounceUpdated(singleBinding, time);
-
-            if (singleBinding.JustPressed)
+            bool previousState = State;
+            bool collectiveState = UpdateBindings(updateTime);
+            if (UpdateCollectiveState(updateTime, collectiveState))
             {
-                FirePressedEvent(singleBinding, time);
+                FirePendingPresses(updateTime);
+            }
+
+            if (State != previousState)
+            {
+                FireStateChanged();
+            }
+        }
+
+        private void FirePendingPresses(double time)
+        {
+            foreach (var binding in _bindings)
+            {
+                if (binding.JustPressed && _pressTimer.HasElapsed(time))
+                {
+                    _pressTimer.Start(time);
+                    FirePressedEvent(binding, time);
+                }
             }
         }
 

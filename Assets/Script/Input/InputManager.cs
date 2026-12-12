@@ -7,6 +7,7 @@ using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 using YARG.Core.Input;
+using YARG.Input.Bindings;
 using YARG.Core.Logging;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -34,6 +35,7 @@ namespace YARG.Input
         private static readonly List<Func<InputDevice, bool>> _unclaimedDeviceHandlers = new();
 
         private static double _latestInputTime;
+        private static double _nextMicrophoneRefresh;
 
         /// <summary>
         /// The time to be used for gameplay input updates.
@@ -221,6 +223,14 @@ namespace YARG.Input
                 );
             }
 
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now >= _nextMicrophoneRefresh)
+            {
+                _nextMicrophoneRefresh = now + 1;
+                if (BindingsContainer.RefreshMicrophones() && StatsManager.Instance != null)
+                    StatsManager.Instance.UpdateActivePlayers();
+            }
+
             // Update bindings using the input update time
             _playersToUpdate.Clear();
             _playersToUpdate.AddRange(PlayerContainer.Players);
@@ -292,38 +302,23 @@ namespace YARG.Input
 
             if (!_registeredDevices.Contains(device))
             {
-                // Don't ask me why, but we get events with no controls changed, so we have to check that there
-                // was a change in addition to checking if it was a noisy control that did change
-                bool controlChanged = false;
                 bool buttonPressed = false;
-
                 foreach (var control in eventPtr.EnumerateChangedControls())
                 {
-                    if (control.noisy || control is not ButtonControl button)
-                    {
-                        continue;
-                    }
-                    controlChanged = true;
-
-                    if (button.IsValueConsideredPressed(button.ReadValueFromEvent(eventPtr)))
+                    if (!control.noisy && control is ButtonControl button &&
+                        button.IsValueConsideredPressed(button.ReadValueFromEvent(eventPtr)))
                     {
                         buttonPressed = true;
                         break;
                     }
                 }
 
-                if (controlChanged)
+                bool canJoin = buttonPressed && !IgnoredDevices.IsIgnored(device);
+                if (canJoin)
                 {
-                    bool hasUnclaimedDeviceHandler = _unclaimedDeviceHandlers.Count > 0;
-                    if (!hasUnclaimedDeviceHandler)
-                    {
-                        eventPtr.handled = PlayerContainer.TryConnectProfile(device);
-                    }
-                    else if (buttonPressed)
-                    {
-                        var activeHandler = _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1];
-                        eventPtr.handled = activeHandler(device);
-                    }
+                    eventPtr.handled = _unclaimedDeviceHandlers.Count > 0
+                        ? _unclaimedDeviceHandlers[_unclaimedDeviceHandlers.Count - 1](device)
+                        : PlayerContainer.TryConnectProfile(device);
                 }
             }
 

@@ -60,6 +60,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _canControlMenusToggle;
         [SerializeField]
+        private Toggle _canControlOvershellToggle;
+        [SerializeField]
         private Toggle _rangeDisabledToggle;
         [SerializeField]
         private TMP_Dropdown _openLaneDisplayTypeDropdown;
@@ -79,6 +81,10 @@ namespace YARG.Menu.ProfileList
         private TMP_Dropdown _highwayPresetDropdown;
         [SerializeField]
         private TMP_Dropdown _rockMeterPresetDropdown;
+        [SerializeField]
+        private TMP_Dropdown _borderColorDropdown;
+        [SerializeField]
+        private Sprite _borderColorSwatch;
 
         [Space]
         [SerializeField]
@@ -187,6 +193,15 @@ namespace YARG.Menu.ProfileList
                 _openLaneDisplayTypesByIndex.Add(openLaneDisplayType);
                 _openLaneDisplayTypeDropdown.options.Add(new(openLaneDisplayType.ToLocalizedName()));
             }
+
+            _borderColorDropdown.options.Clear();
+            for (int choice = 0; choice < ProfileBorderColors.ChoiceCount; choice++)
+            {
+                _borderColorDropdown.options.Add(new(
+                    text: ProfileBorderColors.GetLabel(choice),
+                    image: _borderColorSwatch,
+                    color: ProfileBorderColors.GetColor(choice)));
+            }
         }
 
         private void RemoveUnusedDropdownOptions(YargProfile profile)
@@ -227,6 +242,7 @@ namespace YARG.Menu.ProfileList
             _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
             _leftyFlipToggle.isOn = profile.LeftyFlip;
             _canControlMenusToggle.isOn = profile.CanControlMenus;
+            _canControlOvershellToggle.isOn = profile.CanControlOvershell;
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
@@ -250,6 +266,7 @@ namespace YARG.Menu.ProfileList
                 _starPowerActivationTypesByIndex.IndexOf(profile.StarPowerActivationType));
             _rockMeterPresetDropdown.SetValueWithoutNotify(
                 _rockmeterPresetsByIndex.IndexOf(profile.RockMeterPreset));
+            _borderColorDropdown.SetValueWithoutNotify(ProfileBorderColors.GetChoice(profile.Id));
 
 
             // Not all game modes support all engine presets.
@@ -285,7 +302,7 @@ namespace YARG.Menu.ProfileList
             _deleteButton.SetActive(!profile.IsBot && Profile.Avatar != null);
             _editButton.SetActive(!profile.IsBot);
             _controllersList.SetActive(!profile.IsBot);
-            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is GameMode.Vocals);
+            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals));
 
             EnableSettingsForGameMode();
         }
@@ -440,7 +457,14 @@ namespace YARG.Menu.ProfileList
                 entry.Initialize(Profile, _profileView, this, microphone);
             }
 
-            _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count is 0);
+            foreach (var microphone in player.DeviceInfo.UnresolvedMicrophones)
+            {
+                var entry = Instantiate(_microphoneEntryViewPrefab, _microphonesList.transform);
+                entry.Initialize(Profile, _profileView, this, microphone);
+            }
+
+            _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count +
+                player.DeviceInfo.UnresolvedMicrophones.Count is 0);
         }
 
         public void ChangeGameMode()
@@ -500,6 +524,11 @@ namespace YARG.Menu.ProfileList
         public void ChangeCanControlMenus()
         {
             Profile.CanControlMenus = _canControlMenusToggle.isOn;
+        }
+
+        public void ChangeCanControlOvershell()
+        {
+            Profile.CanControlOvershell = _canControlOvershellToggle.isOn;
         }
 
         public void ChangeRangeDisabled()
@@ -585,6 +614,13 @@ namespace YARG.Menu.ProfileList
         public void ChangeColorProfile()
         {
             Profile.ColorProfile = _colorProfilesByIndex[_colorProfileDropdown.value];
+        }
+
+        public void ChangeBorderColor()
+        {
+            ProfileBorderColors.SetChoice(
+                profileId: Profile.Id,
+                choice: _borderColorDropdown.value);
         }
 
         public void ChangeCameraPreset()

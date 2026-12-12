@@ -148,7 +148,7 @@ namespace YARG.Menu.History
                     }
                     else
                     {
-                        EnableInstrumentIcon(i, playerScoreRecords[i - 1].Instrument);
+                        EnableInstrumentIcon(i, playerScoreRecords[i - 1].GetDisplayInstrument());
                     }
                 }
             }
@@ -161,7 +161,7 @@ namespace YARG.Menu.History
 
                 for (int i = 2; i <= 5; i++)
                 {
-                    EnableInstrumentIcon(i, playerScoreRecords[i - 2].Instrument);
+                    EnableInstrumentIcon(i, playerScoreRecords[i - 2].GetDisplayInstrument());
                 }
             }
         }

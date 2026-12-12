@@ -1,3 +1,4 @@
+using YARG.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -89,6 +90,7 @@ namespace YARG.Gameplay
 
         public bool IsSongStarted { get; private set; } = false;
 
+        private bool _censorshipEnabled;
         private SongRunner _songRunner;
         private float _appliedSongSpeed = float.NaN;
 
@@ -358,7 +360,7 @@ namespace YARG.Gameplay
             ApplySongSpeed();
 
             BeatEventHandler.Reset();
-            BackgroundManager.SetTime(_songRunner.GetAudioPlaybackTime(_songRunner.SongTime));
+            BackgroundManager.SetTime(GetVideoPlaybackTime());
             VenueCameraManager?.ResetTime(time);
             VenueCharacterManager?.ResetTime(time);
             if (_lyricBar.gameObject.activeSelf)
@@ -461,12 +463,12 @@ namespace YARG.Gameplay
 
             // Pause the background/venue
             Time.timeScale = 0f;
-            BackgroundManager.SetPaused(true);
             GameStateFetcher.SetPaused(true);
 
             // This uses the raw input update time because it keeps running during the pause
             // allowing us to accurately calculate the length of the pause later
-            if (!Rewinding && !IsReplay && !overridePause)
+            bool recordsPause = !Rewinding && !IsReplay && !overridePause;
+            if (recordsPause)
             {
                 // Save state about the pause
                 _pauseTime = InputManager.InputUpdateTime;
@@ -481,6 +483,13 @@ namespace YARG.Gameplay
                 var rewindTime = Math.Max(SongTime - PAUSE_REWIND_LENGTH, _rewindLimit);
                 _rewindLimit = rewindTime;
             }
+
+            // Where the resume's rewind will put the video. Practice and replays resume without
+            // rewinding.
+            double? videoParkTime = recordsPause && !IsPractice
+                ? GetVideoPlaybackTime(_songRunner.GetVisualTime(_rewindLimit))
+                : null;
+            BackgroundManager.SetPaused(true, videoParkTime);
 
             _autoCalibrateVideoOnPause = SettingsManager.Settings.AutoCalibrateVideo.Value;
 
@@ -644,6 +653,21 @@ namespace YARG.Gameplay
         public double GetAudioPlaybackTime(double songTime)
             => _songRunner.GetAudioPlaybackTime(songTime);
 
+        /// <summary>
+        /// Converts a gameplay visual time to a position in the background video file.
+        /// </summary>
+        /// <remarks>
+        /// VisualTime, not SongTime: the video is watched, so it shares the highway's clock.
+        /// SongTime carries AudioCalibration (and with it device output latency), which would
+        /// offset the video from the rest of the screen and leave VideoCalibration no effect.
+        /// </remarks>
+        public double GetVideoPlaybackTime(double visualTime)
+            => _songRunner.GetAudioPlaybackTime(visualTime);
+
+        /// <inheritdoc cref="GetVideoPlaybackTime(double)"/>
+        public double GetVideoPlaybackTime()
+            => _songRunner.GetAudioPlaybackTime(_songRunner.VisualTime);
+
         private bool EndSong()
         {
             _crowdClapScheduler?.Dispose();
@@ -684,7 +708,7 @@ namespace YARG.Gameplay
             {
                 PlayerScores = _players.Select(player => new PlayerScoreCard
                 {
-                    IsHighScore = player.IsActive && player.Score > player.LastHighScore,
+                    IsHighScore = !player.Player.IsReplay && player.IsActive && player.Score > player.LastHighScore,
                     Player = player.Player,
                     Stats = player.BaseStats,
                     IsReplay = player.Player.IsReplay
@@ -732,11 +756,15 @@ namespace YARG.Gameplay
                     continue;
                 }
 
+                var vocalSession = player.Player.VocalSession;
+                var scoreInstrument = vocalSession?.ScoreInstrument ?? profile.CurrentInstrument;
                 playerEntries.Add(new PlayerScoreRecord
                 {
-                    PlayerId = profile.Id,
+                    PlayerId = player.Player.IsReplay ? Guid.Empty : profile.Id,
 
-                    Instrument = profile.CurrentInstrument,
+                    Instrument = scoreInstrument,
+                    VocalChartSource = scoreInstrument == Instrument.PartyVocals ? vocalSession?.SourceInstrument : null,
+                    VocalChartSelection = scoreInstrument == Instrument.PartyVocals ? vocalSession?.EffectiveSelection : null,
                     Difficulty = profile.CurrentDifficulty,
 
                     EnginePresetId = profile.EnginePreset,
@@ -755,7 +783,7 @@ namespace YARG.Gameplay
                 realPlayerEngineContainers.Add(player.EngineContainer);
             }
 
-            var validScoreCount = ActivePlayers.Count(player => ScoreContainer.IsSoloScoreValid(SongSpeed, player.Player));
+            var validScoreCount = playerEntries.Count(entry => !entry.IsReplay);
             if (validScoreCount == 0)
             {
                 return;
@@ -913,7 +941,7 @@ namespace YARG.Gameplay
             var stars = StarAmountHelper.GetStarsFromInt(Mathf.FloorToInt(bandStars));
             ReplayData = new ReplayData(colorProfiles, cameraPresets, rockMeterPresets, noFail, frames.ToArray(), _frameTimes.ToArray());
 
-            (bool success, var replayInfo) = ReplayIO.TrySerialize(directory, Song, SongSpeed, length, bandScore, stars, PauseInfo.ToArray(), SettingsManager.Settings.CensorMatureContent.Value, replayStats.ToArray(), ReplayData);
+            (bool success, var replayInfo) = ReplayIO.TrySerialize(directory, Song, SongSpeed, length, bandScore, stars, PauseInfo.ToArray(), _censorshipEnabled, replayStats.ToArray(), ReplayData);
             if (!success)
             {
                 return null;
@@ -1103,6 +1131,12 @@ namespace YARG.Gameplay
             {
                 targetTime = PauseInfo[^1].PauseTime;
             }
+
+            // The awaited call below keeps the song paused through the visual tween, then resumes it
+            // at the rewound position and plays forward before returning. Re-align the video at the
+            // moment the song resumes, not when this returns: the parked frame is the rewound
+            // position, and by the time this returns the song is a second past it.
+            BackgroundManager.ResyncVideoWhenSongResumes();
 
             var canceled = await _songRunner.RewindAndResume(seconds, targetTime);
 

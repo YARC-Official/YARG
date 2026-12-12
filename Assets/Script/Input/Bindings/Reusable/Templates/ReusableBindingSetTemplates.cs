@@ -52,7 +52,7 @@ namespace YARG.Input.Bindings
                 GameMode.FiveLaneDrums =>   FIVE_LANE_DRUMKIT,
                 GameMode.ProKeys =>         KEYS,
                 GameMode.EliteDrums =>      ELITE_DRUMS,
-                GameMode.Vocals =>          VOCALS,
+                GameMode.Vocals or GameMode.PartyVocals => VOCALS,
                 _ =>                        new()
             };
         }
@@ -115,7 +115,7 @@ namespace YARG.Input.Bindings
 
             // Vocals bindings are rendered as "Vocals with [family]" instead of "Vocals on [family]", to
             // mitigate people thinking they can bind something to microphone pitch
-            if (mode is GameMode.Vocals)
+            if (mode is GameMode.Vocals or GameMode.PartyVocals)
             {
                 var vocalsWithController = Localize.KeyFormat("Bindings.VocalsWithController", modeText, familyText);
                 var fullVocals = Localize.KeyFormat("Bindings.Custom", vocalsWithController);

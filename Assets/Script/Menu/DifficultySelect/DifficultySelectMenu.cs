@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Core.Input;
@@ -43,8 +44,7 @@ namespace YARG.Menu.DifficultySelect
             Adjustments,
             Modifiers,
             OpenLane,
-            Accessibility,
-            Harmony
+            Accessibility
         }
 
         // Done buttons: the ready/sit-out treatment in blue — blue text on the
@@ -112,7 +112,6 @@ namespace YARG.Menu.DifficultySelect
         [NonSerialized]
         private Modifier _excusableModifiers;
 
-        private int _maxHarmonyIndex = 3;
 
         private readonly List<ModifierItem> _modifierItems = new();
         private readonly List<Modifier> _itemModifiers = new();
@@ -301,9 +300,6 @@ namespace YARG.Menu.DifficultySelect
                 case State.Accessibility:
                     CreateAccessibilityMenu();
                     break;
-                case State.Harmony:
-                    CreateHarmonyMenu();
-                    break;
             }
 
             _lastMenuState = _menuState;
@@ -334,7 +330,29 @@ namespace YARG.Menu.DifficultySelect
         {
             var player = CurrentPlayer;
 
-            if (player.IsMissingMicrophone)
+            bool vocalist = IsVocalMode(player);
+            var leader = vocalist ? GetVocalChartLeader() : null;
+            var requested = vocalist ? VocalChartSelector.ForPreference(leader.Profile.PartyVocalsChartPreference) : default;
+            bool vocalChartAvailable = !vocalist || CanPlayVocalChart(_songList, requested);
+            bool tooManyMics = vocalist && ExceedsVocalMicLimit(player);
+            if (tooManyMics)
+            {
+                ShowWarning(LocalizeHeader("PartyMicLimit"));
+            }
+            else if (!vocalChartAvailable && _possibleInstruments.Count > 0)
+            {
+                ShowWarning(LocalizeHeader("ChartUnavailable"));
+            }
+            else if (!player.IsReplay && !player.Profile.IsBot &&
+                player.Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals) &&
+                player.DeviceInfo.UnresolvedMicrophones.Count > 0)
+            {
+                int available = player.DeviceInfo.Microphones.Count;
+                var missing = player.DeviceInfo.UnresolvedMicrophones;
+                ShowWarning(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
+                    available, available + missing.Count, string.Join(", ", missing.Select(mic => mic.Name))));
+            }
+            else if (player.IsMissingMicrophone)
             {
                 ShowWarning(Localize.Key("Menu.DifficultySelect.WarningVocalistNoMicrophone"));
             }
@@ -351,25 +369,46 @@ namespace YARG.Menu.DifficultySelect
             if (_possibleInstruments.Count > 0)
             {
                 // Ready button
-                CreateItem(LocalizeHeader("Ready"), _lastMenuState == State.Main, _difficultyGreenPrefab, () =>
+                CreateItem(null, LocalizeHeader("Ready"), _lastMenuState == State.Main, _difficultyGreenPrefab, () =>
                 {
+                    if (tooManyMics || !vocalChartAvailable)
+                        return;
                     // If the player just selected vocal modifiers, don't show them again
-                    if (player.Profile.GameMode == GameMode.Vocals &&
+                    if (player.Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals) &&
                         _vocalModifierSelectIndex == -1)
                     {
                         _vocalModifierSelectIndex = _playerIndex;
                     }
 
                     ChangePlayer(1);
-                });
+                }, interactable: !tooManyMics && vocalChartAvailable);
+
+                var song = GlobalVariables.State.CurrentSong;
+                var currentInstrument = player.Profile.CurrentInstrument;
+                IReadOnlyList<Instrument> displayInstruments = _possibleInstruments;
+                var instrumentName = GetInstrumentDisplayName(currentInstrument, player.Profile.GameMode);
+                bool canChooseInstrument = true;
+                if (vocalist)
+                {
+                    bool resolved = VocalChartSelector.TryResolve(song, requested, out var effective);
+                    currentInstrument = (resolved ? effective : requested).ToSourceInstrument();
+                    displayInstruments = new[] { Instrument.Harmony, Instrument.Vocals }
+                        .Where(song.HasInstrument).ToArray();
+                    instrumentName = (resolved ? effective : requested).ToLocalizedName();
+                    if (resolved && effective != requested)
+                        instrumentName += " " + LocalizeHeader("ChartFallback");
+                    canChooseInstrument = leader == player;
+                    if (!canChooseInstrument)
+                        instrumentName += " " + string.Format(LocalizeHeader("ChartFollowing"), leader.Profile.Name);
+                }
 
                 var instrumentItem = CreateItem(LocalizeHeader("Instrument"),
-                    GetInstrumentDisplayName(player.Profile.CurrentInstrument, player.Profile.GameMode),
+                    instrumentName,
                     _lastMenuState == State.Instrument, _ringsItemPrefab, () =>
                 {
                     _menuState = State.Instrument;
                     UpdateForPlayer();
-                });
+                }, interactable: canChooseInstrument);
 
                 // Show every available instrument's tier wheel on its own row
                 // within the item (localized instrument names can be long, so a
@@ -377,10 +416,10 @@ namespace YARG.Menu.DifficultySelect
                 // instrument gets a backdrop circle behind its ring; the rest
                 // are dimmed, deeper while another field has focus (the black
                 // unfocused row hides the circle and shrinks the dim contrast).
-                if (_difficultyRing != null && _possibleInstruments.Count > 0)
+                if (_difficultyRing != null && displayInstruments.Count > 0)
                 {
                     instrumentItem.GetComponent<DifficultyItemRings>().ShowInstrumentTiers(_difficultyRing,
-                        _possibleInstruments, player.Profile.CurrentInstrument, GlobalVariables.State.CurrentSong);
+                        displayInstruments, currentInstrument, song);
                 }
 
                 CreateItem(LocalizeHeader("Difficulty"),
@@ -391,20 +430,8 @@ namespace YARG.Menu.DifficultySelect
                     UpdateForPlayer();
                 });
 
-                // Harmony players must pick their harmony index
-                if (player.Profile.CurrentInstrument == Instrument.Harmony)
-                {
-                    CreateItem(LocalizeHeader("Harmony"),
-                        (player.Profile.HarmonyIndex + 1).ToString(),
-                        _lastMenuState == State.Harmony, () =>
-                    {
-                        _menuState = State.Harmony;
-                        UpdateForPlayer();
-                    });
-                }
-
                 // Only allow vocal modifiers to be selected once (so they don't conflict)
-                if (player.Profile.GameMode != GameMode.Vocals ||
+                if (player.Profile.GameMode is not (GameMode.Vocals or GameMode.PartyVocals) ||
                     _vocalModifierSelectIndex == -1 ||
                     _vocalModifierSelectIndex == _playerIndex)
                 {
@@ -461,6 +488,37 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
+        private static bool IsVocalMode(YargPlayer player) =>
+            player.Profile.GameMode is GameMode.Vocals or GameMode.PartyVocals;
+
+        private YargPlayer GetVocalChartLeader()
+        {
+            for (int i = 0; i < _playerIndex; i++)
+            {
+                var player = PlayerContainer.Players[i];
+                if (!player.SittingOut && !player.IsReplay && IsVocalMode(player))
+                    return player;
+            }
+            return CurrentPlayer;
+        }
+
+        private void CreateVocalChartMenu()
+        {
+            var song = GlobalVariables.State.CurrentSong;
+            foreach (var preference in new[] { PartyVocalsChartPreference.Solo, PartyVocalsChartPreference.Harmony })
+            {
+                var requested = VocalChartSelector.ForPreference(preference);
+                bool available = CanPlayVocalChart(_songList, requested);
+                string label = GetVocalChartLabel(song, requested, available);
+                CreateItem(null, label, CurrentPlayer.Profile.PartyVocalsChartPreference == preference, () =>
+                {
+                    CurrentPlayer.Profile.PartyVocalsChartPreference = preference;
+                    _menuState = State.Main;
+                    UpdateForPlayer();
+                }, interactable: available);
+            }
+        }
+
         private void ShowWarning(string message)
         {
             if (string.IsNullOrEmpty(message))
@@ -477,6 +535,12 @@ namespace YARG.Menu.DifficultySelect
 
         private void CreateInstrumentMenu()
         {
+            if (IsVocalMode(CurrentPlayer))
+            {
+                CreateVocalChartMenu();
+                return;
+            }
+
             var song = GlobalVariables.State.CurrentSong;
 
             foreach (var instrument in _possibleInstruments)
@@ -486,7 +550,7 @@ namespace YARG.Menu.DifficultySelect
 
                 CreateItem(label, selected, () =>
                 {
-                    PickInstrument(CurrentPlayer.Profile, instrument, _possibleInstruments, _maxHarmonyIndex);
+                    PickInstrument(CurrentPlayer.Profile, instrument, _possibleInstruments);
                     FiltersMenu.ResetIntensityFiltersForProfile(CurrentPlayer.Profile);
                     UpdatePossibleDifficulties();
                     UpdatePossibleModifiers();
@@ -691,22 +755,6 @@ namespace YARG.Menu.DifficultySelect
             _itemModifiers.Add(modifier);
         }
 
-        private void CreateHarmonyMenu()
-        {
-            for (int i = 0; i < _maxHarmonyIndex; i++)
-            {
-                int capture = i;
-                bool selected = CurrentPlayer.Profile.HarmonyIndex == i;
-                CreateItem((i + 1).ToString(), selected, () =>
-                {
-                    CurrentPlayer.Profile.HarmonyIndex = (byte) capture;
-
-                    _menuState = State.Main;
-                    UpdateForPlayer();
-                });
-            }
-        }
-
         private void UpdateModifierMenu()
         {
             var profile = CurrentPlayer.Profile;
@@ -790,14 +838,16 @@ namespace YARG.Menu.DifficultySelect
             // TODO: We should also let Ekit users choose an option that switches them between
             // each song's native drum format
             _possibleInstruments.Clear();
-            var allowedInstruments = profile.GameMode.PossibleInstrumentsForSong(GlobalVariables.State.CurrentSong);
+            var allowedInstruments = IsVocalMode(CurrentPlayer)
+                ? new[] { Instrument.PartyVocals }
+                : profile.GameMode.PossibleInstrumentsForSong(song);
 
             foreach (var instrument in allowedInstruments)
             {
                 bool invalidInstrument = false;
                 foreach (var showSong in _songList)
                 {
-                    if (!HasPlayableInstrument(showSong, instrument))
+                    if (!SongHasInstrument(showSong, instrument))
                     {
                         invalidInstrument = true;
                         break;
@@ -821,18 +871,6 @@ namespace YARG.Menu.DifficultySelect
             {
                 profile.CurrentInstrument = _possibleInstruments[0];
             }
-
-            // Get the possible harmonies for this show
-            _maxHarmonyIndex = GetMaxHarmonyPartCount(song, _songList);
-
-            // Resolve the effective harmony index for this song from the player's last
-            // explicit selection (clamped to the available parts). Uses ResolveHarmonyIndex
-            // so the raw backing field is checked regardless of CurrentInstrument
-            // (HarmonyIndex getter returns 0 when not on Harmony, which would mask an
-            // out-of-range value from a direct comparison), and so a song with fewer
-            // parts doesn't permanently erase the selection — like DifficultyFallback
-            // preserves Expert+ across songs that lack it.
-            profile.ResolveHarmonyIndex(_maxHarmonyIndex);
 
             UpdatePossibleModifiers();
 
@@ -916,10 +954,10 @@ namespace YARG.Menu.DifficultySelect
             return FinishCreateItem(btn, header, body, selected, a, interactable);
         }
 
-        private DifficultyItem CreateItem(string header, string body, bool selected, GameObject itemPrefab, UnityAction a)
+        private DifficultyItem CreateItem(string header, string body, bool selected, GameObject itemPrefab, UnityAction a, bool interactable = true)
         {
             var btn = Instantiate(itemPrefab, _container).GetComponent<DifficultyItem>();
-            return FinishCreateItem(btn, header, body, selected, a);
+            return FinishCreateItem(btn, header, body, selected, a, interactable);
         }
 
         private DifficultyItem FinishCreateItem(DifficultyItem btn, string header, string body,
@@ -971,34 +1009,6 @@ namespace YARG.Menu.DifficultySelect
         private string LocalizeHeader(string key)
         {
             return Localize.Key("Menu.DifficultySelect", key);
-        }
-
-        private bool HasPlayableInstrument(SongEntry entry, in Instrument instrument)
-        {
-            // For vocals, all players *must* select the same gamemode (solo/harmony/party)
-            if (IsVocalsInstrument(instrument))
-            {
-                if (!entry.HasInstrument(instrument))
-                {
-                    return false;
-                }
-
-                // Loop through all of the players up to the current one
-                // to see what has already been selected. Skip sitting-out players —
-                // their CurrentInstrument shouldn't lock later players into a vocals mode.
-                for (int i = 0; i < _playerIndex; i++)
-                {
-                    var player = PlayerContainer.Players[i];
-                    if (player.SittingOut) continue;
-                    var playerInstrument = player.Profile.CurrentInstrument;
-                    if (IsVocalsInstrument(playerInstrument))
-                    {
-                        return playerInstrument == instrument;
-                    }
-                }
-            }
-
-            return SongHasInstrument(entry, instrument);
         }
 
         public void SongSpeedEndEdit(string text)

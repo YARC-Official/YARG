@@ -34,6 +34,7 @@
             "ProKeys": "Keys (5-Lane, Pro)",
             "Menu": "Menu Navigation",
             "Vocals": "Vocals",
+            "PartyVocals": "Party Vocals",
             "Short": {
                 "FiveFretGuitar": "5F Guitar",
                 "SixFretGuitar": "6F Guitar",
@@ -43,6 +44,7 @@
                 "ProGuitar": "Pro Guitar",
                 "ProKeys": "Keys",
                 "Vocals": "Vocals",
+                "PartyVocals": "Party Vocals",
 				"Menu": "menu navigation"
             }
         },
@@ -68,7 +70,7 @@
             "ProKeys": "Pro Keys",
             "Vocals": "Vocals",
             "Harmony": "Harmony",
-            "PartyVocals": "Free Harmonies",
+            "PartyVocals": "Party Vocals",
             "Dj": "DJ",
             "Band": "Band"
         },
@@ -300,6 +302,8 @@
             "ResumeAfterFailInvalidate": "Score saving disabled: Resuming after failure invalidated score.",
             "TooManyPauses": "Score saving disabled: Too many pauses.",
             "ProfileLoadWarning": "{0} profile(s) could not be loaded by this version of YARG. They are kept and will be retried after an update, or can be removed from the profile list.",
+            "SettingsReset": "Some settings couldn't be read and were reset. Old file backed up.",
+            "SettingsNotSaved": "Settings couldn't be read or backed up, so changes won't be saved.",
             "UnsupportedDevice": "Automatic profile creation is not supported for {0}!"
         },
         "Dialog": {
@@ -362,6 +366,13 @@
             }
         },
         "DifficultySelect": {
+            "WarningMissingBoundMicrophones": "{0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup.",
+            "ChartFallback": "(fallback)",
+            "ChartFollowing": "(following {0})",
+            "PartyMicLimit": "Vocals supports up to seven microphones per profile.",
+            "ChartHarmonies": "Harmonies",
+            "ChartSolo": "Solo",
+            "ChartUnavailable": "Selected vocal chart unavailable",
             "Instrument": "Instrument",
             "Difficulty": "Difficulty",
             "Harmony": "Harmony",
@@ -384,11 +395,26 @@
                 "JoinPrompt": "Press to Join",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
+                "BotsAvailable": "{0} available",
+                "Highway": "Highway",
+                "NoteSpeedSummary": "{0} speed",
+                "HighwaySummary": "{0}, {1}",
+                "IgnoreDevice": "Ignore This Device",
+                "DeviceIgnored": "Device ignored. You can see and restore ignored devices in Settings",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
+                "Microphones": "Microphones",
+                "MicrophoneCount": "{0} connected",
+                "NoMicrophones": "No microphones",
+                "MissingMicrophone": "Missing",
+                "TapMicrophone": "Tap the top of your mic to add it",
+                "OtherPlayerAddingMicrophones": "Another player is adding mics",
+                "ConfirmRemoveMicrophone": "Remove {0}?",
+                "NoMicrophonesConnected": "No microphones connected",
                 "NoController": "No controller assigned",
                 "NoBindingsForMode": "No bindings for {0}",
                 "NoModeParts": "No {0} parts",
+                "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
                 "SitOut": "Skip This Song",
@@ -432,7 +458,8 @@
                 "17-5": "Nightly b3913-b3954",
                 "18-5": "Nightly b3957-b4132",
                 "19-6": "Nightly b4135-b4396",
-                "19-7": "Nightly b4409-Current",
+                "19-7": "Nightly b4409-b4429",
+                "21-9": "Nightly b4435-Current",
                 "Unknown": "Unknown version",
                 "Current": "Current version"
             },
@@ -503,26 +530,10 @@
                 "NoPart": "No Part",
                 "Percentage": {
                     "FullCombo": "Full Combo",
-                    "100": "100%",
-                    "90": "90 - 99%",
-                    "80": "80 - 89%",
-                    "70": "70 - 79%",
-                    "60": "60 - 69%",
-                    "50": "50 - 59%",
-                    "Below50": "Below 50%"
+                    "100": "100%"
                 },
                 "Score": {
-                    "500000": "500,000+ Points",
-                    "400000": "400,000+ Points",
-                    "300000": "300,000+ Points",
-                    "200000": "200,000+ Points",
-                    "150000": "150,000+ Points",
-                    "100000": "100,000+ Points",
-                    "75000": "75,000+ Points",
-                    "50000": "50,000+ Points",
-                    "30000": "30,000+ Points",
-                    "10000": "10,000+ Points",
-                    "1": "1+ Points"
+                    "Bucket": "{0:N0}+ Points"
                 }
             },
             "Playlists": "PLAYLIST MANAGER",
@@ -758,11 +769,22 @@
             }
         },
         "ProfileList": {
+            "MissingMicrophone": "{0} (not connected)",
             "Name": "Profiles\n& Devices",
             "ActiveProfiles": "Active Profiles",
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",
             "Overview": "Overview",
+            "BorderColors": {
+                "Blue": "Blue",
+                "Orange": "Orange",
+                "Magenta": "Magenta",
+                "Lime": "Lime",
+                "Violet": "Violet",
+                "Yellow": "Yellow",
+                "Red": "Red",
+                "Mint": "Mint"
+            },
             "ImportBindingSet": "Import Binding Set",
             "ExportBindingSet": "Export",
             "Bots": "Bots",
@@ -1002,6 +1024,14 @@
                         "MenuControl": {
                             "Title": "Menu Control",
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
+                        },
+                        "BorderColor": {
+                            "Title": "Color",
+                            "Text": "The color of this profile's card in the overshell."
+                        },
+                        "OvershellControl": {
+                            "Title": "Overshell Control",
+                            "Text": "Allow this profile's controllers to open and use their overshell. When off, the overshell can still be used with a mouse."
                         },
                         "EnginePreset": {
                             "Title": "Engine Preset",
@@ -1578,8 +1608,11 @@
             "PointsResult": "{0:N0}\nPOINTS"
         },
         "Vocals": {
+            "MicrophonesAvailable": "{0} of {1} microphones available",
             "Performance": {
                 "Awesome": "AWESOME!",
+                "DoubleAwesome": "DOUBLE AWESOME!",
+                "TripleAwesome": "TRIPLE AWESOME!",
                 "Awful": "AWFUL",
                 "Good": "GOOD",
                 "Messy": "MESSY",
@@ -1905,6 +1938,7 @@
             "ProKeys": "For Keys Gameplay",
             "ProGuitar": "For Pro Guitar Gameplay",
             "Vocals": "For Vocal Gameplay",
+            "PartyVocals": "For Party Vocal Gameplay",
             "NotRecommended": "Not Recommended"
         },
         "Hardcoded": "Built-In",
@@ -1929,6 +1963,7 @@
             "Debug": "Debug and Developer",
             "FileManagement": "File Management",
             "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices",
             "Experimental": "Experimental"
         },
         "Header": {
@@ -1973,7 +2008,11 @@
             "CareerInformation": "Career Information",
             "CareerSetlist": "Career Setlist",
             "NoTiers": "  (No tiers created. Click '+ Add Tier' above)",
-            "ToastHistory": "Toast History"
+            "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices"
+        },
+        "Text": {
+            "NoIgnoredDevices": "No controllers are ignored. To ignore one, pick \"Ignore This Device\" on its Overshell."
         },
         "Button": {
             "CopyCurrentSongJsonFilePath": "Copy Current Song Json File Path",
@@ -2200,29 +2239,37 @@
                 "PauseName": "Guitar",
                 "Description": "Adjusts the song's guitar track volume. Only does something if the song is multi-track."
             },
-            "HighScoreInfo": {
-                "Name": "High Score Display",
-                "Description": "Changes what high score information is displayed in the Music Library.",
-                "Dropdown": {
-                    "Off": "Off",
-                    "Score": "Score",
-                    "Stars": "Stars"
-                }
+            "ShowHighScorePercent": {
+                "Name": "Show Percent",
+                "Description": "Shows high score accuracy in the Music Library."
+            },
+            "ShowHighScore": {
+                "Name": "Show Score",
+                "Description": "Shows high score points in the Music Library."
+            },
+            "ShowHighScoreStars": {
+                "Name": "Show Stars",
+                "Description": "Shows high score stars in the Music Library."
             },
             "ShowPercentDecimals": {
                 "Name": "Show Percent Decimals",
                 "Description": "Shows one decimal place for accuracy percentages in the Music Library and Score Screen."
             },
-            "HighScoreHistory": {
-                "Name": "High Score History",
-                "Description": "Changes which score or percentage record is used for high score information displayed in the Music Library.",
+            "BestPlayBy": {
+                "Name": "Best Play By",
+                "Description": "Show your play with the highest percentage or the most points.",
                 "Dropdown": {
-                    "HighestPercentageOverall": "Best percentage across all difficulties",
-                    "HighestPercentageDifficulty": "Best percentage on highest-played difficulty",
-                    "HighestPercentageCurrentDifficulty": "Best percentage on current difficulty",
-                    "HighestScoreOverall": "Highest score across all difficulties",
-                    "HighestScoreDifficulty": "Highest score on highest-played difficulty",
-                    "HighestScoreCurrentDifficulty": "Highest score on current difficulty"
+                    "Percentage": "Percentage",
+                    "Score": "Score"
+                }
+            },
+            "BestPlayFrom": {
+                "Name": "Best Play From",
+                "Description": "Show your best play from any difficulty, the hardest one you've played, or your current difficulty.",
+                "Dropdown": {
+                    "AllDifficulties": "Any Difficulty",
+                    "HighestPlayedDifficulty": "Highest Played Difficulty",
+                    "CurrentDifficultyOnly": "Current Difficulty"
                 }
             },
             "SongLengthLabels": {
@@ -2856,7 +2903,7 @@
             },
             "ReconnectProfiles": {
                 "Name": "Reconnect Profiles",
-                "Description": "At startup, reconnect previously connected profiles."
+                "Description": "At startup, reconnect previously connected profiles. Only applies when the Overshell is off."
             },
             "DMXDimmerValues": {
                 "Name": "DMX Master Dimmer Values",
@@ -2933,6 +2980,10 @@
             "CareerContainer": "Career Presets"
         },
         "PresetSetting": {
+            "IgnoredDevice": {
+                "Name": "Ignored Device",
+                "Description": "This controller can't join the Overshell or connect a profile. Untick it to let it join again."
+            },
             "CareerEditor": {
                 "AddTier": "Add Tier",
                 "AddSong": "Add Song",
@@ -3458,16 +3509,16 @@
                     "Name": "Open HOPO Note Star Power"
                 },
                 "LeadVocals": {
-                    "Name": "Lead Vocals"
+                    "Name": "Solo Vocals"
                 },
                 "Harmony1": {
-                    "Name": "HARM1"
+                    "Name": "Harmony 1"
                 },
                 "Harmony2": {
-                    "Name": "HARM2"
+                    "Name": "Harmony 2"
                 },
                 "Harmony3": {
-                    "Name": "HARM3"
+                    "Name": "Harmony 3"
                 }
             },
             "EnginePreset": {

@@ -21,25 +21,21 @@ namespace YARG.Menu.Overshell
         SittingOut,
         Position,
         Settings,
+        Highway,
         InputMode,
         EnginePreset,
         NoteTheme,
         HighwayPreset,
+        Microphones,
     }
 
     internal enum CardPhase
     {
         Joining,
+        NeedsMicrophone,
         PickingInstrument,
         SittingOut,
         Playing,
-    }
-
-    internal enum MissingDevice
-    {
-        None,
-        Microphone,
-        Controller,
     }
 
     internal enum CardReadiness
@@ -62,6 +58,21 @@ namespace YARG.Menu.Overshell
         {
             Device = device;
             CreatedProfile = createdProfile;
+        }
+    }
+
+    /// <summary>
+    /// What a card was playing before it picked Vocals, so it can go back if mic setup is cancelled.
+    /// </summary>
+    internal readonly struct VocalsFallback
+    {
+        public readonly GameMode Mode;
+        public readonly Instrument Instrument;
+
+        public VocalsFallback(GameMode mode, Instrument instrument)
+        {
+            Mode = mode;
+            Instrument = instrument;
         }
     }
 
@@ -90,10 +101,10 @@ namespace YARG.Menu.Overshell
         public PendingJoin Join { get; private set; }
         public CardPhase Phase { get; private set; }
         public CardReadiness Readiness { get; set; }
-        public MissingDevice MissingDevice { get; set; }
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
+        public VocalsFallback? ModeBeforeVocals { get; set; }
 
         public CardScreen Screen => _current.Screen;
         public bool IsAtHome => _history.Count == 0;
@@ -129,7 +140,6 @@ namespace YARG.Menu.Overshell
             Player = player;
             Join = join;
             Readiness = CardReadiness.Open;
-            MissingDevice = MissingDevice.None;
             Phase = CardPhase.Joining;
             ReturnHome();
         }
@@ -137,7 +147,6 @@ namespace YARG.Menu.Overshell
         public void Reset(CardReadiness readiness, CardPhase phase)
         {
             Readiness = readiness;
-            MissingDevice = MissingDevice.None;
             Phase = phase;
             Join = default;
             ReturnHome();
@@ -149,6 +158,7 @@ namespace YARG.Menu.Overshell
             var home = Phase switch
             {
                 CardPhase.Joining           => CardScreen.ProfilePicker,
+                CardPhase.NeedsMicrophone   => CardScreen.Microphones,
                 CardPhase.PickingInstrument => CardScreen.Instrument,
                 CardPhase.SittingOut        => CardScreen.SittingOut,
                 _                           => CardScreen.Main,

@@ -7,6 +7,7 @@ using UnityEngine.AddressableAssets;
 using UnityEngine.UI;
 using YARG.Helpers.Extensions;
 using YARG.Core;
+using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Core.Song;
@@ -545,6 +546,12 @@ namespace YARG.Menu.Filters
                 return Instrument.FiveFretGuitar;
 
             profile.EnsureValidInstrument();
+
+            if (profile.CurrentInstrument == Instrument.PartyVocals &&
+                PlayerContainer.GetPartyVocalsChartPreference() == PartyVocalsChartPreference.Solo)
+            {
+                return Instrument.Vocals;
+            }
 
             return profile.GameMode == GameMode.EliteDrums
                 ? Instrument.EliteDrums
@@ -1964,10 +1971,13 @@ namespace YARG.Menu.Filters
 
             if (instrument == Instrument.PartyVocals)
             {
-                // Free Harmony uses harmony first and falls back to lead vocals for solo-only songs.
-                instrument = entry[Instrument.Harmony].IsActive()
-                    ? Instrument.Harmony
-                    : Instrument.Vocals;
+                if (!VocalChartSelector.TryResolve(entry, VocalChartSelection.Harmonies, out var selection))
+                {
+                    intensity = default;
+                    return false;
+                }
+
+                instrument = selection.ToSourceInstrument();
             }
 
             if (!entry.HasInstrument(instrument))

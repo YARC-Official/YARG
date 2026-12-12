@@ -22,6 +22,10 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private GameObject _instrumentDifficultyViewContainer;
         [SerializeField]
+        private HorizontalLayoutGroup _instrumentDifficultyLayout;
+        [SerializeField]
+        private LayoutElement _instrumentDifficultyColumn;
+        [SerializeField]
         private InstrumentDifficultyView _instrumentDifficultyView;
         [SerializeField]
         private StarView _starView;
@@ -100,7 +104,9 @@ namespace YARG.Menu.MusicLibrary
                 SetIcon(_secondaryHeaderIcon);
             }
 
-            var scoreInfoMode = SettingsManager.Settings.HighScoreInfo.Value;
+            bool showPercent = SettingsManager.Settings.ShowHighScorePercent.Value;
+            bool showScore = SettingsManager.Settings.ShowHighScore.Value;
+            bool showStars = SettingsManager.Settings.ShowHighScoreStars.Value;
 
             // use category header primary text (which supports wider text), when used as section header
             if (viewType.UseWiderPrimaryText)
@@ -118,18 +124,30 @@ namespace YARG.Menu.MusicLibrary
 
             // Set score and instrument display
             var scoreInfo = viewType.GetScoreInfo();
+            bool isSong = viewType is SongViewType;
             bool isHeader = viewType is SortHeaderViewType or SecondaryHeaderViewType;
-            _instrumentDifficultyViewContainer.SetActive(isHeader || scoreInfo is not null);
+            // The centered FC badge leaves room inside its column for the header text.
+            var categoryMargin = _categoryText.margin;
+            categoryMargin.z = isHeader ? -24 : 0;
+            _categoryText.margin = categoryMargin;
+
+            _instrumentDifficultyLayout.childAlignment = isHeader ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+            _instrumentDifficultyViewContainer.SetActive(isHeader || isSong || scoreInfo is not null);
             _instrumentDifficultyView.gameObject.SetActive(scoreInfo is not null);
             if (scoreInfo is not null)
             {
                 _instrumentDifficultyView.SetInfo(scoreInfo.Value);
-                _instrumentDifficultyView.SetHeaderMode(isHeader);
+                _instrumentDifficultyView.SetHeaderMode(isHeader, showPercent);
             }
+
+            float iconColumnWidth = isHeader ? 185f : InstrumentDifficultyView.GetDisplayWidth(showPercent);
+            _instrumentDifficultyColumn.minWidth = iconColumnWidth;
+            _instrumentDifficultyColumn.preferredWidth = iconColumnWidth;
 
             // Set star view
             var starAmount = viewType.GetStarAmount();
-            _starView.gameObject.SetActive(scoreInfoMode == HighScoreInfoMode.Stars && starAmount is not null);
+            _starView.gameObject.SetActive(showStars && (isSong || starAmount is not null));
+            _starView.SetStarsVisible(starAmount is not null);
             if (starAmount is not null)
             {
                 _starView.SetStars(starAmount.Value);
@@ -166,10 +184,20 @@ namespace YARG.Menu.MusicLibrary
                 _buttonHelpText.text = viewType.GetSideText(selected);
             }
 
-            _scoreText.gameObject.SetActive(scoreInfoMode == HighScoreInfoMode.Score && viewType is SongViewType);
-            if (scoreInfoMode == HighScoreInfoMode.Score)
+            _scoreText.gameObject.SetActive(showScore && isSong);
+            if (showScore && viewType is SongViewType songViewType && scoreInfo is not null)
             {
+                _scoreText.enableAutoSizing = songViewType.GetDisplayedScore() >= 10_000_000;
+                if (!_scoreText.enableAutoSizing)
+                {
+                    _scoreText.fontSize = _scoreText.fontSizeMax;
+                }
+
                 _scoreText.text = viewType.GetSideText(selected);
+            }
+            else
+            {
+                _scoreText.text = string.Empty;
             }
 
             // Show/hide favorite button
