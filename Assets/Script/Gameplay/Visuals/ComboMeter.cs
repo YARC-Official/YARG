@@ -5,7 +5,6 @@ using UnityEngine;
 using YARG.Core.Game;
 using YARG.Helpers.UI;
 using YARG.Settings;
-using YARG.Player;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -58,7 +57,7 @@ namespace YARG.Gameplay.Visuals
         private static bool StreakCounterEnabled => SettingsManager.Settings.StreakCounter.Value;
         private static ShowDisplay GameplayPlayerDisplay => SettingsManager.Settings.ShowPlayerGameplayDisplay.Value;
 
-        public void Initialize(EnginePreset preset, int maxMultiplier, bool isMultiplayer)
+        public void Initialize(EnginePreset preset, int maxMultiplier, bool isMultiplayer, string playerName)
         {
             _multiplierText.enabled = false;
             _multiplierText.text = string.Empty;
@@ -105,6 +104,7 @@ namespace YARG.Gameplay.Visuals
                 case ShowDisplay.PlayerName:
                     _judgeWing.enabled = true;
                     _neckPlayerName.enabled = true;
+                    _neckPlayerName.SetText(playerName);
                     break;
                 case ShowDisplay.Off:
                     _neckPlayerName.enabled = false;
@@ -114,12 +114,6 @@ namespace YARG.Gameplay.Visuals
 
             _comboText.color = _FcColor;
             _comboMesh.material.SetColor(_multiplierColorProperty, color);
-        }
-
-        public void PlayerNameCheck(YargPlayer player)
-        {
-            var profile = player.Profile;
-            _neckPlayerName.SetText(profile.Name);
         }
 
         public void SetCombo(int multiplier, int displayMultiplier, int maxMultiplier, int combo, bool codaStarted)
