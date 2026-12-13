@@ -686,6 +686,8 @@ namespace YARG.Gameplay
                 // .Where(player => !player.Player.Profile.IsBot)
                 // to:
                 // .Where(player => !(player.Player.Profile.IsBot || player.Player.IsRemote))
+
+                // Samples are pooled across players, weighted by note count
                 MeanAverageOffset = GetWeightedOffset(_players
                     .Where(player => player.IsActive && !player.Player.Profile.IsBot)
                     .SelectMany(player => player.BaseStats.GetOffsetSamples())
@@ -713,6 +715,7 @@ namespace YARG.Gameplay
                 var offsetSamples = player.BaseStats.GetOffsetSamples();
                 var filterMode = player.OffsetSampleFilterMode;
 
+                // Fallback to the player's full samples when there's no category data
                 if (filterCategory == null || filterCategory.Count != offsetSamples.Count
                     || filterMode == OffsetCalibrationFilter.Everything)
                 {
@@ -732,6 +735,7 @@ namespace YARG.Gameplay
                     }
                 }
 
+                // Fallback when the selected side has zero notes of the category
                 if (matchingCount == 0)
                 {
                     pooledSamples.AddRange(offsetSamples);

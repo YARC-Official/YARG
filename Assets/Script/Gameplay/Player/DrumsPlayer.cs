@@ -42,6 +42,7 @@ namespace YARG.Gameplay.Player
         private int _kick;
         private int _wildcard;
 
+        /// Built in OnNoteHit so samples follow hit order, not chart order
         private readonly List<bool> _liveOffsetSampleFilterCategory = new();
 
         private bool _yellowCymbalHasLane = false;
@@ -668,6 +669,7 @@ namespace YARG.Gameplay.Player
 
             if (!note.IsAnyLane && !note.IsBigRockEnding)
             {
+                // Need to pad first because auto-hit star power activators get an offset sample but don't call OnNoteHit
                 PadOffsetSampleFilterCategory(BaseStats.GetOffsetSamples().Count - 1);
                 _liveOffsetSampleFilterCategory.Add(note.Pad == _kick);
             }
