@@ -389,9 +389,8 @@ namespace YARG.Menu.MusicLibrary
         }
 
         /// <summary>
-        /// The name of the directory containing the song (its folder, or its .sng/.con file).
-        /// Unpacked CON/PKG songs live in "parent/songs/song", where "songs" is the container,
-        /// so the name of its parent is used instead, like for a packed .con file.
+        /// The name of the directory containing the song. For unpacked CON/PKG songs,
+        /// the name of its parent is used, like for a packed .con file.
         /// </summary>
         public static string GetFolderName(SongEntry entry)
         {
