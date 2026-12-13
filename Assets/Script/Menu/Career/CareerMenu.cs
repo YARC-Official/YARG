@@ -31,6 +31,7 @@ namespace YARG.Menu.Career
         private const float RESET_HOLD_SECONDS = 1f;
 
         private static int _lastSelectedIndex;
+        private static Guid? _selectedTier;
 
         private CareerPreset _career;
         private CareerEvaluation _evaluation;
@@ -49,6 +50,10 @@ namespace YARG.Menu.Career
         private RawImage _bgImage;
         [SerializeField]
         private RawImage _videoTexture;
+        [SerializeField]
+        private Sprite _mapCircle;
+
+        private CareerMap _map;
 
         private VideoPlayer   _videoPlayer;
         private VideoPlayerSampleConsumer _videoPlayerConsumer;
@@ -127,6 +132,8 @@ namespace YARG.Menu.Career
                         SetWrapAroundState(!ctx.IsRepeat);
                         SelectedIndex++;
                     }),
+                new NavigationScheme.Entry(MenuAction.Left, "Menu.Career.ChangeShow", () => StepTier(-1)),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.Career.ChangeShow", () => StepTier(1)),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
                     () => CurrentSelection?.ViewClick()),
                 new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Reset",
@@ -159,27 +166,18 @@ namespace YARG.Menu.Career
 
             _evaluation ??= Evaluate(_career, _careerSaveId);
 
+            var selected = SelectedTier();
+            _map ??= CreateMap();
+            _map.Show(_career.Tiers, _evaluation.Tiers, selected?.TierIndex ?? -1);
+
             for (var tierIndex = 0; tierIndex < _career.Tiers.Count; tierIndex++)
             {
                 var tier = _career.Tiers[tierIndex];
                 var result = _evaluation.Tiers[tierIndex];
 
-                if (result.Unlocked)
+                if (result != selected || !result.Unlocked)
                 {
-                    viewList.Add(new TierViewType(tier, result));
-                }
-                else
-                {
-                    // Don't show bonus tier unless there are no more non-bonus tiers to unlock
-                    // TODO: This doesn't actually do what it says in the case where there are multiple bonus tiers
-                    //  after the last non-bonus tier
-                    if (tier.IsBonus && tierIndex < _career.Tiers.Count - 1)
-                    {
-                        continue;
-                    }
-
-                    viewList.Add(new TierViewType(tier, result));
-                    break;
+                    continue;
                 }
 
                 for (var songIndex = 0; songIndex < tier.Songs.Length; songIndex++)
@@ -194,14 +192,60 @@ namespace YARG.Menu.Career
             return viewList;
         }
 
+        private CareerMap CreateMap()
+        {
+            var map = CreatePanelArea<CareerMap>("Map", 0.5f, 1f);
+            var viewport = CreatePanelArea<RectMask2D>("Song List Viewport", 0f, 0.5f).transform;
+            viewport.SetAsFirstSibling();
+            ViewObjectParent.SetParent(viewport, false);
+            map.Initialize(_careerNameText, _mapCircle, SelectTier);
+            return map;
+        }
+
+        private T CreatePanelArea<T>(string name, float bottom, float top) where T : Component
+        {
+            var area = new GameObject(name, typeof(RectTransform), typeof(T)).GetComponent<RectTransform>();
+            area.SetParent(ViewObjectParent.parent, false);
+            area.anchorMin = new Vector2(0f, bottom);
+            area.anchorMax = new Vector2(1f, top);
+            area.sizeDelta = Vector2.zero;
+            return area.GetComponent<T>();
+        }
+
+        private CareerEvaluation.TierResult SelectedTier()
+        {
+            var selected = _evaluation.Tiers.FirstOrDefault(result => result.TierId == _selectedTier)
+                ?? _evaluation.Tiers.FirstOrDefault(result => result.Unlocked && !result.Completed)
+                ?? _evaluation.Tiers.LastOrDefault(result => result.Unlocked);
+            _selectedTier = selected?.TierId;
+            return selected;
+        }
+
+        private void SelectTier(int index)
+        {
+            _selectedTier = _evaluation.Tiers[index].TierId;
+            RequestViewListUpdate();
+            SelectedIndex = 0;
+        }
+
+        private void StepTier(int direction)
+        {
+            var index = (SelectedTier()?.TierIndex ?? 0) + direction;
+            if (index >= 0 && index < _evaluation.Tiers.Count)
+            {
+                SelectTier(index);
+            }
+        }
+
         public void Initialize(CareerPreset career, CareerEvaluation evaluation)
         {
-            if (_career is null || _career.Id != career.Id)
+            if (_sessionCareer?.Id != career.Id)
             {
-                // Row order is per-career (it depends on which tiers are unlocked), so the previous
+                // Row order is per-career (it depends on the selected tier), so the previous
                 // career's index would select an unrelated song. The remembered position only needs to
                 // survive within one career, to return to the song that was just played.
                 _lastSelectedIndex = 0;
+                _selectedTier = null;
             }
 
             _career = career;
@@ -289,6 +333,7 @@ namespace YARG.Menu.Career
 
             ApplyProgress(Evaluate(_career, 0));
             _lastSelectedIndex = 0;
+            _selectedTier = null;
             SelectedIndex = 0;
             RequestViewListUpdate();
 

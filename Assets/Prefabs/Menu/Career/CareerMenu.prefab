@@ -531,6 +531,7 @@ MonoBehaviour:
   _careerDescriptionText: {fileID: 6003678467601476632}
   _bgImage: {fileID: 4085216328061481734}
   _videoTexture: {fileID: 4239228005448508900}
+  _mapCircle: {fileID: 21300000, guid: 9cb16eda6bfc31f4fb4ad264387e59cd, type: 3}
 --- !u!223 &6917271421644407112
 Canvas:
   m_ObjectHideFlags: 0

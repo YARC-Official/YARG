@@ -1,0 +1,164 @@
+﻿using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using YARG.Career;
+using YARG.Helpers.Extensions;
+
+namespace YARG.Menu.Career
+{
+    public class CareerMap : MonoBehaviour
+    {
+        private static readonly Color ROUTE_COLOR = new(0.18f, 0.85f, 1f, 0.55f);
+        private static readonly Color ROUTE_LOCKED_COLOR = new(1f, 1f, 1f, 0.12f);
+        private static readonly Color RING_COLOR = new(0.18f, 0.85f, 1f);
+        private static readonly Color RING_LOCKED_COLOR = new(1f, 1f, 1f, 0.22f);
+        private static readonly Color FILL_COLOR = new(0.02f, 0.09f, 0.18f);
+        private static readonly Color FILL_DONE_COLOR = new(0.08f, 0.46f, 0.72f);
+        private static readonly Color FILL_LOCKED_COLOR = new(0.05f, 0.07f, 0.1f);
+
+        private const float BONUS_SCALE = 0.62f;
+        private const float SELECTED_SCALE = 1.28f;
+        private const int FULL_WIDTH_COLUMNS = 5;
+
+        private TextMeshProUGUI _template;
+        private Sprite _circle;
+        private Action<int> _onPick;
+
+        private IReadOnlyList<CareerTier> _tiers;
+        private List<CareerEvaluation.TierResult> _results;
+        private int _selected;
+        private Vector2 _size;
+
+        public void Initialize(TextMeshProUGUI template, Sprite circle, Action<int> onPick)
+        {
+            _template = template;
+            _circle = circle;
+            _onPick = onPick;
+        }
+
+        public void Show(IReadOnlyList<CareerTier> tiers, List<CareerEvaluation.TierResult> results, int selected)
+        {
+            _tiers = tiers;
+            _results = results;
+            _selected = selected;
+            Rebuild();
+        }
+
+        private void Update()
+        {
+            if (((RectTransform) transform).rect.size != _size)
+            {
+                Rebuild();
+            }
+        }
+
+        private void Rebuild()
+        {
+            transform.DestroyChildren();
+            _size = ((RectTransform) transform).rect.size;
+
+            var columns = new List<List<int>>();
+            for (var i = 0; i < _tiers.Count; i++)
+            {
+                if (i < 2 || _tiers[i].UnlockType != _tiers[i - 1].UnlockType ||
+                    _tiers[i].UnlockCriteria != _tiers[i - 1].UnlockCriteria)
+                {
+                    columns.Add(new List<int>());
+                }
+
+                columns[^1].Add(i);
+            }
+
+            var margin = _size.x * 0.075f;
+            var step = (_size.x - 2f * margin) / Mathf.Max(columns.Count - 1, FULL_WIDTH_COLUMNS - 1);
+            var diameter = Mathf.Min(_size.y * 0.165f, step * 1.5f);
+
+            var centers = new Vector2[_tiers.Count];
+            for (var column = 0; column < columns.Count; column++)
+            {
+                var stops = columns[column];
+                for (var k = 0; k < stops.Count; k++)
+                {
+                    var y = stops.Count > 1 ? Mathf.Lerp(0.165f, 0.445f, k / (stops.Count - 1f)) : column % 2 == 0 ? 0.4f : 0.21f;
+                    centers[stops[k]] = new Vector2(margin + column * step, -y * _size.y);
+                }
+            }
+
+            for (var column = 1; column < columns.Count; column++)
+            {
+                foreach (var previous in columns[column - 1])
+                {
+                    foreach (var next in columns[column])
+                    {
+                        var delta = centers[next] - centers[previous];
+                        var line = CreateImage(transform, null, _results[next].Unlocked ? ROUTE_COLOR : ROUTE_LOCKED_COLOR,
+                            (centers[previous] + centers[next]) / 2f, new Vector2(delta.magnitude, Mathf.Max(2f, diameter * 0.07f)));
+                        line.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+                    }
+                }
+            }
+
+            var number = 0;
+            for (var i = 0; i < _tiers.Count; i++)
+            {
+                var index = i;
+                var unlocked = _results[i].Unlocked;
+                var size = diameter * (_tiers[i].IsBonus ? BONUS_SCALE : 1f) * (i == _selected ? SELECTED_SCALE : 1f);
+                if (i == _selected)
+                {
+                    CreateImage(transform, _circle, Color.white, centers[i], Vector2.one * size * 1.32f);
+                }
+
+                var ring = CreateImage(transform, _circle, unlocked ? RING_COLOR : RING_LOCKED_COLOR, centers[i], Vector2.one * size);
+                ring.gameObject.AddComponent<Button>().onClick.AddListener(() => _onPick(index));
+
+                var middle = new Vector2(size / 2f, -size / 2f);
+                CreateImage(ring.transform, _circle, !unlocked ? FILL_LOCKED_COLOR : _results[i].Completed ? FILL_DONE_COLOR : FILL_COLOR,
+                    middle, Vector2.one * size * 0.8f);
+
+                var label = CreateText(ring.transform, middle, Vector2.one * size, size * 0.42f);
+                label.alignment = TextAlignmentOptions.Center;
+                label.color = unlocked ? Color.white : RING_LOCKED_COLOR;
+                label.text = _tiers[i].IsBonus ? "+" : (++number).ToString();
+            }
+
+            if (_selected >= 0)
+            {
+                var view = new TierViewType(_tiers[_selected], _results[_selected]);
+                var text = CreateText(transform, new Vector2(_size.x / 2f, -_size.y * 0.795f),
+                    new Vector2(_size.x * 0.95f, _size.y * 0.39f), _size.y * 0.042f);
+                text.fontStyle = FontStyles.Normal;
+                text.paragraphSpacing = 20f;
+                text.overflowMode = TextOverflowModes.Ellipsis;
+                text.text = $"<size=150%>{view.GetPrimaryText(false)}</size>\n{view.GetSecondaryText(false)}\n{_tiers[_selected].CustomUnlockText}";
+            }
+        }
+
+        private Image CreateImage(Transform parent, Sprite sprite, Color color, Vector2 position, Vector2 size)
+        {
+            var image = new GameObject("Image", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.rectTransform.SetParent(parent, false);
+            Place(image.rectTransform, position, size);
+            image.sprite = sprite;
+            image.color = color;
+            return image;
+        }
+
+        private TextMeshProUGUI CreateText(Transform parent, Vector2 position, Vector2 size, float fontSize)
+        {
+            var text = Instantiate(_template, parent);
+            Place(text.rectTransform, position, size);
+            text.fontSize = fontSize;
+            return text;
+        }
+
+        private static void Place(RectTransform rect, Vector2 position, Vector2 size)
+        {
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+        }
+    }
+}

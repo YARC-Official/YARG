@@ -487,6 +487,7 @@
             "HeaderTier": "Current tier: {0}",
             "NoPlayers": "No eligible players",
             "Reset": "(Hold) Reset Progress",
+            "ChangeShow": "Change Show",
             "ResetDone": "Career progress has been reset.",
             "NothingToReset": "This career has no progress to reset yet.",
             "UnlockTitle": "Tier Unlocked",
