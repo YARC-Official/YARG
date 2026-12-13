@@ -178,23 +178,6 @@ namespace YARG.Gameplay.Visuals
 
         private void RecalculateCameraBounds()
         {
-            float maxWorld = float.NaN;
-            float minWorld = float.NaN;
-            foreach (var position in _highwayPositions)
-            {
-                // This doesn't matter too much as long
-                // as everything fits. This is just for frustrum culling.
-                var x = position.x;
-                if (float.IsNaN(maxWorld) || maxWorld < x + 1)
-                {
-                    maxWorld = x + 5;
-                }
-                if (float.IsNaN(minWorld) || minWorld > x - 1)
-                {
-                    minWorld = x - 5;
-                }
-            }
-
             // Always include the static-element region (around x = STATIC_REGION_X)
             // so those meshes are not frustum-culled before highways.hlsl projects
             // them through the static ortho camera. Highway visuals are driven by
@@ -202,8 +185,17 @@ namespace YARG.Gameplay.Visuals
             // not change how the highways themselves look.
             float staticWidth = STATIC_REGION_HEIGHT * Mathf.Max(_renderCamera.pixelWidth, 1f) /
                                 Mathf.Max(_renderCamera.pixelHeight, 1f);
-            minWorld = Math.Min(minWorld, STATIC_REGION_LEFT);
-            maxWorld = Math.Max(maxWorld, STATIC_REGION_LEFT + staticWidth);
+            float minWorld = STATIC_REGION_LEFT;
+            float maxWorld = STATIC_REGION_LEFT + staticWidth;
+
+            foreach (var position in _highwayPositions)
+            {
+                // This doesn't matter too much as long
+                // as everything fits. This is just for frustrum culling.
+                var x = position.x;
+                minWorld = Math.Min(minWorld, x - 5);
+                maxWorld = Math.Max(maxWorld, x + 5);
+            }
 
             _renderCamera.transform.position = _renderCamera.transform.position.WithX((minWorld + maxWorld) / 2);
             float safeAspect = Mathf.Max(_renderCamera.aspect, 0.001f);
