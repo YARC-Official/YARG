@@ -46,9 +46,6 @@ namespace YARG.Settings
         Always,
     }
 
-    // Shared by every per-instrument "which notes count for calibration" dropdown (currently
-    // strums for guitar, kicks for drums). OnlySelected/ExcludeSelected both fall back to
-    // Everything if the chosen category has zero samples in a given window -- see AutoCalibrator.
     public enum OffsetCalibrationFilter
     {
         Everything,

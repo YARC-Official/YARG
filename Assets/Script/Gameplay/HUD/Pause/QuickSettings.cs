@@ -190,11 +190,6 @@ namespace YARG.Gameplay.HUD
                 // Per-song settings (e.g. the specific song offset) aren't registered with
                 // SettingsManager, so they can't be looked up by name like the rest of the list.
                 // Instead, we just add it manually right after VideoCalibration.
-                //
-                // Note: the strum/kick calibration filter dropdowns (UseStrumOnlyOffsetForCalibration,
-                // UseKickOnlyOffsetForCalibration) are intentionally not offered here, they're only in
-                // the main Settings menu, since this pause quick-settings menu doesn't have a dropdown
-                // prefab wired up yet.
                 if (settingName == nameof(SettingsManager.Settings.VideoCalibration) && songOffsetSetting != null)
                 {
                     var songOffset = Instantiate(_intPauseSettingPrefab, _subSettingsContainer);

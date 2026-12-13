@@ -27,32 +27,13 @@ namespace YARG.Menu.ScoreScreen
         private const float OFFSET_HISTOGRAM_AXIS_FONT_SIZE = 20f;
         private const float OFFSET_HISTOGRAM_HORIZONTAL_MARGIN = 54f;
 
-        // The filter-category notes (strums for guitar, kicks for drums) render below in white,
-        // the rest stack above in gray, so a skewed histogram can be attributed to real filter-
-        // category timing vs. the other category's infinite front end (HOPO/tap for guitar).
         private static readonly Color OFFSET_HISTOGRAM_PRIMARY_COLOR   = new(1f, 1f, 1f, 0.85f);
         private static readonly Color OFFSET_HISTOGRAM_SECONDARY_COLOR = new(1f, 1f, 1f, 0.30f);
 
-        /// <summary>
-        /// Label prefix used for the filter-category offset summary rows ("STRUM AVERAGE"/"STRUM
-        /// MEDIAN" by default). Overridden per instrument -- e.g. "KICK" for drums.
-        /// </summary>
         protected virtual string CategoryLabel => "STRUM";
 
-        /// <summary>
-        /// Label for the *other* side of the filter category, used in place of
-        /// <see cref="CategoryLabel"/> when <see cref="FilterMode"/> is ExcludeSelected (e.g. "No
-        /// Strums") -- that's the side actually driving calibration in that mode.
-        /// </summary>
         protected virtual string OppositeCategoryLabel => "HOPO/TAP";
 
-        /// <summary>
-        /// Which per-instrument calibration filter dropdown decides whether the filter-category
-        /// notes or the other side render as "primary" (white, and shown in the summary rows) --
-        /// e.g. UseStrumOnlyOffsetForCalibration for guitar, UseKickOnlyOffsetForCalibration for
-        /// drums. Read directly from settings rather than passed in through Initialize, since it
-        /// can be changed from the main Settings menu between score screens.
-        /// </summary>
         protected virtual OffsetCalibrationFilter FilterMode =>
             SettingsManager.Settings.UseStrumOnlyOffsetForCalibration.Value;
 
@@ -112,10 +93,6 @@ namespace YARG.Menu.ScoreScreen
         private TextMeshProUGUI _bandBonusScore;
         [SerializeField]
         protected TextMeshProUGUI _averageOffset;
-        /// <summary>
-        /// The static label to the left of <see cref="_averageOffset"/>. Optional -- if it is not
-        /// wired in the Inspector, the score card finds the other text element in the row.
-        /// </summary>
         [SerializeField]
         private TextMeshProUGUI _averageOffsetLabel;
         [SerializeField]
@@ -154,11 +131,6 @@ namespace YARG.Menu.ScoreScreen
         protected T     Stats;
         protected bool  IsReplay;
 
-        /// <summary>
-        /// Aligned 1:1 with <see cref="Stats"/>'s offset samples: true for the filter-category note
-        /// (a strum for guitar, a kick for drums), false for the other side. Null if the instrument
-        /// has no such distinction.
-        /// </summary>
         protected IReadOnlyList<bool> OffsetSampleFilterCategory;
 
         public YargPlayer Player { get; private set; }
@@ -317,17 +289,6 @@ namespace YARG.Menu.ScoreScreen
         private readonly List<GameObject> _generatedOffsetRows = new();
         private GameObject _offsetMedianSpacer;
 
-        /// <summary>
-        /// Displays offset statistics as separate left-label/right-value rows. The filter-category
-        /// statistics (<see cref="CategoryLabel"/>) are shown only when the song contains both
-        /// category and non-category hits; otherwise they would either be unavailable or identical
-        /// to the normal statistics. When <see cref="FilterMode"/> is set to exclude the filter
-        /// category (e.g. "No Strums"), the *other* side's statistics are shown instead, under
-        /// <see cref="OppositeCategoryLabel"/>, since that's the side actually driving calibration.
-        /// The one row whose value would actually be saved as the song's calibration offset renders
-        /// in white; the rest stay gray, so new players can tell at a glance which number this all
-        /// comes down to.
-        /// </summary>
         private void BuildOffsetSummaryRows()
         {
             var samples = Stats.GetOffsetSamples();
@@ -339,10 +300,6 @@ namespace YARG.Menu.ScoreScreen
             bool hasOther = primarySamples != null && primarySamples.Count < samples.Count;
             bool showCategoryRows = hasPrimary && hasOther;
 
-            // Mirrors ScoreScreenMenu.ToggleOffsetToJson: the filter-category value is what's
-            // actually saved whenever this instrument's calibration filter narrows things down
-            // *and* a filtered value is available (i.e. the category rows are shown); otherwise
-            // it's the plain offset. Median vs average is decided by UseMedianForEndOfSongCalibration.
             bool useCategoryForCalibration = FilterMode != OffsetCalibrationFilter.Everything && showCategoryRows;
             bool useMedianForCalibration = SettingsManager.Settings.UseMedianForEndOfSongCalibration.Value;
 
@@ -388,7 +345,6 @@ namespace YARG.Menu.ScoreScreen
                 _generatedOffsetRows.Add(clone);
             }
 
-            // Keep the averages together and add a small gap before the median rows.
             int medianStartIndex = showCategoryRows ? 2 : 1;
             var spacer = new GameObject(
                 "AverageOffsetMedianSpacer",
@@ -407,11 +363,6 @@ namespace YARG.Menu.ScoreScreen
             return Math.Round(seconds * 1000, MidpointRounding.AwayFromZero).ToString();
         }
 
-        /// <param name="isCalibrationRow">
-        /// Whether this row's value is the one actually saved as the song's calibration offset --
-        /// rendered in white (via <see cref="ColorizePrimary"/>) to flag it as the number that
-        /// matters; every other row renders muted gray (via <see cref="ColorizeSecondary"/>).
-        /// </param>
         private void SetOffsetRow(GameObject rowObject, string labelPath, string valuePath, string labelText,
             double valueSeconds, bool isCalibrationRow)
         {
@@ -512,11 +463,6 @@ namespace YARG.Menu.ScoreScreen
                 : sorted[mid];
         }
 
-        /// <summary>
-        /// Returns just the samples on the requested side of <see cref="OffsetSampleFilterCategory"/>
-        /// (true for the filter category itself -- a strum for guitar, a kick for drums -- false for
-        /// the other side), or null if it isn't available/aligned for this instrument.
-        /// </summary>
         private List<double> GetFilterCategorySamples(IReadOnlyList<double> samples, bool wantCategory = true)
         {
             if (OffsetSampleFilterCategory == null || OffsetSampleFilterCategory.Count != samples.Count)
@@ -554,20 +500,10 @@ namespace YARG.Menu.ScoreScreen
             float minOffsetMs = -OFFSET_HISTOGRAM_ABS_BOUND_MS;
             float maxOffsetMs = OFFSET_HISTOGRAM_ABS_BOUND_MS;
 
-            // OffsetSampleFilterCategory is read once, post-song, from the live chart's WasHit note
-            // flags (see FiveFretGuitarPlayer/DrumsPlayer.GetOffsetSampleFilterCategory) -- it's
-            // only meaningful when it lines up 1:1 with offsetSamples. If it's missing or
-            // mismatched (an instrument with no distinction, or an older replay/save), everything
-            // is treated as one category and the histogram renders as a single white bar per bin,
-            // same as before this feature.
             IReadOnlyList<bool> filterCategory = OffsetSampleFilterCategory != null && OffsetSampleFilterCategory.Count == offsetSamples.Count
                 ? OffsetSampleFilterCategory
                 : null;
 
-            // When calibration is set to exclude the filter category (e.g. "No Strums"), the
-            // *other* side is what's actually driving calibration, so it renders as the primary
-            // (white, bottom-of-stack) bar instead -- otherwise the graph would spotlight the side
-            // being ignored rather than the one actually being calibrated against.
             bool primaryIsCategory = FilterMode != OffsetCalibrationFilter.ExcludeSelected;
 
             int[] categoryBins = BuildHistogramBins(offsetSamples, filterCategory, wantCategory: primaryIsCategory, minOffsetMs, maxOffsetMs);
@@ -850,12 +786,6 @@ namespace YARG.Menu.ScoreScreen
             }
         }
 
-        /// <summary>
-        /// Bins offset samples into <see cref="OFFSET_HISTOGRAM_BIN_COUNT"/> buckets. When
-        /// <paramref name="filterCategory"/> is non-null, only samples matching
-        /// <paramref name="wantCategory"/> are counted, so callers can build the category and
-        /// non-category bins separately for stacking.
-        /// </summary>
         private static int[] BuildHistogramBins(IReadOnlyList<double> offsetSamples, IReadOnlyList<bool> filterCategory,
             bool wantCategory, float minOffsetMs, float maxOffsetMs)
         {
