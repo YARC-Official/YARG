@@ -711,10 +711,12 @@ namespace YARG.Menu.Overshell
                 .OrderBy(p => p.IsBot)
                 .ThenByDescending(p => p.LastUsed)
                 .FirstOrDefault();
+            if (freeProfile == null)
+            {
+                return;
+            }
 
-            var card = freeProfile == null
-                ? _joiner.JoinWithNewProfile()
-                : _joiner.JoinWithoutDevice(freeProfile);
+            var card = _joiner.JoinWithoutDevice(freeProfile);
             if (card == null)
             {
                 return;
@@ -737,10 +739,9 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool createdForJoin = seat.Join.CreatedProfile == profile;
                 bool heldByController = !seat.IsJoining && seat.Player.Profile == profile &&
                     seat.Player.DeviceInfo.HasControllerAssigned;
-                if (createdForJoin || heldByController)
+                if (heldByController)
                 {
                     return false;
                 }
@@ -797,7 +798,7 @@ namespace YARG.Menu.Overshell
 
         public void Disconnect(CardModel card)
         {
-            ReleasePlayer(card);
+            _joiner.DisposePlayer(card.Player);
             Unseat(card);
             SyncSeating(SeatingChange.Left);
         }
@@ -967,46 +968,74 @@ namespace YARG.Menu.Overshell
 
         private bool TrySwapProfile(CardModel card, YargProfile profile)
         {
-            var holder = _seats.Find(seat => seat?.Player.Profile == profile);
-            if (holder != null)
+            var holder = _seats.Find(
+                seat => seat != null && seat != card && seat.Player.Profile == profile);
+            if (holder == null)
             {
-                VacateCard(holder);
+                if (_joiner.TrySwapProfile(card, profile))
+                {
+                    return true;
+                }
+
+                Unseat(card);
+                SyncSeating(SeatingChange.Left);
+                return false;
             }
 
-            if (_joiner.TrySwapProfile(card, profile))
-            {
-                return true;
-            }
-
-            Unseat(card);
-            SyncSeating(SeatingChange.Left);
-            return false;
+            return TryStealProfile(
+                card: card,
+                holder: holder,
+                profile: profile);
         }
 
-        private void VacateCard(CardModel card)
+        private bool TryStealProfile(CardModel card, CardModel holder, YargProfile profile)
         {
-            bool wasJoining = card.IsJoining;
-            var device = _joiner.LiveDevice(card);
-            ReleasePlayer(card);
+            var previousProfile = card.Player.Profile;
+            var cardLiveDevice = _joiner.LiveDevice(card);
+            var holderLiveDevice = _joiner.LiveDevice(holder);
+            bool holderStaysSeated = !holder.Player.Profile.IsBot && !holder.Player.IsReplay;
 
-            if (wasJoining && _joiner.TryRejoinWithNewProfile(card, device))
+            _joiner.DisposePlayer(holder.Player);
+            _joiner.DisposePlayer(card.Player);
+
+            bool swapped = _joiner.TryAttachJoin(
+                card: card,
+                profile: profile,
+                live: cardLiveDevice,
+                joinDevice: cardLiveDevice ?? card.Join.Device);
+
+            if (holderStaysSeated)
             {
-                CardChanged?.Invoke(card);
-                return;
-            }
-
-            Unseat(card);
-        }
-
-        private void ReleasePlayer(CardModel card)
-        {
-            if (card.IsJoining)
-            {
-                _joiner.CancelJoin(card);
+                RejoinHolder(holder, previousProfile, holderLiveDevice);
             }
             else
             {
-                _joiner.DisposePlayer(card.Player);
+                Unseat(holder);
+            }
+
+            if (!swapped)
+            {
+                Unseat(card);
+                SyncSeating(SeatingChange.Left);
+                return false;
+            }
+
+            return true;
+        }
+
+        private void RejoinHolder(CardModel holder, YargProfile previousProfile, InputDevice holderLiveDevice)
+        {
+            if (_joiner.TryAttachJoin(
+                    card: holder,
+                    profile: previousProfile,
+                    live: holderLiveDevice,
+                    joinDevice: holderLiveDevice ?? holder.Join.Device))
+            {
+                CardChanged?.Invoke(holder);
+            }
+            else
+            {
+                Unseat(holder);
             }
         }
 

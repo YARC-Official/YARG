@@ -46,18 +46,15 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// The device a joining player arrived with and any profile created just for the join, which is removed again
-    /// if the join is cancelled.
+    /// The device a joining player arrived with.
     /// </summary>
     internal readonly struct PendingJoin
     {
         public readonly InputDevice Device;
-        public readonly YargProfile CreatedProfile;
 
-        public PendingJoin(InputDevice device, YargProfile createdProfile)
+        public PendingJoin(InputDevice device)
         {
             Device = device;
-            CreatedProfile = createdProfile;
         }
     }
 
