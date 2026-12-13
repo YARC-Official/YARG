@@ -11,9 +11,11 @@ A basic todo list can be accessed [here](https://yarg.youtrack.cloud/agiles/147-
 
 ## General Guidelines
 1. All PR's must be based on the `dev` branch. PRs based on the `master` branch will not be accepted.
-1. All content/assets **MUST** be originally made, have proper licensing, or be public domain. **NO RIPPING ASSETS FROM OTHER GAMES.** Your PR will immediately be denied.
-2. If you add source code from other libraries, or just add other libraries, **please check if the liceneses are compatible**. If they are not, your PR will also be denied.
-4. Please try to follow code styling. Most IDEs should be able to detect it from the `.editorconfig` file.
+2. All content/assets **MUST** be originally made, have proper licensing, or be public domain. **NO RIPPING ASSETS FROM OTHER GAMES.** **NO AI-GENERATED OR ASSISTED ASSETS.** Your PR will immediately be denied. This includes most things that are not code, such as art, 3D models, and audio.
+3. If you add source code from other libraries, or just add other libraries, **please check if the licenses are compatible**. If they are not, your PR will also be denied.
+4. Please do not submit PRs that involve breaking the law. Normally, this will pertain to breaking encryption or DRM, but it can also include other things. If you are unsure, please ask in the Discord server.
+5. Please try to follow code styling. Most IDEs should be able to detect it from the `.editorconfig` file.
+6. We **strongly** recommend you join the Discord server to discuss your changes before submitting a PR. This will help avoid duplicate work, and will also allow you to get feedback on your changes before you submit them. If you make a large change without discussing it with the maintainers first, your PR may be denied, regardless of how good it is.
 
 ## AI Coding Assistants
 
@@ -24,16 +26,24 @@ The human submitter is responsible for:
 * Ensuring compliance with licensing requirements
 * Taking full responsibility for the contribution
 
+Furthermore, **all** text designed for human consumption (e.g., comments, documentation, user-facing strings, commit messages, PR title and description, etc.) **must** be written by a human. AI-generated text is not allowed in these contexts. If we notice that AI-generated text has been used in these contexts, we will ask you to change it; failing that, your PR will be denied.
+
+## Writing
+
+PR descriptions do not need to be long and complicated! You can just write a short description in plain English of your changes at a high level, along with any abnormal design decisions you think we should be aware of, and that is good enough! You do not need 500 sub-headers for a simple change.
+
+Same goes for code comments. You do not need to write a novel in your code comments, they should explain the "why" of your code, not the "what". If you are writing a function that adds two numbers together, you do not need to write a comment that says "This function adds two numbers together." Instead, you should explain why this function is necessary, or why it is implemented in the way it is.
+
 ## Feature Categorization
 New features and additions to YARG can be organized in one of six categories, please read below to see if what you plan to add is a fit for the game. If you're confused on what category a feature may fall into, feel free to ask in the Discord server!
 
 > **In-Development:** Features that are either in active development, or imminently planned within the next couple of stable releases. Largely thought-out and designed already, barring any surprises. **Do not submit a PR for these (without prior coordination); we're on it already!**
 
-> **Planned:** Features that we intend to be added long-term, in a vague *someday* state. Design may already be well-formed, be "we'll figure it out when we get to it", or anywhere in-between. Examples include Pro Guitar, 6-Fret Guitar, and Career Mode. **PRs are welcome if you want to beat us to the punch!**
+> **Planned:** Features that we intend to be added long-term, in a vague *someday* state. Design may already be well-formed, be "we'll figure it out when we get to it", or anywhere in-between. Examples include Pro Guitar and Leaderboards. **PRs are welcome if you want to beat us to the punch!**
 
-> **Stretch Goal:** Features that are on our mind as a bit of a pipe dream for the distant future. Not thoroughly designed yet, and not guaranteed that it ever will be. Examples include DJ, Realtone Support, and Dance. **PRs are discouraged since we want to give stretch goal features more thought, but you're welcome to experiment and share your progress! Large progress on a stretch goal may promote it to a higher tier.**
+> **Stretch Goal:** Features that are on our mind as a bit of a pipe dream for the distant future. Not thoroughly designed yet, and not guaranteed that it ever will be. Examples include DJ and Realtone Support. **PRs are discouraged since we want to give stretch goal features more thought, but you're welcome to experiment and share your progress! Large progress on a stretch goal may promote it to a higher tier.**
 
-> **Eligible:** Features that we don't intend to ever implement ourselves, but which we're still open to if someone wants to take the time. Examples include Automatic LDs, Band Moments, and Power Gig Guitar mode. **PRs are welcome!**
+> **Eligible:** Features that we don't intend to ever implement ourselves, but which we're still open to if someone wants to take the time. Examples include Band Moments and Power Gig Guitar mode. **PRs are welcome!**
 
 > **Problematic:** Features we don't intend to implement because they may have big, headachey impacts on the rest of the game. Not strictly forbidden, but very unlikely to work in practice. Examples include Freestyle Guitar/Vox and Vocal Phoneme Detection. **PRs are heavily discouraged, but if you can *really* pull it off, we won't rule anything out!**
 
