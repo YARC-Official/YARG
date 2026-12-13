@@ -385,12 +385,7 @@ public class YargVideoPlayer : MonoBehaviour
     {
         try
         {
-            _diagOpenedAt = -1f;
-            _diagWatchdogLogged = false;
-            Debug.Log($"[VlcDiag] OpenAsync start: '{_url}'");
             await _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
-            _diagOpenedAt = Time.realtimeSinceStartup;
-            DiagLogOpened();
         }
         catch (Exception ex)
         {
@@ -536,8 +531,6 @@ public class YargVideoPlayer : MonoBehaviour
             return;
         }
 
-        DiagWatchdog();
-
         if (CheckVlcStarted())
         {
             return;
@@ -570,88 +563,6 @@ public class YargVideoPlayer : MonoBehaviour
         }
     }
 
-    // ─── [VlcDiag] temporary diagnostics ───
-
-    private float _diagOpenedAt = -1f;
-    private bool _diagWatchdogLogged;
-
-    private void DiagHookPlayer()
-    {
-        try
-        {
-            var lib = LibVLCSharp.VLCMediaPlayer.LibVLC;
-            Debug.Log($"[VlcDiag] libVLC {lib.Version} ({lib.Changeset}), " +
-                $"VLC_PLUGIN_PATH='{Environment.GetEnvironmentVariable("VLC_PLUGIN_PATH")}'");
-
-            var mp = _vlcPlayer.MediaPlayer;
-            mp.Opening += (_, _) => Debug.Log("[VlcDiag] event Opening");
-            mp.Playing += (_, _) => Debug.Log("[VlcDiag] event Playing");
-            mp.Stopped += (_, _) => Debug.Log("[VlcDiag] event Stopped");
-            mp.EncounteredError += (_, _) => Debug.LogWarning("[VlcDiag] event EncounteredError");
-            mp.ESAdded += (_, e) => Debug.Log($"[VlcDiag] event ESAdded type={e.Type} id={e.Id}");
-            mp.Vout += (_, e) => Debug.Log($"[VlcDiag] event Vout count={e.Count}");
-        }
-        catch (Exception ex)
-        {
-            Debug.LogWarning($"[VlcDiag] hook failed: {ex}");
-        }
-    }
-
-    private void DiagLogOpened()
-    {
-        try
-        {
-            var mp = _vlcPlayer.MediaPlayer;
-            var media = mp.Media;
-            string track = "none";
-            if (media != null)
-            {
-                using var tracks = media.TrackList(LibVLCSharp.TrackType.Video);
-                if (tracks != null && tracks.Count > 0)
-                {
-                    var t = tracks[0];
-                    track = $"codec={FourCC(t.Codec)} orig={FourCC(t.OriginalFourcc)} " +
-                        $"{t.Data.Video.Width}x{t.Data.Video.Height}";
-                }
-                else
-                {
-                    track = $"no video tracks (count={tracks?.Count.ToString() ?? "null"})";
-                }
-            }
-            Debug.Log($"[VlcDiag] OpenAsync done: state={mp.State} media={(media != null)} " +
-                $"parsed={media?.IsParsed} video={track}");
-        }
-        catch (Exception ex)
-        {
-            Debug.LogWarning($"[VlcDiag] OpenAsync-done logging failed: {ex}");
-        }
-    }
-
-    private void DiagWatchdog()
-    {
-        if (_diagWatchdogLogged || _vlcPreparedFired || _diagOpenedAt < 0f ||
-            Time.realtimeSinceStartup - _diagOpenedAt < 5f)
-            return;
-
-        _diagWatchdogLogged = true;
-        try
-        {
-            var mp = _vlcPlayer.MediaPlayer;
-            var s = mp.Media?.Statistics;
-            Debug.LogWarning($"[VlcDiag] No prepared picture 5s after open: state={mp.State} time={mp.Time} " +
-                (s is { } st
-                    ? $"demuxRead={st.DemuxReadBytes} decodedVideo={st.DecodedVideo} " +
-                      $"displayed={st.DisplayedPictures} lost={st.LostPictures}"
-                    : "no stats"));
-        }
-        catch (Exception ex)
-        {
-            Debug.LogWarning($"[VlcDiag] watchdog logging failed: {ex}");
-        }
-    }
-
-    private static string FourCC(uint v) =>
-        new string(new[] { (char) (v & 0xFF), (char) ((v >> 8) & 0xFF), (char) ((v >> 16) & 0xFF), (char) (v >> 24) });
 #endif
 
     // LateUpdate, not Update: VLCMediaPlayer fetches libVLC's newest picture in its own Update,
@@ -964,7 +875,6 @@ public class YargVideoPlayer : MonoBehaviour
             _timeWatch = new VlcTimeWatch(_vlcPlayer);
             _timeWatch.Start();
             YargLogger.LogInfo("[YargVideoPlayer] VLC initialized successfully");
-            DiagHookPlayer();
         }
         catch (Exception ex)
         {
