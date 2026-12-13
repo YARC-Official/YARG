@@ -6,8 +6,6 @@ using YARG.Menu.Filters;
 using YARG.Menu.Overshell;
 using YARG.Menu.Persistent;
 using YARG.Menu.Settings;
-using YARG.Player;
-using YARG.Settings;
 
 namespace YARG.Menu
 {
@@ -61,21 +59,6 @@ namespace YARG.Menu
         private readonly Stack<Menu> _openMenus = new();
         private Coroutine _reactivateCoroutine;
 
-        /// <summary>
-        /// True when the overshell setting shows the band strip on every menu that supports it.
-        /// </summary>
-        public static bool IsOvershellEverywhere => SettingsManager.Settings.ShowOvershell.Value == OvershellMode.Everywhere;
-
-        /// <summary>
-        /// True when the overshell setting is not off, so players join through the band strip.
-        /// </summary>
-        public static bool IsOvershellEnabled => SettingsManager.Settings.ShowOvershell.Value != OvershellMode.Off;
-
-        /// <summary>
-        /// True when no players are connected and the overshell is off, so the player must add one elsewhere.
-        /// </summary>
-        public static bool NeedsPlayers => PlayerContainer.Players.Count <= 0 && !IsOvershellEnabled;
-
         public OvershellMenu Overshell => _overshell;
 
         protected override void SingletonAwake()
@@ -98,7 +81,6 @@ namespace YARG.Menu
 
         private void OnEnable()
         {
-            SettingsManager.Settings.ShowOvershell.OnChange += OnOvershellSettingChanged;
             SettingsMenu.OpenStateChanged += OnSettingsOpenStateChanged;
             FiltersMenu.OpenStateChanged += OnFiltersOpenStateChanged;
             RefreshOvershell();
@@ -106,7 +88,6 @@ namespace YARG.Menu
 
         private void OnDisable()
         {
-            SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
             SettingsMenu.OpenStateChanged -= OnSettingsOpenStateChanged;
             FiltersMenu.OpenStateChanged -= OnFiltersOpenStateChanged;
             if (_overshell != null)
@@ -189,11 +170,6 @@ namespace YARG.Menu
             RefreshOvershell();
         }
 
-        private void OnOvershellSettingChanged(OvershellMode _)
-        {
-            RefreshOvershell();
-        }
-
         private void OnSettingsOpenStateChanged(bool isOpen)
         {
             _isSettingsOpen = isOpen;
@@ -214,12 +190,12 @@ namespace YARG.Menu
 
         private MenuObject FindOvershellHost()
         {
-            if (!IsOvershellEverywhere)
+            if (!_openMenus.TryPeek(out var top))
             {
                 return null;
             }
 
-            if (!_openMenus.TryPeek(out var top) || !_menus.TryGetValue(top, out var menu))
+            if (!_menus.TryGetValue(top, out var menu))
             {
                 return null;
             }

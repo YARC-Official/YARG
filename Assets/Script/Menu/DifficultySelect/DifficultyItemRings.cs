@@ -9,8 +9,7 @@ using YARG.Menu.MusicLibrary;
 namespace YARG.Menu.DifficultySelect
 {
     /// <summary>
-    /// Hosts the instrument tier-wheel row on a difficulty item. Lives on the
-    /// DifficultyItemRings prefab variant.
+    /// Hosts the instrument tier-wheel row on a difficulty item.
     /// </summary>
     [RequireComponent(typeof(DifficultyItem))]
     public class DifficultyItemRings : MonoBehaviour
@@ -34,16 +33,16 @@ namespace YARG.Menu.DifficultySelect
         private const float ROW_VERTICAL_SPACING = 6f;
         private const int MAX_RINGS_PER_ROW = 6;
         private const float RING_NATIVE_SIZE = 65f;
+        private const float RING_SPACING = 10f;
         private const float SELECTION_RIM_SIZE = 8f;
 
         /// <summary>
         /// Clones the given ring into a centered horizontal group (wrapping into balanced rows when needed)
         /// below the text, and returns the created rings.
         /// </summary>
-        public DifficultyRing[] AttachRingRow(DifficultyRing template, int count,
-            float size = 56f, float spacing = 10f)
+        private DifficultyRing[] AttachRingRow(DifficultyRing template, int count)
         {
-            float rowHeight = RingRowHeight(size, count);
+            float rowHeight = RingRowHeight(INSTRUMENT_RING_SIZE, count);
 
             // A direct child of the item root joins the VerticalLayoutGroup as
             // a real row; the LayoutElement height makes the item grow to fit.
@@ -71,15 +70,15 @@ namespace YARG.Menu.DifficultySelect
                 int colIndex = i % perRow;
                 int colsInThisRow = rowIndex == rows - 1 ? count - rowIndex * perRow : perRow;
 
-                float x = (colIndex - (colsInThisRow - 1) * 0.5f) * (size + spacing);
-                float y = ((rows - 1) * 0.5f - rowIndex) * (size + ROW_VERTICAL_SPACING);
+                float x = (colIndex - (colsInThisRow - 1) * 0.5f) * (INSTRUMENT_RING_SIZE + RING_SPACING);
+                float y = ((rows - 1) * 0.5f - rowIndex) * (INSTRUMENT_RING_SIZE + ROW_VERTICAL_SPACING);
 
                 // Normalize to the ring prefab's native 65x65 rect and scale
                 // uniformly, centered in the row.
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(65f, 65f);
-                rt.localScale = Vector3.one * (size / 65f);
+                rt.sizeDelta = new Vector2(RING_NATIVE_SIZE, RING_NATIVE_SIZE);
+                rt.localScale = Vector3.one * (INSTRUMENT_RING_SIZE / RING_NATIVE_SIZE);
                 rt.anchoredPosition = new Vector2(x, y);
 
                 ring.gameObject.SetActive(true);
@@ -92,7 +91,7 @@ namespace YARG.Menu.DifficultySelect
         /// <summary>
         /// Number of visual rows used to display <paramref name="count"/> rings.
         /// </summary>
-        public static int RowCount(int count)
+        private static int RowCount(int count)
         {
             if (count <= MAX_RINGS_PER_ROW)
             {
@@ -116,10 +115,10 @@ namespace YARG.Menu.DifficultySelect
         /// rings while the row is not focused.
         /// </summary>
         public void ShowInstrumentTiers(DifficultyRing template, IReadOnlyList<Instrument> instruments,
-            Instrument currentInstrument, SongEntry song, float ringSize = INSTRUMENT_RING_SIZE)
+            Instrument currentInstrument, SongEntry song)
         {
             var item = GetComponent<DifficultyItem>();
-            var rings = AttachRingRow(template, instruments.Count, ringSize);
+            var rings = AttachRingRow(template, instruments.Count);
             DifficultyRing selectedRing = null;
 
             for (int ringIndex = 0; ringIndex < instruments.Count; ringIndex++)
@@ -127,7 +126,7 @@ namespace YARG.Menu.DifficultySelect
                 var instrument = instruments[ringIndex];
                 var ring = rings[ringIndex];
                 string iconName = GetInstrumentRingAsset(instrument, song.VocalsCount);
-                var tierValues = PlayerSelectionRules.GetTierValues(song, instrument);
+                var tierValues = InstrumentLabels.GetTierValues(song, instrument);
                 ring.SetInfo(iconName, instrument, tierValues);
 
                 if (instrument == currentInstrument)
@@ -135,7 +134,7 @@ namespace YARG.Menu.DifficultySelect
                     // Extra size is in the ring's native units; scale it
                     // so the circle extends four *screen* pixels per
                     // side, giving the ring a prominent rim.
-                    float rimSize = SELECTION_RIM_SIZE * RING_NATIVE_SIZE / ringSize;
+                    float rimSize = SELECTION_RIM_SIZE * RING_NATIVE_SIZE / INSTRUMENT_RING_SIZE;
                     ring.ShowSelectionBackdrop(SELECTED_INSTRUMENT_COLOR, extraSize: rimSize);
                     selectedRing = ring;
                 }

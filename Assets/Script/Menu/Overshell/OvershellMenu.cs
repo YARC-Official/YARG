@@ -40,7 +40,6 @@ namespace YARG.Menu.Overshell
         private Tween _startDelay;
         private NavigationScheme _scheme;
 
-        public bool IsOpen => _session.IsOpen;
         public bool IsEverywhere => _session.IsEverywhere;
 
         /// <summary>Strip height in screen pixels (its canvas may be scaled).</summary>

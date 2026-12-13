@@ -715,7 +715,7 @@ namespace YARG.Menu.Overshell
             }
 
             var selected = profile.CurrentInstrument;
-            string displayName = PlayerSelectionRules.GetInstrumentDisplayName(selected, profile.GameMode);
+            string displayName = InstrumentLabels.GetInstrumentDisplayName(selected, profile.GameMode);
             if (selected == Instrument.PartyVocals)
             {
                 var leader = _session.VocalChartLeader(Model);
@@ -837,7 +837,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 var row = View.AddButton(
-                    body: PlayerSelectionRules.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
+                    body: InstrumentLabels.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
                     picked: () => PickInstrument(instrument),
                     height: CardView.TWO_LINE_ROW_HEIGHT);
                 if (instrument == profile.CurrentInstrument && !isFirstScreen)
@@ -909,7 +909,7 @@ namespace YARG.Menu.Overshell
                 bool available = _session.CanPlayVocalChart(preference);
                 var requested = VocalChartSelector.ForPreference(preference);
                 var row = View.AddButton(
-                    body: PlayerSelectionRules.GetVocalChartLabel(_session.CurrentSong, requested, available),
+                    body: InstrumentLabels.GetVocalChartLabel(_session.CurrentSong, requested, available),
                     picked: () => PickVocalChart(preference),
                     enabled: available,
                     height: CardView.TWO_LINE_ROW_HEIGHT);

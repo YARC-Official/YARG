@@ -384,12 +384,7 @@
             "DedicatedOpenLane": "Open Note Lane",
             "OpenLaneAlways": "Open Lane Always",
             "OpenLaneWhenCharted": "Open Lane When Charted",
-            "Ready": "Ready",
-            "SitOut": "Sit Out",
-            "Disconnect": "Disconnect",
             "Done": "Done",
-            "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu.",
             "Band": {
                 "Title": "Select Difficulty",
                 "JoinPrompt": "Press to Join",
@@ -2532,15 +2527,6 @@
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
             },
-            "ShowOvershell": {
-                "Name": "Show Overshell",
-                "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
-                "Dropdown": {
-                    "Everywhere": "Everywhere",
-                    "DifficultySelect": "Difficulty Select",
-                    "Off": "Off"
-                }
-            },
             "SfxVolume": {
                 "Name": "SFX Volume",
                 "PauseName": "SFX",
@@ -2887,10 +2873,6 @@
             "DMXLocalIP": {
                 "Name": "sACN Local IP",
                 "Description": "The local IPv4 address used to send sACN packets. Leave blank to automatically select the first available Ethernet or Wi-Fi address."
-            },
-            "ReconnectProfiles": {
-                "Name": "Reconnect Profiles",
-                "Description": "At startup, reconnect previously connected profiles. Only applies when the Overshell is off."
             },
             "DMXDimmerValues": {
                 "Name": "DMX Master Dimmer Values",

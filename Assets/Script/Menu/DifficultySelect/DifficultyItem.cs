@@ -18,8 +18,6 @@ namespace YARG.Menu.DifficultySelect
         private TextMeshProUGUI _body;
 
         [SerializeField]
-        private Image _selectionFill;
-        [SerializeField]
         private CanvasGroup _canvasGroup;
         [SerializeField]
         private Image _avatar;
@@ -83,15 +81,6 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Shrinks the body text to the header's font size. Used by rows whose
-        /// body lists several settings and would otherwise dominate the menu.
-        /// </summary>
-        public void UseSmallBodyText()
-        {
-            _body.fontSize = _header.fontSize;
-        }
-
-        /// <summary>
         /// Dims the item and disables interaction (used to show a fixed, non-editable choice).
         /// </summary>
         public void SetInteractable(bool interactable)
@@ -99,18 +88,6 @@ namespace YARG.Menu.DifficultySelect
             _canvasGroup.alpha = interactable ? 1f : 0.3f;
             _canvasGroup.interactable = interactable;
             _canvasGroup.blocksRaycasts = interactable;
-        }
-
-        /// <summary>
-        /// Fills the entire button background with the given color while the item
-        /// is selected, behind the selected text color. The colored variant's
-        /// selection background carries no sprite — a sprite-less Image draws a
-        /// plain full-rect quad — so the color alone paints an edge-to-edge
-        /// ready/sit-out style fill, without a per-color sprite.
-        /// </summary>
-        public void SetSelectionFill(Color fillColor)
-        {
-            _selectionFill.color = fillColor;
         }
 
         public void SetTextColor(Color color)
