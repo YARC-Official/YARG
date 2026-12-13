@@ -165,7 +165,7 @@ namespace YARG.Menu.Overshell
             {
                 if (card != null && card.IsJoining)
                 {
-                    _joiner.CancelJoin(card);
+                    _joiner.DisposePlayer(card.Player);
                 }
             }
 
@@ -209,7 +209,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in cancelled)
             {
-                _joiner.CancelJoin(card);
+                _joiner.DisposePlayer(card.Player);
                 Unseat(card);
             }
 
@@ -605,7 +605,7 @@ namespace YARG.Menu.Overshell
 
         public void IgnoreDevice(CardModel card)
         {
-            IgnoredDevices.Ignore(card.Join.Device);
+            IgnoredDevices.Ignore(card.JoinDevice);
             Disconnect(card);
         }
 
@@ -739,8 +739,12 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool heldByController = !seat.IsJoining && seat.Player.Profile == profile &&
-                    seat.Player.DeviceInfo.HasControllerAssigned;
+                if (seat.Player.Profile != profile)
+                {
+                    continue;
+                }
+
+                bool heldByController = !seat.IsJoining && seat.Player.DeviceInfo.HasControllerAssigned;
                 if (heldByController)
                 {
                     return false;
@@ -970,22 +974,28 @@ namespace YARG.Menu.Overshell
         {
             var holder = _seats.Find(
                 seat => seat != null && seat != card && seat.Player.Profile == profile);
+
+            bool swapped;
             if (holder == null)
             {
-                if (_joiner.TrySwapProfile(card, profile))
-                {
-                    return true;
-                }
-
-                Unseat(card);
-                SyncSeating(SeatingChange.Left);
-                return false;
+                swapped = _joiner.TrySwapProfile(card, profile);
+            }
+            else
+            {
+                swapped = TryStealProfile(
+                    card: card,
+                    holder: holder,
+                    profile: profile);
             }
 
-            return TryStealProfile(
-                card: card,
-                holder: holder,
-                profile: profile);
+            if (swapped)
+            {
+                return true;
+            }
+
+            Unseat(card);
+            SyncSeating(SeatingChange.Left);
+            return false;
         }
 
         private bool TryStealProfile(CardModel card, CardModel holder, YargProfile profile)
@@ -998,11 +1008,12 @@ namespace YARG.Menu.Overshell
             _joiner.DisposePlayer(holder.Player);
             _joiner.DisposePlayer(card.Player);
 
+            var cardJoinDevice = cardLiveDevice ?? card.JoinDevice;
             bool swapped = _joiner.TryAttachJoin(
                 card: card,
                 profile: profile,
                 live: cardLiveDevice,
-                joinDevice: cardLiveDevice ?? card.Join.Device);
+                joinDevice: cardJoinDevice);
 
             if (holderStaysSeated)
             {
@@ -1013,23 +1024,17 @@ namespace YARG.Menu.Overshell
                 Unseat(holder);
             }
 
-            if (!swapped)
-            {
-                Unseat(card);
-                SyncSeating(SeatingChange.Left);
-                return false;
-            }
-
-            return true;
+            return swapped;
         }
 
         private void RejoinHolder(CardModel holder, YargProfile previousProfile, InputDevice holderLiveDevice)
         {
+            var holderJoinDevice = holderLiveDevice ?? holder.JoinDevice;
             if (_joiner.TryAttachJoin(
                     card: holder,
                     profile: previousProfile,
                     live: holderLiveDevice,
-                    joinDevice: holderLiveDevice ?? holder.Join.Device))
+                    joinDevice: holderJoinDevice))
             {
                 CardChanged?.Invoke(holder);
             }
@@ -1292,7 +1297,7 @@ namespace YARG.Menu.Overshell
         private static bool IsControllerlessClickJoin(CardModel card)
         {
             var player = card.Player;
-            return card.Join.Device == null && !player.Profile.IsBot && !player.DeviceInfo.HasControllerAssigned;
+            return card.JoinDevice == null && !player.Profile.IsBot && !player.DeviceInfo.HasControllerAssigned;
         }
 
         private void StartOnVocals(CardModel card)

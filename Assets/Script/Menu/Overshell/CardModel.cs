@@ -46,19 +46,6 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// The device a joining player arrived with.
-    /// </summary>
-    internal readonly struct PendingJoin
-    {
-        public readonly InputDevice Device;
-
-        public PendingJoin(InputDevice device)
-        {
-            Device = device;
-        }
-    }
-
-    /// <summary>
     /// What a card was playing before it picked Vocals, so it can go back if mic setup is cancelled.
     /// </summary>
     internal readonly struct VocalsFallback
@@ -95,7 +82,7 @@ namespace YARG.Menu.Overshell
         private ScreenEntry _current;
 
         public YargPlayer Player { get; private set; }
-        public PendingJoin Join { get; private set; }
+        public InputDevice JoinDevice { get; private set; }
         public CardPhase Phase { get; private set; }
         public CardReadiness Readiness { get; set; }
         public List<Modifier> Modifiers { get; } = new();
@@ -127,15 +114,15 @@ namespace YARG.Menu.Overshell
             ReturnHome();
         }
 
-        public CardModel(YargPlayer player, PendingJoin join)
+        public CardModel(YargPlayer player, InputDevice joinDevice)
         {
-            BeginJoin(player, join);
+            BeginJoin(player, joinDevice);
         }
 
-        public void BeginJoin(YargPlayer player, PendingJoin join)
+        public void BeginJoin(YargPlayer player, InputDevice joinDevice)
         {
             Player = player;
-            Join = join;
+            JoinDevice = joinDevice;
             Readiness = CardReadiness.Open;
             Phase = CardPhase.Joining;
             ReturnHome();
@@ -145,7 +132,7 @@ namespace YARG.Menu.Overshell
         {
             Readiness = readiness;
             Phase = phase;
-            Join = default;
+            JoinDevice = null;
             ReturnHome();
         }
 

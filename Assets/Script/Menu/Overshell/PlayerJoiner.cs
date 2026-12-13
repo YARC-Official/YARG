@@ -25,26 +25,19 @@ namespace YARG.Menu.Overshell
                 return null;
             }
 
-            return StartJoin(existingProfile, new PendingJoin(device: device));
+            return StartJoin(existingProfile, device);
         }
 
         public CardModel JoinWithoutDevice(YargProfile profile)
         {
-            return StartJoin(profile, new PendingJoin(device: null));
-        }
-
-        public bool TryAttachJoin(CardModel card, YargProfile profile, InputDevice live, InputDevice joinDevice)
-        {
-            return TryAttachAndBeginJoin(
-                card: card,
+            return StartJoin(
                 profile: profile,
-                live: live,
-                joinDevice: joinDevice);
+                device: null);
         }
 
         public InputDevice LiveDevice(CardModel card)
         {
-            var device = card.Join.Device;
+            var device = card.JoinDevice;
             if (device == null)
             {
                 return null;
@@ -65,20 +58,15 @@ namespace YARG.Menu.Overshell
         public bool TrySwapProfile(CardModel card, YargProfile profile)
         {
             var live = LiveDevice(card);
-            var joinDevice = live ?? card.Join.Device;
+            var joinDevice = live ?? card.JoinDevice;
 
-            CancelJoin(card);
+            DisposePlayer(card.Player);
 
-            return TryAttachAndBeginJoin(
+            return TryAttachJoin(
                 card: card,
                 profile: profile,
                 live: live,
                 joinDevice: joinDevice);
-        }
-
-        public void CancelJoin(CardModel card)
-        {
-            DisposePlayer(card.Player);
         }
 
         public void DisposePlayer(YargPlayer player)
@@ -94,10 +82,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool TryAttachAndBeginJoin(CardModel card, YargProfile profile, InputDevice live, InputDevice joinDevice)
+        public bool TryAttachJoin(CardModel card, YargProfile profile, InputDevice live, InputDevice joinDevice)
         {
-            var join = new PendingJoin(device: live);
-            var player = AttachPlayer(profile, join);
+            var player = AttachPlayer(profile, live);
             if (player == null)
             {
                 return false;
@@ -108,19 +95,18 @@ namespace YARG.Menu.Overshell
                 player.DeviceInfo.RememberDropped(joinDevice);
             }
 
-            card.BeginJoin(player, new PendingJoin(device: joinDevice));
+            card.BeginJoin(player, joinDevice);
             return true;
         }
 
-        private CardModel StartJoin(YargProfile profile, PendingJoin join)
+        private CardModel StartJoin(YargProfile profile, InputDevice device)
         {
-            var player = AttachPlayer(profile, join);
-            return player == null ? null : new CardModel(player, join);
+            var player = AttachPlayer(profile, device);
+            return player == null ? null : new CardModel(player, device);
         }
 
-        private YargPlayer AttachPlayer(YargProfile profile, PendingJoin join)
+        private YargPlayer AttachPlayer(YargProfile profile, InputDevice device)
         {
-            var device = join.Device;
             var player = CreatePlayer(profile, resolveDevices: device == null);
             if (player == null)
             {
