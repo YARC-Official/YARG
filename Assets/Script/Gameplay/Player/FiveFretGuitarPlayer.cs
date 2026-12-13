@@ -137,8 +137,7 @@ namespace YARG.Gameplay.Player
         protected SongStem _stem;
         private double _practiceSectionStartTime;
 
-        // Only ever used when RandomColors is active, which is only selectable for
-        // GameMode.FiveFretGuitar (see Modifier.AllModifiers in YARG.Core).
+        // Can only by active for GameMode.FiveFretGuitar (see Modifier.AllModifiers in YARG.Core)
         private readonly System.Random _colorRandom = new System.Random();
 
         public override void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView, StemMixer mixer, int? currentHighScore)
