@@ -599,6 +599,17 @@ MonoBehaviour:
   _scrollbar: {fileID: 2708410884314610634}
   _careerNameText: {fileID: 1482141624710670272}
   _careerDescriptionText: {fileID: 6003678467601476632}
+  _fanSprites:
+  - {fileID: 21300000, guid: e82f52435dc74eeba9eac397d9e40207, type: 3}
+  - {fileID: 21300000, guid: f44760f1e5cc40d3b2e60e8822ac8715, type: 3}
+  - {fileID: 21300000, guid: f40e447f140b48e5aee2f02e3310ff66, type: 3}
+  - {fileID: 21300000, guid: 3a64d85a9d62416aa7a099b61fdeaa66, type: 3}
+  - {fileID: 21300000, guid: 635647ae6cff46cd8097cf50ec564796, type: 3}
+  - {fileID: 21300000, guid: b1f1db49288b45f1bd2983dfcde348ac, type: 3}
+  - {fileID: 21300000, guid: 92520705a12b4db986bc7ed91c525317, type: 3}
+  - {fileID: 21300000, guid: dba5f958f416465eb8de75e7271616ba, type: 3}
+  - {fileID: 21300000, guid: febd9bb7bbee4c9793a2a0bbbb86ed07, type: 3}
+  - {fileID: 21300000, guid: 6a2ff44413cd42608c98b1d245bd7f8a, type: 3}
 --- !u!1 &6090724060557193310
 GameObject:
   m_ObjectHideFlags: 0

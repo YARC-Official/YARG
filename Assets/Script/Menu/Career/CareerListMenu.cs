@@ -22,6 +22,11 @@ namespace YARG.Menu.Career
         [SerializeField]
         private TextMeshProUGUI _careerDescriptionText;
 
+        [SerializeField]
+        private Sprite[] _fanSprites;
+
+        private CareerBandPanel _bandPanel;
+
         protected override int ExtraListViewPadding => 10;
 
         // TEMPORARY (Phase D): only used by the auto-open shortcut below.
@@ -52,9 +57,7 @@ namespace YARG.Menu.Career
             }, false));
 
             RequestViewListUpdate();
-
-            _careerNameText.text = CurrentSelection?.GetPrimaryText(true);
-            _careerDescriptionText.text = CurrentSelection?.GetSecondaryText(true);
+            OnSelectedIndexChanged();
         }
 
         protected override List<ViewType> CreateViewList()
@@ -92,6 +95,8 @@ namespace YARG.Menu.Career
             base.OnSelectedIndexChanged();
             _careerNameText.text = CurrentSelection?.GetPrimaryText(true);
             _careerDescriptionText.text = CurrentSelection?.GetSecondaryText(true);
+            _bandPanel ??= CareerBandPanel.Create(_careerNameText, _careerDescriptionText, _fanSprites);
+            _bandPanel.Show(TargetBand);
         }
 
         private CareerBand TargetBand => CareerBands.Active ?? (CurrentSelection as BandViewType)?.Band;

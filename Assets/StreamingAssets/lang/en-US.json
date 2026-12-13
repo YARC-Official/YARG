@@ -505,6 +505,11 @@
                 "AskName": "Band name",
                 "NewHintNone": "Careers are played as a band. Create one to get started."
             },
+            "Home": {
+                "Stars": "{0} STARS",
+                "Fans": "{0} FANS",
+                "NextRank": "{0} more fans to {1}"
+            },
             "Rank": {
                 "GarageBand": "Garage Band",
                 "LocalAct": "Local Act",

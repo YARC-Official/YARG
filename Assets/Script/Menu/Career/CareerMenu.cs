@@ -51,8 +51,11 @@ namespace YARG.Menu.Career
         private RawImage _videoTexture;
         [SerializeField]
         private Sprite _mapCircle;
+        [SerializeField]
+        private Sprite[] _fanSprites;
 
         private CareerMap _map;
+        private CareerBandPanel _bandPanel;
 
         private VideoPlayer   _videoPlayer;
         private VideoPlayerSampleConsumer _videoPlayerConsumer;
@@ -289,6 +292,8 @@ namespace YARG.Menu.Career
         {
             _evaluation = evaluation;
             _careerSaveId = evaluation?.CareerSaveId ?? 0;
+            _bandPanel ??= CareerBandPanel.Create(_careerNameText, _careerDescriptionText, _fanSprites);
+            _bandPanel.Show(CareerBands.Active, _career.Name);
         }
 
         private void OnSongPlayed()
