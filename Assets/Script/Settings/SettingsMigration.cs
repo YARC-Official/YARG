@@ -128,7 +128,6 @@ namespace YARG.Settings
                 return;
             }
 
-            // The old Folder sort (value 9) is now Pack and keeps its value
             if (raw >= LEGACY_SORT_SOURCE_VALUE)
             {
                 settings[propertyName] = raw + 1;
