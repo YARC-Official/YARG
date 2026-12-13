@@ -1,4 +1,5 @@
-﻿using TMPro;
+﻿using System;
+using TMPro;
 using UnityEngine;
 using YARG.Core.Input;
 using YARG.Menu.Career;
@@ -13,13 +14,50 @@ namespace YARG.Menu
         [SerializeField]
         private TextMeshProUGUI _versionText;
 
+        [Space]
+        [SerializeField]
+        private NavigationGroup _entries;
+        [SerializeField]
+        private GameObject _quickPlayEntry;
+
+        private void Awake()
+        {
+            // The group would leave out the Quickplay entry while it is hidden, so it is filled here.
+            Array.ForEach(_entries.GetComponentsInChildren<NavigatableBehaviour>(true), _entries.AddNavigatable);
+            _entries.SelectFirst();
+        }
+
         private void Start()
         {
             _versionText.text = GlobalVariables.Instance.CurrentVersion;
         }
 
+        /// <summary>
+        /// Retail mode moves Quickplay here, under Careers (see YARG.Career.RetailMode).
+        /// </summary>
+        private void ApplyRetailMode()
+        {
+            var retail = YARG.Career.RetailMode.Enabled;
+            if (_quickPlayEntry.activeSelf != retail)
+            {
+                _quickPlayEntry.SetActive(retail);
+                _entries.SelectFirst();
+            }
+        }
+
+        public void QuickPlay()
+        {
+            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary, false);
+
+            MusicLibraryMenu.LibraryMode = MusicLibraryMode.QuickPlay;
+
+            menu.gameObject.SetActive(true);
+        }
+
         private void OnEnable()
         {
+            ApplyRetailMode();
+
             // Set navigation scheme
             _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {

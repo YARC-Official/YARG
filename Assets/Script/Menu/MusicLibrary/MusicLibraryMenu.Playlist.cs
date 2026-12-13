@@ -456,7 +456,7 @@ namespace YARG.Menu.MusicLibrary
         private void StartSetlist()
         {
             // TODO: Tell the player when none of the setlist's songs are playable, instead of doing nothing
-            if (!MenuManager.NeedsPlayers && Setlist.TryStart(out var firstSong))
+            if (!PickMode && !MenuManager.NeedsPlayers && Setlist.TryStart(out var firstSong))
             {
                 // If we are in the main library, save the current index
                 if (MenuState == MenuState.Library)

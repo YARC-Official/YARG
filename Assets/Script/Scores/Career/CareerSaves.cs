@@ -12,15 +12,21 @@ namespace YARG.Scores
         public int Id { get; set; }
 
         [Indexed]
-        public Guid CareerId { get; set; }
+        [Column("CareerId")]
+        public Guid TourId { get; set; }
 
-        public int CareerVersion { get; set; }
+        [Column("CareerVersion")]
+        public int TourVersion { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? LastPlayedAt { get; set; }
         public DateTime? CompletedAt { get; set; }
 
         // "New career" is a soft delete: progress history is preserved for comparison, the save just stops being active.
         public bool IsDeleted { get; set; }
+
+        // Null for a save owned by the set of profiles in CareerSaveProfiles.
+        [Indexed]
+        public Guid? BandId { get; set; }
 
         public bool IsCompleted => CompletedAt.HasValue;
     }

@@ -1,4 +1,5 @@
 using System;
+using YARG.Scores;
 
 namespace YARG.Career
 {
@@ -8,11 +9,21 @@ namespace YARG.Career
     // save ID is carried here.
     public class CareerContext
     {
-        public Guid CareerId;
-        public Guid TierId;
-        public int TierIndex;
+        public Guid TourId;
+        public Guid ShowId;
+        public int ShowIndex;
         public string VenueHint;
         public Guid CareerSongId;
         public int SongIndex;
+
+        // Null credits the save of the exact set of players who played.
+        public Guid? BandId;
+
+        public CareerCompletionSource Source;
+
+        // Retail mode. Finale: any library song the players pick, recorded on its own (CareerSongId and
+        // SongIndex are not used). Substitute: played in place of the bonus show's song the context names.
+        public bool Finale;
+        public bool Substitute;
     }
 }

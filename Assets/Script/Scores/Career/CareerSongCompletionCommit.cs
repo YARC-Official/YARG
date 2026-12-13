@@ -1,4 +1,5 @@
 using System;
+using YARG.Core;
 
 namespace YARG.Scores
 {
@@ -6,14 +7,16 @@ namespace YARG.Scores
     public class CareerSongCompletionCommit
     {
         public int CareerSaveId;
-        public Guid CareerId;
-        public Guid TierId;
-        public int TierIndex;
+        public Guid TourId;
+        public Guid ShowId;
+        public int ShowIndex;
         public Guid CareerSongId;
         public int SongIndex;
         public byte[] SongChecksum;
         public int GameRecordId;
         public int BandStars;
+        public bool IsGold;
+        public Difficulty? LowestDifficulty;
         public int BandScore;
         public DateTime CompletedAt;
         public CareerCompletionSource Source;

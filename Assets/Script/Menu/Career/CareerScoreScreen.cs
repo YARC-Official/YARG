@@ -1,0 +1,74 @@
+using System.Linq;
+using YARG.Career;
+using YARG.Localization;
+
+namespace YARG.Menu.Career
+{
+    /// <summary>Career lines for the score screen, from <see cref="CareerSongOutcome.Last"/>.</summary>
+    public static class CareerScoreScreen
+    {
+        /// <summary>
+        /// "+350 fans", plus any shows the result unlocked. Null if the song was not a career song or
+        /// nothing was committed for it.
+        /// </summary>
+        public static string StatusLine()
+        {
+            var context = GlobalVariables.State.CurrentCareer;
+            var outcome = CareerSongOutcome.Last;
+
+            // A show's finale: it earns nothing but, in retail mode, the song itself.
+            if (context is { Finale: true })
+            {
+                return RetailMode.LastFinale is null ? null
+                    : Localize.Key(RetailMode.Enabled ? "Menu.Retail.ScoreFinale" : "Menu.Retail.ScoreFinalePlain");
+            }
+
+            if (context is null || outcome is null ||
+                outcome.TourId != context.TourId || outcome.CareerSongId != context.CareerSongId)
+            {
+                return null;
+            }
+
+            var line = FanLine(outcome);
+
+            // This result earned the show its encore, which Continue plays next.
+            if (CareerFullSet.EncoreSongId == context.CareerSongId)
+            {
+                var encore = Localize.Key("Menu.Career.Show.EncoreEarned");
+                line = line is null ? encore : Localize.KeyFormat("Menu.Career.HeaderJoin", line, encore);
+            }
+
+            return line;
+        }
+
+        /// <summary>
+        /// The outcome belongs to that play only: dropped here, so a later play that commits nothing shows
+        /// none.
+        /// </summary>
+        public static void Closed()
+        {
+            CareerSongOutcome.Last = null;
+            RetailMode.LastFinale = null;
+        }
+
+        private static string FanLine(CareerSongOutcome outcome)
+        {
+            if (!outcome.UsesFans)
+            {
+                return null;
+            }
+
+            var text = outcome.FansGained > 0
+                ? Localize.KeyFormat("Menu.Career.FansGained", outcome.FansGained.ToString("N0"))
+                : Localize.Key("Menu.Career.FansNoGain");
+
+            var unlocked = outcome.UnlockedShowNames.Where(name => !string.IsNullOrEmpty(name)).ToList();
+            if (unlocked.Count > 0)
+            {
+                text = Localize.KeyFormat("Menu.Career.FansUnlocked", text, Localize.List(unlocked));
+            }
+
+            return text;
+        }
+    }
+}

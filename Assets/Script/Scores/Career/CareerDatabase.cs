@@ -6,7 +6,7 @@ using YARG.Career;
 
 namespace YARG.Scores
 {
-    public class CareerDatabase
+    public partial class CareerDatabase
     {
         private readonly SQLiteConnection _db;
 
@@ -20,7 +20,10 @@ namespace YARG.Scores
             _db.CreateTable<CareerSaves>();
             _db.CreateTable<CareerSaveProfiles>();
             _db.CreateTable<CareerSongCompletions>();
-            _db.CreateTable<CareerTierProgress>();
+            _db.CreateTable<TourShowProgress>();
+            _db.CreateTable<CareerBand>();
+            _db.CreateTable<CareerBandMember>();
+            _db.CreateTable<CareerFinale>();
         }
 
         #region Reads
@@ -32,9 +35,9 @@ namespace YARG.Scores
                                                     careerSaveId);
         }
 
-        public List<CareerTierProgress> GetTierProgress(int careerSaveId)
+        public List<TourShowProgress> GetShowProgress(int careerSaveId)
         {
-            return _db.Query<CareerTierProgress>(@"SELECT * FROM CareerTierProgress
+            return _db.Query<TourShowProgress>(@"SELECT * FROM CareerTierProgress
                                                     WHERE CareerSaveId = ?",
                                                     careerSaveId);
         }
@@ -49,7 +52,7 @@ namespace YARG.Scores
             {
                 CareerSaveId = careerSaveId,
                 Completions = GetSongCompletions(careerSaveId),
-                TierProgress = GetTierProgress(careerSaveId),
+                ShowProgress = GetShowProgress(careerSaveId),
             };
         }
 
@@ -73,8 +76,9 @@ namespace YARG.Scores
         /// Find the active save for this career whose member set exactly matches the given profiles.
         /// A save belongs to a *set* of players (one CareerSaveProfiles row per member); solo play is
         /// a one-member set, band play an N-member set. Returns null if no such save exists.
+        /// Band-owned saves are never matched here (see <c>FindActiveSaveForBand</c>).
         /// </summary>
-        public CareerSaves FindActiveSaveForProfiles(Guid careerId, IEnumerable<Guid> profileIds)
+        public CareerSaves FindActiveSaveForProfiles(Guid tourId, IEnumerable<Guid> profileIds)
         {
             var expected = new HashSet<Guid>(profileIds);
             if (expected.Count == 0)
@@ -85,8 +89,8 @@ namespace YARG.Scores
             var candidates = _db.Query<CareerSaves>(
                 @"SELECT DISTINCT cs.* FROM CareerSaves cs
                   INNER JOIN CareerSaveProfiles csp ON csp.CareerSaveId = cs.Id
-                  WHERE cs.CareerId = ? AND cs.IsDeleted = 0",
-                careerId);
+                  WHERE cs.CareerId = ? AND cs.IsDeleted = 0 AND cs.BandId IS NULL",
+                tourId);
 
             foreach (var candidate in candidates)
             {
@@ -107,9 +111,9 @@ namespace YARG.Scores
         /// Resolve the active save for (career, player set), creating one if none exists.
         /// "New career" soft-deletes the old save so a fresh one is created.
         /// </summary>
-        public int GetOrCreateSave(Guid careerId, int careerVersion, IReadOnlyCollection<Guid> profileIds)
+        public int GetOrCreateSave(Guid tourId, int tourVersion, IReadOnlyCollection<Guid> profileIds)
         {
-            var existing = FindActiveSaveForProfiles(careerId, profileIds);
+            var existing = FindActiveSaveForProfiles(tourId, profileIds);
             if (existing is not null)
             {
                 return existing.Id;
@@ -117,8 +121,8 @@ namespace YARG.Scores
 
             var save = new CareerSaves
             {
-                CareerId = careerId,
-                CareerVersion = careerVersion,
+                TourId = tourId,
+                TourVersion = tourVersion,
                 CreatedAt = DateTime.Now,
             };
             _db.Insert(save);
@@ -157,14 +161,16 @@ namespace YARG.Scores
             var completion = new CareerSongCompletions
             {
                 CareerSaveId = commit.CareerSaveId,
-                CareerId = commit.CareerId,
-                TierId = commit.TierId,
-                TierIndex = commit.TierIndex,
+                TourId = commit.TourId,
+                ShowId = commit.ShowId,
+                ShowIndex = commit.ShowIndex,
                 CareerSongId = commit.CareerSongId,
                 SongIndex = commit.SongIndex,
                 SongChecksum = commit.SongChecksum,
                 GameRecordId = commit.GameRecordId,
                 BandStars = commit.BandStars,
+                IsGold = commit.IsGold,
+                LowestDifficulty = commit.LowestDifficulty,
                 BandScore = commit.BandScore,
                 CompletedAt = commit.CompletedAt,
                 Source = commit.Source,
@@ -183,22 +189,22 @@ namespace YARG.Scores
 
         #endregion
 
-        #region Tier progress
+        #region Show progress
 
         /// <summary>
-        /// Mark a tier as unlocked (insert the progress row if needed). Idempotent.
+        /// Mark a show as unlocked (insert the progress row if needed). Idempotent.
         /// </summary>
-        public void MarkTierUnlocked(int careerSaveId, Guid tierId, int tierIndex)
+        public void MarkShowUnlocked(int careerSaveId, Guid showId, int showIndex)
         {
-            var existing = FindTierProgress(careerSaveId, tierId);
+            var existing = FindShowProgress(careerSaveId, showId);
 
             if (existing is null)
             {
-                _db.Insert(new CareerTierProgress
+                _db.Insert(new TourShowProgress
                 {
                     CareerSaveId = careerSaveId,
-                    TierId = tierId,
-                    TierIndex = tierIndex,
+                    ShowId = showId,
+                    ShowIndex = showIndex,
                     UnlockedAt = DateTime.Now,
                 });
                 return;
@@ -214,11 +220,11 @@ namespace YARG.Scores
         }
 
         /// <summary>
-        /// Mark a tier as completed. Idempotent.
+        /// Mark a show as completed. Idempotent.
         /// </summary>
-        public void MarkTierCompleted(int careerSaveId, Guid tierId)
+        public void MarkShowCompleted(int careerSaveId, Guid showId)
         {
-            var existing = FindTierProgress(careerSaveId, tierId);
+            var existing = FindShowProgress(careerSaveId, showId);
 
             if (existing is null || existing.CompletedAt.HasValue)
             {
@@ -230,28 +236,28 @@ namespace YARG.Scores
         }
 
         /// <summary>
-        /// UI state: the player has seen this tier's unlock presentation.
+        /// UI state: the player has seen this show's unlock presentation.
         /// </summary>
-        public void MarkUnlockSeen(int careerSaveId, Guid tierId)
+        public void MarkUnlockSeen(int careerSaveId, Guid showId)
         {
             _db.Execute("UPDATE CareerTierProgress SET UnlockSeen = 1 WHERE CareerSaveId = ? AND TierId = ?",
-                careerSaveId, tierId);
+                careerSaveId, showId);
         }
 
         /// <summary>
-        /// UI state: the player has seen this tier's completion bonus media.
+        /// UI state: the player has seen this show's completion bonus media.
         /// </summary>
-        public void MarkCompletionBonusSeen(int careerSaveId, Guid tierId)
+        public void MarkCompletionBonusSeen(int careerSaveId, Guid showId)
         {
             _db.Execute("UPDATE CareerTierProgress SET CompletionBonusSeen = 1 WHERE CareerSaveId = ? AND TierId = ?",
-                careerSaveId, tierId);
+                careerSaveId, showId);
         }
 
-        private CareerTierProgress FindTierProgress(int careerSaveId, Guid tierId)
+        private TourShowProgress FindShowProgress(int careerSaveId, Guid showId)
         {
-            return _db.FindWithQuery<CareerTierProgress>(
+            return _db.FindWithQuery<TourShowProgress>(
                 "SELECT * FROM CareerTierProgress WHERE CareerSaveId = ? AND TierId = ?",
-                careerSaveId, tierId);
+                careerSaveId, showId);
         }
 
         #endregion

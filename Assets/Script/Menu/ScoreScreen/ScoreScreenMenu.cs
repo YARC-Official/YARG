@@ -141,6 +141,11 @@ namespace YARG.Menu.ScoreScreen
                     ColoredPillElement.ColoredPillPreset.HarshRed);
                 _scoreStatusPill.gameObject.SetActive(true);
             }
+            else if (!isReplay && YARG.Menu.Career.CareerScoreScreen.StatusLine() is { } careerLine)
+            {
+                _scoreStatusPill.SetValues(careerLine, ColoredPillElement.ColoredPillPreset.Green);
+                _scoreStatusPill.gameObject.SetActive(true);
+            }
             else
             {
                 _scoreStatusPill.gameObject.SetActive(false);
@@ -181,6 +186,7 @@ namespace YARG.Menu.ScoreScreen
                 SongOffsetContainer.SaveOffsets(_offsets);
             }
             MusicLibraryMenu.CurrentlyPlaying = GlobalVariables.State.CurrentSong;
+            YARG.Menu.Career.CareerScoreScreen.Closed();
             if (!Setlist.IsPlaying && !_restartingSong)
             {
                 GlobalVariables.State = PersistentState.Default;
@@ -459,7 +465,7 @@ namespace YARG.Menu.ScoreScreen
                         if (Setlist.TryAdvance(out var nextSong))
                         {
                             // Reset CurrentSong and launch back into the Gameplay scene
-                            GlobalVariables.State.SetPlaybackSong(nextSong);
+                            GlobalVariables.State.SetPlaybackSong(nextSong, YARG.Career.CareerFullSet.CurrentContext);
                             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
                         }
                         else

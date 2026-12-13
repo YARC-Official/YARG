@@ -20,6 +20,12 @@ namespace YARG.Menu.Main
         [SerializeField]
         private RectTransform _socials;
 
+        [Space]
+        [SerializeField]
+        private GameObject _quickPlayEntry;
+        [SerializeField]
+        private GameObject _gameModesEntry;
+
         private float _socialsBaseY;
 
         private void Awake()
@@ -52,8 +58,41 @@ namespace YARG.Menu.Main
             }
         }
 
+        // The first entry of the menu is drawn larger than the rest. In retail mode that is Game
+        // Modes, so it takes on the Quickplay entry's sizes; these are both entries' own, read once.
+        private MenuEntryStyle _quickPlayStyle;
+        private MenuEntryStyle _gameModesStyle;
+
+        /// <summary>
+        /// Retail mode: Game Modes is the first entry and Quickplay is found inside it (see
+        /// YARG.Career.RetailMode), so the Quickplay entry here is hidden.
+        /// </summary>
+        private void ApplyRetailMode()
+        {
+            var retail = YARG.Career.RetailMode.Enabled;
+
+            _quickPlayStyle ??= MenuEntryStyle.Read(_quickPlayEntry);
+            _gameModesStyle ??= MenuEntryStyle.Read(_gameModesEntry);
+            _gameModesStyle.Apply(retail ? _quickPlayStyle : _gameModesStyle);
+
+            if (_quickPlayEntry.activeSelf == retail)
+            {
+                _quickPlayEntry.SetActive(!retail);
+
+                // The selection starts on the first entry that is there.
+                var group = _quickPlayEntry.GetComponentInParent<NavigationGroup>(true);
+                if (group != null)
+                {
+                    group.SelectFirst();
+                }
+            }
+        }
+
         private void OnEnable()
         {
+            ApplyRetailMode();
+            YARG.Career.RetailMode.Changed += ApplyRetailMode;
+
             // Set navigation scheme
             _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
@@ -69,6 +108,7 @@ namespace YARG.Menu.Main
 
         private void OnDisable()
         {
+            YARG.Career.RetailMode.Changed -= ApplyRetailMode;
             SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
             Navigator.Instance?.PopScheme();
         }

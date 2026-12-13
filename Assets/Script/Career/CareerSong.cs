@@ -30,7 +30,9 @@ namespace YARG.Career
         SongId,
         SongHash,
         ShortName,
-        SongTuple
+        SongTuple,
+        // Not a song: one of a show's user picks (TourShow.UserPicks). Made at load, never saved.
+        UserPick,
     }
 
     public class CareerSong
@@ -52,10 +54,17 @@ namespace YARG.Career
         // Not required, only shown if the song can't be found in the library
         public string Description;
 
+        // Hidden and not part of the set (see CareerSetlists).
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IsEncore;
+
+        [JsonIgnore]
+        public bool IsUserPick => Identifier == CareerSongIdentifier.UserPick;
+
         [NonSerialized]
         public SongEntry SongEntry;
         [NonSerialized]
-        public CareerTier Parent;
+        public TourShow Parent;
 
         public CareerSong()
         {
@@ -70,6 +79,7 @@ namespace YARG.Career
             ShortName = other.ShortName;
             SongTuple = other.SongTuple;
             Description = other.Description;
+            IsEncore = other.IsEncore;
             SongEntry = other.SongEntry;
         }
 

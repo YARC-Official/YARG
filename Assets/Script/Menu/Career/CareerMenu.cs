@@ -10,6 +10,7 @@ using UnityEngine.UI;
 using UnityEngine.Video;
 using YARG.Audio;
 using YARG.Career;
+using YARG.Core.Audio;
 using YARG.Core.IO;
 using YARG.Core.Input;
 using YARG.Core.Logging;
@@ -21,22 +22,37 @@ using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
 using YARG.Scores;
+using YARG.Settings;
 
 namespace YARG.Menu.Career
 {
-    public class CareerMenu : ListMenu<ViewType, SongView>
+    public partial class CareerMenu : ListMenu<ViewType, SongView>
     {
         protected override int ExtraListViewPadding => 16;
 
-        private const float RESET_HOLD_SECONDS = 1f;
-
         private static int _lastSelectedIndex;
 
-        private CareerPreset _career;
+        private TourPreset _tour;
         private CareerEvaluation _evaluation;
         private int _careerSaveId;
 
-        private static CareerPreset _sessionCareer;
+        private static TourPreset _sessionTour;
+
+        public TourPreset Tour => _tour;
+
+        // The one show whose songs are listed, or null when every show is collapsed. Kept for the
+        // session so returning from a song keeps the list as it was left.
+        private static Guid? _expandedShow;
+
+        private const float SHOW_ANIMATION_SECONDS = 0.2f;
+
+        // While a show animation runs, the songs of both shows are listed: one growing, one shrinking.
+        private Guid? _expandingShow;
+        private Guid? _collapsingShow;
+        private float _animationStart;
+        private float _animationProgress;
+
+        private bool IsAnimatingShows => _expandingShow is not null || _collapsingShow is not null;
         private bool _progressDirty;
 
         private CancellationTokenSource _backgroundCts;
@@ -50,6 +66,19 @@ namespace YARG.Menu.Career
         [SerializeField]
         private RawImage _videoTexture;
 
+        // The music library's instrument difficulty ring, for the song details (see CareerSongDetails).
+        [SerializeField]
+        private GameObject _difficultyRingPrefab;
+
+        [SerializeField]
+        private Sprite _bandFallbackSprite;
+        [SerializeField]
+        private Sprite _starSprite;
+        [SerializeField]
+        private Sprite _goldStarSprite;
+        [SerializeField]
+        private CareerFanArt _fanArt;
+
         private VideoPlayer   _videoPlayer;
         private VideoPlayerSampleConsumer _videoPlayerConsumer;
         private RenderTexture _renderTex;
@@ -60,18 +89,69 @@ namespace YARG.Menu.Career
         private UniTaskCompletionSource<bool> _videoStopped;
 
 
+        private bool _backButtonWired;
+
+        /// <summary>
+        /// The header's back arrow would close the menu outright; here it does what Back does, which first
+        /// closes the song details.
+        /// </summary>
+        private void WireHeaderBackButton()
+        {
+            if (_backButtonWired)
+            {
+                return;
+            }
+
+            _backButtonWired = true;
+            foreach (var button in GetComponentsInChildren<Button>(true))
+            {
+                var onClick = button.onClick;
+                for (var i = 0; i < onClick.GetPersistentEventCount(); i++)
+                {
+                    if (onClick.GetPersistentMethodName(i) != nameof(MenuObject.CloseMenu))
+                    {
+                        continue;
+                    }
+
+                    onClick.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
+                    onClick.AddListener(Back);
+                }
+            }
+        }
+
         protected override void OnEnable()
         {
+            WireHeaderBackButton();
+
+            // Before the list measures its viewport.
+            EnsureShowMap();
+
             base.OnEnable();
+            UpdateShowMap();
+
+            // A show never runs behind this menu: one still marked as playing was left early. Show rules
+            // were for the play only.
+            CareerFullSet.EndIfRunning();
+            TourShowSession.Restore();
+
+            // No career song is in progress while this menu shows. Backing out of the instrument select used
+            // to leave the context set, so a quickplay song from the music library afterwards was committed
+            // as this career's song.
+            GlobalVariables.State.CurrentCareer = null;
+
+            // The preview of the highlighted song starts at once on entering, as in the music library.
+            StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
+            _previewSong = null;
+            _previewDelay = 0;
 
             SetMenuNavigation();
 
             // TODO: Consider whether _career and _sessionCareer should be static
-            if (_career is null)
+            if (_tour is null)
             {
-                if (_sessionCareer != null)
+                if (_sessionTour != null)
                 {
-                    Initialize(_sessionCareer, LoadProgress(_sessionCareer));
+                    Initialize(_sessionTour, LoadProgress(_sessionTour));
                 }
 
                 SelectedIndex = _lastSelectedIndex;
@@ -87,7 +167,7 @@ namespace YARG.Menu.Career
                 _progressDirty = false;
 
                 // A song was started from this list, so whatever it produced is now in the database.
-                ApplyProgress(LoadProgress(_career));
+                ApplyProgress(LoadProgress(_tour));
                 RequestViewListUpdate();
                 CheckUnlocks();
             }
@@ -97,11 +177,19 @@ namespace YARG.Menu.Career
 
         protected override void OnDisable()
         {
+            // Its navigation sits above the menu's.
+            CareerThemePage.CancelIn(transform);
+            FinishShowAnimation();
+
             base.OnDisable();
+
+            StopPreview();
+            StemSettings.ApplySettings = true;
 
             StopVideo();
 
             Navigator.Instance.PopScheme();
+            _navigationSet = false;
 
             _backgroundCts?.Cancel();
             _backgroundCts?.Dispose();
@@ -115,7 +203,10 @@ namespace YARG.Menu.Career
                 Navigator.Instance.PopScheme();
             }
 
-            _ = Navigator.Instance.PushScheme(new NavigationScheme(new ()
+            _navigationSet = true;
+            _navigationOrange = OrangeUse();
+
+            var entries = new List<NavigationScheme.Entry>
             {
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                     ctx => {
@@ -127,15 +218,32 @@ namespace YARG.Menu.Career
                         SetWrapAroundState(!ctx.IsRepeat);
                         SelectedIndex++;
                     }),
-                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
-                    () => CurrentSelection?.ViewClick()),
-                new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Reset",
-                    () => { }, // a tap does nothing, only holding resets
-                    holdSeconds: RESET_HOLD_SECONDS,
-                    onHoldHandler: ResetCareer),
+                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", Confirm),
+                _navigationOrange == Orange.EditTheme
+                    ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.Career.CreateTour.EditTheme", EditSelectedTheme)
+                    : new NavigationScheme.Entry(MenuAction.Orange, "Menu.Retail.Substitute", PickSubstitute,
+                        hide: _navigationOrange != Orange.Substitute),
+                // Still work, unlisted: Yellow is the button shown for moving through the shows.
+                new NavigationScheme.Entry(MenuAction.Left, "Menu.Career.ChangeShow", () => StepShow(-1), hide: true),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.Career.ChangeShow", () => StepShow(1), hide: true),
+                new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.NextShow", () => StepShow(1)),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back",
                     Back, hide: true),
-            }, false));
+            };
+
+            // As wide as the wider of its two labels, so the buttons after it stay put when it changes.
+            entries.Add(new NavigationScheme.Entry(MenuAction.Blue,
+                    _showSongDetails ? "Menu.Career.Details.Back" : "Menu.Career.Details.Show", ToggleSongDetails)
+                .WithWidthOf(_showSongDetails ? "Menu.Career.Details.Show" : "Menu.Career.Details.Back"));
+
+            // The last step of a built tour's show, so the last button.
+            if (_navigationOrange == Orange.AddNextShow)
+            {
+                entries.RemoveAll(entry => entry.Action == MenuAction.Orange);
+                entries.Add(new NavigationScheme.Entry(MenuAction.Orange, "Menu.Career.CreateTour.AddNext", AddNextToSelected));
+            }
+
+            _ = Navigator.Instance.PushScheme(new NavigationScheme(entries, false));
         }
 
         private void SetVideoNavigation()
@@ -151,70 +259,269 @@ namespace YARG.Menu.Career
         {
             var viewList = new List<ViewType>();
 
-            if (_career == null)
+            if (_tour == null)
             {
                 // Not initialized yet, so return an empty list
                 return viewList;
             }
 
-            _evaluation ??= Evaluate(_career, _careerSaveId);
+            _evaluation ??= Evaluate(_tour, _careerSaveId);
 
-            for (var tierIndex = 0; tierIndex < _career.Tiers.Count; tierIndex++)
+            // The shows are on the map; the list is the selected show's songs.
+            var selectedShow = SelectedShowId();
+            UpdateShowMap();
+
+            for (var showIndex = 0; showIndex < _tour.Shows.Count; showIndex++)
             {
-                var tier = _career.Tiers[tierIndex];
-                var result = _evaluation.Tiers[tierIndex];
+                var show = _tour.Shows[showIndex];
+                var result = _evaluation.ShowResults[showIndex];
+
+                if (show.Id != selectedShow)
+                {
+                    continue;
+                }
+
+                const bool collapsed = false;
 
                 if (result.Unlocked)
                 {
-                    viewList.Add(new TierViewType(tier, result));
+                    // No header row: the map names the show and shows its progress, fans and rules.
                 }
                 else
                 {
-                    // Don't show bonus tier unless there are no more non-bonus tiers to unlock
-                    // TODO: This doesn't actually do what it says in the case where there are multiple bonus tiers
-                    //  after the last non-bonus tier
-                    if (tier.IsBonus && tierIndex < _career.Tiers.Count - 1)
+                    // Shows the band has not unlocked are not listed at all: a new career shows only
+                    // its first show, and each unlock (announced when it happens) adds its show.
+                    continue;
+                }
+
+                if (collapsed)
+                {
+                    continue;
+                }
+
+                var reveal = RevealFor(show.Id);
+
+                // A show played as a full set starts as a whole, from its first row or any of its songs.
+                Action startFullSet = null;
+                if (CareerSetlists.IsFullSet(show))
+                {
+                    var fullSetShowIndex = showIndex;
+                    startFullSet = () => StartFullSet(fullSetShowIndex);
+                    viewList.Add(FullSetRow(show, reveal, startFullSet));
+                }
+
+                // The show ends with its finale; a show the players build ends with
+                // the rows that finish it or add the next one instead.
+                var buildRows = BuildRows(show, showIndex, result);
+                var finaleRow = BuildsShows ? null : FinaleRow(show, showIndex, result);
+                var lastSong = show.Songs.Length - 1;
+                while (lastSong > 0 && HidesPick(show, lastSong, result))
+                {
+                    lastSong--;
+                }
+
+                for (var songIndex = 0; songIndex < show.Songs.Length; songIndex++)
+                {
+                    if (HidesPick(show, songIndex, result))
                     {
                         continue;
                     }
 
-                    viewList.Add(new TierViewType(tier, result));
-                    break;
+                    var songResult = songIndex < result.Songs.Count ? result.Songs[songIndex] : null;
+                    var hidden = CareerSetlists.IsHidden(show, show.Songs[songIndex], songResult?.Completed ?? false);
+                    viewList.Add(new SongViewType(
+                        show.Songs[songIndex], _tour.Id, show.Id, showIndex, songIndex, show.VenueHint,
+                        finaleRow is null && buildRows.Count == 0 && songIndex == lastSong, songResult,
+                        OnSongPlayed) { Reveal = reveal, ShowFans = _evaluation.UsesFans, StartFullSet = startFullSet, HiddenBy = hidden ? show : null, BandScores = ScoresFor(songResult) });
+
+                    // A swapped song: what its best result was played on.
+                    if (!show.Songs[songIndex].IsUserPick && viewList[^1] is SongViewType swapped &&
+                        PlayedSong(songResult) is { } played && !ReferenceEquals(played, show.Songs[songIndex].SongEntry) &&
+                        !(show.Songs[songIndex].SongEntry is { } own && own.Hash.Equals(played.Hash)))
+                    {
+                        swapped.PlayedInstead = played;
+                    }
+
+                    // A user pick: the song of its best result. Completed, it is locked to that song and
+                    // plays it again (as long as the song is still there and fits the theme); else the
+                    // players pick one.
+                    if (show.Songs[songIndex].IsUserPick && viewList[^1] is SongViewType pick)
+                    {
+                        var picked = PlayedSong(songResult);
+                        pick.PickedSong = picked;
+                        var pickShow = show;
+                        var pickShowIndex = showIndex;
+                        var pickIndex = songIndex;
+                        pick.PickSong = picked is not null && CareerThemes.Matches(show.Theme, picked)
+                            ? () => ReplayPick(pickShow, pickShowIndex, pickIndex, picked)
+                            : () => PickUserSong(pickShow, pickShowIndex, pickIndex);
+                        pick.PickDetail = PickDetail(show);
+                    }
                 }
 
-                for (var songIndex = 0; songIndex < tier.Songs.Length; songIndex++)
+                if (finaleRow is not null)
                 {
-                    viewList.Add(new SongViewType(
-                        tier.Songs[songIndex], _career.Id, tier.Id, tierIndex, songIndex, tier.VenueHint,
-                        songIndex < result.Songs.Count ? result.Songs[songIndex] : null,
-                        OnSongPlayed));
+                    viewList.Add(finaleRow);
                 }
+
+                viewList.AddRange(buildRows);
+            }
+
+            // The first row closes the top of the box the show's rows are drawn in.
+            if (viewList.Count > 0)
+            {
+                viewList[0].FirstInGroup = true;
             }
 
             return viewList;
         }
 
-        public void Initialize(CareerPreset career, CareerEvaluation evaluation)
+        private void ToggleShow(TourShow show)
         {
-            if (_career is null || _career.Id != career.Id)
+            FinishShowAnimation();
+
+            if (_expandedShow == show.Id)
             {
-                // Row order is per-career (it depends on which tiers are unlocked), so the previous
+                _collapsingShow = show.Id;
+                _expandedShow = null;
+            }
+            else
+            {
+                _collapsingShow = _expandedShow;
+                _expandingShow = show.Id;
+                _expandedShow = show.Id;
+            }
+
+            _animationStart = Time.unscaledTime;
+            _animationProgress = 0f;
+
+            // The collapsing show's songs stay listed until they have shrunk away; the expanding show's
+            // are listed now at zero height. A mouse click may come from anywhere, so the selection
+            // goes to the clicked header.
+            RequestViewListUpdate();
+            SelectShowRow(show.Id);
+        }
+
+        private void Update()
+        {
+            if (!IsAnimatingShows)
+            {
+                return;
+            }
+
+            var t = Mathf.Clamp01((Time.unscaledTime - _animationStart) / SHOW_ANIMATION_SECONDS);
+            if (t >= 1f)
+            {
+                FinishShowAnimation();
+                return;
+            }
+
+            _animationProgress = Mathf.SmoothStep(0f, 1f, t);
+            foreach (var song in ViewList.OfType<SongViewType>())
+            {
+                song.Reveal = RevealFor(song.ShowId);
+            }
+
+            foreach (var show in ViewList.OfType<TourShowPlayViewType>())
+            {
+                show.Reveal = RevealFor(show.ShowId);
+            }
+
+            RefreshViewsObjects();
+        }
+
+        private void FinishShowAnimation()
+        {
+            if (!IsAnimatingShows)
+            {
+                return;
+            }
+
+            _expandingShow = null;
+            _collapsingShow = null;
+
+            // Dropping the collapsed show's songs shifts every row below them, so the selection is
+            // found again by what it was rather than where it was.
+            var selected = CurrentSelection;
+            RequestViewListUpdate();
+
+            switch (selected)
+            {
+                case TourShowViewType header:
+                    SelectShowRow(header.Show.Id);
+                    break;
+                case SongViewType song:
+                    if (!SetIndexTo(view => view is SongViewType other && other.Song.Id == song.Song.Id))
+                    {
+                        SelectShowRow(song.ShowId);
+                    }
+                    break;
+                case TourShowPlayViewType show:
+                    if (!SetIndexTo(view => view is TourShowPlayViewType other && other.ShowId == show.ShowId))
+                    {
+                        SelectShowRow(show.ShowId);
+                    }
+                    break;
+            }
+        }
+
+        private float RevealFor(Guid showId)
+        {
+            if (showId == _expandingShow)
+            {
+                return _animationProgress;
+            }
+
+            if (showId == _collapsingShow)
+            {
+                return 1f - _animationProgress;
+            }
+
+            return 1f;
+        }
+
+        private void SelectShowRow(Guid showId)
+        {
+            SetIndexTo(view => view is TourShowViewType header && header.Show.Id == showId);
+        }
+
+        /// <summary>The first unlocked show not yet completed, else the last unlocked one.</summary>
+        private static Guid? CurrentShowId(CareerEvaluation evaluation)
+        {
+            var unlocked = evaluation?.ShowResults.Where(showResult => showResult.Unlocked).ToList();
+            if (unlocked is null || unlocked.Count == 0)
+            {
+                return null;
+            }
+
+            return (unlocked.FirstOrDefault(showResult => !showResult.Completed) ?? unlocked[^1]).ShowId;
+        }
+
+        public void Initialize(TourPreset tour, CareerEvaluation evaluation)
+        {
+            // Compared with the session's career, not this instance's: the menu is rebuilt when the
+            // menu scene reloads after a song, and must come back as it was left.
+            if (_sessionTour?.Id != tour.Id)
+            {
+                _expandedShow = CurrentShowId(evaluation);
+
+                // Row order is per-career (it depends on which shows are unlocked), so the previous
                 // career's index would select an unrelated song. The remembered position only needs to
                 // survive within one career, to return to the song that was just played.
                 _lastSelectedIndex = 0;
             }
 
-            _career = career;
-            _sessionCareer = career;
+            _tour = tour;
+            _sessionTour = tour;
             ApplyProgress(evaluation);
 
-            SetText(_careerNameText, career.Name);
-            SetText(_careerDescriptionText, career.Description);
+            UpdateHeader();
 
             _progressDirty = false;
 
             RequestViewListUpdate();
-            StartBackgroundLoad(career);
+            StartBackgroundLoad(tour);
+            LoadShowPictures(tour);
             CheckUnlocks();
         }
 
@@ -223,12 +530,12 @@ namespace YARG.Menu.Career
             return PlayerContainer.Players.Any(player => !player.SittingOut && !player.Profile.IsBot);
         }
 
-        public static CareerEvaluation LoadProgress(CareerPreset career)
+        public static CareerEvaluation LoadProgress(TourPreset tour)
         {
-            return Evaluate(career, FindSaveId(career));
+            return Evaluate(tour, FindSaveId(tour));
         }
 
-        public static int FindSaveId(CareerPreset career)
+        public static int FindSaveId(TourPreset tour)
         {
             if (ScoreContainer.Careers is null)
             {
@@ -236,34 +543,33 @@ namespace YARG.Menu.Career
                 return 0;
             }
 
-            var profiles = PlayerContainer.Players.Where(player => !player.SittingOut && !player.Profile.IsBot)
-                                                 .Select(player => player.Profile.Id)
-                                                 .ToList();
-            if (profiles.Count == 0)
+            var credit = CareerBands.CurrentCredit(ScoreContainer.Careers);
+            if (credit.Block == CareerCreditBlock.NoPlayers)
             {
                 YargLogger.LogFormatError("Career: No active players for career '{0}'.",
-                    career?.Name);
+                    tour?.Name);
                 return 0;
             }
 
-            var save = ScoreContainer.Careers.FindActiveSaveForProfiles(career.Id, profiles);
-            return save?.Id ?? 0;
+            return CareerBands.FindSaveId(ScoreContainer.Careers, tour, credit);
         }
 
-        public static CareerEvaluation Evaluate(CareerPreset career, int careerSaveId)
+        public static CareerEvaluation Evaluate(TourPreset tour, int careerSaveId)
         {
             var snapshot = careerSaveId > 0 && ScoreContainer.Careers is not null
                 ? ScoreContainer.Careers.LoadProgressSnapshot(careerSaveId)
                 : new CareerProgressSnapshot { CareerSaveId = careerSaveId };
 
             snapshot.CareerSaveId = careerSaveId;
-            return CareerEvaluation.Evaluate(career, snapshot);
+            return CareerEvaluation.Evaluate(tour, snapshot);
         }
 
         private void ApplyProgress(CareerEvaluation evaluation)
         {
             _evaluation = evaluation;
             _careerSaveId = evaluation?.CareerSaveId ?? 0;
+            LoadBandScores();
+            UpdateHeader();
         }
 
         private void OnSongPlayed()
@@ -272,32 +578,9 @@ namespace YARG.Menu.Career
             _progressDirty = true;
         }
 
-        private void ResetCareer()
-        {
-            if (_career is null)
-            {
-                return;
-            }
-
-            if (_careerSaveId <= 0)
-            {
-                ToastManager.ToastInformation(Localize.Key("Menu.Career.NothingToReset"));
-                return;
-            }
-
-            ScoreContainer.Careers?.SoftDeleteSave(_careerSaveId);
-
-            ApplyProgress(Evaluate(_career, 0));
-            _lastSelectedIndex = 0;
-            SelectedIndex = 0;
-            RequestViewListUpdate();
-
-            ToastManager.ToastSuccess(Localize.Key("Menu.Career.ResetDone"));
-        }
-
         private void CheckUnlocks()
         {
-            if (_career is null || _careerSaveId <= 0)
+            if (_tour is null || _careerSaveId <= 0)
             {
                 return;
             }
@@ -308,10 +591,10 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            // Tier 0 is unlocked from the start, so it never has an unlock to present.
-            var fresh = careers.GetTierProgress(_careerSaveId)
-                .Where(progress => progress.IsUnlocked && !progress.UnlockSeen && progress.TierIndex > 0)
-                .OrderBy(progress => progress.TierIndex)
+            // Show 0 is unlocked from the start, so it never has an unlock to present.
+            var fresh = careers.GetShowProgress(_careerSaveId)
+                .Where(progress => progress.IsUnlocked && !progress.UnlockSeen && progress.ShowIndex > 0)
+                .OrderBy(progress => progress.ShowIndex)
                 .ToList();
 
             if (fresh.Count == 0)
@@ -319,30 +602,30 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            var names = fresh.Select(progress => TierName(progress.TierId)).ToList();
-            var tier = _career.Tiers.FirstOrDefault(t => t.Id == fresh.First().TierId);
-
             foreach (var progress in fresh)
             {
-                careers.MarkUnlockSeen(_careerSaveId, progress.TierId);
+                careers.MarkUnlockSeen(_careerSaveId, progress.ShowId);
             }
 
-            _ = HandleUnlockDisplay(names, tier);
+            // No dialog: the shows open up on the map, once the new stars and fans are in (see
+            // CareerMenu.Map.cs). HandleUnlockDisplay below is what used to announce them.
+            _freshUnlocks.AddRange(fresh.Select(progress => progress.ShowId));
+            UpdateShowMap();
         }
 
-        private string TierName(Guid tierId)
+        private string ShowName(Guid showId)
         {
-            var tier = _career.Tiers.FirstOrDefault(t => t.Id == tierId);
-            return tier?.Name ?? Localize.Key("Menu.Career.UnknownTier");
+            var show = _tour.Shows.FirstOrDefault(t => t.Id == showId);
+            return show?.Name ?? Localize.Key("Menu.Career.UnknownShow");
         }
 
-        private async UniTaskVoid HandleUnlockDisplay(List<string> names, CareerTier tier)
+        private async UniTaskVoid HandleUnlockDisplay(List<string> names, TourShow show)
         {
-            var folder = GetCareerContentFolder(_career);
-            var mediaFilename = tier.MediaFilename?.Name;
-            var text = tier?.CustomUnlockText ?? Localize.KeyFormat("Menu.Career.UnlockMessage", Localize.List(names));
+            var folder = GetCareerContentFolder(_tour);
+            var mediaFilename = show.MediaFilename?.Name;
+            var text = show?.CustomUnlockText ?? Localize.KeyFormat("Menu.Career.UnlockMessage", Localize.List(names));
 
-            if (tier.CompletionBonus == CompletionBonusType.Image)
+            if (show.CompletionBonus == CompletionBonusType.Image)
             {
                 if (!string.IsNullOrEmpty(folder) && !string.IsNullOrEmpty(mediaFilename))
                 {
@@ -355,7 +638,7 @@ namespace YARG.Menu.Career
                 }
             }
 
-            if (tier.CompletionBonus == CompletionBonusType.Video)
+            if (show.CompletionBonus == CompletionBonusType.Video)
             {
                 if (!string.IsNullOrEmpty(folder) && !string.IsNullOrEmpty(mediaFilename))
                 {
@@ -370,7 +653,7 @@ namespace YARG.Menu.Career
             DialogManager.Instance.ShowMessage(Localize.Key("Menu.Career.UnlockTitle"), text);
         }
 
-        private void StartBackgroundLoad(CareerPreset career)
+        private void StartBackgroundLoad(TourPreset tour)
         {
             _backgroundCts?.Cancel();
             _backgroundCts?.Dispose();
@@ -378,8 +661,8 @@ namespace YARG.Menu.Career
 
             SetBackground(null);
 
-            var folder = GetCareerContentFolder(career);
-            var backgroundImageName = career.BackgroundImageName?.Name;
+            var folder = GetCareerContentFolder(tour);
+            var backgroundImageName = tour.BackgroundImageName?.Name;
 
             if (string.IsNullOrEmpty(folder) || string.IsNullOrWhiteSpace(backgroundImageName))
             {
@@ -395,26 +678,26 @@ namespace YARG.Menu.Career
             {
                 YargLogger.LogFormatWarning<string, string, string>(
                     "Career: background image `{0}` for career '{1}' was not found in `{2}`.",
-                    backgroundImageName, career.Name, folder);
+                    backgroundImageName, tour.Name, folder);
                 return;
             }
 
-            LoadBackground(career.Id, file, _backgroundCts.Token).Forget();
+            LoadBackground(tour.Id, file, _backgroundCts.Token).Forget();
         }
 
-        private static string GetCareerContentFolder(CareerPreset career)
+        private static string GetCareerContentFolder(TourPreset tour)
         {
-            if (career == null)
+            if (tour == null)
             {
                 return null;
             }
 
-            return career.DefaultPreset
-                ? Path.Combine(PathHelper.StreamingAssetsPath, "career", career.Id.ToString())
-                : career.GetExtraContentFolder();
+            return tour.DefaultPreset
+                ? Path.Combine(PathHelper.StreamingAssetsPath, "career", tour.Id.ToString())
+                : tour.GetExtraContentFolder();
         }
 
-        private async UniTask LoadBackground(Guid careerId, string file, CancellationToken token)
+        private async UniTask LoadBackground(Guid tourId, string file, CancellationToken token)
         {
             Texture2D texture;
             try
@@ -437,7 +720,7 @@ namespace YARG.Menu.Career
             }
 
             // The rows, the career, or the whole menu may have changed while this was decoding.
-            if (token.IsCancellationRequested || _career == null || _career.Id != careerId)
+            if (token.IsCancellationRequested || _tour == null || _tour.Id != tourId)
             {
                 Destroy(texture);
                 return;
@@ -464,15 +747,14 @@ namespace YARG.Menu.Career
 
             _loadedBackground = texture;
             _bgImage.texture = texture;
-            _bgImage.enabled = texture != null;
 
-            if (texture != null)
-            {
-                // Decoded textures come out flipped.
-                _bgImage.uvRect = new Rect(0, 0, 1, -1);
-            }
+            // Decoded textures come out flipped.
+            _bgImage.uvRect = texture != null ? new Rect(0, 0, 1, -1) : new Rect(0, 0, 1, 1);
 
-            _bgImage.gameObject.SetActive(texture != null);
+            // Without art of its own the career keeps the panel's plain tinted backdrop, the same one
+            // the band's home screen sits on in the career list.
+            _bgImage.enabled = true;
+            _bgImage.gameObject.SetActive(true);
         }
 
         private UniTask<bool> PlayVideo(string path)
@@ -572,6 +854,12 @@ namespace YARG.Menu.Career
             if (_videoPlaying)
             {
                 StopVideo();
+                return;
+            }
+
+            if (_showSongDetails)
+            {
+                ToggleSongDetails();
                 return;
             }
 

@@ -920,6 +920,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _versionText: {fileID: 8056600718899557301}
   _socials: {fileID: 8056600719397396522}
+  _quickPlayEntry: {fileID: 8150562797150811368}
+  _gameModesEntry: {fileID: 8253211001315461444}
 --- !u!1 &8056600719397396521
 GameObject:
   m_ObjectHideFlags: 0
