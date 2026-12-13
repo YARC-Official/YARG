@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Input;
-using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Input;
 using YARG.Localization;
@@ -36,11 +34,13 @@ namespace YARG.Menu.Overshell
 
         private Action _startSong;
         private Action _exitMenu;
-        private IDisposable _startInputBlocker;
-        private Tween _startDelay;
+        private SongStart _songStart;
         private NavigationScheme _scheme;
 
         public bool IsEverywhere => _session.IsEverywhere;
+
+        /// <summary>Whether the strip (and its footer) currently takes space at the bottom of the screen.</summary>
+        public bool IsStripVisible => _footerBackground.gameObject.activeSelf;
 
         /// <summary>Strip height in screen pixels (its canvas may be scaled).</summary>
         public float StripHeightPixels => _footerBackground.rect.height * (_canvas != null ? _canvas.scaleFactor : 1f);
@@ -73,8 +73,7 @@ namespace YARG.Menu.Overshell
             _strip.TickMicrophones();
         }
 
-        public void Open(List<SongEntry> songs, SongEntry currentSong, bool isCareer, DifficultyRing ringTemplate,
-            Action startSong, Action exitMenu)
+        public void Open(SongContext song, DifficultyRing ringTemplate, Action startSong, Action exitMenu)
         {
             Close();
             _startSong = startSong;
@@ -85,7 +84,7 @@ namespace YARG.Menu.Overshell
 
             _strip.Show(ringTemplate);
             SetHelpBarOffset(true);
-            _session.OpenForSong(songs, currentSong, isCareer);
+            _session.OpenForSong(song);
             Subscribe();
         }
 
@@ -129,13 +128,17 @@ namespace YARG.Menu.Overshell
 
         private void SetHelpBarOffset(bool stripVisible)
         {
+            bool visibilityChanged = stripVisible != IsStripVisible;
             _footerBackground.gameObject.SetActive(stripVisible);
             if (HelpBar.Instance != null)
             {
                 HelpBar.Instance.SetBottomOffsetPixels(stripVisible ? StripHeightPixels : 0f);
             }
 
-            OvershellInset.SetStripVisible(stripVisible);
+            if (visibilityChanged)
+            {
+                OvershellInset.ApplyAll();
+            }
         }
 
         private void Subscribe()
@@ -319,27 +322,46 @@ namespace YARG.Menu.Overshell
             }
 
             _session.MarkStartingSong();
-            _startInputBlocker = Navigator.Instance.PushInputBlocker();
+            var inputBlocker = Navigator.Instance.PushInputBlocker();
             _strip.SlideOut();
 
-            _startDelay = DOVirtual.DelayedCall(OvershellStrip.SLIDE_SECONDS, OnStartDelayElapsed)
+            var delay = DOVirtual.DelayedCall(OvershellStrip.SLIDE_SECONDS, OnStartDelayElapsed)
                 .SetUpdate(true)
                 .SetLink(gameObject);
+            _songStart = new SongStart(inputBlocker, delay);
         }
 
         private void OnStartDelayElapsed()
         {
-            _startDelay = null;
-            ClearSongStart();
+            // The delay is completing, so only the input blocker is left to release.
+            _songStart.InputBlocker.Dispose();
+            _songStart = null;
             _startSong();
         }
 
         private void ClearSongStart()
         {
-            _startDelay?.Kill();
-            _startDelay = null;
-            _startInputBlocker?.Dispose();
-            _startInputBlocker = null;
+            if (_songStart == null)
+            {
+                return;
+            }
+
+            _songStart.Delay.Kill();
+            _songStart.InputBlocker.Dispose();
+            _songStart = null;
+        }
+
+        /// <summary>A song start in flight: menu input stays blocked while the strip slides out.</summary>
+        private sealed class SongStart
+        {
+            public readonly IDisposable InputBlocker;
+            public readonly Tween Delay;
+
+            public SongStart(IDisposable inputBlocker, Tween delay)
+            {
+                InputBlocker = inputBlocker;
+                Delay = delay;
+            }
         }
     }
 }

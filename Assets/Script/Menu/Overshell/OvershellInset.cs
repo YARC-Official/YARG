@@ -21,7 +21,6 @@ namespace YARG.Menu.Overshell
         private bool _reserveHelpBar = true;
 
         private static readonly List<OvershellInset> Insets = new();
-        private static bool _stripVisible;
 
         private RectTransform _rect;
         private Canvas _canvas;
@@ -32,21 +31,9 @@ namespace YARG.Menu.Overshell
         private static void ResetStatics()
         {
             Insets.Clear();
-            _stripVisible = false;
         }
 
         /// <summary>Called by <see cref="OvershellMenu"/> when the strip is shown or hidden.</summary>
-        public static void SetStripVisible(bool visible)
-        {
-            if (_stripVisible == visible)
-            {
-                return;
-            }
-
-            _stripVisible = visible;
-            ApplyAll();
-        }
-
         public static void ApplyAll()
         {
             for (int i = Insets.Count - 1; i >= 0; i--)
@@ -148,9 +135,10 @@ namespace YARG.Menu.Overshell
                 ? HelpBar.Instance.HeightPixels
                 : 0f;
 
-            if (_stripVisible && MenuManager.Instance != null && MenuManager.Instance.Overshell != null)
+            var overshell = MenuManager.Instance != null ? MenuManager.Instance.Overshell : null;
+            if (overshell != null && overshell.IsStripVisible)
             {
-                chromePixels += MenuManager.Instance.Overshell.StripHeightPixels;
+                chromePixels += overshell.StripHeightPixels;
             }
 
             float canvasScale = _canvas != null ? _canvas.scaleFactor : 1f;

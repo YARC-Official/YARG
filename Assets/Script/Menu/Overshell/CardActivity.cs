@@ -30,26 +30,23 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private TextMeshProUGUI _name;
 
-        private Color _litColor = Color.white;
+        private BorderColors _borderColors = new(Color.white, default);
         private Color _nameColor;
-        private Color _restColor;
         private bool _controlHeld;
         private bool _micLit;
         private float _punchAmount;
         private float _micAmount;
         private Tween _holdTween;
         private Tween _punchTween;
-        private Tween _nameTween;
-        private Tween _borderTween;
 
         private bool IsLit => _holdTween != null || _controlHeld || _micLit;
 
-        private Color LitNameColor => Color.Lerp(_nameColor, _litColor, NAME_TINT).WithAlpha(_nameColor.a);
+        private Color LitNameColor => Color.Lerp(_nameColor, _borderColors.Lit, NAME_TINT).WithAlpha(_nameColor.a);
 
         private void Awake()
         {
             _nameColor = _name.color;
-            _restColor = _border.color;
+            _borderColors = new BorderColors(_borderColors.Lit, _border.color);
         }
 
         private void OnDisable()
@@ -61,15 +58,14 @@ namespace YARG.Menu.Overshell
             _micAmount = 0f;
             _header.localScale = Vector3.one;
             _name.color = _nameColor;
-            _border.color = _restColor;
+            _border.color = _borderColors.Rest;
         }
 
         private void OnDestroy() => KillTweens();
 
         public void SetBorderColors(Color litColor, Color restColor)
         {
-            _litColor = litColor;
-            _restColor = restColor;
+            _borderColors = new BorderColors(litColor, restColor);
             if (IsLit)
             {
                 ShowLit();
@@ -77,7 +73,7 @@ namespace YARG.Menu.Overshell
             }
 
             KillBorderTween();
-            _border.color = _restColor;
+            _border.color = _borderColors.Rest;
         }
 
         public void SetNameColor(Color color)
@@ -217,34 +213,26 @@ namespace YARG.Menu.Overshell
             KillNameTween();
             KillBorderTween();
             _name.color = LitNameColor;
-            _border.color = _litColor;
+            _border.color = _borderColors.Lit;
         }
 
         private void FadeLit()
         {
             KillNameTween();
             KillBorderTween();
-            _nameTween = _name.DOColor(_nameColor, FADE_SECONDS)
+            _name.DOColor(_nameColor, FADE_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(gameObject);
-            _borderTween = _border.DOColor(_restColor, FADE_SECONDS)
+            _border.DOColor(_borderColors.Rest, FADE_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(gameObject);
         }
 
-        private void KillNameTween()
-        {
-            _nameTween?.Kill();
-            _nameTween = null;
-        }
+        private void KillNameTween() => _name.DOKill();
 
-        private void KillBorderTween()
-        {
-            _borderTween?.Kill();
-            _borderTween = null;
-        }
+        private void KillBorderTween() => _border.DOKill();
 
         private void KillTweens()
         {
@@ -254,6 +242,19 @@ namespace YARG.Menu.Overshell
             _holdTween = null;
             _punchTween?.Kill();
             _punchTween = null;
+        }
+
+        /// <summary>The border's full player color while lit and its dimmed color at rest.</summary>
+        private readonly struct BorderColors
+        {
+            public readonly Color Lit;
+            public readonly Color Rest;
+
+            public BorderColors(Color lit, Color rest)
+            {
+                Lit = lit;
+                Rest = rest;
+            }
         }
     }
 }

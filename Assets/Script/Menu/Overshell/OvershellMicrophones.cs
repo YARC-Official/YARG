@@ -10,125 +10,6 @@ using YARG.Settings;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// One microphone input being metered: either a free input opened just for metering, or a mic a player holds.
-    /// Tracks its smoothed level, whether it is currently loud, and whether it was just tapped once or twice in a row.
-    /// </summary>
-    internal sealed class MicLevel
-    {
-        public const float SILENT_DB = -160f;
-        private const float METER_RANGE_DB = 40f;
-        private const float METER_FALL_PER_SECOND = 1.5f;
-        private const float LOUD_ABOVE_NOISE_DB = 15f;
-        private const float NOISE_FLOOR_RISE_PER_SECOND = 3f;
-        private const float RECENT_PEAK_FALL_PER_SECOND = 60f;
-        private const float DOUBLE_TAP_MIN_SECONDS = 0.1f;
-        private const float DOUBLE_TAP_MAX_SECONDS = 1f;
-
-        private float? _noiseFloor;
-        private float _secondsSinceLoudTap = float.PositiveInfinity;
-
-        public InputDeviceInfo? FreeInput { get; private set; }
-        public BassMicDevice Device { get; private set; }
-        public float Level { get; private set; }
-        public float Decibels { get; private set; } = float.NegativeInfinity;
-        public float RecentPeak { get; private set; } = float.NegativeInfinity;
-        public bool IsLoud { get; private set; }
-        public bool IsLoudTap { get; private set; }
-        public bool IsDoubleTap { get; private set; }
-        public bool HasPendingTap { get; private set; }
-        public float PendingTapAge { get; private set; }
-
-        public bool IsFree => FreeInput.HasValue;
-
-        public MicLevel(InputDeviceInfo? freeInput, BassMicDevice device)
-        {
-            FreeInput = freeInput;
-            Device = device;
-        }
-
-        public void HandTo(BassMicDevice heldDevice)
-        {
-            FreeInput = null;
-            Device = heldDevice;
-            ClearPendingTap();
-        }
-
-        public void StartPendingTap()
-        {
-            HasPendingTap = true;
-            PendingTapAge = 0f;
-        }
-
-        public void ClearPendingTap()
-        {
-            HasPendingTap = false;
-            PendingTapAge = 0f;
-        }
-
-        public void Update(float sensitivity, float deltaTime, bool trackTaps)
-        {
-            bool tapped = DrainTaps();
-            Decibels = Device.TakePeakDecibels();
-            RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
-            UpdateLevel(sensitivity, deltaTime);
-            bool isLoudTap = tapped && IsLoud && trackTaps;
-            UpdateTaps(isLoudTap, deltaTime);
-            if (HasPendingTap)
-            {
-                PendingTapAge += deltaTime;
-            }
-        }
-
-        private void UpdateLevel(float sensitivity, float deltaTime)
-        {
-            if (Decibels <= SILENT_DB)
-            {
-                Level = Mathf.Max(0f, Level - METER_FALL_PER_SECOND * deltaTime);
-                IsLoud = false;
-                return;
-            }
-
-            float aboveNoise = Decibels - TrackNoiseFloor(Decibels, deltaTime);
-            float target = Mathf.Clamp01(aboveNoise / METER_RANGE_DB);
-            Level = Mathf.Max(target, Level - METER_FALL_PER_SECOND * deltaTime);
-            IsLoud = Decibels >= sensitivity && aboveNoise >= LOUD_ABOVE_NOISE_DB;
-        }
-
-        private void UpdateTaps(bool isLoudTap, float deltaTime)
-        {
-            _secondsSinceLoudTap += deltaTime;
-            IsLoudTap = isLoudTap;
-            bool inTapWindow = _secondsSinceLoudTap >= DOUBLE_TAP_MIN_SECONDS &&
-                _secondsSinceLoudTap <= DOUBLE_TAP_MAX_SECONDS;
-            IsDoubleTap = isLoudTap && inTapWindow;
-            if (isLoudTap)
-            {
-                _secondsSinceLoudTap = 0f;
-            }
-        }
-
-        private bool DrainTaps()
-        {
-            bool tapped = false;
-            while (Device.DequeueOutputFrame(out var frame))
-            {
-                tapped |= frame.IsHit;
-            }
-
-            return tapped;
-        }
-
-        private float TrackNoiseFloor(float decibels, float deltaTime)
-        {
-            float floor = _noiseFloor.HasValue
-                ? Mathf.Min(decibels, _noiseFloor.Value + NOISE_FLOOR_RISE_PER_SECOND * deltaTime)
-                : decibels;
-            _noiseFloor = floor;
-            return floor;
-        }
-    }
-
-    /// <summary>
     /// Meters microphones for cards showing their Microphones screen: the mics each of those players holds, plus
     /// every free connected mic, and the mics of seated players while the strip is visible. Mics are not monitored while
     /// a card is listening, so taps are seen on the meters but not heard. When at least one card is listening, every free mic that gets tapped is added to the
@@ -351,7 +232,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                if (IsLoudEnough(level, loudest) && level.IsDoubleTap && !IsSuppressedBySibling(level, player) && TakeFromOwner(player, level))
+                if (IsLoudEnough(level, loudest) && level.LastTap == MicTap.DoubleTap && !IsSuppressedBySibling(level, player) && TakeFromOwner(player, level))
                 {
                     return true;
                 }
@@ -369,13 +250,13 @@ namespace YARG.Menu.Overshell
                     return Claim(player, level);
                 }
 
-                if (!level.HasPendingTap)
+                if (!level.PendingTapAge.HasValue)
                 {
                     level.StartPendingTap();
                 }
             }
 
-            if (!level.HasPendingTap)
+            if (!level.PendingTapAge.HasValue)
             {
                 return false;
             }
@@ -397,7 +278,7 @@ namespace YARG.Menu.Overshell
 
         private static bool IsLoudEnough(MicLevel level, float loudest)
         {
-            return level.IsLoudTap && level.Decibels >= loudest - BLEED_BELOW_LOUDEST_DB;
+            return level.LastTap != MicTap.None && level.Decibels >= loudest - BLEED_BELOW_LOUDEST_DB;
         }
 
         private bool HasSiblingOnSameDevice(MicLevel target)

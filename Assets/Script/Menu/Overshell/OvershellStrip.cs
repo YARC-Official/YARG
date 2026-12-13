@@ -17,9 +17,6 @@ namespace YARG.Menu.Overshell
         internal const float SLIDE_DISTANCE = 900f;
         internal const float SLIDE_SECONDS = 0.3f;
 
-        private const float MAX_CARD_WIDTH = 460f;
-        private const float ADD_TAB_WIDTH = 72f;
-        private const float CARD_SPACING = 8f;
         private const int OPEN_CARD_SORTING_ORDER = 107;
         private const float SETTLE_TOLERANCE = 0.5f;
 
@@ -183,7 +180,7 @@ namespace YARG.Menu.Overshell
                 _session.Microphones.Sync();
             }
 
-            var frames = MeasureSeats();
+            var frames = SeatLayout.Measure(_session, ((RectTransform) transform).rect.width);
             var arrivedCards = CreateMissingCards(frames: frames);
             var newSlots = AssignJoinSlots(
                 change: change,
@@ -464,7 +461,7 @@ namespace YARG.Menu.Overshell
 
         private void Refit()
         {
-            var frames = MeasureSeats();
+            var frames = SeatLayout.Measure(_session, ((RectTransform) transform).rect.width);
             for (int i = 0; i < frames.Count; i++)
             {
                 var root = SeatRoot(i);
@@ -487,40 +484,6 @@ namespace YARG.Menu.Overshell
             }
 
             return (RectTransform) _cardsByModel[model].View.transform;
-        }
-
-        private List<SeatFrame> MeasureSeats()
-        {
-            var seats = _session.Seats;
-            int spareCount = 0;
-            for (int i = 0; i < seats.Count; i++)
-            {
-                bool isSpare = _session.IsSpareSeat(i);
-                if (isSpare)
-                {
-                    spareCount++;
-                }
-            }
-
-            int cardCount = seats.Count - spareCount;
-            float stripWidth = ((RectTransform) transform).rect.width;
-            float gaps = CARD_SPACING * (seats.Count - 1);
-            float spaceForCards = stripWidth - gaps - ADD_TAB_WIDTH * spareCount;
-            float cardWidth = Mathf.Min(MAX_CARD_WIDTH, spaceForCards / cardCount);
-            float usedWidth = cardWidth * cardCount + ADD_TAB_WIDTH * spareCount + gaps;
-
-            var frames = new List<SeatFrame>(seats.Count);
-            float left = -usedWidth / 2f;
-            for (int i = 0; i < seats.Count; i++)
-            {
-                bool isSpare = _session.IsSpareSeat(i);
-                float width = isSpare ? ADD_TAB_WIDTH : cardWidth;
-                float centerX = left + width / 2f;
-                frames.Add(new SeatFrame(centerX, width));
-                left += width + CARD_SPACING;
-            }
-
-            return frames;
         }
 
         private static void Place(RectTransform root, SeatFrame frame)
@@ -639,18 +602,6 @@ namespace YARG.Menu.Overshell
             }
 
             return false;
-        }
-
-        private readonly struct SeatFrame
-        {
-            public readonly float X;
-            public readonly float Width;
-
-            public SeatFrame(float x, float width)
-            {
-                X = x;
-                Width = width;
-            }
         }
     }
 }

@@ -62,6 +62,21 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// Where a card is in joining the band; the pending join is only set while <see cref="CardPhase.Joining"/>.
+    /// </summary>
+    internal readonly struct CardStage
+    {
+        public readonly CardPhase Phase;
+        public readonly PendingJoin Join;
+
+        public CardStage(CardPhase phase, PendingJoin join)
+        {
+            Phase = phase;
+            Join = join;
+        }
+    }
+
+    /// <summary>
     /// What a card was playing before it picked Vocals, so it can go back if mic setup is cancelled.
     /// </summary>
     internal readonly struct VocalsFallback
@@ -94,21 +109,30 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private readonly Stack<ScreenEntry> _history = new();
-        private ScreenEntry _current;
+        /// <summary>
+        /// The phase's home screen at index 0 and the current screen last. Each entry's focus key is the row
+        /// to focus again when the screen above it is closed.
+        /// </summary>
+        private readonly List<ScreenEntry> _screens = new();
+
+        private CardStage _stage;
 
         public YargPlayer Player { get; private set; }
-        public PendingJoin Join { get; private set; }
-        public CardPhase Phase { get; private set; }
-        public CardReadiness Readiness { get; set; }
+        public PendingJoin Join => _stage.Join;
+        public CardPhase Phase => _stage.Phase;
+
+        /// <summary>Decided only by <see cref="OvershellSession"/>.</summary>
+        public CardReadiness Readiness { get; private set; }
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
         public VocalsFallback? ModeBeforeVocals { get; set; }
 
-        public CardScreen Screen => _current.Screen;
-        public bool IsAtHome => _history.Count == 0;
-        public string RestoreFocusKey => _current.FocusKey;
+        private ScreenEntry Current => _screens[^1];
+
+        public CardScreen Screen => Current.Screen;
+        public bool IsAtHome => _screens.Count == 1;
+        public string RestoreFocusKey => Current.FocusKey;
 
         public bool IsJoining => Phase == CardPhase.Joining;
         public bool HasChosenInstrument => Phase == CardPhase.Playing;
@@ -126,7 +150,7 @@ namespace YARG.Menu.Overshell
         public CardModel(YargPlayer player)
         {
             Player = player;
-            Phase = CardPhase.Playing;
+            _stage = new CardStage(CardPhase.Playing, default);
             ReturnHome();
         }
 
@@ -138,23 +162,26 @@ namespace YARG.Menu.Overshell
         public void BeginJoin(YargPlayer player, PendingJoin join)
         {
             Player = player;
-            Join = join;
             Readiness = CardReadiness.Open;
-            Phase = CardPhase.Joining;
+            _stage = new CardStage(CardPhase.Joining, join);
             ReturnHome();
         }
 
         public void Reset(CardReadiness readiness, CardPhase phase)
         {
             Readiness = readiness;
-            Phase = phase;
-            Join = default;
+            _stage = new CardStage(phase, default);
             ReturnHome();
+        }
+
+        public void SetReadiness(CardReadiness readiness)
+        {
+            Readiness = readiness;
         }
 
         public void ReturnHome()
         {
-            _history.Clear();
+            _screens.Clear();
             var home = Phase switch
             {
                 CardPhase.Joining           => CardScreen.ProfilePicker,
@@ -163,23 +190,23 @@ namespace YARG.Menu.Overshell
                 CardPhase.SittingOut        => CardScreen.SittingOut,
                 _                           => CardScreen.Main,
             };
-            _current = new ScreenEntry(home, focusKey: null);
+            _screens.Add(new ScreenEntry(home, focusKey: null));
         }
 
         public void Push(CardScreen screen, string focusKey)
         {
-            _history.Push(new ScreenEntry(_current.Screen, focusKey));
-            _current = new ScreenEntry(screen, focusKey: null);
+            _screens[^1] = new ScreenEntry(Current.Screen, focusKey);
+            _screens.Add(new ScreenEntry(screen, focusKey: null));
         }
 
         public bool Pop()
         {
-            if (_history.Count == 0)
+            if (IsAtHome)
             {
                 return false;
             }
 
-            _current = _history.Pop();
+            _screens.RemoveAt(_screens.Count - 1);
             return true;
         }
     }

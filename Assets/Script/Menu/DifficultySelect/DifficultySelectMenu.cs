@@ -8,6 +8,7 @@ using YARG.Core.Utility;
 using YARG.Helpers;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
+using YARG.Menu.Overshell;
 using YARG.Playlists;
 using YARG.Song;
 
@@ -70,9 +71,7 @@ namespace YARG.Menu.DifficultySelect
                 : new List<SongEntry> { song };
             bool isCareer = state.CurrentCareer is not null;
             MenuManager.Instance.Overshell.Open(
-                songs: songs,
-                currentSong: song,
-                isCareer: isCareer,
+                new SongContext(songs, song, isCareer),
                 ringTemplate: _difficultyRing,
                 startSong: LoadGameplay,
                 exitMenu: MenuManager.Instance.PopMenu);
