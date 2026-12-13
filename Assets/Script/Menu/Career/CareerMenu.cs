@@ -19,7 +19,6 @@ using YARG.Localization;
 using YARG.Menu.ListMenu;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
-using YARG.Player;
 using YARG.Scores;
 
 namespace YARG.Menu.Career
@@ -84,10 +83,7 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            // If everyone sat out, there's no save to load, so keep showing the current progress
-            // and reload it once someone is playing again.
-            bool shouldReloadProgress = _progressDirty && HasActivePlayers();
-            if (shouldReloadProgress)
+            if (_progressDirty)
             {
                 _progressDirty = false;
 
@@ -262,11 +258,6 @@ namespace YARG.Menu.Career
             CheckUnlocks();
         }
 
-        private static bool HasActivePlayers()
-        {
-            return PlayerContainer.Players.Any(player => !player.SittingOut && !player.Profile.IsBot);
-        }
-
         public static CareerEvaluation LoadProgress(CareerPreset career)
         {
             return Evaluate(career, FindSaveId(career));
@@ -280,17 +271,7 @@ namespace YARG.Menu.Career
                 return 0;
             }
 
-            var profiles = PlayerContainer.Players.Where(player => !player.SittingOut && !player.Profile.IsBot)
-                                                 .Select(player => player.Profile.Id)
-                                                 .ToList();
-            if (profiles.Count == 0)
-            {
-                YargLogger.LogFormatError("Career: No active players for career '{0}'.",
-                    career?.Name);
-                return 0;
-            }
-
-            var save = ScoreContainer.Careers.FindActiveSaveForProfiles(career.Id, profiles);
+            var save = ScoreContainer.Careers.FindActiveSaveForBand(career.Id, CareerBands.Active?.Id ?? Guid.Empty);
             return save?.Id ?? 0;
         }
 

@@ -2,10 +2,14 @@ using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
+using YARG.Career;
 using YARG.Core.Input;
+using YARG.Localization;
 using YARG.Menu.ListMenu;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Player;
+using YARG.Scores;
 using YARG.Settings.Customization;
 
 namespace YARG.Menu.Career
@@ -41,6 +45,8 @@ namespace YARG.Menu.Career
                     }),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
                     () => CurrentSelection?.ViewClick()),
+                new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Band.Rename", RenameBand),
+                new NavigationScheme.Entry(MenuAction.Blue, "Menu.Career.Band.Delete", DeleteBand),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back",
                     Back, hide: true),
             }, false));
@@ -57,6 +63,14 @@ namespace YARG.Menu.Career
 
             if (CustomContentManager.Careers == null)
             {
+                return viewList;
+            }
+
+            if (CareerBands.Active is null)
+            {
+                viewList.AddRange(ScoreContainer.Careers.GetBands()
+                    .Select(band => new BandViewType(band, () => SelectBand(band))));
+                viewList.Add(new BandViewType(null, CreateBand));
                 return viewList;
             }
 
@@ -80,8 +94,79 @@ namespace YARG.Menu.Career
             _careerDescriptionText.text = CurrentSelection?.GetSecondaryText(true);
         }
 
+        private CareerBand TargetBand => CareerBands.Active ?? (CurrentSelection as BandViewType)?.Band;
+
+        private void SetBand(CareerBand band)
+        {
+            CareerBands.Active = band;
+            RequestViewListUpdate();
+            SelectedIndex = 0;
+        }
+
+        private void SelectBand(CareerBand band)
+        {
+            var members = ScoreContainer.Careers.GetBandMembers(band.Id);
+            if (!PlayerContainer.Players.Any(player => members.Contains(player.Profile.Id)))
+            {
+                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
+                return;
+            }
+
+            SetBand(band);
+        }
+
+        private void CreateBand()
+        {
+            var members = PlayerContainer.Players.Where(player => !player.SittingOut && !player.Profile.IsBot)
+                .Select(player => player.Profile.Id)
+                .ToList();
+            if (members.Count == 0)
+            {
+                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
+                return;
+            }
+
+            DialogManager.Instance.ShowRenameDialog(Localize.Key("Menu.Career.Band.AskName"),
+                name => SetBand(ScoreContainer.Careers.CreateBand(name, members)));
+        }
+
+        private void RenameBand()
+        {
+            if (TargetBand is not { } band)
+            {
+                return;
+            }
+
+            DialogManager.Instance.ShowRenameDialog(band.Name, name =>
+            {
+                ScoreContainer.Careers.RenameBand(band.Id, name);
+                band.Name = name;
+                OnSelectedIndexChanged();
+            });
+        }
+
+        private void DeleteBand()
+        {
+            if (TargetBand is not { } band)
+            {
+                return;
+            }
+
+            DialogManager.Instance.ShowConfirmDeleteDialog(Localize.Key("Menu.Career.Band.DeleteMessage"), () =>
+            {
+                ScoreContainer.Careers.SoftDeleteBand(band.Id);
+                SetBand(null);
+            }, band.Name);
+        }
+
         private void Back()
         {
+            if (CareerBands.Active is not null)
+            {
+                SetBand(null);
+                return;
+            }
+
             MenuManager.Instance.PopMenu();
         }
     }
