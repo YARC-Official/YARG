@@ -248,6 +248,7 @@ namespace YARG.Menu.ProfileList
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
+            _proKeysChordNamesToggle.isOn = profile.ProKeysChordNames;
             RefreshControllers();
             RefreshMicrophones();
 
