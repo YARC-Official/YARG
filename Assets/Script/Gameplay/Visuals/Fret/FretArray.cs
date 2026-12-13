@@ -245,9 +245,7 @@ namespace YARG.Gameplay.Visuals
         }
 
         /// <summary>
-        /// Recolors a single fret (by note type) to a specific color index, leaving the
-        /// rest untouched. Used by RandomColors to update a lane's fret every time a new
-        /// note spawns on it, without disturbing the other lanes' current colors.
+        /// Update a lane's fret every time a new note spawns on it without changing the other lanes
         /// </summary>
         public void RecolorFret(int noteType, IFretColorProvider fretColorProvider, int colorIndex)
         {
