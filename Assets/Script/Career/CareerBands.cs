@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using YARG.Helpers;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Customization;
@@ -35,6 +37,21 @@ namespace YARG.Career
                 .Select(pair =>
                     CareerEvaluation.Evaluate(pair.career, ScoreContainer.Careers.LoadProgressSnapshot(pair.Id)))
                 .ToList();
+        }
+
+        public static string LogoPath(Guid bandId)
+        {
+            return Path.Combine(PathHelper.PersistentDataPath, "bands", bandId.ToString());
+        }
+
+        public static void ChooseLogo(Guid bandId, Action onChosen)
+        {
+            FileExplorerHelper.OpenChooseFile(null, new[] { "png", "jpg", "jpeg" }, path =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogoPath(bandId)));
+                File.Copy(path, LogoPath(bandId), true);
+                onChosen();
+            });
         }
     }
 }

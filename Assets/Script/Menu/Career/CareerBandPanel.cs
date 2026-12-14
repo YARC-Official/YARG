@@ -1,10 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Career;
+using YARG.Core.IO;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Scores;
@@ -39,7 +41,10 @@ namespace YARG.Menu.Career
         private GameObject _textColumn;
         private Sprite[] _fanSprites;
 
+        private Button _tile;
         private TextMeshProUGUI _name;
+        private RawImage _logo;
+        private (Guid, DateTime) _logoKey;
         private TextMeshProUGUI _subtitle;
         private TextMeshProUGUI _members;
         private TextMeshProUGUI _rank;
@@ -90,6 +95,8 @@ namespace YARG.Menu.Career
             _crowd.sizeDelta = new Vector2(0f, CROWD_HEIGHT);
 
             var tile = CreateBox("Tile", rect, TILE_COLOR, 220f, 220f);
+            tile.GetComponent<Image>().raycastTarget = true;
+            _tile = tile.gameObject.AddComponent<Button>();
             _name = CreateText(title, tile, Color.white, 60f);
             _name.rectTransform.anchorMin = Vector2.zero;
             _name.rectTransform.anchorMax = Vector2.one;
@@ -98,6 +105,12 @@ namespace YARG.Menu.Career
             _name.enableAutoSizing = true;
             _name.fontSizeMin = 18f;
             _name.fontSizeMax = 60f;
+
+            _logo = new GameObject("Logo", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter))
+                .GetComponent<RawImage>();
+            _logo.rectTransform.SetParent(tile, false);
+            _logo.uvRect = new Rect(0f, 1f, 1f, -1f);
+            _logo.GetComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.FitInParent;
 
             _subtitle = CreateText(body, rect, DIM_COLOR, 28f);
             _members = CreateText(body, rect, DIM_COLOR, 24f);
@@ -127,6 +140,8 @@ namespace YARG.Menu.Career
             var members = CareerBands.MemberNames(band.Id);
             var (nextRank, fansNeeded) = CareerFans.NextRank(fans);
 
+            _tile.onClick.RemoveAllListeners();
+            _tile.onClick.AddListener(() => CareerBands.ChooseLogo(band.Id, () => Show(band, subtitle)));
             _name.text = band.Name;
             _subtitle.text = subtitle;
             _subtitle.gameObject.SetActive(subtitle is not null);
@@ -147,6 +162,24 @@ namespace YARG.Menu.Career
                 _crowdSeed = band.Id.GetHashCode();
                 LayoutCrowd();
             }
+
+            var logoPath = CareerBands.LogoPath(band.Id);
+            var logoKey = (band.Id, File.GetLastWriteTimeUtc(logoPath));
+            if (logoKey != _logoKey)
+            {
+                _logoKey = logoKey;
+                Destroy(_logo.texture);
+                using var image = File.Exists(logoPath) ? YARGImage.Load(logoPath) : null;
+                _logo.texture = image?.LoadTexture(false);
+                if (_logo.texture != null)
+                {
+                    _logo.GetComponent<AspectRatioFitter>().aspectRatio =
+                        _logo.texture.width / (float) _logo.texture.height;
+                }
+            }
+
+            _logo.gameObject.SetActive(_logo.texture != null);
+            _name.gameObject.SetActive(_logo.texture == null);
         }
 
         private void Update()
