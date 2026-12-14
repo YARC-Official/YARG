@@ -25,12 +25,14 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class AdjustmentScreens
     {
+        private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
         private readonly CardScreenRows _rows;
 
-        public AdjustmentScreens(CardModel model, CardView view, CardScreenRows rows)
+        public AdjustmentScreens(OvershellSession session, CardModel model, CardView view, CardScreenRows rows)
         {
+            _session = session;
             _model = model;
             _view = view;
             _rows = rows;
@@ -85,9 +87,11 @@ namespace YARG.Menu.Overshell
             if (PlayerSelectionRules.SupportsRangeShifts(profile.GameMode))
             {
                 _view.AddToggle(
+                    key: new RowKey(RowId.Toggle, Modifier.RangeCompress),
                     label: Localize.Key("Menu.DifficultySelect.NoRangeShifts"),
                     isOn: () => PlayerSelectionRules.HasNoRangeShifts(profile, _model.Modifiers),
-                    toggled: on => PlayerSelectionRules.SetNoRangeShifts(profile, _model.Modifiers, on));
+                    toggled: on => _session.EditProfile(_model,
+                        target => PlayerSelectionRules.SetNoRangeShifts(target, _model.Modifiers, on)));
             }
 
             foreach (var modifier in _model.Modifiers)
@@ -104,19 +108,22 @@ namespace YARG.Menu.Overshell
         private void AddModifierToggle(YargProfile profile, Modifier modifier)
         {
             _view.AddToggle(
+                key: new RowKey(RowId.Toggle, modifier),
                 label: modifier.ToLocalizedName(),
                 isOn: () => profile.IsModifierActive(modifier),
-                toggled: on =>
-                {
-                    if (on)
-                    {
-                        profile.AddSingleModifier(modifier);
-                    }
-                    else
-                    {
-                        profile.RemoveModifiers(modifier);
-                    }
-                });
+                toggled: on => _session.EditProfile(_model, target => SetModifier(target, modifier, on)));
+        }
+
+        private static void SetModifier(YargProfile profile, Modifier modifier, bool on)
+        {
+            if (on)
+            {
+                profile.AddSingleModifier(modifier);
+            }
+            else
+            {
+                profile.RemoveModifiers(modifier);
+            }
         }
 
         public void BuildOpenLane()
@@ -125,9 +132,10 @@ namespace YARG.Menu.Overshell
             foreach (var displayType in ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES)
             {
                 _rows.AddOptionRow(
+                    option: displayType,
                     label: displayType.ToLocalizedName(),
                     isCurrent: displayType == profile.OpenLaneDisplayType,
-                    pick: () => profile.OpenLaneDisplayType = displayType);
+                    pick: () => _session.EditProfile(_model, target => target.OpenLaneDisplayType = displayType));
             }
         }
     }

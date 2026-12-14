@@ -52,7 +52,6 @@ namespace YARG.Menu
         private OvershellMenu _overshell;
 
         private Dictionary<Menu, MenuObject> _menus;
-        private MenuObject _overshellHost;
         private bool _isSettingsOpen;
         private bool _isFiltersOpen;
 
@@ -129,15 +128,15 @@ namespace YARG.Menu
                 currentMenu.gameObject.SetActive(false);
             }
 
+            // Push it onto the stack before showing it
+            _openMenus.Push(menu);
+
             // Show the new one
             if (setActiveImmediate)
             {
                 newMenu.gameObject.SetActive(true);
+                RefreshOvershell();
             }
-
-            // ... and push it onto the stack
-            _openMenus.Push(menu);
-            RefreshOvershell();
 
             return newMenu;
         }
@@ -206,20 +205,19 @@ namespace YARG.Menu
 
         private void SetOvershellHost(MenuObject host)
         {
-            if (host == _overshellHost)
+            bool showStrip = host != null;
+            if (showStrip == _overshell.IsEverywhere)
             {
                 return;
             }
 
-            if (_overshell.IsEverywhere)
-            {
-                _overshell.Close();
-            }
-
-            _overshellHost = host;
-            if (host != null)
+            if (showStrip)
             {
                 _overshell.OpenEverywhere();
+            }
+            else
+            {
+                _overshell.Close();
             }
         }
 

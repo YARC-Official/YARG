@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using YARG.Core;
 using YARG.Core.Game;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
@@ -21,9 +22,6 @@ namespace YARG.Menu.Overshell
         private readonly PartPickerScreens _partPickers;
         private readonly MainScreenRows _mainRows;
 
-        private CardScreen _builtScreen;
-        private CardRow _editingItem;
-
         public CardModel Model { get; }
         public CardView View { get; }
 
@@ -35,7 +33,7 @@ namespace YARG.Menu.Overshell
             _session = session;
             _microphones = new MicrophonesScreen(session, model, view, FitRows);
             _rows = new CardScreenRows(view, this);
-            _adjustments = new AdjustmentScreens(model, view, _rows);
+            _adjustments = new AdjustmentScreens(session, model, view, _rows);
             _settings = new SettingsScreens(session, model, view, _rows, this);
             _partPickers = new PartPickerScreens(session, model, view, this);
             _mainRows = new MainScreenRows(session, model, view, _rows, _partPickers, ringTemplate, this);
@@ -46,14 +44,43 @@ namespace YARG.Menu.Overshell
             view.SelectionChanged += OnSelectionChanged;
         }
 
-        public void Rebuild()
+        public void Refresh() => Rebuild(View.KeepSelection);
+
+        public void ShowNewScreen(RowKey? focus = null)
+        {
+            _session.UpdateMicrophoneListening(Model);
+            _microphones.ForgetRemoval();
+            Rebuild(RowRestore.NewScreen(focus));
+        }
+
+        public bool ReactsTo(BandChange change, CardModel source)
+        {
+            if (Model == source)
+            {
+                return false;
+            }
+
+            var profile = Model.Player.Profile;
+            return change switch
+            {
+                BandChange.Microphones          => profile.GameMode == GameMode.Vocals || Model.Screen == CardScreen.Microphones,
+                BandChange.MicrophoneListeners  => Model.Screen == CardScreen.Microphones,
+                BandChange.Vocals               => IsVocalistOrPicking(profile),
+                BandChange.Profiles             => Model.IsJoining,
+                BandChange.Seats                => Model.Screen == CardScreen.Position,
+                _                               => false,
+            };
+        }
+
+        private bool IsVocalistOrPicking(YargProfile profile)
+        {
+            bool vocalist = Model.HasChosenInstrument && profile.GameMode == GameMode.Vocals;
+            return vocalist || Model.Screen == CardScreen.Instrument;
+        }
+
+        private void Rebuild(RowRestore restore)
         {
             var screen = Model.Screen;
-            bool isSameScreen = _builtScreen == screen;
-            int? selectedIndex = View.SelectedIndex;
-
-            _editingItem = null;
-
             string headerText = screen switch
             {
                 CardScreen.ProfilePicker => Localize.Key("Menu.DifficultySelect.Band.ChooseProfile"),
@@ -66,18 +93,8 @@ namespace YARG.Menu.Overshell
                 headerText: headerText,
                 headerProfile: headerProfile,
                 isHeaderReady: headerProfile != null && Model.IsReady);
-            UpdateMicrophoneListening(screen);
             BuildScreen(screen);
-            _builtScreen = screen;
-
-            if (isSameScreen)
-            {
-                View.EndSameScreen(selectedIndex);
-            }
-            else
-            {
-                View.EndNewScreen(Model.RestoreFocusKey);
-            }
+            View.EndContent(restore);
 
             FitRows();
             Rebuilt?.Invoke();
@@ -87,7 +104,7 @@ namespace YARG.Menu.Overshell
 
         public void TickMicrophones()
         {
-            if (_builtScreen == CardScreen.Microphones)
+            if (Model.Screen == CardScreen.Microphones)
             {
                 _microphones.UpdateMeters();
             }
@@ -106,18 +123,6 @@ namespace YARG.Menu.Overshell
             View.SetMicLevel(level);
         }
 
-        private void UpdateMicrophoneListening(CardScreen screen)
-        {
-            if (screen == CardScreen.Microphones)
-            {
-                _session.StartMicrophoneListening(Model);
-            }
-            else
-            {
-                _session.StopMicrophoneListening(Model);
-            }
-        }
-
         public bool Expand()
         {
             if (Model.Screen != CardScreen.Main || Model.Readiness != CardReadiness.Collapsed)
@@ -126,7 +131,7 @@ namespace YARG.Menu.Overshell
             }
 
             Model.Expand();
-            RebuildFromCurrentTop();
+            RefreshFromTop();
             return true;
         }
 
@@ -161,22 +166,18 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (_editingItem != null)
+            if (!View.StopEditing())
             {
-                StopEditing();
-            }
-            else
-            {
-                _editingItem = selected;
-                View.SetEditing(selected, true);
+                View.BeginEditing(selected);
             }
         }
 
         public void NavigateVertical(int direction, bool isRepeat)
         {
-            if (_editingItem != null)
+            var editing = View.EditingRow;
+            if (editing != null)
             {
-                View.Step(_editingItem, -direction);
+                editing.Step(-direction);
                 return;
             }
 
@@ -198,13 +199,13 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            View.Step(selected, direction);
+            selected.Step(direction);
             return true;
         }
 
         public void Back()
         {
-            if (StopEditing())
+            if (View.StopEditing())
             {
                 return;
             }
@@ -225,7 +226,7 @@ namespace YARG.Menu.Overshell
                     BackFromMicrophones();
                     break;
                 default:
-                    PopScreen();
+                    CloseScreen();
                     break;
             }
         }
@@ -250,17 +251,22 @@ namespace YARG.Menu.Overshell
             }
 
             Model.Collapse();
-            StopEditing();
-            View.SlideDownAndCollapse(Rebuild);
+            _session.UpdateMicrophoneListening(Model);
+            View.StopEditing();
+            View.SlideDownAndCollapse(() => ShowNewScreen());
         }
 
-        void ICardNavigator.PushScreen(CardScreen screen, string focusKey) => PushScreen(screen, focusKey);
+        void ICardNavigator.PushScreen(CardScreen screen, RowKey openedFrom) => PushScreen(screen, openedFrom);
 
-        void ICardNavigator.PopScreen() => PopScreen();
+        void ICardNavigator.CloseScreen() => CloseScreen();
 
-        void ICardNavigator.ShowChangedScreen() => ShowChangedScreen();
+        void ICardNavigator.ShowHome(RowKey focus)
+        {
+            Model.ReturnHome();
+            ShowNavigatedScreen(focus);
+        }
 
-        void ICardNavigator.RebuildFromCurrentTop() => RebuildFromCurrentTop();
+        void ICardNavigator.ShowResetScreen() => ShowResetScreen();
 
         void IMainScreenActions.ToggleReady() => ToggleReady();
 
@@ -268,25 +274,39 @@ namespace YARG.Menu.Overshell
 
         void IMainScreenActions.ChooseProfile(YargProfile profile) => ChooseProfile(profile);
 
-        private void PushScreen(CardScreen screen, string focusKey)
+        private void PushScreen(CardScreen screen, RowKey openedFrom)
         {
-            Model.Push(screen, focusKey);
-            ShowChangedScreen();
+            Model.Push(screen, openedFrom);
+            ShowNavigatedScreen(focus: null);
         }
 
-        private void PopScreen()
+        private void CloseScreen()
         {
-            if (Model.Pop())
-            {
-                ShowChangedScreen();
-            }
+            Model.Pop(out var openedFrom);
+            ShowNavigatedScreen(openedFrom);
         }
 
-        private void ShowChangedScreen()
+        private void ShowNavigatedScreen(RowKey? focus)
         {
             Model.Expand();
-            RebuildFromCurrentTop();
+            float topEdge = View.TopEdge;
+            ShowNewScreen(focus);
+            View.AnimateFromTopEdge(topEdge);
             _session.NotifyBandStatusChanged();
+        }
+
+        private void ShowResetScreen()
+        {
+            float topEdge = View.TopEdge;
+            ShowNewScreen();
+            View.AnimateFromTopEdge(topEdge);
+        }
+
+        private void RefreshFromTop()
+        {
+            float topEdge = View.TopEdge;
+            Refresh();
+            View.AnimateFromTopEdge(topEdge);
         }
 
         private void OpenInstrumentPicker()
@@ -297,54 +317,32 @@ namespace YARG.Menu.Overshell
             }
 
             Model.ClearReady();
-            PushScreen(CardScreen.Instrument, nameof(CardScreen.Instrument));
+            PushScreen(CardScreen.Instrument, RowKey.LinkTo(CardScreen.Instrument));
         }
 
         private void ChooseProfile(YargProfile profile)
         {
-            if (!_session.ChooseProfile(Model, profile))
+            if (_session.ChooseProfile(Model, profile))
             {
-                return;
+                ShowResetScreen();
             }
-
-            RebuildFromCurrentTop();
         }
 
         private void ToggleReady()
         {
             if (!_session.ToggleReady(Model))
             {
-                Rebuild();
+                Refresh();
                 return;
             }
 
             if (Model.IsReady)
             {
-                View.SlideDownAndCollapse(Rebuild);
+                View.SlideDownAndCollapse(Refresh);
                 return;
             }
 
-            RebuildFromCurrentTop();
-            View.Select(CardScreenRows.READY_KEY);
-        }
-
-        private void RebuildFromCurrentTop()
-        {
-            float topEdge = View.TopEdge;
-            Rebuild();
-            View.AnimateFromTopEdge(topEdge);
-        }
-
-        private bool StopEditing()
-        {
-            if (_editingItem == null)
-            {
-                return false;
-            }
-
-            View.SetEditing(_editingItem, false);
-            _editingItem = null;
-            return true;
+            RefreshFromTop();
         }
 
         private void OnClicked(bool onHeader)
@@ -392,12 +390,7 @@ namespace YARG.Menu.Overshell
 
         private void OnSelectionChanged(CardRow selected, bool fromMouse)
         {
-            if (selected != _editingItem)
-            {
-                StopEditing();
-            }
-
-            if (_builtScreen == CardScreen.Microphones)
+            if (Model.Screen == CardScreen.Microphones)
             {
                 _microphones.OnSelectionChanged(selected);
             }
@@ -452,26 +445,19 @@ namespace YARG.Menu.Overshell
                     _settings.BuildHighway();
                     break;
                 case CardScreen.Microphones:
-                    BuildMicrophones();
+                    _microphones.Build(done: LeaveMicrophones);
                     break;
                 case CardScreen.InputMode:
+                    _settings.BuildInputModeOptions();
+                    break;
                 case CardScreen.EnginePreset:
                 case CardScreen.NoteTheme:
                 case CardScreen.HighwayPreset:
-                    _settings.BuildSettingOptions(screen);
+                    _settings.BuildPresetOptions(screen);
                     break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(screen), screen, null);
             }
-        }
-
-        private void BuildMicrophones()
-        {
-            bool isOpening = _builtScreen != CardScreen.Microphones;
-            if (isOpening)
-            {
-                _microphones.ForgetRemoval();
-            }
-
-            _microphones.Build(done: LeaveMicrophones);
         }
 
         private void BackFromMicrophones()
@@ -486,8 +472,7 @@ namespace YARG.Menu.Overshell
         private void LeaveMicrophones()
         {
             _session.FinishMicrophoneSetup(Model);
-            Model.Pop();
-            ShowChangedScreen();
+            CloseScreen();
         }
     }
 }

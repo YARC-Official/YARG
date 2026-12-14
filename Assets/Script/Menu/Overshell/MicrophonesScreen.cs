@@ -24,20 +24,17 @@ namespace YARG.Menu.Overshell
         private readonly Dictionary<LevelFill, MicDevice> _heldMeters = new();
 
         /// <summary>
-        /// The mic whose row is asking "Remove ...?", its name before the question replaced it, and that row.
-        /// Row is null only while <see cref="Build"/> is re-adding rows and has not reached this mic yet.
+        /// The mic whose row is asking "Remove ...?" and its name before the question replaced it.
         /// </summary>
         private readonly struct RemovalPrompt
         {
             public readonly object Mic;
             public readonly string Name;
-            public readonly CardRow Row;
 
-            public RemovalPrompt(object mic, string name, CardRow row)
+            public RemovalPrompt(object mic, string name)
             {
                 Mic = mic;
                 Name = name;
-                Row = row;
             }
         }
 
@@ -80,11 +77,6 @@ namespace YARG.Menu.Overshell
         public void Build(Action done)
         {
             _heldMeters.Clear();
-            if (_removal is { } asking)
-            {
-                _removal = new RemovalPrompt(asking.Mic, asking.Name, row: null);
-            }
-
             string prompt = ChoosePrompt();
             if (prompt != null)
             {
@@ -103,12 +95,13 @@ namespace YARG.Menu.Overshell
                 AddMissingRow(saved);
             }
 
-            if (_removal?.Row == null)
+            if (_removal.HasValue && RowOf(_removal.Value.Mic) == null)
             {
                 ForgetRemoval();
             }
 
             var doneRow = _view.AddButton(
+                key: RowId.Done,
                 body: Localize.Key("Menu.DifficultySelect.Done"),
                 picked: done);
             if (Player.DeviceInfo.HasMicrophoneAssigned)
@@ -128,21 +121,27 @@ namespace YARG.Menu.Overshell
 
         public bool CancelRemoval()
         {
-            if (_removal is not { } asking)
+            if (!_removal.HasValue)
             {
                 return false;
             }
 
-            asking.Row.Item.SetBody(asking.Name);
-            asking.Row.Item.SetBodyColor(null);
+            var asking = _removal.Value;
+            var row = RowOf(asking.Mic);
             ForgetRemoval();
-            _fitRows();
+            if (row != null)
+            {
+                row.Item.SetBody(asking.Name);
+                row.Item.SetBodyColor(null);
+                _fitRows();
+            }
+
             return true;
         }
 
         public void OnSelectionChanged(CardRow selected)
         {
-            bool movedOff = selected != null && selected != _removal?.Row;
+            bool movedOff = selected != null && _removal.HasValue && selected != RowOf(_removal.Value.Mic);
             if (movedOff)
             {
                 CancelRemoval();
@@ -213,24 +212,23 @@ namespace YARG.Menu.Overshell
         /// </summary>
         private CardRow AddMicRow(object mic, string name, Action remove, bool isMissing)
         {
-            CardRow row = null;
-            Action picked = () => PickMicRow(row, mic, name, remove);
-            row = isMissing
-                ? _view.AddWrappingButton(name, picked, header: Localize.Key(KEY_PREFIX, "MissingMicrophone"))
-                : _view.AddMeterButton(name, picked);
+            var key = KeyOf(mic);
+            Action picked = () => PickMicRow(mic, name, remove);
+            var row = isMissing
+                ? _view.AddWrappingButton(key, name, picked, header: Localize.Key(KEY_PREFIX, "MissingMicrophone"))
+                : _view.AddMeterButton(key, name, picked);
 
-            if (_removal is { } asking && mic == asking.Mic)
+            if (IsAskingToRemove(mic))
             {
-                _removal = new RemovalPrompt(mic, asking.Name, row);
                 ShowAsking(row, name);
             }
 
             return row;
         }
 
-        private void PickMicRow(CardRow row, object mic, string name, Action remove)
+        private void PickMicRow(object mic, string name, Action remove)
         {
-            if (row == _removal?.Row)
+            if (IsAskingToRemove(mic))
             {
                 ForgetRemoval();
                 remove();
@@ -238,10 +236,16 @@ namespace YARG.Menu.Overshell
             }
 
             CancelRemoval();
-            _removal = new RemovalPrompt(mic, name, row);
-            ShowAsking(row, name);
+            _removal = new RemovalPrompt(mic, name);
+            ShowAsking(RowOf(mic), name);
             _fitRows();
         }
+
+        private bool IsAskingToRemove(object mic) => _removal.HasValue && _removal.Value.Mic == mic;
+
+        private static RowKey KeyOf(object mic) => new(RowId.Microphone, mic);
+
+        private CardRow RowOf(object mic) => _view.RowFor(KeyOf(mic));
 
         private static void ShowAsking(CardRow row, string name)
         {

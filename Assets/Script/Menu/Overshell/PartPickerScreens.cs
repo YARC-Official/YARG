@@ -38,6 +38,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 var row = _view.AddButton(
+                    key: new RowKey(RowId.Option, difficulty),
                     body: difficulty.ToLocalizedName(),
                     picked: () => ConfirmDifficulty(difficulty));
 
@@ -50,12 +51,8 @@ namespace YARG.Menu.Overshell
 
         private void ConfirmDifficulty(Difficulty difficulty)
         {
-            var profile = _model.Player.Profile;
-            profile.CurrentDifficulty = difficulty;
-            profile.DifficultyFallback = difficulty;
-            _model.ReturnHome();
-            _navigator.ShowChangedScreen();
-            _view.Select(CardScreenRows.READY_KEY);
+            _session.SetDifficulty(_model, difficulty);
+            _navigator.ShowHome(focus: RowId.Ready);
         }
 
         /// <summary>
@@ -66,20 +63,10 @@ namespace YARG.Menu.Overshell
         {
             var profile = _model.Player.Profile;
             bool isFirstScreen = _model.IsAtHome;
-            bool anyPlayable = false;
-
-            var instruments = new List<Instrument>(_session.Instruments);
-
-            SortInstrumentsByNativeFirst(instruments, profile.GameMode);
+            var instruments = _session.Rules.PickableInstruments(_model);
 
             foreach (var instrument in instruments)
             {
-                if (!_session.Rules.CanPickInstrument(_model, instrument))
-                {
-                    continue;
-                }
-
-                anyPlayable = true;
                 if (instrument == Instrument.PartyVocals)
                 {
                     AddVocalChartChoices(isFirstScreen);
@@ -87,6 +74,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 var row = _view.AddTallButton(
+                    key: new RowKey(RowId.Option, instrument),
                     body: InstrumentLabels.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
                     picked: () => PickInstrument(instrument),
                     height: CardView.TWO_LINE_ROW_HEIGHT);
@@ -96,7 +84,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            if (anyPlayable)
+            if (instruments.Count > 0)
             {
                 return true;
             }
@@ -108,36 +96,26 @@ namespace YARG.Menu.Overshell
             return false;
         }
 
-        internal static void SortInstrumentsByNativeFirst(List<Instrument> instruments, GameMode currentMode)
-        {
-            // Sort the instruments so that native instruments come first, then non-native instruments.
-            // Keep the current ordering, but additionally move native instruments to the front of the list, so that 6-fret instruments are prioritized in 6-fret mode.
-            instruments.Sort((a, b) =>
-            {
-                if (a.ToNativeGameMode() == currentMode && b.ToNativeGameMode() != currentMode)
-                {
-                    return -1;
-                }
-
-                if (a.ToNativeGameMode() != currentMode && b.ToNativeGameMode() == currentMode)
-                {
-                    return 1;
-                }
-
-                return 0;
-            });
-        }
-
         private void PickInstrument(Instrument instrument)
         {
-            _session.PickInstrument(_model, instrument);
-            _navigator.RebuildFromCurrentTop();
+            ShowPickResult(_session.PickInstrument(_model, instrument));
         }
 
         private void PickVocalChart(PartyVocalsChartPreference preference)
         {
-            _session.PickInstrument(_model, Instrument.PartyVocals, preference);
-            _navigator.Rebuild();
+            ShowPickResult(_session.PickInstrument(_model, Instrument.PartyVocals, preference));
+        }
+
+        private void ShowPickResult(bool picked)
+        {
+            if (picked)
+            {
+                _navigator.ShowResetScreen();
+            }
+            else
+            {
+                _navigator.Refresh();
+            }
         }
 
         private void AddVocalChartChoices(bool isFirstScreen)
@@ -150,6 +128,7 @@ namespace YARG.Menu.Overshell
                 bool available = _session.Rules.CanPlayVocalChart(preference);
                 var requested = VocalChartSelector.ForPreference(preference);
                 var row = _view.AddTallButton(
+                    key: new RowKey(RowId.Option, preference),
                     body: InstrumentLabels.GetVocalChartLabel(_session.CurrentSong, requested, available),
                     picked: () => PickVocalChart(preference),
                     enabled: available,

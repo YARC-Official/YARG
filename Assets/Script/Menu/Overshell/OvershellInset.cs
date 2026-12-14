@@ -37,15 +37,8 @@ namespace YARG.Menu.Overshell
         /// <summary>Called by <see cref="OvershellMenu"/> when the strip is shown or hidden.</summary>
         public static void ApplyAll()
         {
-            for (int i = Insets.Count - 1; i >= 0; i--)
+            foreach (var inset in Insets.ToArray())
             {
-                var inset = Insets[i];
-                if (inset == null)
-                {
-                    Insets.RemoveAt(i);
-                    continue;
-                }
-
                 inset.Apply();
             }
         }
@@ -70,7 +63,7 @@ namespace YARG.Menu.Overshell
         private void OnDisable()
         {
             Insets.Remove(this);
-            Restore();
+            SetBottom(_margin);
         }
 
         private void OnRectTransformDimensionsChange()
@@ -83,10 +76,11 @@ namespace YARG.Menu.Overshell
             Apply();
         }
 
-        private void Apply()
+        private void Apply() => SetBottom(_margin + ChromeInMenuUnits());
+
+        private void SetBottom(float target)
         {
             var rect = Rect;
-            float target = _margin + ChromeInMenuUnits();
             if (Mathf.Approximately(rect.offsetMin.y, target))
             {
                 return;
@@ -111,14 +105,6 @@ namespace YARG.Menu.Overshell
             {
                 _applying = false;
             }
-        }
-
-        private void Restore()
-        {
-            var rect = Rect;
-            var min = rect.offsetMin;
-            min.y = _margin;
-            rect.offsetMin = min;
         }
 
         private float ChromeInMenuUnits()

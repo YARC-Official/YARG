@@ -7,7 +7,8 @@ using YARG.Player;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Changes a joining player's game mode and keeps it consistent with their controller.
+    /// Changes a player's game mode together with the mode's profile defaults, keeps it consistent with their
+    /// controller, and announces a finished change of the player's part.
     /// </summary>
     internal static class GameModeSwitch
     {
@@ -28,32 +29,28 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                Set(player, mode);
-                ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
-                FiltersMenu.ResetIntensityFiltersForProfile(profile);
+                Switch(player, mode);
+                AnnouncePartChanged(profile);
                 return;
             }
         }
 
-        internal static bool IsControllerlessClickJoin(CardModel card)
-        {
-            var player = card.Player;
-            return card.JoinDevice == null && !player.Profile.IsBot && !player.DeviceInfo.HasControllerAssigned;
-        }
-
-        internal static void Set(YargPlayer player, GameMode mode)
+        internal static bool Switch(YargPlayer player, GameMode mode)
         {
             var profile = player.Profile;
             if (profile.GameMode == mode)
             {
-                return;
+                return false;
             }
 
-            if (mode == GameMode.Vocals)
-                VocalProfileMigration.SelectVocals(profile);
-            else
-                profile.GameMode = mode;
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
             player.DeviceInfo.RefreshGameMode();
+            return true;
+        }
+
+        internal static void AnnouncePartChanged(YargProfile profile)
+        {
+            FiltersMenu.ResetIntensityFiltersForProfile(profile);
             PlayerContainer.NotifyProfileChanged(profile);
         }
     }

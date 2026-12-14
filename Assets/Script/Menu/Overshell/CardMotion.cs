@@ -7,7 +7,9 @@ using Object = UnityEngine.Object;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Builds the card slide tweens. The caller decides when to start one and what happens when it ends.
+    /// Builds the card slide tweens. Each one first kills the card's running tween and dies with the card, except
+    /// <see cref="SlideOffScreen"/>, which the strip nests in its song-start sequence. The caller decides what happens
+    /// when one ends.
     /// </summary>
     internal static class CardMotion
     {
@@ -17,7 +19,8 @@ namespace YARG.Menu.Overshell
             card.anchoredPosition = new Vector2(card.anchoredPosition.x, offset);
             return card.DOAnchorPosY(0f, OvershellStrip.SLIDE_SECONDS)
                 .SetEase(Ease.OutCubic)
-                .SetUpdate(true);
+                .SetUpdate(true)
+                .SetLink(card.gameObject);
         }
 
         public static Tween Fall(RectTransform card, LayoutElement viewportLayout, float offset)
@@ -34,7 +37,8 @@ namespace YARG.Menu.Overshell
                 }, targetHeight, OvershellStrip.SLIDE_SECONDS)
                 .SetTarget(card)
                 .SetEase(Ease.OutCubic)
-                .SetUpdate(true);
+                .SetUpdate(true)
+                .SetLink(card.gameObject);
         }
 
         public static Tween Collapse(RectTransform card, float collapsedHeight)
@@ -42,20 +46,21 @@ namespace YARG.Menu.Overshell
             card.DOKill();
             return card.DOAnchorPosY(collapsedHeight - card.rect.height, OvershellStrip.SLIDE_SECONDS)
                 .SetEase(Ease.OutCubic)
-                .SetUpdate(true);
-        }
-
-        public static Tween SlideOffScreen(RectTransform card)
-        {
-            return card.DOAnchorPosY(-OvershellStrip.SLIDE_DISTANCE, OvershellStrip.SLIDE_SECONDS)
-                .SetEase(Ease.InCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
         }
 
+        public static Tween SlideOffScreen(RectTransform card)
+        {
+            card.DOKill();
+            return card.DOAnchorPosY(-OvershellStrip.SLIDE_DISTANCE, OvershellStrip.SLIDE_SECONDS)
+                .SetEase(Ease.InCubic)
+                .SetUpdate(true);
+        }
+
         public static void SlideOffAndDestroy(RectTransform card, Action onComplete)
         {
-            SlideOffScreen(card).OnComplete(() =>
+            SlideOffScreen(card).SetLink(card.gameObject).OnComplete(() =>
             {
                 Object.Destroy(card.gameObject);
                 onComplete?.Invoke();

@@ -101,13 +101,16 @@ namespace YARG.Menu.Overshell
         private int _expandedBottomPadding;
 
         private CardRow _defaultRow;
+        private CardRow _editing;
         private Tween _collapse;
         private bool _isLeaving;
 
         public bool IsCollapsing => _collapse != null && _collapse.IsActive();
         public float TopEdge => _card.anchoredPosition.y + _card.rect.height;
-        public int? SelectedIndex => _nav.SelectedIndex;
         public CardRow SelectedRow => FindRow(_nav.SelectedBehaviour);
+        public CardRow EditingRow => _editing;
+
+        public RowRestore KeepSelection => RowRestore.SameScreen(SelectedRow?.Key, _editing?.Key);
 
         public event Action<bool> Clicked;
         public event Action<CardRow, bool> SelectionChanged;
@@ -168,6 +171,7 @@ namespace YARG.Menu.Overshell
             DestroyAvatarTextures();
             _rows.Clear();
             _defaultRow = null;
+            _editing = null;
             foreach (Transform child in Rows)
             {
                 child.gameObject.SetActive(false);
@@ -197,10 +201,10 @@ namespace YARG.Menu.Overshell
                 label.GetComponent<LayoutElement>().preferredHeight = height.Value;
             }
 
-            _rows.Add(new CardRow(label, enabled: false, FindDivider(label.transform)));
+            _rows.Add(new CardRow(label, key: null, enabled: false, FindDivider(label.transform)));
         }
 
-        public void AddToggle(string label, Func<bool> isOn, Action<bool> toggled)
+        public void AddToggle(RowKey key, string label, Func<bool> isOn, Action<bool> toggled)
         {
             var toggle = Instantiate(_modifierPrefab, Rows);
             toggle.Initialize(label, isOn(), on =>
@@ -211,39 +215,37 @@ namespace YARG.Menu.Overshell
             toggle.CenterTitle();
             _nav.AddNavigatable(toggle);
 
-            _rows.Add(new CardRow(new ToggleControl(toggle, isOn), FindDivider(toggle.transform)));
+            _rows.Add(new CardRow(new ToggleControl(toggle, isOn), key, FindDivider(toggle.transform)));
         }
 
-        public CardRow AddButton(string body, Action picked, bool enabled = true, string focusKey = null) =>
-            BuildButton(_itemPrefab, body, picked, enabled, focusKey: focusKey);
+        public CardRow AddButton(RowKey key, string body, Action picked, bool enabled = true) =>
+            BuildButton(_itemPrefab, key, body, picked, enabled);
 
-        public CardRow AddTallButton(string body, Action picked, float height, bool enabled = true) =>
-            BuildButton(_itemPrefab, body, picked, enabled, height: height);
+        public CardRow AddTallButton(RowKey key, string body, Action picked, float height, bool enabled = true) =>
+            BuildButton(_itemPrefab, key, body, picked, enabled, height: height);
 
-        public CardRow AddWrappingButton(string body, Action picked, string header = null) =>
-            BuildButton(_itemPrefab, body, picked, enabled: true, wrapIfLong: true, header: header);
+        public CardRow AddWrappingButton(RowKey key, string body, Action picked, string header = null) =>
+            BuildButton(_itemPrefab, key, body, picked, enabled: true, wrapIfLong: true, header: header);
 
-        public CardRow AddScreenLinkButton(string body, Action picked, bool enabled = true, float? height = null,
-            bool wrapIfLong = false, string focusKey = null, string header = null, Color? bodyColor = null) =>
-            BuildButton(_itemPrefab, body, picked, enabled, height, wrapIfLong, focusKey, header, bodyColor);
+        public CardRow AddScreenLinkButton(RowKey key, string body, Action picked, bool enabled = true,
+            float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null) =>
+            BuildButton(_itemPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
 
-        public CardRow AddSmallButton(string body, Action picked) =>
-            BuildButton(_smallPrefab, body, picked, enabled: true);
+        public CardRow AddSmallButton(RowKey key, string body, Action picked) =>
+            BuildButton(_smallPrefab, key, body, picked, enabled: true);
 
-        public CardRow AddReadyButton(string body, Action picked, string focusKey) =>
-            BuildButton(_readyPrefab, body, picked, enabled: true, focusKey: focusKey);
+        public CardRow AddReadyButton(string body, Action picked) =>
+            BuildButton(_readyPrefab, RowId.Ready, body, picked, enabled: true);
 
-        public CardRow AddInstrumentButton(string body, Action picked, bool enabled, float? height,
+        public CardRow AddInstrumentButton(RowKey key, string body, Action picked, bool enabled, float? height,
             bool wrapIfLong, string header, Color? bodyColor) =>
-            BuildButton(_instrumentPrefab, body, picked, enabled, height, wrapIfLong, header: header,
-                bodyColor: bodyColor);
+            BuildButton(_instrumentPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
 
-        public CardRow AddMeterButton(string body, Action picked) =>
-            BuildButton(_meterPrefab, body, picked, enabled: true, wrapIfLong: true);
+        public CardRow AddMeterButton(RowKey key, string body, Action picked) =>
+            BuildButton(_meterPrefab, key, body, picked, enabled: true, wrapIfLong: true);
 
-        private CardRow BuildButton(DifficultyItem prefab, string body, Action picked, bool enabled,
-            float? height = null, bool wrapIfLong = false, string focusKey = null, string header = null,
-            Color? bodyColor = null)
+        private CardRow BuildButton(DifficultyItem prefab, RowKey key, string body, Action picked, bool enabled,
+            float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null)
         {
             var item = CreateItem(prefab, header, body, picked);
             if (height.HasValue)
@@ -257,7 +259,7 @@ namespace YARG.Menu.Overshell
                 item.SetBodyColor(bodyColor.Value);
             }
 
-            return Track(new CardRow(item, enabled, FindDivider(item.transform), focusKey, wrapIfLong));
+            return Track(new CardRow(item, key, enabled, FindDivider(item.transform), wrapIfLong: wrapIfLong));
         }
 
         public CardRow AddProfileButton(YargProfile profile, Action picked)
@@ -267,7 +269,8 @@ namespace YARG.Menu.Overshell
 
             var texture = profile.Avatar != null && profile.Avatar.IsValid ? profile.Avatar.LoadTexture(false) : null;
             var avatarLayout = item.GetComponent<VerticalLayoutGroup>();
-            var row = Track(new CardRow(item, FindDivider(item.transform), avatarLayout, texture));
+            var key = new RowKey(RowId.Profile, profile);
+            var row = Track(new CardRow(item, key, FindDivider(item.transform), avatarLayout, texture));
             if (texture != null)
             {
                 item.SetAvatar(CardHeaderView.CreateSquareSprite(texture), flipped: true);
@@ -281,11 +284,11 @@ namespace YARG.Menu.Overshell
             return row;
         }
 
-        public void AddStepper(string header, Func<string> value, Action<int> stepped)
+        public void AddStepper(RowKey key, string header, Func<string> value, Action<int> stepped)
         {
             var item = CreateItem(_stepperPrefab, header, CardRow.FormatStepper(value()), picked: null);
             EnableItem(item, enabled: true);
-            var row = Track(new CardRow(item, enabled: true, FindDivider(item.transform),
+            var row = Track(new CardRow(item, key, enabled: true, FindDivider(item.transform),
                 new StepperControl(value, stepped)));
             row.Item.AllowTinyText();
             row.Item.GetComponent<PointerClickRelay>().Clicked += row.StepFromClick;
@@ -299,45 +302,52 @@ namespace YARG.Menu.Overshell
             MarkDefault(row);
         }
 
-        public void EndNewScreen(string focusKey)
+        public void EndContent(RowRestore restore)
         {
             CardLayout.SizeDividers(_rows, GetComponentInParent<Canvas>().rootCanvas.scaleFactor);
             if (_nav.Count > 0)
             {
-                SelectRow(FindRow(focusKey) ?? _defaultRow);
+                SelectRow(FindRow(restore.Focus) ?? _defaultRow);
             }
 
-            CardLayout.UpdateDividers(_rows, _nav.SelectedBehaviour);
-            Rows.anchoredPosition = Vector2.zero;
-        }
-
-        public void EndSameScreen(int? previousIndex)
-        {
-            CardLayout.SizeDividers(_rows, GetComponentInParent<Canvas>().rootCanvas.scaleFactor);
-            if (_nav.Count > 0)
+            var editing = FindRow(restore.Editing);
+            if (editing != null && editing.IsStepper)
             {
-                if (previousIndex.HasValue)
-                {
-                    _nav.SelectAt(Mathf.Clamp(previousIndex.Value, 0, _nav.Count - 1));
-                }
-                else
-                {
-                    SelectRow(_defaultRow);
-                }
+                BeginEditing(editing);
             }
 
             CardLayout.UpdateDividers(_rows, _nav.SelectedBehaviour);
+            if (restore.IsNewScreen)
+            {
+                Rows.anchoredPosition = Vector2.zero;
+            }
         }
 
-        public void Select(string focusKey) => SelectRow(FindRow(focusKey));
+        public void Select(RowKey key) => SelectRow(FindRow(key));
+
+        public CardRow RowFor(RowKey key) => FindRow(key);
 
         public void SelectPrevious(bool isRepeat) => _nav.SelectPrevious(isRepeat);
         public void SelectNext(bool isRepeat) => _nav.SelectNext(isRepeat);
         public void ConfirmSelection() => _nav.ConfirmSelection();
 
-        public void SetEditing(CardRow row, bool editing) => row.Item.SetBodyColor(editing ? READY_COLOR : null);
+        public void BeginEditing(CardRow row)
+        {
+            _editing = row;
+            row.Item.SetBodyColor(READY_COLOR);
+        }
 
-        public void Step(CardRow row, int direction) => row.Step(direction);
+        public bool StopEditing()
+        {
+            if (_editing == null)
+            {
+                return false;
+            }
+
+            _editing.Item.SetBodyColor(null);
+            _editing = null;
+            return true;
+        }
 
         public void Fit(bool collapsed)
         {
@@ -421,10 +431,10 @@ namespace YARG.Menu.Overshell
                 });
         }
 
-        public void SlideOut()
+        public Tween SlideOut()
         {
             Leave();
-            CardMotion.SlideOffScreen(_card);
+            return CardMotion.SlideOffScreen(_card);
         }
 
         public void DismissAndDestroy(Action onComplete = null)
@@ -507,9 +517,15 @@ namespace YARG.Menu.Overshell
             _nav.SelectFirst();
         }
 
-        private CardRow FindRow(string focusKey)
+        private CardRow FindRow(RowKey? key)
         {
-            return focusKey == null ? null : _rows.Find(row => row.FocusKey == focusKey);
+            if (!key.HasValue)
+            {
+                return null;
+            }
+
+            var wanted = key.Value;
+            return _rows.Find(row => row.Key.HasValue && row.Key.Value.Equals(wanted));
         }
 
         /// <summary>Every row but the first draws a divider above it.</summary>
@@ -521,7 +537,13 @@ namespace YARG.Menu.Overshell
         private void OnNavSelectionChanged(NavigatableBehaviour selected, SelectionOrigin origin)
         {
             bool fromMouse = origin == SelectionOrigin.Mouse;
-            SelectionChanged?.Invoke(FindRow(selected), fromMouse);
+            var row = FindRow(selected);
+            if (row != _editing)
+            {
+                StopEditing();
+            }
+
+            SelectionChanged?.Invoke(row, fromMouse);
             CardLayout.UpdateDividers(_rows, _nav.SelectedBehaviour);
             if (!fromMouse)
             {

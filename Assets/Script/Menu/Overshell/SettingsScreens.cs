@@ -26,6 +26,11 @@ namespace YARG.Menu.Overshell
     internal sealed class SettingsScreens
     {
         private const string SETTING_LABEL_PREFIX = "Menu.ProfileList.Tooltip.Profiles.Settings";
+        private const string INPUT_MODE_LABEL = "InputMode";
+        private const string NOTE_SPEED_LABEL = "NoteSpeed";
+        private const string HIGHWAY_LENGTH_LABEL = "HighwayLength";
+        private const string BORDER_COLOR_LABEL = "BorderColor";
+        private const string MENU_CONTROL_LABEL = "MenuControl";
         private const int STEP_PRECISION_DIGITS = 3;
 
         private readonly OvershellSession _session;
@@ -68,14 +73,18 @@ namespace YARG.Menu.Overshell
             AddBorderColorStepper(profile);
             if (available.Contains(ProfileSettingStrings.MENU_CONTROL))
             {
-                AddMenuControlToggle(profile);
+                AddProfileToggle(
+                    labelKey: MENU_CONTROL_LABEL,
+                    label: GetSettingLabel(MENU_CONTROL_LABEL),
+                    isOn: () => profile.CanControlMenus,
+                    set: (target, on) => target.CanControlMenus = on);
             }
 
-            string positionKey = nameof(CardScreen.Position);
+            var positionKey = RowKey.LinkTo(CardScreen.Position);
             _view.AddButton(
+                key: positionKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Position"),
-                picked: () => _navigator.PushScreen(CardScreen.Position, positionKey),
-                focusKey: positionKey);
+                picked: () => _navigator.PushScreen(CardScreen.Position, positionKey));
 
             _rows.AddDoneRow();
         }
@@ -86,19 +95,21 @@ namespace YARG.Menu.Overshell
             var available = CollectAvailableSettings(profile);
 
             AddNumberStepper(
-                settingKey: "NoteSpeed",
+                labelKey: NOTE_SPEED_LABEL,
                 get: () => profile.NoteSpeed,
-                set: value => profile.NoteSpeed = value,
-                step: ProfileSettingsCatalog.NOTE_SPEED_STEP,
-                min: ProfileSettingsCatalog.NOTE_SPEED_MIN,
-                max: ProfileSettingsCatalog.NOTE_SPEED_MAX);
+                set: (target, value) => target.NoteSpeed = value,
+                range: new StepRange(
+                    step: ProfileSettingsCatalog.NOTE_SPEED_STEP,
+                    min: ProfileSettingsCatalog.NOTE_SPEED_MIN,
+                    max: ProfileSettingsCatalog.NOTE_SPEED_MAX));
             AddNumberStepper(
-                settingKey: "HighwayLength",
+                labelKey: HIGHWAY_LENGTH_LABEL,
                 get: () => profile.HighwayLength,
-                set: value => profile.HighwayLength = value,
-                step: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
-                min: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN,
-                max: ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX);
+                set: (target, value) => target.HighwayLength = value,
+                range: new StepRange(
+                    step: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
+                    min: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN,
+                    max: ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
 
             if (available.Contains(ProfileSettingStrings.HIGHWAY_PRESET))
             {
@@ -112,10 +123,11 @@ namespace YARG.Menu.Overshell
 
             if (PlayerSelectionRules.SupportsLeftyFlip(profile.GameMode))
             {
-                _view.AddToggle(
+                AddProfileToggle(
+                    labelKey: "LeftyFlip",
                     label: Localize.Key("Menu.DifficultySelect.LeftyFlip"),
                     isOn: () => profile.LeftyFlip,
-                    toggled: on => profile.LeftyFlip = on);
+                    set: (target, on) => target.LeftyFlip = on);
             }
 
             _rows.AddDoneRow();
@@ -158,47 +170,65 @@ namespace YARG.Menu.Overshell
         private static string FormatSettingNumber(float value) =>
             value.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
 
-        private void AddNumberStepper(string settingKey, Func<float> get, Action<float> set, float step, float min,
-            float max)
+        private readonly struct StepRange
+        {
+            public readonly float Step;
+            public readonly float Min;
+            public readonly float Max;
+
+            public StepRange(float step, float min, float max)
+            {
+                Step = step;
+                Min = min;
+                Max = max;
+            }
+        }
+
+        private void AddNumberStepper(string labelKey, Func<float> get, Action<YargProfile, float> set,
+            StepRange range)
         {
             _view.AddStepper(
-                header: GetSettingLabel(settingKey),
+                key: new RowKey(RowId.Stepper, labelKey),
+                header: GetSettingLabel(labelKey),
                 value: () => FormatSettingNumber(get()),
                 stepped: direction =>
                 {
-                    float next = (float) Math.Round(get() + direction * step, STEP_PRECISION_DIGITS);
-                    set(Math.Clamp(next, min, max));
+                    float next = (float) Math.Round(get() + direction * range.Step, STEP_PRECISION_DIGITS);
+                    float clamped = Math.Clamp(next, range.Min, range.Max);
+                    _session.EditProfile(_model, profile => set(profile, clamped));
                 });
         }
 
         private void AddBorderColorStepper(YargProfile profile)
         {
             _view.AddStepper(
-                header: GetSettingLabel("BorderColor"),
+                key: new RowKey(RowId.Stepper, BORDER_COLOR_LABEL),
+                header: GetSettingLabel(BORDER_COLOR_LABEL),
                 value: () => ProfileBorderColors.GetLabel(ProfileBorderColors.GetChoice(profile.Id)),
                 stepped: direction => ProfileBorderColors.StepChoice(
                     profileId: profile.Id,
                     direction: direction));
         }
 
-        private void AddMenuControlToggle(YargProfile profile)
+        private void AddProfileToggle(string labelKey, string label, Func<bool> isOn, Action<YargProfile, bool> set)
         {
             _view.AddToggle(
-                label: GetSettingLabel("MenuControl"),
-                isOn: () => profile.CanControlMenus,
-                toggled: on => profile.CanControlMenus = on);
+                key: new RowKey(RowId.Toggle, labelKey),
+                label: label,
+                isOn: isOn,
+                toggled: on => _session.EditProfile(_model, profile => set(profile, on)));
         }
 
         private void AddSettingRow(CardScreen setting)
         {
-            string key = setting.ToString();
+            var key = RowKey.LinkTo(setting);
             var row = _view.AddScreenLinkButton(
+                key: key,
                 body: GetCurrentSettingLabel(setting),
                 picked: () => _navigator.PushScreen(setting, key),
                 height: CardView.TWO_LINE_ROW_HEIGHT,
                 wrapIfLong: true,
-                focusKey: key,
-                header: GetSettingLabel(key));
+                header: GetSettingLabel(LabelKeyOf(setting)));
             row.Item.AllowTinyText();
         }
 
@@ -214,34 +244,24 @@ namespace YARG.Menu.Overshell
             return binding.Container.GetBasePresetById(binding.Current)?.Name ?? string.Empty;
         }
 
-        public void BuildSettingOptions(CardScreen setting)
+        private static string LabelKeyOf(CardScreen setting) => setting switch
         {
-            _view.AddLabel(
-                text: GetSettingLabel(setting.ToString()),
-                wrapText: true);
-
-            if (setting == CardScreen.InputMode)
-            {
-                BuildInputModeOptions();
-                return;
-            }
-
-            var binding = GetPresetBinding(setting, _model.Player.Profile);
-            BuildPresetOptions(
-                container: binding.Container,
-                current: binding.Current,
-                pick: binding.Pick,
-                isAllowed: binding.IsAllowed);
-        }
+            CardScreen.InputMode     => INPUT_MODE_LABEL,
+            CardScreen.EnginePreset  => "EnginePreset",
+            CardScreen.NoteTheme     => "NoteTheme",
+            CardScreen.HighwayPreset => "HighwayPreset",
+            _                        => throw new ArgumentOutOfRangeException(nameof(setting), setting, null),
+        };
 
         private readonly struct PresetBinding
         {
             public readonly CustomContent Container;
             public readonly Guid Current;
-            public readonly Action<Guid> Pick;
+            public readonly Action<YargProfile, Guid> Pick;
             public readonly Func<Guid, bool> IsAllowed;
 
-            public PresetBinding(CustomContent container, Guid current, Action<Guid> pick, Func<Guid, bool> isAllowed)
+            public PresetBinding(CustomContent container, Guid current, Action<YargProfile, Guid> pick,
+                Func<Guid, bool> isAllowed)
             {
                 Container = container;
                 Current = current;
@@ -257,24 +277,25 @@ namespace YARG.Menu.Overshell
                 CardScreen.EnginePreset => new PresetBinding(
                     container: CustomContentManager.EnginePresets,
                     current: profile.EnginePreset,
-                    pick: id => profile.EnginePreset = id,
+                    pick: (target, id) => target.EnginePreset = id,
                     isAllowed: id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id)),
                 CardScreen.NoteTheme => new PresetBinding(
                     container: CustomContentManager.ThemePresets,
                     current: profile.ThemePreset,
-                    pick: id => profile.ThemePreset = id,
+                    pick: (target, id) => target.ThemePreset = id,
                     isAllowed: null),
                 CardScreen.HighwayPreset => new PresetBinding(
                     container: CustomContentManager.HighwayPresets,
                     current: profile.HighwayPreset,
-                    pick: id => profile.HighwayPreset = id,
+                    pick: (target, id) => target.HighwayPreset = id,
                     isAllowed: null),
                 _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, null),
             };
         }
 
-        private void BuildInputModeOptions()
+        public void BuildInputModeOptions()
         {
+            AddOptionsTitle(INPUT_MODE_LABEL);
             var player = _model.Player;
             bool canGetMicrophone = OvershellRules.CanGetMicrophone(_model);
             foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
@@ -286,6 +307,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 var row = _view.AddButton(
+                    key: new RowKey(RowId.Option, mode),
                     body: mode.ToLocalizedName(),
                     picked: () => PickInputMode(mode));
                 if (isCurrent)
@@ -298,25 +320,35 @@ namespace YARG.Menu.Overshell
         private void PickInputMode(GameMode mode)
         {
             _session.ChangeInputMode(_model, mode);
-            _model.Pop();
-            _navigator.ShowChangedScreen();
+            _navigator.CloseScreen();
         }
 
-        private void BuildPresetOptions(CustomContent container, Guid current, Action<Guid> pick,
-            Func<Guid, bool> isAllowed)
+        public void BuildPresetOptions(CardScreen setting)
         {
+            var binding = GetPresetBinding(setting, _model.Player.Profile);
+            AddOptionsTitle(LabelKeyOf(setting));
+            var container = binding.Container;
             foreach (var preset in container.DefaultBasePresets.Concat(container.CustomBasePresets))
             {
-                if (isAllowed != null && !isAllowed(preset.Id))
+                if (binding.IsAllowed != null && !binding.IsAllowed(preset.Id))
                 {
                     continue;
                 }
 
+                var id = preset.Id;
                 _rows.AddOptionRow(
+                    option: id,
                     label: preset.Name,
-                    isCurrent: preset.Id == current,
-                    pick: () => pick(preset.Id));
+                    isCurrent: id == binding.Current,
+                    pick: () => _session.EditProfile(_model, profile => binding.Pick(profile, id)));
             }
+        }
+
+        private void AddOptionsTitle(string labelKey)
+        {
+            _view.AddLabel(
+                text: GetSettingLabel(labelKey),
+                wrapText: true);
         }
 
         private static string GetSettingLabel(string key) => Localize.Key(SETTING_LABEL_PREFIX, key, "Title");

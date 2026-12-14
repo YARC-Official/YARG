@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using YARG.Core;
 using YARG.Core.Chart;
+using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Input;
 using YARG.Localization;
@@ -82,7 +83,7 @@ namespace YARG.Menu.Overshell
         public bool CanPickInstrument(CardModel card, Instrument instrument, bool canGetMicrophone)
         {
             return PlayerSelectionRules.CanPickInstrument(
-                song: _song?.CurrentSong,
+                song: _song.CurrentSong,
                 player: card.Player,
                 instrument: instrument,
                 canGetMicrophone: canGetMicrophone);
@@ -95,28 +96,46 @@ namespace YARG.Menu.Overshell
 
         // A card choosing vocals takes its place in seat order. Later singers follow the first singer's
         // chart for this session without overwriting their own saved preference.
-        public CardModel VocalChartLeader(CardModel card)
+        public CardModel VocalChartLeader(CardModel card) => FirstSingerBefore(card) ?? card;
+
+        public PartyVocalsChartPreference LeaderChartPreference(CardModel card) =>
+            VocalChartLeader(card).Player.Profile.PartyVocalsChartPreference;
+
+        public CardModel BandVocalLeader() => FirstSingerBefore(null);
+
+        private CardModel FirstSingerBefore(CardModel card)
         {
-            for (int i = 0; i < _seats.Count; i++)
+            foreach (var seat in _seats)
             {
-                var seat = _seats[i];
-                if (seat == card) break;
+                if (seat == card && card != null)
+                {
+                    break;
+                }
+
                 if (seat != null && seat.HasChosenInstrument && !seat.Player.IsReplay &&
                     seat.Player.Profile.GameMode == GameMode.Vocals && !IsSittingOut(seat))
+                {
                     return seat;
+                }
             }
-            return card;
+
+            return null;
         }
 
         public bool CanPlayVocalChart(PartyVocalsChartPreference preference)
-            => PlayerSelectionRules.CanPlayVocalChart(_song?.Songs, VocalChartSelector.ForPreference(preference));
+            => PlayerSelectionRules.CanPlayVocalChart(_song.Songs, VocalChartSelector.ForPreference(preference));
 
-        public bool CanReadyVocals(CardModel card)
-            => _isEverywhere || card.Player.Profile.GameMode != GameMode.Vocals ||
-               (!PlayerSelectionRules.ExceedsVocalMicLimit(card.Player) &&
-                CanPlayVocalChart(VocalChartLeader(card).Player.Profile.PartyVocalsChartPreference));
+        public bool IsLocked(CardModel card) => _song.IsCareer && card.Player.Profile.IsBot;
 
-        public bool IsLocked(CardModel card) => _song is { IsCareer: true } && card.Player.Profile.IsBot;
+        public List<Instrument> PickableInstruments(CardModel card)
+        {
+            var rules = this;
+            var mode = card.Player.Profile.GameMode;
+            return _instruments
+                .Where(instrument => rules.CanPickInstrument(card, instrument))
+                .OrderBy(instrument => instrument.ToNativeGameMode() == mode ? 0 : 1)
+                .ToList();
+        }
 
         public bool AnyControllerCardOpen()
         {
@@ -211,7 +230,7 @@ namespace YARG.Menu.Overshell
                     place: ReadyBlockerPlace.MicrophonesRow);
             }
 
-            return CanPlayVocalChart(VocalChartLeader(card).Player.Profile.PartyVocalsChartPreference)
+            return CanPlayVocalChart(LeaderChartPreference(card))
                 ? null
                 : new ReadyBlocker(
                     text: Localize.Key("Menu.DifficultySelect.ChartUnavailable"),
@@ -243,7 +262,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                if (card.Screen == CardScreen.Main && card.IsReady && CanReadyVocals(card))
+                if (card.Screen == CardScreen.Main && card.IsReady && !GetReadyBlocker(card).HasValue)
                 {
                     anyReady = true;
                 }
@@ -258,10 +277,10 @@ namespace YARG.Menu.Overshell
                 isGreenDisabled: !anyConfirmable);
         }
 
-        public IEnumerable<YargProfile> ChoosableProfilesFor(CardModel chooser)
+        public List<YargProfile> ChoosableProfilesFor(CardModel chooser)
         {
             var rules = this;
-            return PlayerContainer.Profiles.Where(profile => rules.IsChoosable(chooser, profile));
+            return PlayerContainer.Profiles.Where(profile => rules.IsChoosable(chooser, profile)).ToList();
         }
 
         public bool IsChoosable(CardModel chooser, YargProfile profile)

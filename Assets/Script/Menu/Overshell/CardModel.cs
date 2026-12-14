@@ -83,20 +83,20 @@ namespace YARG.Menu.Overshell
         private readonly struct ScreenEntry
         {
             public readonly CardScreen Screen;
-            public readonly string FocusKey;
+            public readonly RowKey? OpenedFrom;
 
-            public ScreenEntry(CardScreen screen, string focusKey)
+            public ScreenEntry(CardScreen screen, RowKey? openedFrom)
             {
                 Screen = screen;
-                FocusKey = focusKey;
+                OpenedFrom = openedFrom;
             }
         }
 
         /// <summary>
-        /// The phase's home screen at index 0 and the current screen last. Each entry's focus key is the row
-        /// to focus again when the screen above it is closed.
+        /// The screens opened on top of the phase's home screen, the current one last. Each entry remembers the
+        /// row that opened it, so that row is focused again when the screen is closed.
         /// </summary>
-        private readonly List<ScreenEntry> _screens = new();
+        private readonly List<ScreenEntry> _opened = new();
 
         private CardStage _stage;
 
@@ -122,17 +122,28 @@ namespace YARG.Menu.Overshell
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
 
-        private ScreenEntry Current => _screens[^1];
+        public CardScreen Home => Phase switch
+        {
+            CardPhase.Joining           => CardScreen.ProfilePicker,
+            CardPhase.PickingInstrument => CardScreen.Instrument,
+            CardPhase.SittingOut        => CardScreen.SittingOut,
+            _                           => CardScreen.Main,
+        };
 
-        public CardScreen Screen => Current.Screen;
-        public bool IsAtHome => _screens.Count == 1;
-        public string RestoreFocusKey => Current.FocusKey;
+        public CardScreen Screen => IsAtHome ? Home : _opened[^1].Screen;
+        public bool IsAtHome => _opened.Count == 0;
 
         public bool IsJoining => Phase == CardPhase.Joining;
         public bool HasChosenInstrument => Phase == CardPhase.Playing;
         public bool IsReady => Readiness == CardReadiness.Ready;
         public bool IsCollapsed => Screen == CardScreen.Main && Readiness != CardReadiness.Open;
         public bool IsExpanded => !IsCollapsed;
+
+        public bool IsControllerlessClickJoin => IsJoining && JoinDevice == null && !Player.Profile.IsBot &&
+            !Player.DeviceInfo.HasControllerAssigned;
+
+        public bool UsesMicrophones => Player.Profile.GameMode == GameMode.Vocals && !Player.Profile.IsBot &&
+            !Player.IsReplay;
 
         public bool IsAtTopLevel => IsAtHome && Phase switch
         {
@@ -145,7 +156,6 @@ namespace YARG.Menu.Overshell
         {
             Player = player;
             _stage = new CardStage(CardState.PlayingOpen);
-            ReturnHome();
         }
 
         public CardModel(YargPlayer player, InputDevice joinDevice)
@@ -157,6 +167,9 @@ namespace YARG.Menu.Overshell
         {
             Player = player;
             _stage = new CardStage(CardState.Joining, joinDevice);
+            Modifiers.Clear();
+            Difficulties.Clear();
+            ExcusableModifiers = default;
             ReturnHome();
         }
 
@@ -229,33 +242,23 @@ namespace YARG.Menu.Overshell
             },
         };
 
-        public void ReturnHome()
+        public void ReturnHome() => _opened.Clear();
+
+        public void Push(CardScreen screen, RowKey? openedFrom)
         {
-            _screens.Clear();
-            var home = Phase switch
-            {
-                CardPhase.Joining           => CardScreen.ProfilePicker,
-                CardPhase.PickingInstrument => CardScreen.Instrument,
-                CardPhase.SittingOut        => CardScreen.SittingOut,
-                _                           => CardScreen.Main,
-            };
-            _screens.Add(new ScreenEntry(home, focusKey: null));
+            _opened.Add(new ScreenEntry(screen, openedFrom));
         }
 
-        public void Push(CardScreen screen, string focusKey)
-        {
-            _screens[^1] = new ScreenEntry(Current.Screen, focusKey);
-            _screens.Add(new ScreenEntry(screen, focusKey: null));
-        }
-
-        public bool Pop()
+        public bool Pop(out RowKey? openedFrom)
         {
             if (IsAtHome)
             {
+                openedFrom = null;
                 return false;
             }
 
-            _screens.RemoveAt(_screens.Count - 1);
+            openedFrom = _opened[^1].OpenedFrom;
+            _opened.RemoveAt(_opened.Count - 1);
             return true;
         }
     }

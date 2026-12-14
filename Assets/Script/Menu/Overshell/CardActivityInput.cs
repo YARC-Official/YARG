@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -32,13 +33,15 @@ namespace YARG.Menu.Overshell
 
         public void SetListening(bool active)
         {
+            InputSystem.onEvent -= OnEvent;
+            InputSystem.onDeviceChange -= OnDeviceChange;
             if (active)
             {
                 InputSystem.onEvent += OnEvent;
+                InputSystem.onDeviceChange += OnDeviceChange;
                 return;
             }
 
-            InputSystem.onEvent -= OnEvent;
             _lastValues.Clear();
             ReleaseAllHolds();
         }
@@ -88,7 +91,14 @@ namespace YARG.Menu.Overshell
             return IsActivity(control, eventPtr);
         }
 
-        private HashSet<ButtonControl> GetHeldButtons(CardModel card)
+        private bool UpdateButton(CardModel card, ButtonControl button, InputEventPtr eventPtr)
+        {
+            float value = button.ReadValueFromEvent(eventPtr);
+            bool down = button.IsValueConsideredPressed(value);
+            return down ? Press(card, button) : Release(card, button);
+        }
+
+        private bool Press(CardModel card, ButtonControl button)
         {
             if (!_heldButtons.TryGetValue(card, out var heldButtons))
             {
@@ -96,46 +106,61 @@ namespace YARG.Menu.Overshell
                 _heldButtons[card] = heldButtons;
             }
 
-            return heldButtons;
-        }
-
-        private bool UpdateButton(CardModel card, ButtonControl button, InputEventPtr eventPtr)
-        {
-            var heldButtons = GetHeldButtons(card);
-            float value = button.ReadValueFromEvent(eventPtr);
-            bool down = button.IsValueConsideredPressed(value);
-            if (down)
+            bool wasEmpty = heldButtons.Count == 0;
+            bool pressed = heldButtons.Add(button);
+            if (pressed && wasEmpty)
             {
-                bool wasEmpty = heldButtons.Count == 0;
-                bool pressed = heldButtons.Add(button);
-                if (pressed && wasEmpty)
-                {
-                    HoldChanged?.Invoke(card, true);
-                }
-
-                return pressed;
+                HoldChanged?.Invoke(card, true);
             }
 
-            bool wasLast = heldButtons.Count == 1;
-            bool released = heldButtons.Remove(button);
-            if (released && wasLast)
+            return pressed;
+        }
+
+        private bool Release(CardModel card, ButtonControl button)
+        {
+            if (!_heldButtons.TryGetValue(card, out var heldButtons) || !heldButtons.Remove(button))
             {
+                return false;
+            }
+
+            if (heldButtons.Count == 0)
+            {
+                _heldButtons.Remove(card);
                 HoldChanged?.Invoke(card, false);
             }
 
             return false;
         }
 
+        private void OnDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (change is not (InputDeviceChange.Removed or InputDeviceChange.Disconnected))
+            {
+                return;
+            }
+
+            foreach (var control in _lastValues.Keys.Where(control => control.device == device).ToList())
+            {
+                _lastValues.Remove(control);
+            }
+
+            foreach (var card in _heldButtons.Keys.ToList())
+            {
+                var heldButtons = _heldButtons[card];
+                heldButtons.RemoveWhere(button => button.device == device);
+                if (heldButtons.Count == 0)
+                {
+                    _heldButtons.Remove(card);
+                    HoldChanged?.Invoke(card, false);
+                }
+            }
+        }
+
         private void ReleaseAllHolds()
         {
-            foreach (var pair in _heldButtons)
+            foreach (var card in _heldButtons.Keys)
             {
-                if (pair.Value.Count == 0)
-                {
-                    continue;
-                }
-
-                HoldChanged?.Invoke(pair.Key, false);
+                HoldChanged?.Invoke(card, false);
             }
 
             _heldButtons.Clear();
@@ -202,7 +227,7 @@ namespace YARG.Menu.Overshell
             if (!_lastValues.TryGetValue(control, out var lastValue))
             {
                 _lastValues[control] = value;
-                return true;
+                return false;
             }
 
             bool moved = Vector3.Distance(value, lastValue) >= threshold;

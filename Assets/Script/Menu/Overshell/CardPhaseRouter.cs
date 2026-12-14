@@ -1,8 +1,6 @@
 using System.Linq;
 using YARG.Core;
 using YARG.Menu.DifficultySelect;
-using YARG.Menu.Filters;
-using YARG.Menu.ProfileList;
 
 namespace YARG.Menu.Overshell
 {
@@ -47,37 +45,31 @@ namespace YARG.Menu.Overshell
         public bool StartWithChosenProfile(CardModel card)
         {
             GameModeSwitch.SyncToController(card.Player);
-            if (!GameModeSwitch.IsControllerlessClickJoin(card))
+            if (!card.IsControllerlessClickJoin)
             {
                 Initialize(card);
                 return false;
             }
 
-            var profile = card.Player.Profile;
-            GameModeSwitch.Set(card.Player, GameMode.Vocals);
-            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, GameMode.Vocals);
-            FiltersMenu.ResetIntensityFiltersForProfile(profile);
+            GameModeSwitch.Switch(card.Player, GameMode.Vocals);
+            GameModeSwitch.AnnouncePartChanged(card.Player.Profile);
             if (_rules.IsEverywhere)
             {
                 Initialize(card);
                 return true;
             }
 
-            profile.RestoreSavedModifiers();
+            card.Player.Profile.RestoreSavedModifiers();
             CollectOptionsAndPlay(card);
             return true;
         }
 
         public bool ChangeInputMode(CardModel card, GameMode mode)
         {
-            var profile = card.Player.Profile;
-            if (profile.GameMode == mode)
+            if (!GameModeSwitch.Switch(card.Player, mode))
             {
                 return false;
             }
-
-            GameModeSwitch.Set(card.Player, mode);
-            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
 
             if (!_rules.IsEverywhere)
             {
@@ -91,7 +83,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            FiltersMenu.ResetIntensityFiltersForProfile(profile);
+            GameModeSwitch.AnnouncePartChanged(card.Player.Profile);
             return true;
         }
 
@@ -131,7 +123,7 @@ namespace YARG.Menu.Overshell
         {
             var profile = card.Player.Profile;
             card.ExcusableModifiers = PlayerSelectionRules.CollectPossibleModifiers(profile, card.Modifiers);
-            PlayerSelectionRules.CollectPossibleDifficulties(profile, _rules.Song?.Songs, card.Difficulties);
+            PlayerSelectionRules.CollectPossibleDifficulties(profile, _rules.Song.Songs, card.Difficulties);
         }
 
         private bool TryAutoSelectInstrument(CardModel card)

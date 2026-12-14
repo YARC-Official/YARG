@@ -118,22 +118,18 @@ namespace YARG.Menu.DifficultySelect
             _body.color = color ?? _bodyColor.Value;
         }
 
+        public bool IsSingleLine => MainLabel.textWrappingMode == TextWrappingModes.NoWrap;
+
+        private TextMeshProUGUI MainLabel => _body.gameObject.activeSelf ? _body : _header;
+
         public bool WrapIfLong()
         {
-            var label = _body.gameObject.activeSelf ? _body : _header;
-            if (label.textWrappingMode != TextWrappingModes.NoWrap)
-            {
-                return false;
-            }
-
+            var label = MainLabel;
             float width = label.rectTransform.rect.width;
-            if (width <= 0f || label.GetPreferredValues(label.text).x <= width)
-            {
-                return false;
-            }
-
-            label.textWrappingMode = TextWrappingModes.Normal;
-            return true;
+            float oneLineWidth = label.GetPreferredValues(label.text, float.PositiveInfinity, float.PositiveInfinity).x;
+            bool wrap = width > 0f && oneLineWidth > width;
+            label.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            return wrap;
         }
 
         public void AllowTinyText()

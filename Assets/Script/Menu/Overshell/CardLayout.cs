@@ -36,10 +36,11 @@ namespace YARG.Menu.Overshell
             LayoutRebuilder.ForceRebuildLayoutImmediate(card);
             foreach (var row in rows)
             {
-                if (row.WrapIfLong && row.Item.WrapIfLong())
+                if (row.WrapIfLong)
                 {
+                    bool wrapped = row.Item.WrapIfLong();
                     row.Item.GetComponent<LayoutElement>().preferredHeight =
-                        row.BaseHeight + CardView.WRAPPED_LINE_HEIGHT;
+                        row.BaseHeight + (wrapped ? CardView.WRAPPED_LINE_HEIGHT : 0f);
                 }
             }
         }

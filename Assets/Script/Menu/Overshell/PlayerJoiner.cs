@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Game;
 using YARG.Input;
@@ -10,13 +11,15 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// The overshell's gateway to <see cref="PlayerContainer"/>: creates joining players, swaps and cancels
-    /// them, and flags its own player events so the session can ignore them.
+    /// them, and flags its own player events (however deeply nested) so the session can ignore them.
     /// </summary>
     internal sealed class PlayerJoiner
     {
         private readonly List<InputDevice> _pendingJoins = new();
 
-        public bool IsSuppressingPlayerEvents { get; private set; }
+        private int _ownPlayerChanges;
+
+        public bool IsSuppressingPlayerEvents => _ownPlayerChanges > 0;
 
         public void QueuePendingJoin(InputDevice device)
         {
@@ -105,14 +108,19 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        public bool TrySwapProfile(CardModel card, YargProfile profile)
+        public static bool CanTakeProfile(YargProfile profile, YargPlayer holder)
+        {
+            bool isFree = !PlayerContainer.IsProfileTaken(profile) || (holder != null && holder.Profile == profile);
+            return PlayerContainer.Profiles.Contains(profile) && isFree;
+        }
+
+        public void SwapProfile(CardModel card, YargProfile profile)
         {
             var live = LiveDevice(card);
             var joinDevice = live ?? card.JoinDevice;
 
             DisposePlayer(card.Player);
-
-            return TryAttachJoin(
+            AttachJoin(
                 card: card,
                 profile: profile,
                 live: live,
@@ -121,32 +129,27 @@ namespace YARG.Menu.Overshell
 
         public void DisposePlayer(YargPlayer player)
         {
-            IsSuppressingPlayerEvents = true;
+            _ownPlayerChanges++;
             try
             {
                 PlayerContainer.DisposePlayer(player);
             }
             finally
             {
-                IsSuppressingPlayerEvents = false;
+                _ownPlayerChanges--;
             }
         }
 
-        public bool TryAttachJoin(CardModel card, YargProfile profile, InputDevice live, InputDevice joinDevice)
+        public void AttachJoin(CardModel card, YargProfile profile, InputDevice live, InputDevice joinDevice)
         {
             var player = AttachPlayer(profile, live);
-            if (player == null)
-            {
-                return false;
-            }
-
+            Debug.Assert(player != null, "A profile checked with CanTakeProfile must be free once its holder left.");
             if (live == null)
             {
                 player.DeviceInfo.RememberDropped(joinDevice);
             }
 
             card.BeginJoin(player, joinDevice);
-            return true;
         }
 
         private CardModel StartJoin(YargProfile profile, InputDevice device)
@@ -186,14 +189,14 @@ namespace YARG.Menu.Overshell
 
         private YargPlayer CreatePlayer(YargProfile profile, bool resolveDevices)
         {
-            IsSuppressingPlayerEvents = true;
+            _ownPlayerChanges++;
             try
             {
                 return PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices);
             }
             finally
             {
-                IsSuppressingPlayerEvents = false;
+                _ownPlayerChanges--;
             }
         }
     }

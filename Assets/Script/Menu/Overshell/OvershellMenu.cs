@@ -71,6 +71,7 @@ namespace YARG.Menu.Overshell
             _session.BandStatusChanged -= OnBandStatusChanged;
             ClearSongStart();
             Unsubscribe();
+            _session.Close();
         }
 
         private void Update()
@@ -100,6 +101,7 @@ namespace YARG.Menu.Overshell
 
         public void OpenEverywhere()
         {
+            Close();
             _strip.Show(ringTemplate: null);
             SetHelpBarOffset(true);
             _session.OpenEverywhere();
@@ -223,7 +225,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = CanControlOvershell(context.Player) ? _strip.CardOf(_session.CardFor(context.Player)) : null;
+            var card = ResolveCard(context.Player);
             bool exitsMenu = context.Action == MenuAction.Red && (card == null || card.Model.IsAtTopLevel);
             if (exitsMenu)
             {
@@ -255,7 +257,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var card = CanControlOvershell(context.Player) ? _strip.CardOf(_session.FindCard(context.Player)) : null;
+            var card = ResolveCard(context.Player);
             if (card == null)
             {
                 return BlocksMenuExit(context.Action);
@@ -282,7 +284,11 @@ namespace YARG.Menu.Overshell
             return BlocksMenuExit(context.Action);
         }
 
-        private static bool CanControlOvershell(YargPlayer player) => player == null || player.Profile.CanControlOvershell;
+        private CardController ResolveCard(YargPlayer player)
+        {
+            bool canControl = player == null || player.Profile.CanControlOvershell;
+            return canControl ? _strip.CardOf(_session.CardFor(player)) : null;
+        }
 
         private bool BlocksMenuExit(MenuAction action)
         {
@@ -334,17 +340,12 @@ namespace YARG.Menu.Overshell
 
             _session.MarkStartingSong();
             var inputBlocker = Navigator.Instance.PushInputBlocker();
-            _strip.SlideOut();
-
-            var delay = DOVirtual.DelayedCall(OvershellStrip.SLIDE_SECONDS, OnStartDelayElapsed)
-                .SetUpdate(true)
-                .SetLink(gameObject);
-            _songStart = new SongStart(inputBlocker, delay);
+            var slide = _strip.SlideOut().OnComplete(OnStripSlidOut);
+            _songStart = new SongStart(inputBlocker, slide);
         }
 
-        private void OnStartDelayElapsed()
+        private void OnStripSlidOut()
         {
-            // The delay is completing, so only the input blocker is left to release.
             _songStart.InputBlocker.Dispose();
             _songStart = null;
             _open?.StartSong();
@@ -357,7 +358,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _songStart.Delay.Kill();
+            _songStart.Slide.Kill();
             _songStart.InputBlocker.Dispose();
             _songStart = null;
         }
@@ -366,12 +367,12 @@ namespace YARG.Menu.Overshell
         private sealed class SongStart
         {
             public readonly IDisposable InputBlocker;
-            public readonly Tween Delay;
+            public readonly Tween Slide;
 
-            public SongStart(IDisposable inputBlocker, Tween delay)
+            public SongStart(IDisposable inputBlocker, Tween slide)
             {
                 InputBlocker = inputBlocker;
-                Delay = delay;
+                Slide = slide;
             }
         }
     }

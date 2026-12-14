@@ -8,7 +8,8 @@ using YARG.Menu.Navigation;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// One row shown in a <see cref="CardView"/>, used for selection, stepper editing, and layout fitting.
+    /// One row shown in a <see cref="CardView"/>, used for selection, stepper editing, and layout fitting. Toggle rows
+    /// have no <see cref="Item"/>; every other row does.
     /// </summary>
     internal sealed class CardRow
     {
@@ -20,42 +21,39 @@ namespace YARG.Menu.Overshell
         /// <summary>The item's preferred height when it was added, before any wrapping grew it.</summary>
         public readonly float BaseHeight;
 
-        public readonly string FocusKey;
+        public readonly RowKey? Key;
+
         public readonly bool WrapIfLong;
         public readonly VerticalLayoutGroup AvatarLayout;
 
         public readonly Texture2D AvatarTexture;
 
         /// <summary>A row showing a <see cref="DifficultyItem"/>, navigatable only when enabled.</summary>
-        public CardRow(DifficultyItem item, bool enabled, RectTransform divider, RowControl control = null)
+        public CardRow(DifficultyItem item, RowKey? key, bool enabled, RectTransform divider, RowControl control = null,
+            bool wrapIfLong = false)
         {
             Item = item;
+            Key = key;
             Navigatable = enabled ? item.Button : null;
             Divider = divider;
             Control = control;
+            WrapIfLong = wrapIfLong && item.IsSingleLine;
             BaseHeight = item.GetComponent<LayoutElement>().preferredHeight;
         }
 
-        /// <summary>A button row that can be focused by key and may wrap onto a second line.</summary>
-        public CardRow(DifficultyItem item, bool enabled, RectTransform divider, string focusKey, bool wrapIfLong)
-            : this(item, enabled, divider)
-        {
-            FocusKey = focusKey;
-            WrapIfLong = wrapIfLong;
-        }
-
         /// <summary>A profile row, whose avatar is refit whenever the card resizes.</summary>
-        public CardRow(DifficultyItem item, RectTransform divider, VerticalLayoutGroup avatarLayout,
+        public CardRow(DifficultyItem item, RowKey key, RectTransform divider, VerticalLayoutGroup avatarLayout,
             Texture2D avatarTexture)
-            : this(item, enabled: true, divider)
+            : this(item, key, enabled: true, divider)
         {
             AvatarLayout = avatarLayout;
             AvatarTexture = avatarTexture;
         }
 
         /// <summary>A row showing a toggle, which is always navigatable.</summary>
-        public CardRow(ToggleControl toggle, RectTransform divider)
+        public CardRow(ToggleControl toggle, RowKey key, RectTransform divider)
         {
+            Key = key;
             Navigatable = toggle.Toggle;
             Divider = divider;
             Control = toggle;
@@ -67,7 +65,11 @@ namespace YARG.Menu.Overshell
 
         public void Step(int direction)
         {
-            var stepper = (StepperControl) Control;
+            if (Control is not StepperControl stepper)
+            {
+                return;
+            }
+
             stepper.Stepped(direction);
             Item.SetBody(FormatStepper(stepper.Value()));
         }
@@ -86,6 +88,28 @@ namespace YARG.Menu.Overshell
                 Step(point.x < rect.rect.center.x ? -1 : 1);
             }
         }
+    }
+
+    /// <summary>
+    /// Which row a rebuilt card screen selects, and which stepper it keeps editing: a reopened screen restores the
+    /// row it was opened from (or its default row), a rebuilt one keeps its selection and stepper edit.
+    /// </summary>
+    internal readonly struct RowRestore
+    {
+        public readonly RowKey? Focus;
+        public readonly RowKey? Editing;
+        public readonly bool IsNewScreen;
+
+        private RowRestore(RowKey? focus, RowKey? editing, bool isNewScreen)
+        {
+            Focus = focus;
+            Editing = editing;
+            IsNewScreen = isNewScreen;
+        }
+
+        public static RowRestore NewScreen(RowKey? focus) => new(focus, editing: null, isNewScreen: true);
+
+        public static RowRestore SameScreen(RowKey? focus, RowKey? editing) => new(focus, editing, isNewScreen: false);
     }
 
     /// <summary>

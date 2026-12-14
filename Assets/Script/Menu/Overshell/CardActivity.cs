@@ -195,7 +195,8 @@ namespace YARG.Menu.Overshell
                     PUNCH_BACK_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
-                .SetLink(gameObject);
+                .SetLink(gameObject)
+                .OnComplete(() => _punchTween = null);
         }
 
         private void RefreshLit()

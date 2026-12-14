@@ -5,16 +5,63 @@ using YARG.Localization;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Moves a card between screens. Implemented by <see cref="CardController"/>, which owns the screen stack's
-    /// rebuild; screen builders only ask for a move.
+    /// Moves a card between screens. Implemented by <see cref="CardController"/>, which owns the rebuild; screen
+    /// builders only ask for a move.
     /// </summary>
     internal interface ICardNavigator
     {
-        void PushScreen(CardScreen screen, string focusKey);
-        void PopScreen();
-        void ShowChangedScreen();
-        void Rebuild();
-        void RebuildFromCurrentTop();
+        void PushScreen(CardScreen screen, RowKey openedFrom);
+        void CloseScreen();
+        void ShowHome(RowKey focus);
+        void ShowResetScreen();
+        void Refresh();
+    }
+
+    /// <summary>
+    /// What kind of row a <see cref="RowKey"/> names.
+    /// </summary>
+    internal enum RowId
+    {
+        Ready,
+        Link,
+        MoveLeft,
+        MoveRight,
+        Done,
+        Cancel,
+        DropOut,
+        IgnoreDevice,
+        SittingOut,
+        Profile,
+        Option,
+        Toggle,
+        Stepper,
+        Microphone,
+    }
+
+    /// <summary>
+    /// Names one row on a card screen so it can be selected again after the screen is rebuilt or reopened: the kind
+    /// of row, plus the screen, profile, option or mic it stands for when several rows share a kind.
+    /// </summary>
+    internal readonly struct RowKey : IEquatable<RowKey>
+    {
+        public readonly RowId Id;
+        public readonly object Item;
+
+        public RowKey(RowId id, object item = null)
+        {
+            Id = id;
+            Item = item;
+        }
+
+        public static RowKey LinkTo(CardScreen screen) => new(RowId.Link, screen);
+
+        public static implicit operator RowKey(RowId id) => new(id);
+
+        public bool Equals(RowKey other) => Id == other.Id && Equals(Item, other.Item);
+
+        public override bool Equals(object obj) => obj is RowKey other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(Id, Item);
     }
 
     /// <summary>
@@ -43,9 +90,6 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class CardScreenRows
     {
-        /// <summary>The focus key of the main screen's Ready row.</summary>
-        internal const string READY_KEY = "Ready";
-
         private readonly CardView _view;
         private readonly ICardNavigator _navigator;
 
@@ -58,26 +102,27 @@ namespace YARG.Menu.Overshell
         public CardRow AddScreenRow(string header, RowBody body, CardScreen screen, bool enabled = true,
             float height = CardView.TWO_LINE_ROW_HEIGHT)
         {
-            string key = screen.ToString();
+            var key = RowKey.LinkTo(screen);
             return _view.AddScreenLinkButton(
+                key: key,
                 body: body.Text,
                 picked: () => _navigator.PushScreen(screen, key),
                 enabled: enabled,
                 height: height,
                 wrapIfLong: body.WrapIfLong,
-                focusKey: enabled ? key : null,
                 header: header,
                 bodyColor: body.Color);
         }
 
-        public void AddOptionRow(string label, bool isCurrent, Action pick)
+        public void AddOptionRow(object option, string label, bool isCurrent, Action pick)
         {
             var row = _view.AddWrappingButton(
+                key: new RowKey(RowId.Option, option),
                 body: label,
                 picked: () =>
                 {
                     pick();
-                    _navigator.PopScreen();
+                    _navigator.CloseScreen();
                 });
             if (isCurrent)
             {
@@ -88,8 +133,9 @@ namespace YARG.Menu.Overshell
         public void AddDoneRow()
         {
             _view.AddButton(
+                key: RowId.Done,
                 body: Localize.Key("Menu.DifficultySelect.Done"),
-                picked: _navigator.PopScreen);
+                picked: _navigator.CloseScreen);
         }
     }
 }

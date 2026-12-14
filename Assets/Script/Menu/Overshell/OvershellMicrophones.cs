@@ -13,7 +13,8 @@ namespace YARG.Menu.Overshell
     /// Meters microphones for cards showing their Microphones screen: the mics each of those players holds, plus
     /// every free connected mic, and the mics of seated players while the strip is visible. Mics are not monitored while
     /// a card is listening, so taps are seen on the meters but not heard. When at least one card is listening, every free mic that gets tapped is added to the
-    /// first listening card's player, so a group can tap their mics at once and all of them get added; double-tapping a
+    /// first listening card's player, so a group can tap their mics at once and all of them get added in the same
+    /// frame; double-tapping a
     /// mic another player holds takes it from them, unless that player is ready. A mic that only hears a tap on
     /// another mic, or that is another channel of a mic already held, is never added (channels of one device within
     /// 15 dB or with no signal yet count as the same mic).
@@ -28,7 +29,6 @@ namespace YARG.Menu.Overshell
         private readonly List<CardModel> _listeningCards = new();
         private readonly List<MicLevel> _levels = new();
         private bool _ambientMetering;
-        private int _syncedAmbientMicCount = -1;
 
         public OvershellMicrophones(IReadOnlyList<CardModel> seats)
         {
@@ -99,16 +99,47 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public bool SetAmbientMetering(bool enabled)
+        public void SetAmbientMetering(bool enabled)
         {
             if (_ambientMetering == enabled)
             {
-                return false;
+                return;
             }
 
             _ambientMetering = enabled;
             Sync();
+        }
+
+        public void CloseAll()
+        {
+            _listeningCards.Clear();
+            _ambientMetering = false;
+            Sync();
+        }
+
+        public bool ForgetUnseatedListeners()
+        {
+            int removed = _listeningCards.RemoveAll(card => !IsSeated(card));
+            if (removed == 0)
+            {
+                return false;
+            }
+
+            Sync();
             return true;
+        }
+
+        private bool IsSeated(CardModel card)
+        {
+            for (int i = 0; i < _seats.Count; i++)
+            {
+                if (_seats[i] == card)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public void Remove(YargPlayer player, MicDevice device)
@@ -190,9 +221,9 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            if (_ambientMetering)
+            if (IsMeteringStale(isListening))
             {
-                SyncAmbientIfChanged();
+                Sync();
             }
 
             float deltaTime = Time.unscaledDeltaTime;
@@ -208,36 +239,50 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            return isListening && AddTappedMic(loudest);
+            if (!isListening)
+            {
+                return false;
+            }
+
+            int meteredCount = _levels.Count;
+            bool added = AddTappedMics(loudest);
+            if (added || _levels.Count != meteredCount)
+            {
+                Sync();
+            }
+
+            return added;
         }
 
-        private bool AddTappedMic(float loudest)
+        private bool AddTappedMics(float loudest)
         {
             var player = _listeningCards[0].Player;
-            foreach (var level in _levels)
+            bool addedAny = false;
+            for (int i = 0; i < _levels.Count; i++)
             {
+                var level = _levels[i];
                 if (IsHeldBy(player, level.Device))
                 {
                     continue;
                 }
 
-                if (level.IsFree)
+                int levelCount = _levels.Count;
+                addedAny |= level.IsFree
+                    ? TryClaimFree(player, level, loudest)
+                    : TryTakeFromOwner(player, level, loudest);
+                if (_levels.Count < levelCount)
                 {
-                    if (TryClaimFree(player, level, loudest))
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                if (IsLoudEnough(level, loudest) && level.LastTap == MicTap.DoubleTap && !IsSuppressedBySibling(level, player) && TakeFromOwner(player, level))
-                {
-                    return true;
+                    i--;
                 }
             }
 
-            return false;
+            return addedAny;
+        }
+
+        private bool TryTakeFromOwner(YargPlayer player, MicLevel level, float loudest)
+        {
+            return IsLoudEnough(level, loudest) && level.LastTap == MicTap.DoubleTap &&
+                !IsSuppressedBySibling(level, player) && TakeFromOwner(player, level);
         }
 
         private bool TryClaimFree(YargPlayer player, MicLevel level, float loudest)
@@ -343,13 +388,7 @@ namespace YARG.Menu.Overshell
             }
 
             bool unique = IsUniqueConnected(tapped.Device.Id);
-            if (!owner.DeviceInfo.TransferMicrophoneTo(tapped.Device, player.DeviceInfo, unique))
-            {
-                return false;
-            }
-
-            Sync();
-            return true;
+            return owner.DeviceInfo.TransferMicrophoneTo(tapped.Device, player.DeviceInfo, unique);
         }
 
         private static bool IsHeldBy(YargPlayer player, MicDevice device) => player.DeviceInfo.Microphones.Contains(device);
@@ -377,7 +416,6 @@ namespace YARG.Menu.Overshell
             if (result != MicrophoneClaimResult.Claimed)
             {
                 _levels.Remove(tapped);
-                Sync();
                 return false;
             }
 
@@ -391,7 +429,6 @@ namespace YARG.Menu.Overshell
                 _levels.Remove(tapped);
             }
 
-            Sync();
             return true;
         }
 
@@ -409,32 +446,67 @@ namespace YARG.Menu.Overshell
             return held;
         }
 
-        private void SyncAmbientIfChanged()
+        private bool IsMeteringStale(bool isListening)
+        {
+            int wanted = 0;
+            if (isListening)
+            {
+                var players = PlayerContainer.Players;
+                for (int i = 0; i < players.Count; i++)
+                {
+                    if (!players[i].IsReplay && HasUnmeteredMic(players[i], ref wanted))
+                    {
+                        return true;
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < _seats.Count; i++)
+                {
+                    var seat = _seats[i];
+                    bool counts = seat != null && seat.Player.DeviceInfo != null && !seat.Player.IsReplay;
+                    if (counts && HasUnmeteredMic(seat.Player, ref wanted))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return wanted != HeldLevelCount();
+        }
+
+        private bool HasUnmeteredMic(YargPlayer player, ref int wanted)
+        {
+            foreach (var mic in player.DeviceInfo.Microphones)
+            {
+                if (mic is not BassMicDevice)
+                {
+                    continue;
+                }
+
+                wanted++;
+                if (LevelOf(mic) == null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private int HeldLevelCount()
         {
             int count = 0;
-            foreach (var seat in _seats)
+            foreach (var level in _levels)
             {
-                if (seat == null)
+                if (!level.IsFree)
                 {
-                    continue;
+                    count++;
                 }
-
-                var deviceInfo = seat.Player.DeviceInfo;
-                if (deviceInfo == null)
-                {
-                    continue;
-                }
-
-                count += deviceInfo.Microphones.Count;
             }
 
-            if (count == _syncedAmbientMicCount)
-            {
-                return;
-            }
-
-            _syncedAmbientMicCount = count;
-            Sync();
+            return count;
         }
 
         private HashSet<BassMicDevice> FindAmbientHeldDevices()

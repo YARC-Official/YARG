@@ -27,8 +27,6 @@ namespace YARG.Menu.Overshell
     internal sealed class MainScreenRows
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
-        private const string MOVE_LEFT_KEY = "MoveLeft";
-        private const string MOVE_RIGHT_KEY = "MoveRight";
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
 
         private readonly OvershellSession _session;
@@ -71,6 +69,7 @@ namespace YARG.Menu.Overshell
         public void BuildSittingOut()
         {
             _view.AddButton(
+                key: RowId.SittingOut,
                 body: Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
                 picked: _actions.OpenInstrumentPicker,
                 enabled: !_session.Rules.IsLocked(_model));
@@ -85,7 +84,8 @@ namespace YARG.Menu.Overshell
                 _view.AddLabel(device.displayName);
             }
 
-            foreach (var profile in _session.Rules.ChoosableProfilesFor(_model)
+            var choosable = _session.Rules.ChoosableProfilesFor(_model);
+            foreach (var profile in choosable
                 .Where(profile => !profile.IsBot)
                 .OrderByDescending(profile => profile.LastUsed)
                 .ThenBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -93,7 +93,7 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(profile);
             }
 
-            int botCount = _session.Rules.ChoosableProfilesFor(_model).Count(profile => profile.IsBot);
+            int botCount = choosable.Count(profile => profile.IsBot);
             if (botCount > 0)
             {
                 AddBotsRow(botCount);
@@ -124,6 +124,7 @@ namespace YARG.Menu.Overshell
         {
             string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
             var row = _view.AddSmallButton(
+                key: RowId.IgnoreDevice,
                 body: label,
                 picked: IgnoreDevice);
             row.Item.SetAccentColors(
@@ -149,8 +150,9 @@ namespace YARG.Menu.Overshell
             }
 
             _view.AddSmallButton(
+                key: RowId.Cancel,
                 body: Localize.Key("Menu.Common.Cancel"),
-                picked: _actions.PopScreen);
+                picked: _actions.CloseScreen);
         }
 
         private void AddProfileRow(YargProfile profile)
@@ -175,12 +177,11 @@ namespace YARG.Menu.Overshell
                 string readyKey = _model.IsReady ? "Unready" : "Ready";
                 var readyRow = _view.AddReadyButton(
                     body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
-                    picked: _actions.ToggleReady,
-                    focusKey: CardScreenRows.READY_KEY);
+                    picked: _actions.ToggleReady);
                 _view.MarkDefault(readyRow);
             }
 
-            var instruments = GetPickableInstruments();
+            var instruments = _session.Rules.PickableInstruments(_model);
             if (instruments.Count > 0)
             {
                 AddInstrumentRow(profile, instruments, blocker);
@@ -208,10 +209,8 @@ namespace YARG.Menu.Overshell
 
         private void AddMissingMicrophonesWarning()
         {
-            var player = _model.Player;
-            var devices = player.DeviceInfo;
-            if (player.Profile.GameMode != GameMode.Vocals || player.Profile.IsBot || player.IsReplay ||
-                devices.UnresolvedMicrophones.Count == 0)
+            var devices = _model.Player.DeviceInfo;
+            if (!_model.UsesMicrophones || devices.UnresolvedMicrophones.Count == 0)
             {
                 return;
             }
@@ -225,12 +224,12 @@ namespace YARG.Menu.Overshell
         {
             AddMicrophonesRow(blocker);
 
-            string settingsKey = nameof(CardScreen.Settings);
+            var settingsKey = RowKey.LinkTo(CardScreen.Settings);
             _view.AddButton(
+                key: settingsKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Settings"),
                 picked: () => _actions.PushScreen(CardScreen.Settings, settingsKey),
-                enabled: !_model.IsReady,
-                focusKey: settingsKey);
+                enabled: !_model.IsReady);
 
             AddDropOutRow();
         }
@@ -238,15 +237,9 @@ namespace YARG.Menu.Overshell
         private void AddDropOutRow()
         {
             _view.AddSmallButton(
+                key: RowId.DropOut,
                 body: Localize.Key("Menu.DifficultySelect.Band.DropOut"),
                 picked: () => _session.Disconnect(_model));
-        }
-
-        private List<Instrument> GetPickableInstruments()
-        {
-            return _session.Instruments
-                .Where(instrument => _session.Rules.CanPickInstrument(_model, instrument))
-                .ToList();
         }
 
         private static RowBody GetBlockerRowBody(string normalBody, ReadyBlocker? blocker,
@@ -265,8 +258,6 @@ namespace YARG.Menu.Overshell
 
         private void AddInstrumentRow(YargProfile profile, List<Instrument> instruments, ReadyBlocker? blocker)
         {
-            PartPickerScreens.SortInstrumentsByNativeFirst(instruments, profile.GameMode);
-
             bool showRings = _ringTemplate != null;
             float height = CardView.TWO_LINE_ROW_HEIGHT;
             if (showRings)
@@ -297,6 +288,7 @@ namespace YARG.Menu.Overshell
                 place: ReadyBlockerPlace.InstrumentRow);
 
             var row = _view.AddInstrumentButton(
+                key: RowKey.LinkTo(CardScreen.Instrument),
                 body: rowBody.Text,
                 picked: _actions.OpenInstrumentPicker,
                 enabled: !_model.IsReady,
@@ -314,15 +306,15 @@ namespace YARG.Menu.Overshell
         public void BuildPosition()
         {
             _view.AddButton(
+                key: RowId.MoveLeft,
                 body: Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
                 picked: () => MoveCard(-1),
-                enabled: _session.CanMoveCard(_model, -1),
-                focusKey: MOVE_LEFT_KEY);
+                enabled: _session.CanMoveCard(_model, -1));
             _view.AddButton(
+                key: RowId.MoveRight,
                 body: Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
                 picked: () => MoveCard(1),
-                enabled: _session.CanMoveCard(_model, 1),
-                focusKey: MOVE_RIGHT_KEY);
+                enabled: _session.CanMoveCard(_model, 1));
             _rows.AddDoneRow();
         }
 
@@ -333,10 +325,10 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _actions.Rebuild();
+            _actions.Refresh();
             bool movedLeft = direction < 0;
-            string sameWay = movedLeft ? MOVE_LEFT_KEY : MOVE_RIGHT_KEY;
-            string otherWay = movedLeft ? MOVE_RIGHT_KEY : MOVE_LEFT_KEY;
+            var sameWay = movedLeft ? RowId.MoveLeft : RowId.MoveRight;
+            var otherWay = movedLeft ? RowId.MoveRight : RowId.MoveLeft;
             _view.Select(_session.CanMoveCard(_model, direction) ? sameWay : otherWay);
         }
 
@@ -353,7 +345,7 @@ namespace YARG.Menu.Overshell
         private void AddMicrophonesRow(ReadyBlocker? blocker)
         {
             var player = _model.Player;
-            if (player.Profile.GameMode != GameMode.Vocals || player.Profile.IsBot || player.IsReplay)
+            if (!_model.UsesMicrophones)
             {
                 return;
             }
