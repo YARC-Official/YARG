@@ -136,13 +136,7 @@ namespace YARG.Menu.Overshell
 
         private void PickVocalChart(PartyVocalsChartPreference preference)
         {
-            bool picked = _session.PickInstrument(_model, Instrument.PartyVocals, preference);
-            if (picked && _model.Player.IsMissingMicrophone)
-            {
-                _navigator.PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
-                return;
-            }
-
+            _session.PickInstrument(_model, Instrument.PartyVocals, preference);
             _navigator.Rebuild();
         }
 

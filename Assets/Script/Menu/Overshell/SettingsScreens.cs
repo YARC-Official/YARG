@@ -299,14 +299,7 @@ namespace YARG.Menu.Overshell
         {
             _session.ChangeInputMode(_model, mode);
             _model.Pop();
-            if (_model.Player.IsMissingMicrophone)
-            {
-                _navigator.PushScreen(CardScreen.Microphones, nameof(CardScreen.Microphones));
-            }
-            else
-            {
-                _navigator.ShowChangedScreen();
-            }
+            _navigator.ShowChangedScreen();
         }
 
         private void BuildPresetOptions(CustomContent container, Guid current, Action<Guid> pick,

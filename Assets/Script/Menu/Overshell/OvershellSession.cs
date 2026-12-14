@@ -183,7 +183,6 @@ namespace YARG.Menu.Overshell
             }
 
             var profile = card.Player.Profile;
-            card.RememberModeBeforeVocals(profile.GameMode);
 
             if (!ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, profile.EnginePreset))
             {

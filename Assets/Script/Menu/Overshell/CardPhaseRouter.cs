@@ -8,7 +8,7 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// Puts a card into the right phase for the open mode and its player's instrument: picking an instrument,
-    /// waiting for a microphone, sitting out, or playing with its difficulty and modifier options collected.
+    /// sitting out, or playing with its difficulty and modifier options collected.
     /// Built fresh for each use from <see cref="OvershellRules"/>; the session raises any events afterwards.
     /// </summary>
     internal readonly struct CardPhaseRouter
@@ -38,12 +38,6 @@ namespace YARG.Menu.Overshell
             if (TryAutoSelectInstrument(card))
             {
                 CollectOptionsAndPlay(card);
-                return;
-            }
-
-            if (card.Player.IsMissingMicrophone && _rules.Instruments.Contains(Instrument.PartyVocals))
-            {
-                card.Reset(CardReadiness.Open, CardPhase.NeedsMicrophone);
                 return;
             }
 
@@ -82,13 +76,12 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            card.RememberModeBeforeVocals(mode);
             GameModeSwitch.Set(card.Player, mode);
             ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
 
             if (!_rules.IsEverywhere)
             {
-                if (TryAutoSelectInstrument(card) || card.Player.IsMissingMicrophone)
+                if (TryAutoSelectInstrument(card))
                 {
                     CollectOptions(card);
                 }
@@ -104,27 +97,14 @@ namespace YARG.Menu.Overshell
 
         public bool FinishMicrophoneSetup(CardModel card)
         {
-            var fallback = card.TakeModeBeforeVocals();
             if (card.Player.Profile.GameMode != GameMode.Vocals)
             {
                 return false;
             }
 
-            if (!card.Player.DeviceInfo.HasMicrophoneAssigned && fallback.HasValue)
+            if (!_rules.IsEverywhere && TryAutoSelectInstrument(card))
             {
-                ReturnFromVocals(card, fallback.Value);
-            }
-            else if (!_rules.IsEverywhere)
-            {
-                bool autoSelected = TryAutoSelectInstrument(card);
-                if (card.Phase == CardPhase.NeedsMicrophone)
-                {
-                    CollectOptionsAndPlay(card);
-                }
-                else if (autoSelected)
-                {
-                    CollectOptions(card);
-                }
+                CollectOptions(card);
             }
 
             return true;
@@ -134,28 +114,6 @@ namespace YARG.Menu.Overshell
         {
             CollectOptions(card);
             card.Reset(CardReadiness.Open, CardPhase.Playing);
-        }
-
-        private void ReturnFromVocals(CardModel card, VocalsFallback fallback)
-        {
-            var profile = card.Player.Profile;
-            GameModeSwitch.Set(card.Player, fallback.Mode);
-            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, fallback.Mode);
-            profile.CurrentInstrument = fallback.Instrument;
-            FiltersMenu.ResetIntensityFiltersForProfile(profile);
-            if (_rules.IsEverywhere)
-            {
-                return;
-            }
-
-            if (TryAutoSelectInstrument(card))
-            {
-                CollectOptionsAndPlay(card);
-            }
-            else
-            {
-                OpenInstrumentChoice(card);
-            }
         }
 
         private void OpenInstrumentChoice(CardModel card)
@@ -181,10 +139,7 @@ namespace YARG.Menu.Overshell
             var profile = card.Player.Profile;
             foreach (var candidate in new[] { profile.PreferredInstrument, profile.CurrentInstrument })
             {
-                if (!_rules.Instruments.Contains(candidate) || !_rules.CanPickInstrument(
-                        card: card,
-                        instrument: candidate,
-                        canGetMicrophone: false))
+                if (!_rules.Instruments.Contains(candidate) || !_rules.CanPickInstrument(card, candidate))
                 {
                     continue;
                 }

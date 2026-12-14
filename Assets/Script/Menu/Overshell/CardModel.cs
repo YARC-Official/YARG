@@ -33,7 +33,6 @@ namespace YARG.Menu.Overshell
     internal enum CardPhase
     {
         Joining,
-        NeedsMicrophone,
         PickingInstrument,
         SittingOut,
         Playing,
@@ -53,7 +52,6 @@ namespace YARG.Menu.Overshell
     internal enum CardState
     {
         Joining,
-        NeedsMicrophone,
         PickingInstrument,
         SittingOut,
         PlayingOpen,
@@ -73,21 +71,6 @@ namespace YARG.Menu.Overshell
         {
             State = state;
             JoinDevice = joinDevice;
-        }
-    }
-
-    /// <summary>
-    /// What a card was playing before it picked Vocals, so it can go back if mic setup is cancelled.
-    /// </summary>
-    internal readonly struct VocalsFallback
-    {
-        public readonly GameMode Mode;
-        public readonly Instrument Instrument;
-
-        public VocalsFallback(GameMode mode, Instrument instrument)
-        {
-            Mode = mode;
-            Instrument = instrument;
         }
     }
 
@@ -123,7 +106,6 @@ namespace YARG.Menu.Overshell
         public CardPhase Phase => _stage.State switch
         {
             CardState.Joining           => CardPhase.Joining,
-            CardState.NeedsMicrophone   => CardPhase.NeedsMicrophone,
             CardState.PickingInstrument => CardPhase.PickingInstrument,
             CardState.SittingOut        => CardPhase.SittingOut,
             _                           => CardPhase.Playing,
@@ -139,8 +121,6 @@ namespace YARG.Menu.Overshell
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
-
-        private VocalsFallback? _modeBeforeVocals;
 
         private ScreenEntry Current => _screens[^1];
 
@@ -210,26 +190,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void RememberModeBeforeVocals(GameMode mode)
-        {
-            var profile = Player.Profile;
-            if (mode == GameMode.Vocals && profile.GameMode != GameMode.Vocals)
-            {
-                _modeBeforeVocals = new VocalsFallback(profile.GameMode, profile.CurrentInstrument);
-            }
-            else if (mode != GameMode.Vocals)
-            {
-                _modeBeforeVocals = null;
-            }
-        }
-
-        public VocalsFallback? TakeModeBeforeVocals()
-        {
-            var fallback = _modeBeforeVocals;
-            _modeBeforeVocals = null;
-            return fallback;
-        }
-
         public bool ToggleReady(bool canReady)
         {
             if (IsReady)
@@ -259,7 +219,6 @@ namespace YARG.Menu.Overshell
         private static CardState ToState(CardPhase phase, CardReadiness readiness) => phase switch
         {
             CardPhase.Joining           => CardState.Joining,
-            CardPhase.NeedsMicrophone   => CardState.NeedsMicrophone,
             CardPhase.PickingInstrument => CardState.PickingInstrument,
             CardPhase.SittingOut        => CardState.SittingOut,
             _ => readiness switch
@@ -276,7 +235,6 @@ namespace YARG.Menu.Overshell
             var home = Phase switch
             {
                 CardPhase.Joining           => CardScreen.ProfilePicker,
-                CardPhase.NeedsMicrophone   => CardScreen.Microphones,
                 CardPhase.PickingInstrument => CardScreen.Instrument,
                 CardPhase.SittingOut        => CardScreen.SittingOut,
                 _                           => CardScreen.Main,
