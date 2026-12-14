@@ -87,7 +87,7 @@ namespace YARG.Menu.MusicLibrary
         public override ScoreInfo? GetScoreInfo()
         {
             FetchHighScores();
-            return CreateScoreInfo(_playerScoreRecord);
+            return _playerScoreRecord is null ? null : new ScoreInfo(_playerScoreRecord);
         }
 
         public override StarAmount? GetStarAmount()
@@ -107,7 +107,7 @@ namespace YARG.Menu.MusicLibrary
         public static ScoreInfo? GetScoreInfoForSong(SongEntry songEntry)
         {
             FetchHighScores(songEntry, out var playerScoreRecord, out _);
-            return CreateScoreInfo(playerScoreRecord);
+            return playerScoreRecord is null ? null : new ScoreInfo(playerScoreRecord);
         }
 
 #nullable enable
@@ -122,23 +122,6 @@ namespace YARG.Menu.MusicLibrary
             }
 
             return playerScoreRecord?.Stars;
-        }
-
-        private static ScoreInfo? CreateScoreInfo(PlayerScoreRecord playerScoreRecord)
-        {
-            if (playerScoreRecord is null)
-            {
-                return null;
-            }
-
-            return new ScoreInfo
-            {
-                Score = playerScoreRecord.Score,
-                Difficulty = playerScoreRecord.Difficulty,
-                Percent = playerScoreRecord.GetPercent(),
-                Instrument = playerScoreRecord.GetDisplayInstrument(),
-                IsFc = playerScoreRecord.IsFc,
-            };
         }
 
         public override FavoriteInfo GetFavoriteInfo()
