@@ -207,10 +207,12 @@ Varyings BuildVaryings(Attributes input
         output.positionCS = UnityMetaVertexPosition(input.positionOS, input.uv1.xy, input.uv2.xy, unity_LightmapST, unity_DynamicLightmapST);
     #else
         output.positionCS = YargTransformWorldToHClip(positionWS);
+
+        float clipZBias = _YargHighwaysN > 0 && _YargHighwayOrderedDepth > 0.5 ? YargHighwayDepthBias(WorldPosToIndex(positionWS)) * output.positionCS.w : 0.0;
         #if UNITY_REVERSED_Z
-            output.positionCS.z = min(output.positionCS.z, UNITY_NEAR_CLIP_VALUE);
+            output.positionCS.z = min(output.positionCS.z, UNITY_NEAR_CLIP_VALUE + clipZBias);
         #else
-            output.positionCS.z = max(output.positionCS.z, UNITY_NEAR_CLIP_VALUE);
+            output.positionCS.z = max(output.positionCS.z, UNITY_NEAR_CLIP_VALUE + clipZBias);
         #endif
     #endif
 

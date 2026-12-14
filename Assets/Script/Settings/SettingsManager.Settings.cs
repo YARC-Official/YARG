@@ -53,6 +53,13 @@ namespace YARG.Settings
         Off,
     }
 
+    public enum HighwayReadabilityMode
+    {
+        Off,
+        Overlap,
+        OverlapAndCameraAdjustments,
+    }
+
     public enum DateAddedSortMode
     {
         ChartFileDate,
@@ -997,6 +1004,13 @@ namespace YARG.Settings
                 ? TempoEngine.YargStretch
                 : TempoEngine.BassFx;
             public ToggleSetting SaveScoresWithBots { get; } = new(false);
+            public DropdownSetting<HighwayReadabilityMode> HighwayReadability { get; } =
+                new(HighwayReadabilityMode.Off)
+                {
+                    HighwayReadabilityMode.Off,
+                    HighwayReadabilityMode.Overlap,
+                    HighwayReadabilityMode.OverlapAndCameraAdjustments,
+                };
             public DropdownSetting<OvershellMode> ShowOvershell { get; } = new(OvershellMode.Off)
             {
                 OvershellMode.Everywhere,
