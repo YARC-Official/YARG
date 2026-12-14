@@ -33,13 +33,17 @@ namespace YARG.Menu.Overshell
         private BorderColors _borderColors = new(Color.white, default);
         private Color _nameColor;
         private bool _controlHeld;
-        private bool _micLit;
         private float _punchAmount;
-        private float _micAmount;
+        private float _micLevel;
         private Tween _holdTween;
         private Tween _punchTween;
 
-        private bool IsLit => _holdTween != null || _controlHeld || _micLit;
+        private bool IsMicLit => _micLevel >= MIC_GLOW_LEVEL;
+
+        private float MicAmount =>
+            Mathf.InverseLerp(MIC_GLOW_LEVEL, MIC_FULL_SCALE_LEVEL, _micLevel) * MIC_MAX_PUNCH_SHARE;
+
+        private bool IsLit => _holdTween != null || _controlHeld || IsMicLit;
 
         private Color LitNameColor => Color.Lerp(_nameColor, _borderColors.Lit, NAME_TINT).WithAlpha(_nameColor.a);
 
@@ -52,10 +56,9 @@ namespace YARG.Menu.Overshell
         private void OnDisable()
         {
             _controlHeld = false;
-            _micLit = false;
+            _micLevel = 0f;
             KillTweens();
             _punchAmount = 0f;
-            _micAmount = 0f;
             _header.localScale = Vector3.one;
             _name.color = _nameColor;
             _border.color = _borderColors.Rest;
@@ -124,20 +127,18 @@ namespace YARG.Menu.Overshell
         {
             if (!isActiveAndEnabled)
             {
-                _micLit = false;
+                _micLevel = 0f;
                 return;
             }
 
-            _micAmount = Mathf.InverseLerp(MIC_GLOW_LEVEL, MIC_FULL_SCALE_LEVEL, level) * MIC_MAX_PUNCH_SHARE;
+            bool wasMicLit = IsMicLit;
+            _micLevel = level;
             ApplyHeaderScale();
-
-            bool micLit = level >= MIC_GLOW_LEVEL;
-            if (micLit == _micLit)
+            if (IsMicLit == wasMicLit)
             {
                 return;
             }
 
-            _micLit = micLit;
             RefreshLit();
         }
 
@@ -166,7 +167,7 @@ namespace YARG.Menu.Overshell
 
         private void ApplyHeaderScale()
         {
-            float amount = Mathf.Max(_punchAmount, _micAmount);
+            float amount = Mathf.Max(_punchAmount, MicAmount);
             float scale = Mathf.LerpUnclamped(1f, PUNCH_SCALE, amount);
             _header.localScale = Vector3.one * scale;
         }

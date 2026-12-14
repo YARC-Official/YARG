@@ -194,13 +194,11 @@ namespace YARG.Menu.Overshell
                 SyncAmbientIfChanged();
             }
 
-            float sensitivity = SettingsManager.Settings.MicrophoneSensitivity.Value;
             float deltaTime = Time.unscaledDeltaTime;
             float loudest = MicLevel.SILENT_DB;
             foreach (var level in _levels)
             {
                 level.Update(
-                    sensitivity: sensitivity,
                     deltaTime: deltaTime,
                     trackTaps: isListening);
                 if (level.IsLoud)

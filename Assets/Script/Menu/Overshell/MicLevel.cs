@@ -1,6 +1,7 @@
 using UnityEngine;
 using YARG.Audio.BASS;
 using YARG.Core.Audio;
+using YARG.Settings;
 
 namespace YARG.Menu.Overshell
 {
@@ -37,11 +38,16 @@ namespace YARG.Menu.Overshell
         public float Level { get; private set; }
         public float Decibels { get; private set; } = float.NegativeInfinity;
         public float RecentPeak { get; private set; } = float.NegativeInfinity;
-        public bool IsLoud { get; private set; }
         public MicTap LastTap { get; private set; }
         public float? PendingTapAge { get; private set; }
 
         public bool IsFree => FreeInput.HasValue;
+
+        public bool IsLoud =>
+            Decibels > SILENT_DB &&
+            Decibels >= SettingsManager.Settings.MicrophoneSensitivity.Value &&
+            _noiseFloor is float noiseFloor &&
+            Decibels - noiseFloor >= LOUD_ABOVE_NOISE_DB;
 
         public MicLevel(InputDeviceInfo? freeInput, BassMicDevice device)
         {
@@ -60,30 +66,28 @@ namespace YARG.Menu.Overshell
 
         public void ClearPendingTap() => PendingTapAge = null;
 
-        public void Update(float sensitivity, float deltaTime, bool trackTaps)
+        public void Update(float deltaTime, bool trackTaps)
         {
             bool tapped = DrainTaps();
             Decibels = Device.TakePeakDecibels();
             RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
-            UpdateLevel(sensitivity, deltaTime);
+            UpdateLevel(deltaTime);
             bool isLoudTap = tapped && IsLoud && trackTaps;
             UpdateTaps(isLoudTap, deltaTime);
             PendingTapAge += deltaTime;
         }
 
-        private void UpdateLevel(float sensitivity, float deltaTime)
+        private void UpdateLevel(float deltaTime)
         {
             if (Decibels <= SILENT_DB)
             {
                 Level = Mathf.Max(0f, Level - METER_FALL_PER_SECOND * deltaTime);
-                IsLoud = false;
                 return;
             }
 
             float aboveNoise = Decibels - TrackNoiseFloor(Decibels, deltaTime);
             float target = Mathf.Clamp01(aboveNoise / METER_RANGE_DB);
             Level = Mathf.Max(target, Level - METER_FALL_PER_SECOND * deltaTime);
-            IsLoud = Decibels >= sensitivity && aboveNoise >= LOUD_ABOVE_NOISE_DB;
         }
 
         private void UpdateTaps(bool isLoudTap, float deltaTime)

@@ -22,10 +22,11 @@ namespace YARG.Menu.Overshell
 
         private static readonly List<OvershellInset> Insets = new();
 
-        private RectTransform _rect;
         private Canvas _canvas;
         private IListMenuLayoutRefresh _listMenu;
         private bool _applying;
+
+        private RectTransform Rect => (RectTransform) transform;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -51,11 +52,10 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _rect = (RectTransform) transform;
             _canvas = GetComponentInParent<Canvas>();
             _listMenu = GetComponentInParent<IListMenuLayoutRefresh>();
 
-            if (Debug.isDebugBuild && Mathf.Approximately(_rect.anchorMin.y, _rect.anchorMax.y))
+            if (Debug.isDebugBuild && Mathf.Approximately(Rect.anchorMin.y, Rect.anchorMax.y))
             {
                 Debug.LogError($"{name}: OvershellInset needs a vertically stretched RectTransform.", this);
             }
@@ -85,13 +85,9 @@ namespace YARG.Menu.Overshell
 
         private void Apply()
         {
-            if (_rect == null)
-            {
-                return;
-            }
-
+            var rect = Rect;
             float target = _margin + ChromeInMenuUnits();
-            if (Mathf.Approximately(_rect.offsetMin.y, target))
+            if (Mathf.Approximately(rect.offsetMin.y, target))
             {
                 return;
             }
@@ -99,16 +95,16 @@ namespace YARG.Menu.Overshell
             _applying = true;
             try
             {
-                var min = _rect.offsetMin;
+                var min = rect.offsetMin;
                 min.y = target;
-                _rect.offsetMin = min;
+                rect.offsetMin = min;
 
                 if (!isActiveAndEnabled)
                 {
                     return;
                 }
 
-                LayoutRebuilder.ForceRebuildLayoutImmediate(_rect);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
                 _listMenu?.OnViewportChanged();
             }
             finally
@@ -119,14 +115,10 @@ namespace YARG.Menu.Overshell
 
         private void Restore()
         {
-            if (_rect == null)
-            {
-                return;
-            }
-
-            var min = _rect.offsetMin;
+            var rect = Rect;
+            var min = rect.offsetMin;
             min.y = _margin;
-            _rect.offsetMin = min;
+            rect.offsetMin = min;
         }
 
         private float ChromeInMenuUnits()

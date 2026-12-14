@@ -31,7 +31,6 @@ namespace YARG.Menu.Overshell
 
         private OvershellSession _session;
         private CardActivityInput _activityInput;
-        private Canvas _canvas;
         private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
         private bool _needsRefit;
@@ -40,8 +39,7 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _canvas = GetComponent<Canvas>();
-            _baseSortingOrder = _canvas.sortingOrder;
+            _baseSortingOrder = GetComponent<Canvas>().sortingOrder;
         }
 
         private void OnDestroy()
@@ -122,7 +120,7 @@ namespace YARG.Menu.Overshell
 
             _cardsByModel.Clear();
             _dismissingViews.Clear();
-            _canvas.sortingOrder = _baseSortingOrder;
+            GetComponent<Canvas>().sortingOrder = _baseSortingOrder;
             gameObject.SetActive(false);
         }
 
@@ -588,7 +586,7 @@ namespace YARG.Menu.Overshell
 
             _dismissingViews.RemoveAll(view => view == null);
             bool anyCardOpen = _dismissingViews.Count > 0 || IsAnyCardOpen();
-            _canvas.sortingOrder = anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
+            GetComponent<Canvas>().sortingOrder = anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
         }
 
         private bool IsAnyCardOpen()
