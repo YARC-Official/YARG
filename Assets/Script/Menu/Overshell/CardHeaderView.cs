@@ -25,7 +25,7 @@ namespace YARG.Menu.Overshell
         private readonly LayoutElement _iconLayout;
         private readonly GameObject _avatarMask;
         private readonly Image _avatar;
-        private readonly CardActivity _activity;
+        private readonly CardActivityView _activity;
         private readonly PlayerCardHeader _playerHeader;
         private readonly Color _headingColor;
 
@@ -33,7 +33,7 @@ namespace YARG.Menu.Overshell
         private HeaderAvatar _headerAvatar;
 
         public CardHeaderView(HorizontalLayoutGroup headerLayout, TextMeshProUGUI heading, Image icon,
-            LayoutElement iconLayout, GameObject avatarMask, Image avatar, CardActivity activity)
+            LayoutElement iconLayout, GameObject avatarMask, Image avatar, CardActivityView activity)
         {
             _headerLayout = headerLayout;
             _heading = heading;
@@ -56,7 +56,7 @@ namespace YARG.Menu.Overshell
 
             _heading.text = text;
             bool isReadyProfile = profile != null && isReady;
-            var headingColor = isReadyProfile ? CardView.READY_COLOR : _headingColor;
+            var headingColor = isReadyProfile ? CardPresenter.READY_COLOR : _headingColor;
             _activity.SetNameColor(headingColor);
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
             _hasHeaderImageToShow = profile != null && (_icon.sprite != null || _headerAvatar != null);
@@ -67,7 +67,7 @@ namespace YARG.Menu.Overshell
         {
             _icon.gameObject.SetActive(_hasHeaderImageToShow && width >= ICON_MIN_CARD_WIDTH);
 
-            float iconScale = Mathf.Clamp01(width * CardView.AVATAR_WIDTH_SHARE / ICON_SIZE);
+            float iconScale = Mathf.Clamp01(width * CardPresenter.AVATAR_WIDTH_SHARE / ICON_SIZE);
             float iconSize = ICON_SIZE * iconScale;
             _iconLayout.minWidth = iconSize;
             _iconLayout.minHeight = iconSize;

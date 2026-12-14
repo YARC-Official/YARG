@@ -8,18 +8,19 @@ using YARG.Core.Game;
 
 namespace YARG.Tests.EditMode
 {
-    // OvershellSeats, CardModel and OvershellRules live in the predefined Assembly-CSharp assembly, which this
+    // Seating, CardState and ReadyRules live in the predefined Assembly-CSharp assembly, which this
     // test assembly cannot reference, so they are exercised through reflection like DefaultBindingSetTests does.
     public class OvershellLogicTests
     {
         private static readonly Type PlayerType = Production("YARG.Player.YargPlayer");
-        private static readonly Type CardModelType = Production("YARG.Menu.Overshell.CardModel");
-        private static readonly Type SeatsType = Production("YARG.Menu.Overshell.OvershellSeats");
-        private static readonly Type CardPhaseType = Production("YARG.Menu.Overshell.CardPhase");
-        private static readonly Type CardReadinessType = Production("YARG.Menu.Overshell.CardReadiness");
-        private static readonly Type CardScreenType = Production("YARG.Menu.Overshell.CardScreen");
-        private static readonly Type RulesType = Production("YARG.Menu.Overshell.OvershellRules");
-        private static readonly Type SongContextType = Production("YARG.Menu.Overshell.SongContext");
+        private static readonly Type CardModelType = Production("YARG.Menu.Overshell.CardState");
+        private static readonly Type SeatsType = Production("YARG.Menu.Overshell.Seating");
+        private static readonly Type CardPhaseType = Production("YARG.Menu.Overshell.Phase");
+        private static readonly Type CardReadinessType = Production("YARG.Menu.Overshell.Readiness");
+        private static readonly Type CardScreenType = Production("YARG.Menu.Overshell.Screen");
+        private static readonly Type ReadyRulesType = Production("YARG.Menu.Overshell.ReadyRules");
+        private static readonly Type CardInfoType = Production("YARG.Menu.Overshell.CardInfo");
+        private static readonly Type SongContextType = Production("YARG.Menu.Overshell.SongChoice");
 
         private static object NewPlayer(object profile = null)
         {
@@ -170,13 +171,13 @@ namespace YARG.Tests.EditMode
         public void CardModelScreenStackPushPopReturnsHome()
         {
             var card = NewCard(NewPlayer());
-            Call(card, "Push", ParseEnum(CardScreenType, "Settings"), null);
+            Call(card, "PushScreen", ParseEnum(CardScreenType, "Settings"), null);
 
             Assert.That(Get(card, "Screen").ToString(), Is.EqualTo("Settings"));
             Assert.That(Get(card, "IsAtHome"), Is.False);
 
             var popArgs = new object[] { null };
-            var popped = card.GetType().GetMethod("Pop").Invoke(card, popArgs);
+            var popped = card.GetType().GetMethod("PopScreen").Invoke(card, popArgs);
 
             Assert.That(popped, Is.True);
             Assert.That(Get(card, "IsAtHome"), Is.True);
@@ -190,8 +191,11 @@ namespace YARG.Tests.EditMode
             var songContext = Activator.CreateInstance(SongContextType, songs, null, isCareer);
             var instrumentType = Production("YARG.Core.Instrument");
             var instruments = Activator.CreateInstance(typeof(List<>).MakeGenericType(instrumentType));
-            return Activator.CreateInstance(RulesType, songContext, isEverywhere, instruments, seats);
+            return Activator.CreateInstance(ReadyRulesType, songContext, isEverywhere, instruments, seats);
         }
+
+        private static object InfoFor(object card) =>
+            Activator.CreateInstance(CardInfoType, card, 0, false, false);
 
         private static object SeatedRules(object card, bool isEverywhere, bool isCareer = false)
         {
@@ -201,74 +205,68 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
-        public void GetStatusEmptyBandIsNotReadyAndGreenDisabled()
+        public void CanStartEmptyBandIsFalseAndConfirmDisabled()
         {
             var rules = NewRules(NewSeats(), isEverywhere: true, isCareer: false);
-            var status = Call(rules, "GetStatus");
 
-            Assert.That(Get(status, "IsEveryoneReady"), Is.False);
-            Assert.That(Get(status, "IsGreenDisabled"), Is.True);
+            Assert.That(Call(rules, "CanStart"), Is.False);
+            Assert.That(Call(rules, "ConfirmEnabled"), Is.False);
         }
 
         [Test]
-        public void GetStatusEverywhereReadyCardStartsSong()
+        public void CanStartEverywhereReadyCardStartsSong()
         {
             var card = NewCard(NewPlayer(new YargProfile()));
             Call(card, "ToggleReady", true);
             var rules = SeatedRules(card, isEverywhere: true);
-            var status = Call(rules, "GetStatus");
 
-            Assert.That(Get(status, "IsEveryoneReady"), Is.True);
-            Assert.That(Get(status, "IsGreenDisabled"), Is.False);
+            Assert.That(Call(rules, "CanStart"), Is.True);
+            Assert.That(Call(rules, "ConfirmEnabled"), Is.True);
         }
 
         [Test]
-        public void GetStatusEverywhereUnreadyCardBlocksStartButNotGreen()
+        public void CanStartEverywhereUnreadyCardBlocksStartButNotGreen()
         {
             var card = NewCard(NewPlayer(new YargProfile()));
             var rules = SeatedRules(card, isEverywhere: true);
-            var status = Call(rules, "GetStatus");
 
-            Assert.That(Get(status, "IsEveryoneReady"), Is.False);
-            Assert.That(Get(status, "IsGreenDisabled"), Is.False);
+            Assert.That(Call(rules, "CanStart"), Is.False);
+            Assert.That(Call(rules, "ConfirmEnabled"), Is.True);
         }
 
         [Test]
-        public void SittingOutCardSitsOutButNotLockedKeepsGreen()
+        public void SittingOutCardSitsOutButNotLockedKeepsConfirm()
         {
             var card = NewCard(NewPlayer(new YargProfile()));
             Call(card, "Reset", ParseEnum(CardReadinessType, "Open"), ParseEnum(CardPhaseType, "SittingOut"));
             var rules = SeatedRules(card, isEverywhere: true);
-            var status = Call(rules, "GetStatus");
 
-            Assert.That(Call(rules, "IsSittingOut", card), Is.True);
-            Assert.That(Get(status, "IsEveryoneReady"), Is.False);
-            Assert.That(Get(status, "IsGreenDisabled"), Is.False);
+            Assert.That(Call(rules, "IsSittingOut", InfoFor(card)), Is.True);
+            Assert.That(Call(rules, "CanStart"), Is.False);
+            Assert.That(Call(rules, "ConfirmEnabled"), Is.True);
         }
 
         [Test]
-        public void LockedCareerBotSittingOutDisablesGreen()
+        public void LockedCareerBotSittingOutDisablesConfirm()
         {
             var profile = new YargProfile { IsBot = true };
             var card = NewCard(NewPlayer(profile));
             Call(card, "Reset", ParseEnum(CardReadinessType, "Open"), ParseEnum(CardPhaseType, "SittingOut"));
             var rules = SeatedRules(card, isEverywhere: false, isCareer: true);
-            var status = Call(rules, "GetStatus");
 
-            Assert.That(Call(rules, "IsSittingOut", card), Is.True);
-            Assert.That(Get(status, "IsGreenDisabled"), Is.True);
+            Assert.That(Call(rules, "IsSittingOut", InfoFor(card)), Is.True);
+            Assert.That(Call(rules, "ConfirmEnabled"), Is.False);
         }
 
         [Test]
-        public void CardStuckOnInstrumentScreenSitsOutAndDisablesGreen()
+        public void CardStuckOnInstrumentScreenSitsOutAndDisablesConfirm()
         {
             var card = NewCard(NewPlayer(new YargProfile()));
-            Call(card, "Push", ParseEnum(CardScreenType, "Instrument"), null);
+            Call(card, "PushScreen", ParseEnum(CardScreenType, "Instrument"), null);
             var rules = SeatedRules(card, isEverywhere: true);
-            var status = Call(rules, "GetStatus");
 
-            Assert.That(Call(rules, "IsSittingOut", card), Is.True);
-            Assert.That(Get(status, "IsGreenDisabled"), Is.True);
+            Assert.That(Call(rules, "IsSittingOut", InfoFor(card)), Is.True);
+            Assert.That(Call(rules, "ConfirmEnabled"), Is.False);
         }
 
         [Test]

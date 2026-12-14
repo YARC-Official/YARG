@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
@@ -70,8 +70,8 @@ namespace YARG.Menu.DifficultySelect
                 ? Setlist.ResolveSongs()
                 : new List<SongEntry> { song };
             bool isCareer = state.CurrentCareer is not null;
-            MenuManager.Instance.Overshell.Open(
-                new SongContext(songs, song, isCareer),
+            MenuManager.Instance.Overshell.OpenSong(
+                new SongChoice(songs, song, isCareer),
                 ringTemplate: _difficultyRing,
                 startSong: LoadGameplay,
                 exitMenu: MenuManager.Instance.PopMenu);

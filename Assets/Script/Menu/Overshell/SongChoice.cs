@@ -9,15 +9,15 @@ namespace YARG.Menu.Overshell
     /// (more than one for setlists), and whether this is a career run. The menu-strip Overshell uses
     /// <see cref="NONE"/>, which has no songs.
     /// </summary>
-    public sealed class SongContext
+    public sealed class SongChoice
     {
         public readonly IReadOnlyList<SongEntry> Songs;
         public readonly SongEntry CurrentSong;
         public readonly bool IsCareer;
 
-        internal static readonly SongContext NONE = new(new List<SongEntry>(), currentSong: null, isCareer: false);
+        internal static readonly SongChoice NONE = new(new List<SongEntry>(), currentSong: null, isCareer: false);
 
-        public SongContext(IReadOnlyList<SongEntry> songs, SongEntry currentSong, bool isCareer)
+        public SongChoice(IReadOnlyList<SongEntry> songs, SongEntry currentSong, bool isCareer)
         {
             Songs = songs;
             CurrentSong = currentSong;
@@ -30,20 +30,20 @@ namespace YARG.Menu.Overshell
     /// session opens for a song; <see cref="None"/> while closed or in everywhere mode, where the session state
     /// alone says whether and how the session is open.
     /// </summary>
-    internal readonly struct SongSession
+    internal readonly struct SongSetup
     {
-        public readonly SongContext Song;
+        public readonly SongChoice Song;
         public readonly List<Instrument> Instruments;
 
-        private SongSession(SongContext song, List<Instrument> instruments)
+        private SongSetup(SongChoice song, List<Instrument> instruments)
         {
             Song = song;
             Instruments = instruments;
         }
 
-        public static readonly SongSession None = new(SongContext.NONE, new List<Instrument>());
+        public static readonly SongSetup None = new(SongChoice.NONE, new List<Instrument>());
 
-        public static SongSession ForSong(SongContext song, List<Instrument> instruments) =>
+        public static SongSetup ForSong(SongChoice song, List<Instrument> instruments) =>
             new(song, instruments);
     }
 }

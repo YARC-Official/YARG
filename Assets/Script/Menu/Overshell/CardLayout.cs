@@ -16,7 +16,7 @@ namespace YARG.Menu.Overshell
         public static void FitAvatar(ItemCardRow row, float cardWidth)
         {
             float fullSize = row.BaseHeight - AVATAR_EDGE * 2f;
-            float size = Mathf.Min(fullSize, cardWidth * CardView.AVATAR_WIDTH_SHARE);
+            float size = Mathf.Min(fullSize, cardWidth * CardPresenter.AVATAR_WIDTH_SHARE);
             float scale = size / fullSize;
             float edge = AVATAR_EDGE * 2f * scale;
             float gap = AVATAR_MARGIN * scale;
@@ -39,7 +39,7 @@ namespace YARG.Menu.Overshell
                 if (row is ItemCardRow itemRow && itemRow.WrapIfLong)
                 {
                     bool wrapped = itemRow.Item.WrapIfLong();
-                    float height = itemRow.BaseHeight + (wrapped ? CardView.WRAPPED_LINE_HEIGHT : 0f);
+                    float height = itemRow.BaseHeight + (wrapped ? CardPresenter.WRAPPED_LINE_HEIGHT : 0f);
                     itemRow.Item.GetComponent<LayoutElement>().preferredHeight = height;
                 }
             }

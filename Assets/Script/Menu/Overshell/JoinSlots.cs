@@ -15,13 +15,13 @@ namespace YARG.Menu.Overshell
     {
         private readonly Transform _parent;
         private readonly JoinSlot _template;
-        private readonly OvershellSession _session;
+        private readonly StripSession _session;
         private readonly Action<GameObject> _destroyNow;
 
         private readonly List<JoinSlot> _slots = new();
         private readonly List<JoinSlot> _dismissing = new();
 
-        public JoinSlots(Transform parent, JoinSlot template, OvershellSession session, Action<GameObject> destroyNow)
+        public JoinSlots(Transform parent, JoinSlot template, StripSession session, Action<GameObject> destroyNow)
         {
             _parent = parent;
             _template = template;
@@ -44,7 +44,7 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        public List<JoinSlot> Assign(SeatingChange change, IReadOnlyList<SeatFrame> frames)
+        public List<JoinSlot> Assign(SeatChange change, IReadOnlyList<SeatFrame> frames)
         {
             var seats = _session.Seats;
             var displaced = new Queue<JoinSlot>(_slots.FindAll(IsDisplaced));
@@ -62,7 +62,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool canReuseDisplacedSlot = change == SeatingChange.Moved && displaced.Count > 0;
+                bool canReuseDisplacedSlot = change == SeatChange.Moved && displaced.Count > 0;
                 if (canReuseDisplacedSlot)
                 {
                     displaced.Dequeue().Seat = seatIndex;
@@ -89,7 +89,7 @@ namespace YARG.Menu.Overshell
             {
                 joinText = Localize.KeyFormat(
                     key: "Menu.DifficultySelect.Band.Full",
-                    f1: OvershellSession.MAX_PLAYERS);
+                    f1: StripSession.MAX_PLAYERS);
             }
             else
             {
@@ -128,7 +128,7 @@ namespace YARG.Menu.Overshell
         public void DestroySlot(JoinSlot slot)
         {
             _slots.Remove(slot);
-            slot.Clicked -= _session.JoinAtSeat;
+            slot.Clicked -= _session.ClickSeatJoin;
             _destroyNow(slot.gameObject);
         }
 
@@ -136,7 +136,7 @@ namespace YARG.Menu.Overshell
         {
             var slot = Object.Instantiate(_template, _parent);
             slot.Seat = seat;
-            slot.Clicked += _session.JoinAtSeat;
+            slot.Clicked += _session.ClickSeatJoin;
             slot.gameObject.SetActive(true);
             _slots.Add(slot);
             return slot;
@@ -146,7 +146,7 @@ namespace YARG.Menu.Overshell
         {
             _slots.Remove(slot);
             _dismissing.Add(slot);
-            slot.Clicked -= _session.JoinAtSeat;
+            slot.Clicked -= _session.ClickSeatJoin;
             CardMotion.SlideOffScreen(slot.Card)
                 .SetLink(slot.gameObject)
                 .OnComplete(() =>

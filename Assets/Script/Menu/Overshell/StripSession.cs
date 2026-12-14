@@ -17,7 +17,7 @@ using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
-    internal enum SeatingChange
+    internal enum SeatChange
     {
         Opened,
         Joined,
@@ -44,12 +44,13 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// Owns band seating, joining/leaving coordination, and song/instrument/readiness rules. Modes: Closed, Song
     /// and SongStarting (song mode), or Everywhere and EverywhereHidden (menu-strip mode); <see cref="IsShowingCards"/>
-    /// is Song or Everywhere, while <see cref="IsEverywhere"/> also covers hidden. <see cref="Rules"/> is a snapshot
-    /// struct over the live seat list, rebuilt on each access. Event contract: the private refresh helpers fire
+    /// is Song or Everywhere, while <see cref="IsEverywhere"/> also covers hidden. The rule accessors
+    /// (<see cref="InstrumentRules"/>, <see cref="ReadyRules"/>, <see cref="ProfileRules"/>) are rebuilt on each
+    /// access over the live seat list. Event contract: the private refresh helpers fire
     /// <see cref="BandChanged"/> only; whichever caller changed the band then fires
     /// <see cref="BandStatusChanged"/> itself, or it arrives via <see cref="SyncSeating"/>.
     /// </summary>
-    internal sealed class OvershellSession
+    internal sealed class StripSession
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
 
@@ -64,22 +65,24 @@ namespace YARG.Menu.Overshell
         }
 
         private readonly PlayerJoiner _joiner;
-        private readonly OvershellMicrophones _microphones;
-        private readonly OvershellSeats _seats = new();
-        private SongSession _songSession = SongSession.None;
+        private readonly MicMeterService _microphones;
+        private readonly Seating _seats = new();
+        private SongSetup _songSession = SongSetup.None;
 
         private SessionState _state;
 
-        public OvershellSession()
+        private int _dataVersion;
+
+        public StripSession()
         {
             _joiner = new PlayerJoiner(_seats);
-            _microphones = new OvershellMicrophones(_seats);
+            _microphones = new MicMeterService(_seats);
         }
 
-        public IReadOnlyList<CardModel> Seats => _seats.All;
-        public OvershellMicrophones Microphones => _microphones;
+        public IReadOnlyList<CardState> Seats => _seats.All;
+        public MicMeterService Microphones => _microphones;
         public SongEntry CurrentSong => _songSession.Song.CurrentSong;
-        public CardModel FocusedCard => _seats.Focused;
+        public CardState FocusedCard => _seats.Focused;
         public bool IsStartingSong => _state == SessionState.SongStarting;
         public bool IsHidden => _state == SessionState.EverywhereHidden;
 
@@ -91,27 +94,31 @@ namespace YARG.Menu.Overshell
 
         private bool IsJoinBlocked => !CanClickCards || IsFull;
 
-        public OvershellRules Rules => new(_songSession.Song, IsEverywhere, _songSession.Instruments, _seats);
+        public InstrumentRules InstrumentRules => new(_songSession.Song, IsEverywhere, _songSession.Instruments, _seats);
 
-        public event Action<SeatingChange> SeatingChanged;
+        public ReadyRules ReadyRules => new(_songSession.Song, IsEverywhere, _songSession.Instruments, _seats);
+
+        public ProfileRules ProfileRules => new(_seats);
+
+        public event Action<SeatChange> SeatingChanged;
         public event Action FocusChanged;
         public event Action BandStatusChanged;
-        public event Action<BandChange, CardModel> BandChanged;
-        public event Action<CardModel> CardReset;
+        public event Action<BandChange, CardState> BandChanged;
+        public event Action<CardState> CardReset;
 
-        public void OpenForSong(SongContext song)
+        public void OpenSong(SongChoice song)
         {
             Close();
             var instruments = new List<Instrument>();
             PlayerSelectionRules.CollectSongInstruments(song.CurrentSong, song.Songs, instruments);
-            _songSession = SongSession.ForSong(song, instruments);
+            _songSession = SongSetup.ForSong(song, instruments);
             Open(SessionState.Song);
         }
 
-        public void OpenEverywhere()
+        public void OpenMenuStrip()
         {
             Close();
-            _songSession = SongSession.None;
+            _songSession = SongSetup.None;
             Open(SessionState.Everywhere);
         }
 
@@ -123,7 +130,7 @@ namespace YARG.Menu.Overshell
             }
 
             _state = SessionState.Closed;
-            _songSession = SongSession.None;
+            _songSession = SongSetup.None;
             _joiner.ClearPendingJoins();
             foreach (var card in _seats.Joining)
             {
@@ -134,7 +141,11 @@ namespace YARG.Menu.Overshell
             _microphones.CloseAll();
         }
 
-        public bool SetHidden(bool hidden)
+        public bool Hide() => SetHidden(hidden: true);
+
+        public bool Unhide() => SetHidden(hidden: false);
+
+        private bool SetHidden(bool hidden)
         {
             if (!IsEverywhere || hidden == IsHidden)
             {
@@ -163,7 +174,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void CancelJoins(List<CardModel> joining)
+        private void CancelJoins(List<CardState> joining)
         {
             foreach (var card in joining)
             {
@@ -173,7 +184,7 @@ namespace YARG.Menu.Overshell
 
             if (joining.Count > 0)
             {
-                SyncSeating(SeatingChange.Left);
+                SyncSeating(SeatChange.Left);
             }
         }
 
@@ -185,10 +196,10 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool PickInstrument(CardModel card, Instrument instrument, PartyVocalsChartPreference? chart = null)
+        public bool PickInstrument(CardState card, Instrument instrument, PartyVocalsChartPreference? chart = null)
         {
-            var rules = Rules;
-            if (!rules.CanPickInstrument(card, instrument))
+            var rules = InstrumentRules;
+            if (!rules.IsPickable(InfoFor(card), instrument))
             {
                 return false;
             }
@@ -196,9 +207,9 @@ namespace YARG.Menu.Overshell
             var profile = card.Player.Profile;
             if (instrument == Instrument.PartyVocals)
             {
-                bool isVocalChartLeader = rules.VocalChartLeader(card) == card;
+                bool isVocalChartLeader = rules.VocalLeaderFor(InfoFor(card)) == card;
                 if (!chart.HasValue || !rules.CanPlayVocalChart(chart.Value) ||
-                    (!isVocalChartLeader && rules.LeaderChartPreference(card) != chart.Value))
+                    (!isVocalChartLeader && rules.LeaderChartPreference(InfoFor(card)) != chart.Value))
                 {
                     return false;
                 }
@@ -219,28 +230,31 @@ namespace YARG.Menu.Overshell
             }
 
             GameModeSwitch.AnnouncePartChanged(profile);
+            BumpDataVersion();
             CardInitializer.CollectOptionsAndPlay(card, rules);
             ClearBlockedVocalReadiness(card);
             NotifyBandStatusChanged();
             return true;
         }
 
-        public void ChangeInputMode(CardModel card, GameMode mode)
+        public void ChangeInputMode(CardState card, GameMode mode)
         {
             if (!GameModeSwitch.Switch(card.Player, mode))
             {
                 return;
             }
 
+            BumpDataVersion();
+
             if (!IsEverywhere)
             {
-                if (CardInitializer.TryAutoSelectInstrument(card, Rules))
+                if (CardInitializer.TryAutoSelectInstrument(card, InstrumentRules))
                 {
-                    CardInitializer.CollectOptions(card, Rules);
+                    CardInitializer.CollectOptions(card, InstrumentRules);
                 }
                 else if (card.HasChosenInstrument)
                 {
-                    CardInitializer.OpenInstrumentChoice(card, Rules);
+                    CardInitializer.OpenInstrumentChoice(card, InstrumentRules);
                 }
             }
 
@@ -248,7 +262,7 @@ namespace YARG.Menu.Overshell
             ClearBlockedVocalReadinessIfSongMode(card);
         }
 
-        public void SetDifficulty(CardModel card, Difficulty difficulty)
+        public void SetDifficulty(CardState card, Difficulty difficulty)
         {
             EditProfile(card, profile =>
             {
@@ -257,45 +271,51 @@ namespace YARG.Menu.Overshell
             });
         }
 
-        public void EditProfile(CardModel card, Action<YargProfile> edit)
+        public void EditProfile(CardState card, Action<YargProfile> edit)
         {
             var profile = card.Player.Profile;
             edit(profile);
             PlayerContainer.NotifyProfileChanged(profile);
             PlayerContainer.SaveProfiles();
+            BumpDataVersion();
         }
 
-        public void FinishMicrophoneSetup(CardModel card)
+        public CardInfo InfoFor(CardState card) =>
+            new(card, _dataVersion, _seats.CanMove(card, -1), _seats.CanMove(card, 1));
+
+        private void BumpDataVersion() => _dataVersion++;
+
+        public void FinishMicrophoneSetup(CardState card)
         {
             if (card.Player.Profile.GameMode != GameMode.Vocals)
             {
                 return;
             }
 
-            if (!IsEverywhere && CardInitializer.TryAutoSelectInstrument(card, Rules))
+            if (!IsEverywhere && CardInitializer.TryAutoSelectInstrument(card, InstrumentRules))
             {
-                CardInitializer.CollectOptions(card, Rules);
+                CardInitializer.CollectOptions(card, InstrumentRules);
             }
 
             ClearBlockedVocalReadinessIfSongMode(card);
             NotifyBandStatusChanged();
         }
 
-        public void RemoveMicrophone(CardModel card, MicDevice device)
+        public void RemoveMicrophone(CardState card, MicDevice device)
         {
             _microphones.Remove(card.Player, device);
             SaveMicrophoneChange();
         }
 
-        public void RemoveMissingMicrophone(CardModel card, SerializedMic saved)
+        public void RemoveMissingMicrophone(CardState card, SerializedMic saved)
         {
             card.Player.DeviceInfo.RemoveMicrophone(saved);
             SaveMicrophoneChange();
         }
 
-        public void TickMicrophones()
+        public void TickMicrophones(float deltaSeconds)
         {
-            if (_microphones.Tick())
+            if (_microphones.Tick(deltaSeconds))
             {
                 SaveMicrophoneChange();
             }
@@ -313,12 +333,14 @@ namespace YARG.Menu.Overshell
         {
             _microphones.Sync();
             RefreshMicrophoneCards();
+            BumpDataVersion();
         }
 
         private void SaveMicrophoneChange()
         {
             BindingsContainer.SaveBindings();
             RefreshMicrophoneCards();
+            BumpDataVersion();
         }
 
         private void RefreshMicrophoneCards()
@@ -329,7 +351,7 @@ namespace YARG.Menu.Overshell
                     seat.Player.Profile.GameMode == GameMode.Vocals && seat.Player.IsMissingMicrophone;
                 if (lostMicrophone)
                 {
-                    seat.SetReadiness(CardReadiness.Open);
+                    seat.SetReadiness(Readiness.Open);
                 }
             }
 
@@ -337,7 +359,7 @@ namespace YARG.Menu.Overshell
             NotifyBandStatusChanged();
         }
 
-        private void ClearBlockedVocalReadinessIfSongMode(CardModel changed)
+        private void ClearBlockedVocalReadinessIfSongMode(CardState changed)
         {
             if (!IsEverywhere)
             {
@@ -345,7 +367,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void ClearBlockedVocalReadiness(CardModel changed)
+        private void ClearBlockedVocalReadiness(CardState changed)
         {
             foreach (var seat in _seats)
             {
@@ -359,18 +381,18 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                if (Rules.GetReadyBlocker(seat).HasValue)
+                if (ReadyRules.ReadyIsBlocked(InfoFor(seat)))
                 {
-                    seat.SetReadiness(CardReadiness.Open);
+                    seat.SetReadiness(Readiness.Open);
                 }
             }
 
             BandChanged?.Invoke(BandChange.Vocals, changed);
         }
 
-        public bool ToggleReady(CardModel card)
+        public bool ToggleReady(CardState card)
         {
-            if (!card.ToggleReady(canReady: card.IsReady || !Rules.GetReadyBlocker(card).HasValue))
+            if (!card.ToggleReady(canReady: ReadyRules.CanToggleReady(InfoFor(card))))
             {
                 return false;
             }
@@ -379,7 +401,7 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public void QueuePendingJoin(InputDevice device)
+        public void EnqueueDeviceJoin(InputDevice device)
         {
             if (IsJoinBlocked)
             {
@@ -389,13 +411,19 @@ namespace YARG.Menu.Overshell
             _joiner.QueuePendingJoin(device);
         }
 
-        public void IgnoreDevice(CardModel card)
+        public void IgnoreDevice(CardState card)
         {
             IgnoredDevices.Ignore(card.JoinDevice);
             Disconnect(card);
         }
 
-        public void StartPendingJoins()
+        public void Tick(float deltaSeconds)
+        {
+            ProcessJoinQueue();
+            TickMicrophones(deltaSeconds);
+        }
+
+        public void ProcessJoinQueue()
         {
             var joined = _joiner.JoinPendingDevices(CanClickCards);
             if (joined == null)
@@ -404,10 +432,10 @@ namespace YARG.Menu.Overshell
             }
 
             _seats.AddAll(joined);
-            SyncSeating(SeatingChange.Joined);
+            SyncSeating(SeatChange.Joined);
         }
 
-        public void FocusCard(CardModel card)
+        public void FocusCard(CardState card)
         {
             if (_seats.Focus(card))
             {
@@ -423,22 +451,22 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool CanMoveCard(CardModel card, int direction) => _seats.CanMove(card, direction);
+        public bool CanMoveCard(CardState card, int direction) => _seats.CanMove(card, direction);
 
-        public bool MoveCard(CardModel card, int direction)
+        public bool MoveCard(CardState card, int direction)
         {
             if (!_seats.TryMove(card, direction))
             {
                 return false;
             }
 
-            SyncSeating(SeatingChange.Moved);
+            SyncSeating(SeatChange.Moved);
             BandChanged?.Invoke(BandChange.Seats, card);
             PlayerContainer.SaveProfiles();
             return true;
         }
 
-        public void JoinAtSeat(int seatIndex)
+        public void ClickSeatJoin(int seatIndex)
         {
             if (IsJoinBlocked || !_seats.IsEmptySeat(seatIndex))
             {
@@ -452,20 +480,25 @@ namespace YARG.Menu.Overshell
             }
 
             _seats.Sit(seatIndex, card);
-            SyncSeating(SeatingChange.Joined);
+            SyncSeating(SeatChange.Joined);
         }
 
-        public bool ChooseProfile(CardModel card, YargProfile profile)
+        public bool ChooseProfile(CardState card, YargProfile profile)
         {
-            bool choosable = Rules.IsChoosable(card, profile);
-            CardModel displacedHolder = null;
-            bool swapped = choosable && _joiner.TrySwapProfile(card, profile, out displacedHolder);
+            var outcome = ProfileRules.ProfilePickFor(InfoFor(card), profile);
+            if (outcome == ProfilePickOutcome.Failed)
+            {
+                BandChanged?.Invoke(BandChange.Profiles, null);
+                return false;
+            }
+
+            bool swapped = _joiner.TrySwapProfile(card, profile, out var displacedHolder);
             if (displacedHolder != null)
             {
                 CardReset?.Invoke(displacedHolder);
             }
 
-            if (!choosable || !swapped)
+            if (!swapped)
             {
                 BandChanged?.Invoke(BandChange.Profiles, null);
                 return false;
@@ -476,22 +509,22 @@ namespace YARG.Menu.Overshell
                 profile.ClaimProfile();
             }
 
-            if (CardInitializer.StartWithChosenProfile(card, Rules))
+            if (CardInitializer.StartWithChosenProfile(card, InstrumentRules))
             {
                 ClearBlockedVocalReadinessIfSongMode(card);
             }
 
-            SyncSeating(SeatingChange.ProfileChanged);
+            SyncSeating(SeatChange.ProfileChanged);
             BandChanged?.Invoke(BandChange.Profiles, card);
             PlayerContainer.SaveProfiles();
             return true;
         }
 
-        public void Disconnect(CardModel card)
+        public void Disconnect(CardState card)
         {
             _joiner.DisposePlayer(card.Player);
             _seats.Remove(card);
-            SyncSeating(SeatingChange.Left);
+            SyncSeating(SeatChange.Left);
         }
 
         public void AddExternalPlayer(YargPlayer player)
@@ -501,15 +534,15 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = new CardModel(player);
-            CardInitializer.Initialize(card, Rules);
+            var card = new CardState(player);
+            CardInitializer.Initialize(card, InstrumentRules);
             _seats.Add(card);
-            SyncSeating(SeatingChange.Added);
+            SyncSeating(SeatChange.Added);
         }
 
         public void RemoveExternalPlayer(YargPlayer player)
         {
-            OvershellSeats.Forget(player);
+            Seating.Forget(player);
             if (_joiner.IsSuppressingPlayerEvents)
             {
                 return;
@@ -519,11 +552,11 @@ namespace YARG.Menu.Overshell
             if (removed != null)
             {
                 _seats.Remove(removed);
-                SyncSeating(SeatingChange.Left);
+                SyncSeating(SeatChange.Left);
             }
         }
 
-        public CardModel CardFor(YargPlayer player)
+        public CardState CardFor(YargPlayer player)
         {
             if (player != null)
             {
@@ -533,24 +566,36 @@ namespace YARG.Menu.Overshell
             return IsEverywhere ? null : FocusedCard;
         }
 
-        private CardModel FindCard(YargPlayer player) => _seats.Find(card => card != null && card.Player == player);
+        private CardState FindCard(YargPlayer player) => _seats.Find(card => card != null && card.Player == player);
 
-        public void MarkStartingSong()
+        public void BeginSongStart()
         {
             _state = SessionState.SongStarting;
-            var rules = Rules;
+        }
+
+        public void CompleteSongStart()
+        {
+            var ready = ReadyRules;
             foreach (var card in _seats)
             {
                 if (card != null)
                 {
-                    card.Player.SittingOut = rules.IsSittingOut(card);
+                    card.Player.SittingOut = ready.IsSittingOut(InfoFor(card));
                 }
             }
 
-            var vocalLeader = rules.BandVocalLeader();
+            var vocalLeader = InstrumentRules.VocalLeader();
             if (vocalLeader != null)
             {
                 PlayerSelectionRules.ShareVocalModifiers(vocalLeader.Player, _seats.PlayersInSeatOrder());
+            }
+        }
+
+        public void CancelSongStart()
+        {
+            if (IsStartingSong)
+            {
+                _state = SessionState.Song;
             }
         }
 
@@ -559,22 +604,22 @@ namespace YARG.Menu.Overshell
             _state = state;
             _joiner.ClearPendingJoins();
 
-            var cards = new List<CardModel>(PlayerContainer.Players.Count);
+            var cards = new List<CardState>(PlayerContainer.Players.Count);
             foreach (var player in PlayerContainer.Players)
             {
-                cards.Add(new CardModel(player));
+                cards.Add(new CardState(player));
             }
 
             _seats.SeatAll(cards);
             foreach (var card in cards)
             {
-                CardInitializer.Initialize(card, Rules);
+                CardInitializer.Initialize(card, InstrumentRules);
             }
 
-            SyncSeating(SeatingChange.Opened);
+            SyncSeating(SeatChange.Opened);
         }
 
-        private void SyncSeating(SeatingChange change)
+        private void SyncSeating(SeatChange change)
         {
             if (!IsOpen)
             {
@@ -584,6 +629,7 @@ namespace YARG.Menu.Overshell
             PlayerContainer.SetPlayerOrder(_seats.PlayersInSeatOrder());
             _seats.Settle();
             SyncMicrophoneListening();
+            BumpDataVersion();
 
             SeatingChanged?.Invoke(change);
             ClearBlockedVocalReadinessAfterSeating(change);
@@ -591,9 +637,9 @@ namespace YARG.Menu.Overshell
             NotifyBandStatusChanged();
         }
 
-        private void ClearBlockedVocalReadinessAfterSeating(SeatingChange change)
+        private void ClearBlockedVocalReadinessAfterSeating(SeatChange change)
         {
-            if (!IsEverywhere && change != SeatingChange.Opened)
+            if (!IsEverywhere && change != SeatChange.Opened)
             {
                 ClearBlockedVocalReadiness(null);
             }

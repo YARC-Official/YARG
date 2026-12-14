@@ -14,13 +14,13 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class PartPickerScreens
     {
-        private readonly OvershellSession _session;
-        private readonly CardModel _model;
-        private readonly CardView _view;
+        private readonly StripSession _session;
+        private readonly CardState _model;
+        private readonly CardPresenter _view;
         private readonly CardRowFactory _rowFactory;
         private readonly CardActions _actions;
 
-        public PartPickerScreens(OvershellSession session, CardModel model, CardView view,
+        public PartPickerScreens(StripSession session, CardState model, CardPresenter view,
             CardRowFactory rowFactory, CardActions actions)
         {
             _session = session;
@@ -66,7 +66,7 @@ namespace YARG.Menu.Overshell
         {
             var profile = _model.Player.Profile;
             bool isFirstScreen = _model.IsAtHome;
-            var instruments = _session.Rules.PickableInstruments(_model);
+            var instruments = _session.InstrumentRules.PickerOptions(_session.InfoFor(_model));
 
             foreach (var instrument in instruments)
             {
@@ -80,7 +80,7 @@ namespace YARG.Menu.Overshell
                     key: new RowKey(RowId.Option, instrument),
                     body: InstrumentLabels.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
                     picked: () => PickInstrument(instrument),
-                    height: CardView.TWO_LINE_ROW_HEIGHT);
+                    height: CardPresenter.TWO_LINE_ROW_HEIGHT);
                 if (instrument == profile.CurrentInstrument && !isFirstScreen)
                 {
                     _view.MarkDefault(row);
@@ -95,7 +95,7 @@ namespace YARG.Menu.Overshell
             _rowFactory.AddLabel(
                 text: PlayerSelectionRules.GetNoPlayableInstrumentsText(_model.Player),
                 wrapText: true,
-                height: CardView.TWO_LINE_ROW_HEIGHT);
+                height: CardPresenter.TWO_LINE_ROW_HEIGHT);
             return false;
         }
 
@@ -123,7 +123,7 @@ namespace YARG.Menu.Overshell
 
         private void AddVocalChartChoices(bool isFirstScreen)
         {
-            var vocalLeader = _session.Rules.VocalChartLeader(_model);
+            var vocalLeader = _session.InstrumentRules.VocalLeaderFor(_session.InfoFor(_model));
             var preferences = new[]
             {
                 PartyVocalsChartPreference.Solo,
@@ -137,14 +137,14 @@ namespace YARG.Menu.Overshell
                 {
                     continue;
                 }
-                bool available = _session.Rules.CanPlayVocalChart(preference);
+                bool available = _session.InstrumentRules.CanPlayVocalChart(preference);
                 var requestedChart = VocalChartSelector.ForPreference(preference);
                 var row = _rowFactory.AddTallButton(
                     key: new RowKey(RowId.Option, preference),
                     body: InstrumentLabels.GetVocalChartLabel(_session.CurrentSong, requestedChart, available),
                     picked: () => PickVocalChart(preference),
                     enabled: available,
-                    height: CardView.TWO_LINE_ROW_HEIGHT);
+                    height: CardPresenter.TWO_LINE_ROW_HEIGHT);
                 bool isCurrentChoice =
                     isLeadersPreference && _model.Player.Profile.CurrentInstrument == Instrument.PartyVocals &&
                     !isFirstScreen;

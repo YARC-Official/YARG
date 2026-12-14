@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.LowLevel;
+using YARG.Helpers;
 using YARG.Input;
 
 namespace YARG.Menu.Overshell
@@ -15,23 +16,38 @@ namespace YARG.Menu.Overshell
     /// button goes up), so letting go does not pulse the card. Axis movement reports only once it has moved past the
     /// threshold from the last reported value.
     /// </summary>
-    internal sealed class CardActivityInput
+    internal sealed class InputRouter
     {
         private const float AXIS_ACTIVITY_THRESHOLD = 0.2f;
         private const float VECTOR_ACTIVITY_THRESHOLD = 0.25f;
 
-        private readonly OvershellSession _session;
+        private readonly StripSession _session;
         private readonly Dictionary<InputControl, Vector3> _lastValues = new();
-        private readonly Dictionary<CardModel, HashSet<ButtonControl>> _heldButtons = new();
+        private readonly Dictionary<CardState, HashSet<ButtonControl>> _heldButtons = new();
 
-        public CardActivityInput(OvershellSession session)
+        public InputRouter(StripSession session)
         {
             _session = session;
         }
 
-        public event Action<CardModel> ControlActivity;
+        public event Action<CardState> ControlActivity;
 
-        public event Action<CardModel, bool> HoldChanged;
+        public event Action<CardState, bool> HoldChanged;
+
+        public event Action<InputDevice> DeviceJoinPressed;
+
+        public bool HandleUnclaimedDevice(InputDevice device)
+        {
+            var joinableDevice = MidiPortHelper.GetJoinableDevice(device);
+            if (joinableDevice != null)
+            {
+                DeviceJoinPressed?.Invoke(joinableDevice);
+            }
+
+            return false;
+        }
+
+        public void ClearHeldInput() => SetListening(active: false);
 
         public void SetListening(bool active)
         {
@@ -78,7 +94,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool ProcessControl(InputControl control, InputEventPtr eventPtr, CardModel card)
+        private bool ProcessControl(InputControl control, InputEventPtr eventPtr, CardState card)
         {
             if (control.noisy)
             {
@@ -93,14 +109,14 @@ namespace YARG.Menu.Overshell
             return IsActivity(control, eventPtr);
         }
 
-        private bool UpdateButton(CardModel card, ButtonControl button, InputEventPtr eventPtr)
+        private bool UpdateButton(CardState card, ButtonControl button, InputEventPtr eventPtr)
         {
             float value = button.ReadValueFromEvent(eventPtr);
             bool down = button.IsValueConsideredPressed(value);
             return down ? Press(card, button) : Release(card, button);
         }
 
-        private bool Press(CardModel card, ButtonControl button)
+        private bool Press(CardState card, ButtonControl button)
         {
             if (!_heldButtons.TryGetValue(card, out var heldButtons))
             {
@@ -118,7 +134,7 @@ namespace YARG.Menu.Overshell
             return pressed;
         }
 
-        private bool Release(CardModel card, ButtonControl button)
+        private bool Release(CardState card, ButtonControl button)
         {
             if (!_heldButtons.TryGetValue(card, out var heldButtons) || !heldButtons.Remove(button))
             {
@@ -164,13 +180,13 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void EndHold(CardModel card)
+        private void EndHold(CardState card)
         {
             _heldButtons.Remove(card);
             HoldChanged?.Invoke(card, false);
         }
 
-        private CardModel FindCard(InputDevice device)
+        private CardState FindCard(InputDevice device)
         {
             foreach (var seat in _session.Seats)
             {

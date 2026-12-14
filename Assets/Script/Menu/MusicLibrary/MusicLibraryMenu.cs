@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -235,7 +235,7 @@ namespace YARG.Menu.MusicLibrary
             SetNavigationScheme();
 
             float helpBarHeight = ((RectTransform) HelpBar.Instance.transform).rect.height;
-            _helpBarSpacer.preferredHeight = helpBarHeight + OvershellMenu.JOIN_STRIP_HEIGHT;
+            _helpBarSpacer.preferredHeight = helpBarHeight + StripHost.JOIN_STRIP_HEIGHT;
 
             // Restore search
             if (SearchAllowed)

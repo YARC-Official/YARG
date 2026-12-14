@@ -7,22 +7,22 @@ namespace YARG.Menu.Overshell
     /// The band's seat row: which card sits in which seat, the spare empty seats at the end,
     /// and each player's last seat so reopening the Overshell puts them back where they were.
     /// </summary>
-    internal sealed class OvershellSeats
+    internal sealed class Seating
     {
         public const int MIN_SEATS = 4;
 
         // Static so a player keeps their seat when the Overshell is rebuilt for a new scene.
         private static readonly Dictionary<YargPlayer, int> _savedSeats = new();
 
-        private readonly List<CardModel> _seats = new();
+        private readonly List<CardState> _seats = new();
 
-        public IReadOnlyList<CardModel> All => _seats;
+        public IReadOnlyList<CardState> All => _seats;
 
-        public CardModel Focused { get; private set; }
+        public CardState Focused { get; private set; }
 
         public int Count => _seats.Count;
 
-        public CardModel this[int seatIndex] => _seats[seatIndex];
+        public CardState this[int seatIndex] => _seats[seatIndex];
 
         public int OccupiedCount
         {
@@ -42,13 +42,13 @@ namespace YARG.Menu.Overshell
         }
 
         // Lets callers foreach the seats without boxing an enumerator.
-        public List<CardModel>.Enumerator GetEnumerator() => _seats.GetEnumerator();
+        public List<CardState>.Enumerator GetEnumerator() => _seats.GetEnumerator();
 
-        public CardModel Find(System.Predicate<CardModel> match) => _seats.Find(match);
+        public CardState Find(System.Predicate<CardState> match) => _seats.Find(match);
 
-        public int IndexOf(CardModel card) => _seats.IndexOf(card);
+        public int IndexOf(CardState card) => _seats.IndexOf(card);
 
-        public bool Contains(CardModel card) => _seats.Contains(card);
+        public bool Contains(CardState card) => _seats.Contains(card);
 
         public void Clear()
         {
@@ -60,7 +60,7 @@ namespace YARG.Menu.Overshell
 
         public bool IsSpareSeat(int seatIndex) => _seats.Count > MIN_SEATS && IsEmptySeat(seatIndex);
 
-        public IEnumerable<CardModel> OthersOnScreen(CardModel except, CardScreen screen)
+        public IEnumerable<CardState> OthersOnScreen(CardState except, Screen screen)
         {
             foreach (var seat in _seats)
             {
@@ -71,9 +71,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public IEnumerable<CardModel> Joining => OthersJoining(except: null);
+        public IEnumerable<CardState> Joining => OthersJoining(except: null);
 
-        public IEnumerable<CardModel> OthersJoining(CardModel except)
+        public IEnumerable<CardState> OthersJoining(CardState except)
         {
             foreach (var seat in _seats)
             {
@@ -84,9 +84,9 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public List<CardModel> CollapseExpanded()
+        public List<CardState> CollapseExpanded()
         {
-            var collapsed = new List<CardModel>();
+            var collapsed = new List<CardState>();
             foreach (var seat in _seats)
             {
                 if (seat != null && !seat.IsJoining && seat.IsExpanded)
@@ -99,7 +99,7 @@ namespace YARG.Menu.Overshell
             return collapsed;
         }
 
-        public CardModel NearestCard(int startIndex, int step)
+        public CardState NearestCard(int startIndex, int step)
         {
             for (int i = startIndex; i >= 0 && i < _seats.Count; i += step)
             {
@@ -113,7 +113,7 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>Seats the new cards, putting each player back in their saved seat when it is free.</summary>
-        public void SeatAll(List<CardModel> cards)
+        public void SeatAll(List<CardState> cards)
         {
             _seats.Clear();
             Resize(System.Math.Max(MIN_SEATS, cards.Count + 1));
@@ -123,7 +123,7 @@ namespace YARG.Menu.Overshell
             Focused = NearestCard(0, 1);
         }
 
-        private void TryRestoreSavedSeats(List<CardModel> cards)
+        private void TryRestoreSavedSeats(List<CardState> cards)
         {
             foreach (var card in cards)
             {
@@ -136,7 +136,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void PlaceRemainingCards(List<CardModel> cards)
+        private void PlaceRemainingCards(List<CardState> cards)
         {
             foreach (var card in cards)
             {
@@ -147,14 +147,14 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void Sit(int seatIndex, CardModel card)
+        public void Sit(int seatIndex, CardState card)
         {
             Focused ??= card;
             _seats[seatIndex] = card;
         }
 
         /// <summary>Seats a card in the first empty seat, adding a seat when none is empty.</summary>
-        public void Add(CardModel card)
+        public void Add(CardState card)
         {
             Focused ??= card;
             int empty = _seats.IndexOf(null);
@@ -169,7 +169,7 @@ namespace YARG.Menu.Overshell
         }
 
         /// <summary>Empties the card's seat, moving focus to the nearest seated card when it had focus.</summary>
-        public void Remove(CardModel card)
+        public void Remove(CardState card)
         {
             int index = _seats.IndexOf(card);
             if (index < 0)
@@ -184,7 +184,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool Focus(CardModel card)
+        public bool Focus(CardState card)
         {
             if (card == Focused || !_seats.Contains(card))
             {
@@ -209,7 +209,7 @@ namespace YARG.Menu.Overshell
 
         public static void Forget(YargPlayer player) => _savedSeats.Remove(player);
 
-        public bool CanMove(CardModel card, int direction)
+        public bool CanMove(CardState card, int direction)
         {
             int currentSeatIndex = _seats.IndexOf(card);
             if (currentSeatIndex < 0)
@@ -223,7 +223,7 @@ namespace YARG.Menu.Overshell
             return destinationIsInsideSeatRow && !IsSpareSeat(destinationSeatIndex);
         }
 
-        public bool TryMove(CardModel card, int direction)
+        public bool TryMove(CardState card, int direction)
         {
             if (!CanMove(card, direction))
             {
@@ -237,7 +237,7 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public void AddAll(List<CardModel> cards)
+        public void AddAll(List<CardState> cards)
         {
             foreach (var card in cards)
             {

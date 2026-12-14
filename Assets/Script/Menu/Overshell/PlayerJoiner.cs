@@ -19,13 +19,15 @@ namespace YARG.Menu.Overshell
     internal sealed class PlayerJoiner
     {
         private readonly List<InputDevice> _pendingJoins = new();
-        private readonly OvershellSeats _seats;
+        private readonly Seating _seats;
+        private readonly ProfileRules _profileRules;
 
         private int _ownPlayerChanges;
 
-        public PlayerJoiner(OvershellSeats seats)
+        public PlayerJoiner(Seating seats)
         {
             _seats = seats;
+            _profileRules = new ProfileRules(seats);
         }
 
         public bool IsSuppressingPlayerEvents => _ownPlayerChanges > 0;
@@ -46,12 +48,12 @@ namespace YARG.Menu.Overshell
         /// Joins every queued device that still has room and empties the queue. Returns the new cards in
         /// queue order, or null when none joined; the caller seats them.
         /// </summary>
-        public List<CardModel> JoinPendingDevices(bool canClickCards)
+        public List<CardState> JoinPendingDevices(bool canClickCards)
         {
-            List<CardModel> joined = null;
+            List<CardState> joined = null;
             foreach (var device in _pendingJoins)
             {
-                bool bandHasRoomForJoin = PlayerContainer.Players.Count < OvershellSession.MAX_PLAYERS;
+                bool bandHasRoomForJoin = PlayerContainer.Players.Count < StripSession.MAX_PLAYERS;
                 if (!canClickCards || !bandHasRoomForJoin)
                 {
                     break;
@@ -65,7 +67,7 @@ namespace YARG.Menu.Overshell
                 var card = JoinWithDevice(device);
                 if (card != null)
                 {
-                    (joined ??= new List<CardModel>()).Add(card);
+                    (joined ??= new List<CardState>()).Add(card);
                 }
             }
 
@@ -73,32 +75,24 @@ namespace YARG.Menu.Overshell
             return joined;
         }
 
-        public CardModel JoinWithDevice(InputDevice device)
+        public CardState JoinWithDevice(InputDevice device)
         {
-            var existingProfile = PlayerContainer.GetProfileForDevice(device) ?? PlayerContainer.Profiles
-                .Where(p => !p.IsBot && !PlayerContainer.IsProfileTaken(p))
-                .OrderByDescending(p => p.LastUsed)
-                .FirstOrDefault();
+            var existingProfile = _profileRules.DeviceJoinProfile(device);
             return existingProfile == null ? null : StartJoin(existingProfile, device);
         }
 
-        public CardModel JoinWithoutDevice(YargProfile profile)
+        public CardState JoinWithoutDevice(YargProfile profile)
         {
             return StartJoin(profile, device: null);
         }
 
-        public CardModel JoinWithFreeProfile()
+        public CardState JoinWithFreeProfile()
         {
-            var freeProfile = PlayerContainer.Profiles
-                .Where(p => !PlayerContainer.IsProfileTaken(p))
-                .OrderBy(p => p.IsBot)
-                .ThenByDescending(p => p.LastUsed)
-                .FirstOrDefault();
-
+            var freeProfile = _profileRules.SeatJoinProfile();
             return freeProfile == null ? null : JoinWithoutDevice(freeProfile);
         }
 
-        public InputDevice LiveDevice(CardModel card)
+        public InputDevice LiveDevice(CardState card)
         {
             var device = card.JoinDevice;
             if (device == null)
@@ -124,7 +118,7 @@ namespace YARG.Menu.Overshell
             return PlayerContainer.Profiles.Contains(profile) && isFree;
         }
 
-        public void SwapProfile(CardModel card, YargProfile profile)
+        public void SwapProfile(CardState card, YargProfile profile)
         {
             var live = LiveDevice(card);
             var joinDevice = EffectiveJoinDevice(card, live);
@@ -137,7 +131,7 @@ namespace YARG.Menu.Overshell
                 joinDevice: joinDevice);
         }
 
-        public bool TrySwapProfile(CardModel card, YargProfile profile, out CardModel displacedHolder)
+        public bool TrySwapProfile(CardState card, YargProfile profile, out CardState displacedHolder)
         {
             displacedHolder = null;
 
@@ -164,7 +158,7 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        private CardModel StealProfile(CardModel card, CardModel holder, YargProfile profile)
+        private CardState StealProfile(CardState card, CardState holder, YargProfile profile)
         {
             var cardPreviousProfile = card.Player.Profile;
             var cardLiveDevice = LiveDevice(card);
@@ -211,7 +205,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void AttachJoin(CardModel card, YargProfile profile, InputDevice live, InputDevice joinDevice)
+        public void AttachJoin(CardState card, YargProfile profile, InputDevice live, InputDevice joinDevice)
         {
             var player = AttachPlayer(profile, live);
             Debug.Assert(player != null, "A profile checked with CanTakeProfile must be free once its holder left.");
@@ -223,10 +217,10 @@ namespace YARG.Menu.Overshell
             card.BeginJoin(player, joinDevice);
         }
 
-        private CardModel StartJoin(YargProfile profile, InputDevice device)
+        private CardState StartJoin(YargProfile profile, InputDevice device)
         {
             var player = AttachPlayer(profile, device);
-            return player == null ? null : new CardModel(player, device);
+            return player == null ? null : new CardState(player, device);
         }
 
         private YargPlayer AttachPlayer(YargProfile profile, InputDevice joinDevice)
@@ -266,7 +260,7 @@ namespace YARG.Menu.Overshell
             return player;
         }
 
-        private static InputDevice EffectiveJoinDevice(CardModel card, InputDevice live) =>
+        private static InputDevice EffectiveJoinDevice(CardState card, InputDevice live) =>
             live ?? card.JoinDevice;
     }
 }

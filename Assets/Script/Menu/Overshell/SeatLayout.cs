@@ -14,7 +14,7 @@ namespace YARG.Menu.Overshell
         private const float CARD_SPACING = 8f;
 
         /// <summary>Measures one frame per seat, in seat order, for a strip of the given width.</summary>
-        public static List<SeatFrame> Measure(OvershellSession session, float stripWidth)
+        public static List<SeatFrame> Measure(StripSession session, float stripWidth)
         {
             var seats = session.Seats;
             var isSpare = new bool[seats.Count];

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -49,7 +49,7 @@ namespace YARG.Menu
         private static Menu _lastOpenMenu = Menu.None;
 
         [SerializeField]
-        private OvershellMenu _overshell;
+        private StripHost _overshell;
 
         private Dictionary<Menu, MenuObject> _menus;
         private bool _isSettingsOpen;
@@ -58,7 +58,7 @@ namespace YARG.Menu
         private readonly Stack<Menu> _openMenus = new();
         private Coroutine _reactivateCoroutine;
 
-        public OvershellMenu Overshell => _overshell;
+        public StripHost Overshell => _overshell;
 
         protected override void SingletonAwake()
         {
@@ -184,7 +184,14 @@ namespace YARG.Menu
         public void RefreshOvershell()
         {
             SetOvershellHost(FindOvershellHost());
-            _overshell.SetHidden(_isSettingsOpen || _isFiltersOpen);
+            if (_isSettingsOpen || _isFiltersOpen)
+            {
+                _overshell.Hide();
+            }
+            else
+            {
+                _overshell.Unhide();
+            }
         }
 
         private MenuObject FindOvershellHost()
@@ -213,7 +220,7 @@ namespace YARG.Menu
 
             if (showStrip)
             {
-                _overshell.OpenEverywhere();
+                _overshell.OpenMenuStrip();
             }
             else
             {

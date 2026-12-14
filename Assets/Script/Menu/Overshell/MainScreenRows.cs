@@ -21,16 +21,16 @@ namespace YARG.Menu.Overshell
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
 
-        private readonly OvershellSession _session;
-        private readonly CardModel _model;
-        private readonly CardView _view;
+        private readonly StripSession _session;
+        private readonly CardState _model;
+        private readonly CardPresenter _view;
         private readonly CardRowFactory _rowFactory;
         private readonly CardScreenRows _rows;
         private readonly PartPickerScreens _partPickers;
         private readonly DifficultyRing _ringTemplate;
         private readonly CardActions _actions;
 
-        public MainScreenRows(OvershellSession session, CardModel model, CardView view,
+        public MainScreenRows(StripSession session, CardState model, CardPresenter view,
             CardRowFactory rowFactory, CardScreenRows rows, PartPickerScreens partPickers,
             DifficultyRing ringTemplate, CardActions actions)
         {
@@ -54,7 +54,7 @@ namespace YARG.Menu.Overshell
             ReadyBlocker? blocker = null;
             if (!_session.IsEverywhere)
             {
-                blocker = _model.IsReady ? null : _session.Rules.GetReadyBlocker(_model);
+                blocker = _model.IsReady ? null : _session.ReadyRules.ReadyBlockerFor(_session.InfoFor(_model));
                 AddSongRows(blocker);
             }
 
@@ -67,7 +67,7 @@ namespace YARG.Menu.Overshell
                 key: RowId.SittingOut,
                 body: Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
                 picked: _actions.OpenInstrumentPicker,
-                enabled: !_session.Rules.IsLocked(_model));
+                enabled: !_session.InstrumentRules.IsLocked(_session.InfoFor(_model)));
         }
 
         public void BuildProfilePicker()
@@ -79,7 +79,7 @@ namespace YARG.Menu.Overshell
                 _rowFactory.AddLabel(device.displayName);
             }
 
-            var choosable = _session.Rules.ChoosableProfilesFor(_model);
+            var choosable = _session.ProfileRules.ChoosableProfiles(_session.InfoFor(_model));
             foreach (var profile in choosable
                 .Where(profile => !profile.IsBot)
                 .OrderByDescending(profile => profile.LastUsed)
@@ -108,7 +108,7 @@ namespace YARG.Menu.Overshell
             var botsRow = _rows.AddScreenRow(
                 header: Localize.Key("Menu.ProfileList.Bots"),
                 body: RowBody.Plain(available),
-                screen: CardScreen.BotPicker);
+                screen: Screen.BotPicker);
             if (_model.Player.Profile.IsBot)
             {
                 _view.MarkDefault(botsRow);
@@ -137,7 +137,7 @@ namespace YARG.Menu.Overshell
 
         public void BuildBotPicker()
         {
-            foreach (var profile in _session.Rules.ChoosableProfilesFor(_model)
+            foreach (var profile in _session.ProfileRules.ChoosableProfiles(_session.InfoFor(_model))
                 .Where(profile => profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
             {
@@ -166,7 +166,7 @@ namespace YARG.Menu.Overshell
                 blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel;
             if (blockerBelongsOnTopLabel)
             {
-                _rowFactory.AddLabel(blocker.Value.Text, textColor: CardController.WARNING_COLOR, wrapText: true);
+                _rowFactory.AddLabel(blocker.Value.Text, textColor: CardHandler.WARNING_COLOR, wrapText: true);
             }
             else if (!blocker.HasValue)
             {
@@ -178,15 +178,15 @@ namespace YARG.Menu.Overshell
                 _view.MarkDefault(readyRow);
             }
 
-            var instruments = _session.Rules.PickableInstruments(_model);
-            if (_session.Rules.HasPickableInstrument(_model))
+            var instruments = _session.InstrumentRules.PickerOptions(_session.InfoFor(_model));
+            if (_session.InstrumentRules.HasPickableInstrument(_session.InfoFor(_model)))
             {
                 AddInstrumentRow(profile, instruments, blocker);
 
                 _rows.AddScreenRow(
                     header: Localize.Key("Menu.DifficultySelect.Difficulty"),
                     body: RowBody.Plain(profile.CurrentDifficulty.ToLocalizedName()),
-                    screen: CardScreen.Difficulty,
+                    screen: Screen.Difficulty,
                     enabled: !_model.IsReady && _model.Difficulties.Count > 0);
             }
 
@@ -199,9 +199,9 @@ namespace YARG.Menu.Overshell
             _rows.AddScreenRow(
                 header: Localize.Key("Menu.DifficultySelect.Adjustments"),
                 body: RowBody.Plain(adjustments),
-                screen: CardScreen.Adjustments,
+                screen: Screen.Adjustments,
                 enabled: !_model.IsReady,
-                height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
+                height: CardPresenter.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
         }
 
         private void AddMissingMicrophonesWarning()
@@ -223,18 +223,18 @@ namespace YARG.Menu.Overshell
                 f3: missingList);
             _rowFactory.AddLabel(
                 text: warning,
-                textColor: CardController.WARNING_COLOR);
+                textColor: CardHandler.WARNING_COLOR);
         }
 
         private void AddBandRows(ReadyBlocker? blocker)
         {
             AddMicrophonesRow(blocker);
 
-            var settingsKey = RowKey.LinkTo(CardScreen.Settings);
+            var settingsKey = RowKey.LinkTo(Screen.Settings);
             _rowFactory.AddButton(
                 key: settingsKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Settings"),
-                picked: () => _actions.PushScreen(CardScreen.Settings, settingsKey),
+                picked: () => _actions.PushScreen(Screen.Settings, settingsKey),
                 enabled: !_model.IsReady);
 
             AddDropOutRow();
@@ -255,7 +255,7 @@ namespace YARG.Menu.Overshell
             {
                 return new RowBody(
                     text: blocker.Value.Text,
-                    color: CardController.WARNING_COLOR,
+                    color: CardHandler.WARNING_COLOR,
                     wrapIfLong: true);
             }
 
@@ -270,7 +270,7 @@ namespace YARG.Menu.Overshell
 
             if (currentInstrument == Instrument.PartyVocals)
             {
-                var vocalLeader = _session.Rules.VocalChartLeader(_model);
+                var vocalLeader = _session.InstrumentRules.VocalLeaderFor(_session.InfoFor(_model));
                 var requestedChart =
                     VocalChartSelector.ForPreference(vocalLeader.Player.Profile.PartyVocalsChartPreference);
                 bool chartWasResolved =
@@ -304,7 +304,7 @@ namespace YARG.Menu.Overshell
         private void AddInstrumentRow(YargProfile profile, List<Instrument> instruments, ReadyBlocker? blocker)
         {
             bool showRings = _ringTemplate != null;
-            float height = CardView.TWO_LINE_ROW_HEIGHT;
+            float height = CardPresenter.TWO_LINE_ROW_HEIGHT;
             if (showRings)
             {
                 height += DifficultyItemRings.RingRowHeight(DifficultyItemRings.INSTRUMENT_RING_SIZE, instruments.Count);
@@ -327,7 +327,7 @@ namespace YARG.Menu.Overshell
             }
 
             var row = _rowFactory.AddInstrumentButton(
-                key: RowKey.LinkTo(CardScreen.Instrument),
+                key: RowKey.LinkTo(Screen.Instrument),
                 body: rowBody.Text,
                 picked: _actions.OpenInstrumentPicker,
                 enabled: !_model.IsReady,
@@ -402,7 +402,7 @@ namespace YARG.Menu.Overshell
             var row = _rows.AddScreenRow(
                 header: Localize.Key("Menu.DifficultySelect.Band.Microphones"),
                 body: rowBody,
-                screen: CardScreen.Microphones,
+                screen: Screen.Microphones,
                 enabled: !_model.IsReady);
             if (player.IsMissingMicrophone)
             {

@@ -42,7 +42,7 @@ namespace YARG.Menu.Overshell
             Item = item;
         }
 
-        public static RowKey LinkTo(CardScreen screen) => new(RowId.Link, screen);
+        public static RowKey LinkTo(Screen screen) => new(RowId.Link, screen);
 
         public static implicit operator RowKey(RowId id) => new(id);
 
@@ -79,19 +79,19 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class CardScreenRows
     {
-        private readonly CardView _view;
+        private readonly CardPresenter _view;
         private readonly CardRowFactory _rowFactory;
         private readonly CardActions _actions;
 
-        public CardScreenRows(CardView view, CardRowFactory rowFactory, CardActions actions)
+        public CardScreenRows(CardPresenter view, CardRowFactory rowFactory, CardActions actions)
         {
             _view = view;
             _rowFactory = rowFactory;
             _actions = actions;
         }
 
-        public ItemCardRow AddScreenRow(string header, RowBody body, CardScreen screen, bool enabled = true,
-            float height = CardView.TWO_LINE_ROW_HEIGHT)
+        public ItemCardRow AddScreenRow(string header, RowBody body, Screen screen, bool enabled = true,
+            float height = CardPresenter.TWO_LINE_ROW_HEIGHT)
         {
             var key = RowKey.LinkTo(screen);
             return _rowFactory.AddScreenLinkButton(

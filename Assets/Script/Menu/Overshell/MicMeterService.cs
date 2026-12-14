@@ -18,23 +18,23 @@ namespace YARG.Menu.Overshell
     /// silent count as the same mic; double-tap to take a held mic unless its owner is ready) is decided by
     /// <see cref="MicClaimRules"/>.
     /// </summary>
-    internal sealed class OvershellMicrophones
+    internal sealed class MicMeterService
     {
         private const float SIBLING_CONFIRM_SECONDS = 0.05f;
 
-        private readonly OvershellSeats _seats;
-        private readonly List<CardModel> _syncedListening = new();
+        private readonly Seating _seats;
+        private readonly List<CardState> _syncedListening = new();
         private readonly List<MicLevel> _levels = new();
         private bool _ambientMetering;
 
-        public OvershellMicrophones(OvershellSeats seats)
+        public MicMeterService(Seating seats)
         {
             _seats = seats;
         }
 
         public bool HasFreeMicrophones => _levels.Any(level => level.IsFree);
 
-        private CardModel FirstListeningCard
+        private CardState FirstListeningCard
         {
             get
             {
@@ -50,7 +50,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool IsTapOwner(CardModel card) => FirstListeningCard == card;
+        public bool IsTapOwner(CardState card) => FirstListeningCard == card;
 
         private bool AnyListening() => FirstListeningCard != null;
 
@@ -110,9 +110,9 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        private List<CardModel> ListeningCards()
+        private List<CardState> ListeningCards()
         {
-            var listeningCards = new List<CardModel>();
+            var listeningCards = new List<CardState>();
             foreach (var seat in _seats)
             {
                 if (seat != null && seat.IsOnMicrophonesScreen)
@@ -269,7 +269,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool Tick()
+        public bool Tick(float deltaSeconds)
         {
             bool isListening = AnyListening();
             if (!isListening && !_ambientMetering)
@@ -282,7 +282,7 @@ namespace YARG.Menu.Overshell
                 Sync();
             }
 
-            float deltaTime = Time.unscaledDeltaTime;
+            float deltaTime = deltaSeconds;
             float loudest = MicLevel.SILENT_DB;
             foreach (var level in _levels)
             {

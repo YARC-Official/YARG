@@ -22,13 +22,13 @@ namespace YARG.Menu.Overshell
     /// entry points stay separate because the Navigator contracts differ (void scheme handler vs bool
     /// interceptor); their shared steps are extracted into the helpers below them.
     /// </summary>
-    public sealed class OvershellMenu : MonoBehaviour
+    public sealed class StripHost : MonoBehaviour
     {
         internal const float JOIN_STRIP_HEIGHT = 54f;
 
         [Header("Band Strip")]
         [SerializeField]
-        private OvershellStrip _strip;
+        private StripPresenter _strip;
 
         [Header("Footer")]
         [SerializeField]
@@ -36,7 +36,9 @@ namespace YARG.Menu.Overshell
 
         private Canvas _canvas;
 
-        private readonly OvershellSession _session = new();
+        private readonly StripSession _session = new();
+
+        private InputRouter _inputRouter;
 
         private readonly struct OpenMenu
         {
@@ -68,15 +70,21 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
+            _inputRouter = new InputRouter(_session);
             _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
             _canvas = _footerBackground.GetComponentInParent<Canvas>();
-            _strip.Initialize(_session);
+            _strip.Initialize(_session, _inputRouter);
             _session.BandStatusChanged += OnBandStatusChanged;
+            _inputRouter.DeviceJoinPressed += _session.EnqueueDeviceJoin;
         }
 
         private void OnDestroy()
         {
             SetHelpBarOffset(false);
+            if (_inputRouter != null)
+            {
+                _inputRouter.DeviceJoinPressed -= _session.EnqueueDeviceJoin;
+            }
             _session.BandStatusChanged -= OnBandStatusChanged;
             ClearSongStart();
             Unsubscribe();
@@ -90,12 +98,11 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _session.StartPendingJoins();
-            _session.TickMicrophones();
+            _session.Tick(Time.unscaledDeltaTime);
             _strip.TickMicrophones();
         }
 
-        public void Open(SongContext song, DifficultyRing ringTemplate, Action startSong, Action exitMenu)
+        public void OpenSong(SongChoice song, DifficultyRing ringTemplate, Action startSong, Action exitMenu)
         {
             Close();
             var scheme = CreateBandScheme();
@@ -104,25 +111,34 @@ namespace YARG.Menu.Overshell
 
             _strip.Show(ringTemplate);
             SetHelpBarOffset(true);
-            _session.OpenForSong(song);
+            _session.OpenSong(song);
             Subscribe();
         }
 
-        public void OpenEverywhere()
+        public void OpenMenuStrip()
         {
             Close();
             _strip.Show(ringTemplate: null);
             SetHelpBarOffset(true);
-            _session.OpenEverywhere();
+            _session.OpenMenuStrip();
             Subscribe();
         }
 
-        public void SetHidden(bool hidden)
+        public void Hide()
         {
-            if (_session.SetHidden(hidden))
+            if (_session.Hide())
             {
-                _strip.SetVisible(!hidden);
-                SetHelpBarOffset(!hidden);
+                _strip.SetVisible(false);
+                SetHelpBarOffset(stripVisible: false);
+            }
+        }
+
+        public void Unhide()
+        {
+            if (_session.Unhide())
+            {
+                _strip.SetVisible(true);
+                SetHelpBarOffset(stripVisible: true);
             }
         }
 
@@ -164,7 +180,7 @@ namespace YARG.Menu.Overshell
 
         private void Subscribe()
         {
-            InputManager.AddUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
+            InputManager.AddUnclaimedDeviceHandler(_inputRouter.HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded += _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _session.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged += _session.OnConnectedMicrophonesChanged;
@@ -177,7 +193,7 @@ namespace YARG.Menu.Overshell
 
         private void Unsubscribe()
         {
-            InputManager.RemoveUnclaimedDeviceHandler(OnUnclaimedDevicePressed);
+            InputManager.RemoveUnclaimedDeviceHandler(_inputRouter.HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged -= _session.OnConnectedMicrophonesChanged;
@@ -196,16 +212,16 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var status = _session.Rules.GetStatus();
+            var ready = _session.ReadyRules;
 
             var scheme = _open.Value.Scheme;
-            bool greenChanged = scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
+            bool greenChanged = scheme.SetActionDisabled(MenuAction.Green, !ready.ConfirmEnabled());
             if (greenChanged && HelpBar.Instance != null)
             {
                 HelpBar.Instance.RefreshDisabledActions(scheme);
             }
 
-            if (status.IsEveryoneReady)
+            if (ready.CanStart())
             {
                 StartSong();
             }
@@ -283,7 +299,7 @@ namespace YARG.Menu.Overshell
             return BlocksMenuExit(context.Action);
         }
 
-        private bool IsMenuExitInput(NavigationContext context, CardController card)
+        private bool IsMenuExitInput(NavigationContext context, CardHandler card)
         {
             return context.Action == MenuAction.Red && (card == null || card.Model.IsAtTopLevel);
         }
@@ -313,7 +329,7 @@ namespace YARG.Menu.Overshell
             return playerCannotControlMenus && context.Action == MenuAction.Green;
         }
 
-        private CardController ResolveCard(YargPlayer player)
+        private CardHandler ResolveCard(YargPlayer player)
         {
             bool canControl = player == null || player.Profile.CanControlOvershell;
             return canControl ? _strip.CardOf(_session.CardFor(player)) : null;
@@ -322,10 +338,10 @@ namespace YARG.Menu.Overshell
         private bool BlocksMenuExit(MenuAction action)
         {
             bool actionCanExitMenu = action is MenuAction.Green or MenuAction.Red;
-            return actionCanExitMenu && _session.Rules.AnyControllerCardOpen();
+            return actionCanExitMenu && _session.InstrumentRules.AnyControllerCardOpen();
         }
 
-        private static bool DispatchCardAction(CardController card, NavigationContext context)
+        private static bool DispatchCardAction(CardHandler card, NavigationContext context)
         {
             switch (context.Action)
             {
@@ -350,17 +366,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool OnUnclaimedDevicePressed(InputDevice device)
-        {
-            var joinableDevice = MidiPortHelper.GetJoinableDevice(device);
-            if (joinableDevice != null)
-            {
-                _session.QueuePendingJoin(joinableDevice);
-            }
-
-            return false;
-        }
-
         private void StartSong()
         {
             if (_session.IsStartingSong)
@@ -368,7 +373,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _session.MarkStartingSong();
+            _session.BeginSongStart();
             var inputBlocker = Navigator.Instance.PushInputBlocker();
             var slide = _strip.SlideOut().OnComplete(OnStripSlidOut);
             _songStart = new SongStart(inputBlocker, slide);
@@ -378,6 +383,7 @@ namespace YARG.Menu.Overshell
         {
             _songStart.InputBlocker.Dispose();
             _songStart = null;
+            _session.CompleteSongStart();
             _open?.StartSong();
         }
 
@@ -388,6 +394,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            _session.CancelSongStart();
             _songStart.Slide.Kill();
             _songStart.InputBlocker.Dispose();
             _songStart = null;

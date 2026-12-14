@@ -11,12 +11,12 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class AdjustmentScreens
     {
-        private readonly OvershellSession _session;
-        private readonly CardModel _model;
+        private readonly StripSession _session;
+        private readonly CardState _model;
         private readonly CardRowFactory _rowFactory;
         private readonly CardScreenRows _rows;
 
-        public AdjustmentScreens(OvershellSession session, CardModel model, CardRowFactory rowFactory,
+        public AdjustmentScreens(StripSession session, CardState model, CardRowFactory rowFactory,
             CardScreenRows rows)
         {
             _session = session;
@@ -33,14 +33,14 @@ namespace YARG.Menu.Overshell
             _rows.AddScreenRow(
                 header: Localize.Key("Menu.DifficultySelect.Modifiers"),
                 body: RowBody.Plain(modifierSummary),
-                screen: CardScreen.Modifiers);
+                screen: Screen.Modifiers);
 
             if (PlayerSelectionRules.HasCardAccessibilityOptions(profile, _model.Modifiers))
             {
                 _rows.AddScreenRow(
                     header: Localize.Key("Menu.DifficultySelect.Accessibility"),
                     body: RowBody.Plain(PlayerSelectionRules.BuildCardAccessibilitySummary(profile, _model.Modifiers)),
-                    screen: CardScreen.Accessibility);
+                    screen: Screen.Accessibility);
             }
 
             _rows.AddDoneRow();
@@ -62,7 +62,7 @@ namespace YARG.Menu.Overshell
                 _rows.AddScreenRow(
                     header: Localize.Key("Menu.DifficultySelect.DedicatedOpenLane"),
                     body: RowBody.Plain(profile.OpenLaneDisplayType.ToLocalizedName()),
-                    screen: CardScreen.OpenLane);
+                    screen: Screen.OpenLane);
             }
 
             _rows.AddDoneRow();

@@ -11,7 +11,7 @@ namespace YARG.Menu.Overshell
     /// Owns the band strip's card views, empty join slots, and seat-shift animations, and refits them when the
     /// strip is resized.
     /// </summary>
-    internal sealed class OvershellStrip : MonoBehaviour
+    internal sealed class StripPresenter : MonoBehaviour
     {
         internal const float SLIDE_DISTANCE = 900f;
         internal const float SLIDE_SECONDS = 0.3f;
@@ -20,17 +20,17 @@ namespace YARG.Menu.Overshell
         private const float SETTLE_TOLERANCE = 0.5f;
 
         [SerializeField]
-        private CardView _cardPrefab;
+        private CardPresenter _cardPrefab;
         [SerializeField]
         private JoinSlot _joinSlotTemplate;
 
-        private readonly Dictionary<CardModel, CardController> _cardsByModel = new();
-        private readonly List<CardView> _dismissingViews = new();
+        private readonly Dictionary<CardState, CardHandler> _cardsByModel = new();
+        private readonly List<CardPresenter> _dismissingViews = new();
 
         private JoinSlots _joinSlots;
 
-        private OvershellSession _session;
-        private CardActivityInput _activityInput;
+        private StripSession _session;
+        private InputRouter _inputRouter;
         private Canvas _canvas;
         private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
@@ -41,7 +41,7 @@ namespace YARG.Menu.Overshell
         private void Awake()
         {
             _canvas = GetComponent<Canvas>();
-            Debug.Assert(_canvas != null, "OvershellStrip needs a Canvas on its prefab.");
+            Debug.Assert(_canvas != null, "StripPresenter needs a Canvas on its prefab.");
             _baseSortingOrder = _canvas.sortingOrder;
         }
 
@@ -51,14 +51,14 @@ namespace YARG.Menu.Overshell
             _session.FocusChanged -= UpdateCardFocus;
             _session.BandChanged -= OnBandChanged;
             _session.CardReset -= OnCardReset;
-            if (_activityInput != null)
+            if (_inputRouter != null)
             {
-                _activityInput.ControlActivity -= OnControlActivity;
-                _activityInput.HoldChanged -= OnControlHoldChanged;
+                _inputRouter.ControlActivity -= OnControlActivity;
+                _inputRouter.HoldChanged -= OnControlHoldChanged;
             }
 
             SetActivityFeedback(active: false);
-            _activityInput = null;
+            _inputRouter = null;
         }
 
         private void OnEnable()
@@ -87,7 +87,7 @@ namespace YARG.Menu.Overshell
             Refit();
         }
 
-        public void Initialize(OvershellSession session)
+        public void Initialize(StripSession session, InputRouter inputRouter)
         {
             _session = session;
             _joinSlots = new JoinSlots(
@@ -99,9 +99,9 @@ namespace YARG.Menu.Overshell
             _session.FocusChanged += UpdateCardFocus;
             _session.BandChanged += OnBandChanged;
             _session.CardReset += OnCardReset;
-            _activityInput = new CardActivityInput(session);
-            _activityInput.ControlActivity += OnControlActivity;
-            _activityInput.HoldChanged += OnControlHoldChanged;
+            _inputRouter = inputRouter;
+            _inputRouter.ControlActivity += OnControlActivity;
+            _inputRouter.HoldChanged += OnControlHoldChanged;
         }
 
         public void Show(DifficultyRing ringTemplate)
@@ -141,12 +141,12 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void OnControlActivity(CardModel model)
+        private void OnControlActivity(CardState model)
         {
             CardOf(model)?.View.Pulse();
         }
 
-        private void OnControlHoldChanged(CardModel model, bool isHeld) =>
+        private void OnControlHoldChanged(CardState model, bool isHeld) =>
             CardOf(model)?.View.SetControlHeld(isHeld: isHeld);
 
         private void UpdateActivityFeedback()
@@ -164,10 +164,10 @@ namespace YARG.Menu.Overshell
             }
 
             _session.Microphones.SetAmbientMetering(active);
-            _activityInput?.SetListening(active);
+            _inputRouter?.SetListening(active);
         }
 
-        public CardController CardOf(CardModel model)
+        public CardHandler CardOf(CardState model)
         {
             if (model != null && _cardsByModel.TryGetValue(model, out var card))
             {
@@ -177,10 +177,10 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        private void Sync(SeatingChange change)
+        private void Sync(SeatChange change)
         {
             UpdateActivityFeedback();
-            if (change != SeatingChange.Opened)
+            if (change != SeatChange.Opened)
             {
                 _session.Microphones.Sync();
             }
@@ -194,7 +194,7 @@ namespace YARG.Menu.Overshell
             _joinSlots.UpdatePrompts();
             UpdateCardFocus();
 
-            if (change != SeatingChange.Opened || removedAnyCard)
+            if (change != SeatChange.Opened || removedAnyCard)
             {
                 ShiftToSeats(
                     change: change,
@@ -229,9 +229,9 @@ namespace YARG.Menu.Overshell
             return slide;
         }
 
-        private List<CardController> CreateMissingCards(List<SeatFrame> frames)
+        private List<CardHandler> CreateMissingCards(List<SeatFrame> frames)
         {
-            var arrived = new List<CardController>();
+            var arrived = new List<CardHandler>();
             var seats = _session.Seats;
             for (int i = 0; i < seats.Count; i++)
             {
@@ -256,7 +256,7 @@ namespace YARG.Menu.Overshell
             return arrived;
         }
 
-        private CardController CreateCard(int seatIndex, CardModel model, SeatFrame frame)
+        private CardHandler CreateCard(int seatIndex, CardState model, SeatFrame frame)
         {
             var view = Instantiate(_cardPrefab, transform);
             var root = (RectTransform) view.transform;
@@ -272,7 +272,7 @@ namespace YARG.Menu.Overshell
                 frame.PlaceOn(root);
             }
 
-            var card = new CardController(
+            var card = new CardHandler(
                 session: _session,
                 model: model,
                 view: view,
@@ -311,8 +311,8 @@ namespace YARG.Menu.Overshell
 
         private bool RemoveUnseatedCards()
         {
-            var seated = new HashSet<CardModel>(_session.Seats);
-            var unseated = new List<CardController>();
+            var seated = new HashSet<CardState>(_session.Seats);
+            var unseated = new List<CardHandler>();
             foreach (var card in _cardsByModel.Values)
             {
                 if (!seated.Contains(card.Model))
@@ -334,14 +334,14 @@ namespace YARG.Menu.Overshell
             return unseated.Count > 0;
         }
 
-        private void OnViewDismissed(CardView view)
+        private void OnViewDismissed(CardPresenter view)
         {
             _dismissingViews.Remove(view);
             UpdateSortingOrder();
         }
 
         private void ShiftToSeats(
-            SeatingChange change,
+            SeatChange change,
             bool removedAnyCard,
             List<JoinSlot> newSlots,
             List<SeatFrame> frames)
@@ -421,7 +421,7 @@ namespace YARG.Menu.Overshell
                 .SetLink(root.gameObject);
         }
 
-        private void OnBandChanged(BandChange change, CardModel source)
+        private void OnBandChanged(BandChange change, CardState source)
         {
             foreach (var card in _cardsByModel.Values)
             {
@@ -432,22 +432,22 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void OnCardReset(CardModel model) => CardOf(model)?.ShowNewScreen();
+        private void OnCardReset(CardState model) => CardOf(model)?.ShowNewScreen();
 
         private void OnCardRebuilt() => UpdateSortingOrder();
 
-        private void RaiseArrivedCards(List<CardController> arrivedCards, SeatingChange change)
+        private void RaiseArrivedCards(List<CardHandler> arrivedCards, SeatChange change)
         {
             foreach (var card in arrivedCards)
             {
-                if (change == SeatingChange.Joined)
+                if (change == SeatChange.Joined)
                 {
                     float cardHeight = _joinSlotTemplate.Card.rect.height;
                     card.View.AnimateFromTopEdge(cardHeight);
                 }
                 else
                 {
-                    bool arrivesFromBelowScreen = !_session.IsEverywhere || change == SeatingChange.Added;
+                    bool arrivesFromBelowScreen = !_session.IsEverywhere || change == SeatChange.Added;
                     if (arrivesFromBelowScreen)
                     {
                         card.View.RiseFromBelowScreen();

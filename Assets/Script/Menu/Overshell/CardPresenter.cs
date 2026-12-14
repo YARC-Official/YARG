@@ -19,7 +19,7 @@ namespace YARG.Menu.Overshell
     /// belongs to <see cref="CardRowFactory"/> (exposed as <see cref="RowFactory"/> for the screen builders);
     /// selection, layout fitting, and animation stay here.
     /// </summary>
-    internal sealed class CardView : MonoBehaviour, IPointerClickHandler, IScrollHandler
+    internal sealed class CardPresenter : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
         public const float TWO_LINE_ROW_HEIGHT = 72f;
         internal static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
@@ -97,7 +97,7 @@ namespace YARG.Menu.Overshell
         private readonly List<CardRow> _rows = new();
 
         private CardHeaderView _header;
-        private CardActivity _activity;
+        private CardActivityView _activity;
         private CardRowFactory _rowFactory;
         private int _expandedBottomPadding;
 
@@ -126,11 +126,11 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _activity = GetComponent<CardActivity>();
-            Debug.Assert(_activity != null, "CardView needs a sibling CardActivity on the card prefab.");
+            _activity = GetComponent<CardActivityView>();
+            Debug.Assert(_activity != null, "CardPresenter needs a sibling CardActivityView on the card prefab.");
             Debug.Assert(
                 _scroll.verticalScrollbar != null,
-                "CardView needs a vertical scrollbar on its scroll rect prefab.");
+                "CardPresenter needs a vertical scrollbar on its scroll rect prefab.");
             _header = new CardHeaderView(_headerLayout, _heading, _icon, _iconLayout, _avatarMask, _avatar, _activity);
             _rowFactory = new CardRowFactory(
                 rowsParent: _scroll.content,
@@ -219,7 +219,7 @@ namespace YARG.Menu.Overshell
         public void EndContent(RowRestore restore)
         {
             var rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
-            Debug.Assert(rootCanvas != null, "CardView needs an ancestor Canvas on the card prefab.");
+            Debug.Assert(rootCanvas != null, "CardPresenter needs an ancestor Canvas on the card prefab.");
             CardLayout.SizeDividers(_rows, rootCanvas.scaleFactor);
             if (_nav.Count > 0)
             {
@@ -332,7 +332,7 @@ namespace YARG.Menu.Overshell
         {
             if (!_isLeaving)
             {
-                CardMotion.Rise(_card, -OvershellStrip.SLIDE_DISTANCE);
+                CardMotion.Rise(_card, -StripPresenter.SLIDE_DISTANCE);
             }
         }
 

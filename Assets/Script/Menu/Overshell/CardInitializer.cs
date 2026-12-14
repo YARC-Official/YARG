@@ -12,19 +12,19 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal static class CardInitializer
     {
-        public static void Initialize(CardModel card, OvershellRules rules)
+        public static void Initialize(CardState card, InstrumentRules rules)
         {
             if (rules.IsEverywhere)
             {
-                card.Reset(CardReadiness.Collapsed, CardPhase.Playing);
+                card.Reset(Readiness.Collapsed, Phase.Playing);
                 return;
             }
 
             card.Player.Profile.RestoreSavedModifiers();
 
-            if (rules.IsLocked(card))
+            if (rules.IsLocked(CardInfo.For(card)))
             {
-                card.Reset(CardReadiness.Open, CardPhase.SittingOut);
+                card.Reset(Readiness.Open, Phase.SittingOut);
                 return;
             }
 
@@ -37,7 +37,7 @@ namespace YARG.Menu.Overshell
             OpenInstrumentChoice(card, rules);
         }
 
-        public static bool StartWithChosenProfile(CardModel card, OvershellRules rules)
+        public static bool StartWithChosenProfile(CardState card, InstrumentRules rules)
         {
             GameModeSwitch.SyncToController(card.Player);
 
@@ -62,43 +62,46 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public static void CollectOptionsAndPlay(CardModel card, OvershellRules rules)
+        public static void CollectOptionsAndPlay(CardState card, InstrumentRules rules)
         {
             CollectOptions(card, rules);
-            card.Reset(CardReadiness.Open, CardPhase.Playing);
+            card.Reset(Readiness.Open, Phase.Playing);
         }
 
-        public static void OpenInstrumentChoice(CardModel card, OvershellRules rules)
+        public static void OpenInstrumentChoice(CardState card, InstrumentRules rules)
         {
-            if (rules.HasPickableInstrument(card))
+            if (rules.HasPickableInstrument(CardInfo.For(card)))
             {
-                card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
+                card.Reset(Readiness.Open, Phase.PickingInstrument);
                 return;
             }
 
             CollectOptionsAndPlay(card, rules);
         }
 
-        public static void CollectOptions(CardModel card, OvershellRules rules)
+        public static void CollectOptions(CardState card, InstrumentRules rules)
         {
             var profile = card.Player.Profile;
-            card.ExcusableModifiers = PlayerSelectionRules.CollectPossibleModifiers(profile, card.Modifiers);
-            PlayerSelectionRules.CollectPossibleDifficulties(profile, rules.Song.Songs, card.Difficulties);
+            var options = new CollectedOptions();
+            options.ExcusableModifiers =
+                PlayerSelectionRules.CollectPossibleModifiers(profile, options.Modifiers);
+            PlayerSelectionRules.CollectPossibleDifficulties(profile, rules.Song.Songs, options.Difficulties);
+            card.ReplaceOptions(options);
         }
 
-        public static bool TryAutoSelectInstrument(CardModel card, OvershellRules rules)
+        public static bool TryAutoSelectInstrument(CardState card, InstrumentRules rules)
         {
             var profile = card.Player.Profile;
             var candidates = new[] { profile.PreferredInstrument, profile.CurrentInstrument };
 
             foreach (var candidate in candidates)
             {
-                if (!rules.Instruments.Contains(candidate))
+                if (!rules.SongInstruments.Contains(candidate))
                 {
                     continue;
                 }
 
-                if (!rules.CanPickInstrument(card, candidate))
+                if (!rules.IsPickable(CardInfo.For(card), candidate))
                 {
                     continue;
                 }

@@ -8,10 +8,10 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// Reflects a card's own control and microphone activity on its header, player name, and border without changing
-    /// the focus and ready states owned by <see cref="CardView"/>. A button press punches the header, a microphone
+    /// the focus and ready states owned by <see cref="CardPresenter"/>. A button press punches the header, a microphone
     /// scales it with its level, and both light the border to its full player color and tint the name toward it.
     /// </summary>
-    internal sealed class CardActivity : MonoBehaviour
+    internal sealed class CardActivityView : MonoBehaviour
     {
         private const float PUNCH_SCALE = 1.05f;
         private const float PUNCH_OUT_SECONDS = 0.08f;

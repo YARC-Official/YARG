@@ -32,14 +32,14 @@ namespace YARG.Menu.Overshell
         private const string HIGHWAY_PRESET_LABEL = "HighwayPreset";
         private const int STEP_PRECISION_DIGITS = 3;
 
-        private readonly OvershellSession _session;
-        private readonly CardModel _model;
-        private readonly CardView _view;
+        private readonly StripSession _session;
+        private readonly CardState _model;
+        private readonly CardPresenter _view;
         private readonly CardRowFactory _rowFactory;
         private readonly CardScreenRows _rows;
         private readonly CardActions _actions;
 
-        public SettingsScreens(OvershellSession session, CardModel model, CardView view,
+        public SettingsScreens(StripSession session, CardState model, CardPresenter view,
             CardRowFactory rowFactory, CardScreenRows rows, CardActions actions)
         {
             _session = session;
@@ -55,7 +55,7 @@ namespace YARG.Menu.Overshell
             var profile = _model.Player.Profile;
             var available = CollectAvailableSettings(profile);
 
-            AddSettingRow(CardScreen.InputMode);
+            AddSettingRow(Screen.InputMode);
             bool hasHighway = profile.GameMode != GameMode.Vocals;
             if (hasHighway)
             {
@@ -63,12 +63,12 @@ namespace YARG.Menu.Overshell
                 _rows.AddScreenRow(
                     header: Localize.Key("Menu.DifficultySelect.Band.Highway"),
                     body: RowBody.Wrapped(summary),
-                    screen: CardScreen.Highway);
+                    screen: Screen.Highway);
             }
 
             if (available.Contains(ProfileSettingStrings.ENGINE_PRESET))
             {
-                AddSettingRow(CardScreen.EnginePreset);
+                AddSettingRow(Screen.EnginePreset);
             }
 
             AddBorderColorStepper(profile);
@@ -81,11 +81,11 @@ namespace YARG.Menu.Overshell
                     set: (target, on) => target.CanControlMenus = on);
             }
 
-            var positionKey = RowKey.LinkTo(CardScreen.Position);
+            var positionKey = RowKey.LinkTo(Screen.Position);
             _rowFactory.AddButton(
                 key: positionKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Position"),
-                picked: () => _actions.PushScreen(CardScreen.Position, positionKey));
+                picked: () => _actions.PushScreen(Screen.Position, positionKey));
 
             _rows.AddDoneRow();
         }
@@ -114,12 +114,12 @@ namespace YARG.Menu.Overshell
 
             if (available.Contains(ProfileSettingStrings.HIGHWAY_PRESET))
             {
-                AddSettingRow(CardScreen.HighwayPreset);
+                AddSettingRow(Screen.HighwayPreset);
             }
 
             if (available.Contains(ProfileSettingStrings.THEME_SELECT))
             {
-                AddSettingRow(CardScreen.NoteTheme);
+                AddSettingRow(Screen.NoteTheme);
             }
 
             if (PlayerSelectionRules.SupportsLeftyFlip(profile.GameMode))
@@ -164,7 +164,7 @@ namespace YARG.Menu.Overshell
                 return speedSummary;
             }
 
-            string theme = GetCurrentSettingLabel(CardScreen.NoteTheme);
+            string theme = GetCurrentSettingLabel(Screen.NoteTheme);
             return Localize.KeyFormat("Menu.DifficultySelect.Band.HighwaySummary", speedSummary, theme);
         }
 
@@ -206,23 +206,23 @@ namespace YARG.Menu.Overshell
                 toggled: on => _session.EditProfile(_model, profile => set(profile, on)));
         }
 
-        private void AddSettingRow(CardScreen setting)
+        private void AddSettingRow(Screen setting)
         {
             var key = RowKey.LinkTo(setting);
             var row = _rowFactory.AddScreenLinkButton(
                 key: key,
                 body: GetCurrentSettingLabel(setting),
                 picked: () => _actions.PushScreen(setting, key),
-                height: CardView.TWO_LINE_ROW_HEIGHT,
+                height: CardPresenter.TWO_LINE_ROW_HEIGHT,
                 wrapIfLong: true,
                 header: GetSettingLabel(LabelKeyOf(setting)));
             row.Item.AllowTinyText();
         }
 
-        private string GetCurrentSettingLabel(CardScreen setting)
+        private string GetCurrentSettingLabel(Screen setting)
         {
             var profile = _model.Player.Profile;
-            if (setting == CardScreen.InputMode)
+            if (setting == Screen.InputMode)
             {
                 return profile.GameMode.ToLocalizedName();
             }
@@ -231,12 +231,12 @@ namespace YARG.Menu.Overshell
             return binding.Container.GetBasePresetById(binding.Current)?.Name ?? string.Empty;
         }
 
-        private static string LabelKeyOf(CardScreen setting) => setting switch
+        private static string LabelKeyOf(Screen setting) => setting switch
         {
-            CardScreen.InputMode     => INPUT_MODE_LABEL,
-            CardScreen.EnginePreset  => ENGINE_PRESET_LABEL,
-            CardScreen.NoteTheme     => NOTE_THEME_LABEL,
-            CardScreen.HighwayPreset => HIGHWAY_PRESET_LABEL,
+            Screen.InputMode     => INPUT_MODE_LABEL,
+            Screen.EnginePreset  => ENGINE_PRESET_LABEL,
+            Screen.NoteTheme     => NOTE_THEME_LABEL,
+            Screen.HighwayPreset => HIGHWAY_PRESET_LABEL,
             _                        => throw new ArgumentOutOfRangeException(nameof(setting), setting, null),
         };
 
@@ -257,21 +257,21 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static PresetBinding GetPresetBinding(CardScreen setting, YargProfile profile)
+        private static PresetBinding GetPresetBinding(Screen setting, YargProfile profile)
         {
             return setting switch
             {
-                CardScreen.EnginePreset => new PresetBinding(
+                Screen.EnginePreset => new PresetBinding(
                     container: CustomContentManager.EnginePresets,
                     current: profile.EnginePreset,
                     pick: (target, id) => target.EnginePreset = id,
                     isAllowed: id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id)),
-                CardScreen.NoteTheme => new PresetBinding(
+                Screen.NoteTheme => new PresetBinding(
                     container: CustomContentManager.ThemePresets,
                     current: profile.ThemePreset,
                     pick: (target, id) => target.ThemePreset = id,
                     isAllowed: id => true),
-                CardScreen.HighwayPreset => new PresetBinding(
+                Screen.HighwayPreset => new PresetBinding(
                     container: CustomContentManager.HighwayPresets,
                     current: profile.HighwayPreset,
                     pick: (target, id) => target.HighwayPreset = id,
@@ -284,7 +284,7 @@ namespace YARG.Menu.Overshell
         {
             AddOptionsTitle(INPUT_MODE_LABEL);
             var player = _model.Player;
-            bool canGetMicrophone = OvershellRules.CanGetMicrophone(_model);
+            bool canGetMicrophone = InstrumentRules.CanGetMicrophone(_session.InfoFor(_model));
             foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
             {
                 bool isCurrent = mode == player.Profile.GameMode;
@@ -310,7 +310,7 @@ namespace YARG.Menu.Overshell
             _actions.CloseScreen();
         }
 
-        public void BuildPresetOptions(CardScreen setting)
+        public void BuildPresetOptions(Screen setting)
         {
             var binding = GetPresetBinding(setting, _model.Player.Profile);
             AddOptionsTitle(LabelKeyOf(setting));

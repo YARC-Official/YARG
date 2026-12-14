@@ -34,7 +34,7 @@ namespace YARG.Menu.Overshell
             Insets.Clear();
         }
 
-        /// <summary>Called by <see cref="OvershellMenu"/> when the strip is shown or hidden.</summary>
+        /// <summary>Called by <see cref="StripHost"/> when the strip is shown or hidden.</summary>
         public static void ApplyAll()
         {
             foreach (var inset in Insets.ToArray())
@@ -121,7 +121,7 @@ namespace YARG.Menu.Overshell
             }
 
             float totalChromePixels = helpBarPixels + overshellStripPixels;
-            float canvasScaleFactor = OvershellMenu.CanvasScaleFactor(_canvas);
+            float canvasScaleFactor = StripHost.CanvasScaleFactor(_canvas);
             return totalChromePixels / Mathf.Max(canvasScaleFactor, 0.0001f);
         }
     }

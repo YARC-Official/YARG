@@ -8,7 +8,7 @@ using YARG.Menu.Navigation;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// One row shown in a <see cref="CardView"/>, used for selection, stepper editing, and layout fitting.
+    /// One row shown in a <see cref="CardPresenter"/>, used for selection, stepper editing, and layout fitting.
     /// </summary>
     internal abstract class CardRow
     {

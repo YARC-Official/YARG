@@ -189,7 +189,7 @@ namespace YARG.Menu.Overshell
             else
             {
                 item.Initialize(header, body, () => picked?.Invoke());
-                item.UseCompactText(CardView.LABEL_FONT_SIZE, CardView.VALUE_FONT_SIZE);
+                item.UseCompactText(CardPresenter.LABEL_FONT_SIZE, CardPresenter.VALUE_FONT_SIZE);
             }
 
             return item;

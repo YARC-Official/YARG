@@ -8,7 +8,7 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal interface CardActions
     {
-        void PushScreen(CardScreen screen, RowKey openedFrom);
+        void PushScreen(Screen screen, RowKey openedFrom);
         void CloseScreen();
         void ShowHome(RowKey focus);
         void ShowResetScreen();

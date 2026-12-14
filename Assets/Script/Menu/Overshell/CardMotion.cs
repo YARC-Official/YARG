@@ -17,7 +17,7 @@ namespace YARG.Menu.Overshell
         {
             card.DOKill();
             card.anchoredPosition = new Vector2(card.anchoredPosition.x, offset);
-            return card.DOAnchorPosY(0f, OvershellStrip.SLIDE_SECONDS)
+            return card.DOAnchorPosY(0f, StripPresenter.SLIDE_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
@@ -34,7 +34,7 @@ namespace YARG.Menu.Overshell
                 {
                     viewportLayout.preferredHeight = height;
                     LayoutRebuilder.ForceRebuildLayoutImmediate(card);
-                }, targetHeight, OvershellStrip.SLIDE_SECONDS)
+                }, targetHeight, StripPresenter.SLIDE_SECONDS)
                 .SetTarget(card)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
@@ -44,7 +44,7 @@ namespace YARG.Menu.Overshell
         public static Tween Collapse(RectTransform card, float collapsedHeight)
         {
             card.DOKill();
-            return card.DOAnchorPosY(collapsedHeight - card.rect.height, OvershellStrip.SLIDE_SECONDS)
+            return card.DOAnchorPosY(collapsedHeight - card.rect.height, StripPresenter.SLIDE_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
@@ -53,22 +53,22 @@ namespace YARG.Menu.Overshell
         public static Tween SlideOffScreen(RectTransform card)
         {
             card.DOKill();
-            return card.DOAnchorPosY(-OvershellStrip.SLIDE_DISTANCE, OvershellStrip.SLIDE_SECONDS)
+            return card.DOAnchorPosY(-StripPresenter.SLIDE_DISTANCE, StripPresenter.SLIDE_SECONDS)
                 .SetEase(Ease.InCubic)
                 .SetUpdate(true);
         }
 
-        public static SeatShiftTiming GetSeatShiftTiming(SeatingChange change, bool removedAnyCard)
+        public static SeatShiftTiming GetSeatShiftTiming(SeatChange change, bool removedAnyCard)
         {
             float shiftDelay =
-                removedAnyCard || change == SeatingChange.Left ? OvershellStrip.SLIDE_SECONDS : 0f;
+                removedAnyCard || change == SeatChange.Left ? StripPresenter.SLIDE_SECONDS : 0f;
             float? joinSlotRiseDelay = removedAnyCard
-                ? OvershellStrip.SLIDE_SECONDS
+                ? StripPresenter.SLIDE_SECONDS
                 : change switch
                 {
-                    SeatingChange.Joined         => OvershellStrip.SLIDE_SECONDS * 2f,
-                    SeatingChange.Left           => OvershellStrip.SLIDE_SECONDS,
-                    SeatingChange.ProfileChanged => OvershellStrip.SLIDE_SECONDS,
+                    SeatChange.Joined         => StripPresenter.SLIDE_SECONDS * 2f,
+                    SeatChange.Left           => StripPresenter.SLIDE_SECONDS,
+                    SeatChange.ProfileChanged => StripPresenter.SLIDE_SECONDS,
                     _                            => null,
                 };
             return new SeatShiftTiming(shiftDelay: shiftDelay, joinSlotRiseDelay: joinSlotRiseDelay);
