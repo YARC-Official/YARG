@@ -1,10 +1,13 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using YARG.Career;
 using YARG.Core.Input;
 using YARG.Localization;
+using YARG.Menu.Data;
 using YARG.Menu.ListMenu;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -53,17 +56,12 @@ namespace YARG.Menu.Career
                     () => CurrentSelection?.ViewClick()),
                 new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Band.Rename", RenameBand),
                 new NavigationScheme.Entry(MenuAction.Blue, "Menu.Career.Band.Delete", DeleteBand),
+                new NavigationScheme.Entry(MenuAction.Orange, "Menu.Career.Band.EditMembers", EditMembers),
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back",
                     Back, hide: true),
             }, false));
 
-            if (CareerBands.Active is not null && !HasMemberPlaying(CareerBands.Active))
-            {
-                SetBand(null);
-            }
-
-            RequestViewListUpdate();
-            OnSelectedIndexChanged();
+            Refresh();
         }
 
         protected override List<ViewType> CreateViewList()
@@ -105,6 +103,17 @@ namespace YARG.Menu.Career
             _bandPanel.Show(TargetBand);
         }
 
+        private void Refresh()
+        {
+            if (CareerBands.Active is not null && !HasMemberPlaying(CareerBands.Active))
+            {
+                SetBand(null);
+            }
+
+            RequestViewListUpdate();
+            OnSelectedIndexChanged();
+        }
+
         private void SetBand(CareerBand band)
         {
             CareerBands.Active = band;
@@ -132,17 +141,78 @@ namespace YARG.Menu.Career
 
         private void CreateBand()
         {
-            var members = PlayerContainer.Players.Where(player => !player.SittingOut && !player.Profile.IsBot)
-                .Select(player => player.Profile.Id)
-                .ToList();
-            if (members.Count == 0)
+            var playing = PlayerContainer.Players.Where(player => !player.SittingOut && !player.Profile.IsBot)
+                .Select(player => player.Profile.Id);
+
+            DialogManager.Instance.ShowRenameDialog(Localize.Key("Menu.Career.Band.AskName"), name =>
+                PickMembers(name, playing, members =>
+                {
+                    var band = ScoreContainer.Careers.CreateBand(name, members);
+                    SetBand(HasMemberPlaying(band) ? band : null);
+                }).Forget());
+        }
+
+        private void EditMembers()
+        {
+            if (TargetBand is not { } band)
             {
-                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedPlayerToast"));
                 return;
             }
 
-            DialogManager.Instance.ShowRenameDialog(Localize.Key("Menu.Career.Band.AskName"),
-                name => SetBand(ScoreContainer.Careers.CreateBand(name, members)));
+            PickMembers(band.Name, ScoreContainer.Careers.GetBandMembers(band.Id), members =>
+            {
+                ScoreContainer.Careers.SetBandMembers(band.Id, members);
+                Refresh();
+            }).Forget();
+        }
+
+        private static async UniTaskVoid PickMembers(string bandName, IEnumerable<Guid> current,
+            Action<List<Guid>> onConfirm)
+        {
+            await DialogManager.Instance.WaitUntilCurrentClosed();
+
+            var profiles = PlayerContainer.Profiles.Where(profile => !profile.IsBot).ToList();
+            var members = profiles.Select(profile => profile.Id).Intersect(current).ToHashSet();
+
+            var dialog = DialogManager.Instance.ShowList(Localize.KeyFormat("Menu.Career.Band.PickMembers", bandName));
+            var navGroup = dialog.GetComponentInChildren<NavigationGroup>();
+            dialog.ClearButtons();
+            foreach (var profile in profiles)
+            {
+                ColoredButton button = null;
+                button = dialog.AddListButton(profile.Name, () =>
+                {
+                    if (!members.Remove(profile.Id))
+                    {
+                        members.Add(profile.Id);
+                    }
+
+                    ShowMember(button, members.Contains(profile.Id));
+                }, false);
+                ShowMember(button, members.Contains(profile.Id));
+                navGroup.AddNavigatable(
+                    RuntimeNavigatable.AttachTextHighlight(button.gameObject, button.OnClick.Invoke));
+            }
+
+            dialog.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton,
+                DialogManager.Instance.ClearDialog);
+            dialog.AddDialogButton("Menu.Common.Confirm", MenuData.Colors.ConfirmButton, () =>
+            {
+                if (members.Count == 0)
+                {
+                    ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMember"));
+                    return;
+                }
+
+                DialogManager.Instance.ClearDialog();
+                onConfirm(profiles.Select(profile => profile.Id).Where(members.Contains).ToList());
+            });
+        }
+
+        private static void ShowMember(ColoredButton button, bool member)
+        {
+            button.SetBackgroundAndTextColor(member ? MenuData.Colors.NavigationBlue : MenuData.Colors.DarkButton,
+                button.Text.color, button.Text.color);
         }
 
         private void RenameBand()

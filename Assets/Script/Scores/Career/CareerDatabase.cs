@@ -124,15 +124,25 @@ namespace YARG.Scores
                 CreatedAt = DateTime.Now,
             };
             _db.Insert(band);
+            SetBandMembers(band.Id, memberIds);
 
-            _db.InsertAll(memberIds.Select(profileId => new CareerBandMember
+            return band;
+        }
+
+        public void SetBandMembers(Guid bandId, IEnumerable<Guid> memberIds)
+        {
+            var current = GetBandMembers(bandId);
+            foreach (var removed in current.Except(memberIds))
             {
-                BandId = band.Id,
+                _db.Execute("DELETE FROM BandMembers WHERE BandId = ? AND ProfileId = ?", bandId, removed);
+            }
+
+            _db.InsertAll(memberIds.Except(current).Select(profileId => new CareerBandMember
+            {
+                BandId = bandId,
                 ProfileId = profileId,
                 JoinedAt = DateTime.Now,
             }));
-
-            return band;
         }
 
         public void RenameBand(Guid bandId, string name)

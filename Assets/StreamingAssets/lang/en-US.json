@@ -497,10 +497,12 @@
             "Band": {
                 "Members": "Members: {0}",
                 "NeedMemberToast": "Connect at least one band member first.",
-                "NeedPlayerToast": "Add a player before creating a band.",
                 "New": "New Band...",
                 "Rename": "Rename Band",
                 "Delete": "Delete Band",
+                "EditMembers": "Edit Members",
+                "PickMembers": "Members of {0}",
+                "NeedMember": "A band needs at least one member.",
                 "DeleteMessage": "This band's tour progress will be lost.",
                 "AskName": "Band Name",
                 "NewHint": "Careers are played as a band. Create one to get started.",
