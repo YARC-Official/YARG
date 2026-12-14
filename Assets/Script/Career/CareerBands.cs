@@ -25,13 +25,9 @@ namespace YARG.Career
             return ScoreContainer.Careers.GetActiveSavesForBand(bandId)
                 .Select(save => (career: CustomContentManager.Careers.GetPresetById(save.CareerId), save.Id))
                 .Where(pair => pair.career is not null)
-                .Select(pair => CareerEvaluation.Evaluate(pair.career, ScoreContainer.Careers.LoadProgressSnapshot(pair.Id)))
+                .Select(pair =>
+                    CareerEvaluation.Evaluate(pair.career, ScoreContainer.Careers.LoadProgressSnapshot(pair.Id)))
                 .ToList();
-        }
-
-        public static int Fans(Guid bandId)
-        {
-            return CareerFans.Total(Evaluations(bandId).Select(evaluation => evaluation.TotalFans));
         }
     }
 }

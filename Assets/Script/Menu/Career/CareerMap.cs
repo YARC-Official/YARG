@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,9 +11,9 @@ namespace YARG.Menu.Career
 {
     public class CareerMap : MonoBehaviour
     {
-        private static readonly Color ROUTE_COLOR = new(0.18f, 0.85f, 1f, 0.55f);
-        private static readonly Color ROUTE_LOCKED_COLOR = new(1f, 1f, 1f, 0.12f);
         private static readonly Color RING_COLOR = new(0.18f, 0.85f, 1f);
+        private static readonly Color ROUTE_COLOR = RING_COLOR.WithAlpha(0.55f);
+        private static readonly Color ROUTE_LOCKED_COLOR = new(1f, 1f, 1f, 0.12f);
         private static readonly Color RING_LOCKED_COLOR = new(1f, 1f, 1f, 0.22f);
         private static readonly Color FILL_COLOR = new(0.02f, 0.09f, 0.18f);
         private static readonly Color FILL_DONE_COLOR = new(0.08f, 0.46f, 0.72f);
@@ -81,7 +82,8 @@ namespace YARG.Menu.Career
                 var stops = columns[column];
                 for (var k = 0; k < stops.Count; k++)
                 {
-                    var y = stops.Count > 1 ? Mathf.Lerp(0.165f, 0.445f, k / (stops.Count - 1f)) : column % 2 == 0 ? 0.4f : 0.21f;
+                    var y = stops.Count > 1 ? Mathf.Lerp(0.165f, 0.445f, k / (stops.Count - 1f))
+                        : column % 2 == 0 ? 0.4f : 0.21f;
                     centers[stops[k]] = new Vector2(margin + column * step, -y * _size.y);
                 }
             }
@@ -93,9 +95,11 @@ namespace YARG.Menu.Career
                     foreach (var next in columns[column])
                     {
                         var delta = centers[next] - centers[previous];
-                        var line = CreateImage(transform, null, _results[next].Unlocked ? ROUTE_COLOR : ROUTE_LOCKED_COLOR,
-                            (centers[previous] + centers[next]) / 2f, new Vector2(delta.magnitude, Mathf.Max(2f, diameter * 0.07f)));
-                        line.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+                        var color = _results[next].Unlocked ? ROUTE_COLOR : ROUTE_LOCKED_COLOR;
+                        var line = CreateImage(transform, null, color, (centers[previous] + centers[next]) / 2f,
+                            new Vector2(delta.magnitude, Mathf.Max(2f, diameter * 0.07f)));
+                        line.rectTransform.localRotation =
+                            Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
                     }
                 }
             }
@@ -111,12 +115,13 @@ namespace YARG.Menu.Career
                     CreateImage(transform, _circle, Color.white, centers[i], Vector2.one * size * 1.32f);
                 }
 
-                var ring = CreateImage(transform, _circle, unlocked ? RING_COLOR : RING_LOCKED_COLOR, centers[i], Vector2.one * size);
+                var ring = CreateImage(transform, _circle, unlocked ? RING_COLOR : RING_LOCKED_COLOR, centers[i],
+                    Vector2.one * size);
                 ring.gameObject.AddComponent<Button>().onClick.AddListener(() => _onPick(index));
 
                 var middle = new Vector2(size / 2f, -size / 2f);
-                CreateImage(ring.transform, _circle, !unlocked ? FILL_LOCKED_COLOR : _results[i].Completed ? FILL_DONE_COLOR : FILL_COLOR,
-                    middle, Vector2.one * size * 0.8f);
+                var fill = !unlocked ? FILL_LOCKED_COLOR : _results[i].Completed ? FILL_DONE_COLOR : FILL_COLOR;
+                CreateImage(ring.transform, _circle, fill, middle, Vector2.one * size * 0.8f);
 
                 var label = CreateText(ring.transform, middle, Vector2.one * size, size * 0.42f);
                 label.alignment = TextAlignmentOptions.Center;
@@ -132,11 +137,12 @@ namespace YARG.Menu.Career
                 text.fontStyle = FontStyles.Normal;
                 text.paragraphSpacing = 20f;
                 text.overflowMode = TextOverflowModes.Ellipsis;
-                text.text = $"<size=150%>{view.GetPrimaryText(false)}</size>\n{view.GetSecondaryText(false)}\n{_tiers[_selected].CustomUnlockText}";
+                text.text = ZString.Format("<size=150%>{0}</size>\n{1}\n{2}", view.GetPrimaryText(false),
+                    view.GetSecondaryText(false), _tiers[_selected].CustomUnlockText);
             }
         }
 
-        private Image CreateImage(Transform parent, Sprite sprite, Color color, Vector2 position, Vector2 size)
+        private static Image CreateImage(Transform parent, Sprite sprite, Color color, Vector2 position, Vector2 size)
         {
             var image = new GameObject("Image", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             image.rectTransform.SetParent(parent, false);

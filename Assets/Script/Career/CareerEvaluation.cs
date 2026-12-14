@@ -87,7 +87,8 @@ namespace YARG.Career
                         SongIndex = songIndex,
                         Completed = completed,
                         BestStars = bestStars,
-                        Fans = rowsBySong[song.Id].Select(row => CareerFans.SongFans(tier, song, row)).DefaultIfEmpty().Max(),
+                        Fans = rowsBySong[song.Id].Select(row => CareerFans.SongFans(tier, song, row))
+                            .DefaultIfEmpty().Max(),
                         CriteriaSatisfied =
                             tier.UnlockType == UnlockType.CompletionCount && completed ||
                             tier.UnlockType == UnlockType.StarCount && bestStars >= 5,
@@ -144,7 +145,8 @@ namespace YARG.Career
                 evaluation.Tiers.Add(result);
             }
 
-            evaluation.TotalFans = CareerFans.Total(evaluation.Tiers.SelectMany(tier => tier.Songs).Select(song => song.Fans));
+            evaluation.TotalFans = CareerFans.Total(evaluation.Tiers.SelectMany(tier => tier.Songs)
+                .Select(song => song.Fans));
             return evaluation;
         }
     }

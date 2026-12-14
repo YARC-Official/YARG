@@ -37,6 +37,7 @@ namespace YARG.Menu.Career
         private int _careerSaveId;
 
         private static CareerPreset _sessionCareer;
+        private static Guid? _sessionBand;
         private bool _progressDirty;
 
         private CancellationTokenSource _backgroundCts;
@@ -131,8 +132,8 @@ namespace YARG.Menu.Career
                         SetWrapAroundState(!ctx.IsRepeat);
                         SelectedIndex++;
                     }),
-                new NavigationScheme.Entry(MenuAction.Left, "Menu.Career.ChangeShow", () => StepTier(-1)),
-                new NavigationScheme.Entry(MenuAction.Right, "Menu.Career.ChangeShow", () => StepTier(1)),
+                new NavigationScheme.Entry(MenuAction.Left, "Menu.Career.ChangeTier", () => StepTier(-1)),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.Career.ChangeTier", () => StepTier(1)),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
                     () => CurrentSelection?.ViewClick()),
                 new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Reset",
@@ -238,9 +239,9 @@ namespace YARG.Menu.Career
 
         public void Initialize(CareerPreset career, CareerEvaluation evaluation)
         {
-            if (_sessionCareer?.Id != career.Id)
+            if (_sessionCareer?.Id != career.Id || _sessionBand != CareerBands.Active?.Id)
             {
-                // Row order is per-career (it depends on the selected tier), so the previous
+                // Row order is per-career (it depends on which tiers are unlocked), so the previous
                 // career's index would select an unrelated song. The remembered position only needs to
                 // survive within one career, to return to the song that was just played.
                 _lastSelectedIndex = 0;
@@ -249,6 +250,7 @@ namespace YARG.Menu.Career
 
             _career = career;
             _sessionCareer = career;
+            _sessionBand = CareerBands.Active?.Id;
             ApplyProgress(evaluation);
 
             SetText(_careerNameText, career.Name);

@@ -35,7 +35,8 @@ namespace YARG.Career
             },
             new[]
             {
-                Instrument.FiveFretBass, Instrument.ProBass_17Fret, Instrument.ProBass_22Fret, Instrument.SixFretBass,
+                Instrument.FiveFretBass, Instrument.ProBass_17Fret, Instrument.ProBass_22Fret,
+                Instrument.SixFretBass,
             },
             new[] { Instrument.FourLaneDrums, Instrument.ProDrums, Instrument.FiveLaneDrums, Instrument.EliteDrums },
             new[] { Instrument.Keys, Instrument.ProKeys },
@@ -50,7 +51,7 @@ namespace YARG.Career
             1_000_000,
             10_000_000,
             100_000_000,
-            1_000_000_000,
+            MAX_FANS,
         };
 
         public static int SongFans(CareerTier tier, CareerSong song, CareerSongCompletions row)
@@ -73,6 +74,22 @@ namespace YARG.Career
             return (int) Math.Round(fans, MidpointRounding.AwayFromZero);
         }
 
+        public static int Total(IEnumerable<int> fans)
+        {
+            return (int) Math.Min(fans.Sum(amount => (long) amount), MAX_FANS);
+        }
+
+        public static CareerRank Rank(int fans)
+        {
+            return (CareerRank) Array.FindLastIndex(RANK_FANS, needed => fans >= needed);
+        }
+
+        public static (CareerRank rank, int fansNeeded) NextRank(int fans)
+        {
+            var next = Rank(fans) + 1;
+            return next > CareerRank.BiggestBand ? (CareerRank.BiggestBand, 0) : (next, RANK_FANS[(int) next] - fans);
+        }
+
         private static int Intensity(SongEntry entry)
         {
             if (entry is null)
@@ -86,29 +103,14 @@ namespace YARG.Career
             }
 
             var ratings = INSTRUMENT_PARTS
-                .SelectMany(parts => parts.Where(part => entry.HasInstrument(part) && entry[part].Intensity >= 0).Take(1))
+                .SelectMany(parts =>
+                    parts.Where(part => entry.HasInstrument(part) && entry[part].Intensity >= 0).Take(1))
                 .Select(part => Math.Min((int) entry[part].Intensity, MAX_INTENSITY))
                 .OrderBy(rating => rating)
                 .ToList();
             return ratings.Count == 0
                 ? DEFAULT_INTENSITY
                 : (ratings[(ratings.Count - 1) / 2] + ratings[ratings.Count / 2] + 1) / 2;
-        }
-
-        public static int Total(IEnumerable<int> fans)
-        {
-            return (int) Math.Min(fans.Sum(amount => (long) amount), MAX_FANS);
-        }
-
-        public static CareerRank Rank(int fans)
-        {
-            return (CareerRank) Array.FindLastIndex(RANK_FANS, needed => fans >= needed);
-        }
-
-        public static (CareerRank rank, int fansNeeded)? NextRank(int fans)
-        {
-            var next = Rank(fans) + 1;
-            return next > CareerRank.BiggestBand ? null : (next, RANK_FANS[(int) next] - fans);
         }
     }
 }

@@ -28,6 +28,7 @@ namespace YARG.Menu.Career
         private CareerBandPanel _bandPanel;
 
         protected override int ExtraListViewPadding => 10;
+        private CareerBand TargetBand => CareerBands.Active ?? (CurrentSelection as BandViewType)?.Band;
 
         // TEMPORARY (Phase D): only used by the auto-open shortcut below.
         private bool _autoOpenChecked;
@@ -55,6 +56,11 @@ namespace YARG.Menu.Career
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back",
                     Back, hide: true),
             }, false));
+
+            if (CareerBands.Active is not null && !HasMemberPlaying(CareerBands.Active))
+            {
+                SetBand(null);
+            }
 
             RequestViewListUpdate();
             OnSelectedIndexChanged();
@@ -99,8 +105,6 @@ namespace YARG.Menu.Career
             _bandPanel.Show(TargetBand);
         }
 
-        private CareerBand TargetBand => CareerBands.Active ?? (CurrentSelection as BandViewType)?.Band;
-
         private void SetBand(CareerBand band)
         {
             CareerBands.Active = band;
@@ -108,10 +112,16 @@ namespace YARG.Menu.Career
             SelectedIndex = 0;
         }
 
-        private void SelectBand(CareerBand band)
+        private static bool HasMemberPlaying(CareerBand band)
         {
             var members = ScoreContainer.Careers.GetBandMembers(band.Id);
-            if (!PlayerContainer.Players.Any(player => members.Contains(player.Profile.Id)))
+            return PlayerContainer.Players.Any(player =>
+                !player.SittingOut && !player.Profile.IsBot && members.Contains(player.Profile.Id));
+        }
+
+        private void SelectBand(CareerBand band)
+        {
+            if (!HasMemberPlaying(band))
             {
                 ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
                 return;

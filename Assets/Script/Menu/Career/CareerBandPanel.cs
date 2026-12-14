@@ -125,25 +125,28 @@ namespace YARG.Menu.Career
             var fans = CareerFans.Total(evaluations.Select(evaluation => evaluation.TotalFans));
             var stars = evaluations.Sum(evaluation => evaluation.Tiers.Sum(tier => tier.StarSum));
             var members = CareerBands.MemberNames(band.Id);
-            var (nextRank, fansNeeded) = CareerFans.NextRank(fans) ?? (CareerRank.BiggestBand, 0);
+            var (nextRank, fansNeeded) = CareerFans.NextRank(fans);
 
             _name.text = band.Name;
             _subtitle.text = subtitle;
             _subtitle.gameObject.SetActive(subtitle is not null);
             _members.text = Localize.KeyFormat("Menu.Career.Band.Members", Localize.List(members));
             _members.gameObject.SetActive(members.Count > 0);
-            _rank.text = Localize.Key($"Menu.Career.Rank.{CareerFans.Rank(fans)}");
+            _rank.text = Localize.Key("Menu.Career.Rank", CareerFans.Rank(fans));
             _rankFill.anchorMax = new Vector2(fans / (float) (fans + fansNeeded), 1f);
-            _nextRank.text = Localize.KeyFormat("Menu.Career.Home.NextRank", fansNeeded.ToString("N0"),
-                Localize.Key($"Menu.Career.Rank.{nextRank}"));
+            _nextRank.text = Localize.KeyFormat("Menu.Career.Band.NextRank", fansNeeded.ToString("N0"),
+                Localize.Key("Menu.Career.Rank", nextRank));
             _nextRank.gameObject.SetActive(fansNeeded > 0);
-            _stars.text = Localize.KeyFormat("Menu.Career.Home.Stars", stars.ToString("N0"));
-            _fanCount.text = Localize.KeyFormat("Menu.Career.Home.Fans", fans.ToString("N0"));
+            _stars.text = Localize.KeyFormat("Menu.Career.Band.Stars", stars.ToString("N0"));
+            _fanCount.text = Localize.KeyFormat("Menu.Career.Band.Fans", fans.ToString("N0"));
 
-            _crowdSize = fans <= 0 ? 0
-                : Math.Max(1, (int) Math.Round(MAX_CROWD * Math.Pow(fans / (double) CareerFans.MAX_FANS, CROWD_CURVE)));
-            _crowdSeed = band.Id.GetHashCode();
-            _crowdWidth = -1f;
+            var crowdSize = (int) Math.Round(MAX_CROWD * Math.Pow(fans / (double) CareerFans.MAX_FANS, CROWD_CURVE));
+            if (crowdSize != _crowdSize || band.Id.GetHashCode() != _crowdSeed)
+            {
+                _crowdSize = crowdSize;
+                _crowdSeed = band.Id.GetHashCode();
+                LayoutCrowd();
+            }
         }
 
         private void Update()
@@ -208,7 +211,8 @@ namespace YARG.Menu.Career
 
         private static RectTransform CreateBox(string name, Transform parent, Color color, float width, float height)
         {
-            var image = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(LayoutElement)).GetComponent<Image>();
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(LayoutElement))
+                .GetComponent<Image>();
             image.rectTransform.SetParent(parent, false);
             image.color = color;
             image.raycastTarget = false;
@@ -218,7 +222,8 @@ namespace YARG.Menu.Career
             return image.rectTransform;
         }
 
-        private static TextMeshProUGUI CreateText(TextMeshProUGUI template, Transform parent, Color color, float fontSize)
+        private static TextMeshProUGUI CreateText(TextMeshProUGUI template, Transform parent, Color color,
+            float fontSize)
         {
             var text = Instantiate(template, parent);
             text.GetComponent<LayoutElement>().preferredHeight = -1f;

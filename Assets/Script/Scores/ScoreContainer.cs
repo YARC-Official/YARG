@@ -201,7 +201,7 @@ namespace YARG.Scores
                 return;
             }
 
-            context.FansGained = null;
+            context.FansGained = 0;
 
             // Careers cannot be played with replays or bots.
             if (gameRecord.PlayedWithReplay || gameRecord.HasBots || playerEntries.Any(entry => entry.IsReplay))

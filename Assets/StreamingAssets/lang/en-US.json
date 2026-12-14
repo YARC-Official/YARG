@@ -484,16 +484,15 @@
             "SongMissing": "Not Found In Library",
             "SongArtistAlbum": "{0} - {1}",
             "HeaderPlayers": "Players: {0}",
-            "HeaderTier": "Current show: {0}",
+            "HeaderTier": "Current tier: {0}",
             "NoPlayers": "No eligible players",
             "Reset": "(Hold) Reset Progress",
-            "ChangeShow": "Change Show",
+            "ChangeTier": "Change Show",
             "ResetDone": "Career progress has been reset.",
             "NothingToReset": "This career has no progress to reset yet.",
             "UnlockTitle": "Show Unlocked",
             "UnlockMessage": "New show available: {0}",
             "UnknownTier": "Unknown show",
-            "BonusTier": "Bonus: {0}",
             "FansGained": "+{0} fans",
             "Band": {
                 "Members": "Members: {0}",
@@ -503,9 +502,7 @@
                 "Delete": "Delete Band",
                 "DeleteMessage": "The band's career progress is kept but can no longer be played.",
                 "AskName": "Band name",
-                "NewHintNone": "Careers are played as a band. Create one to get started."
-            },
-            "Home": {
+                "NewHint": "Careers are played as a band. Create one to get started.",
                 "Stars": "{0} STARS",
                 "Fans": "{0} FANS",
                 "NextRank": "{0} more fans to {1}"
@@ -518,7 +515,8 @@
                 "Headliners": "Headliners",
                 "ArenaLegends": "Arena Legends",
                 "BiggestBand": "Biggest Band in the World"
-            }
+            },
+            "BonusTier": "Bonus: {0}"
         },
         "Main": {
             "MessageOfTheDay": "<align=center><size=32><b>Welcome to v0.15!</b></size></align>\n\nv0.15 is a major update that adds many highly requested and necessary gameplay features such as roll/trill lanes and Big \"YARG\" endings, as well as revamped user interface in the song selection and results screen, drum lane customization, automatic genre categorization, experimental custom vocalist characters in venues, and more.\n\n<b>If you have any feedback or find any bugs, please let us know on Discord or GitHub.</b>\n\nHappy YARGin'!",

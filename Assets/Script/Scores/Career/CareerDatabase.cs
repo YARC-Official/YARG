@@ -67,11 +67,6 @@ namespace YARG.Scores
                 profileId);
         }
 
-        public List<CareerSaves> GetActiveSavesForBand(Guid bandId)
-        {
-            return _db.Query<CareerSaves>("SELECT * FROM CareerSaves WHERE BandId = ? AND IsDeleted = 0", bandId);
-        }
-
         #endregion
 
         #region Save resolution
@@ -80,8 +75,7 @@ namespace YARG.Scores
         {
             return _db.FindWithQuery<CareerSaves>(
                 @"SELECT * FROM CareerSaves
-                  WHERE CareerId = ? AND BandId = ? AND IsDeleted = 0
-                  ORDER BY Id DESC",
+                  WHERE CareerId = ? AND BandId = ? AND IsDeleted = 0",
                 careerId, bandId);
         }
 
@@ -158,9 +152,18 @@ namespace YARG.Scores
 
         public List<Guid> GetBandMembers(Guid bandId)
         {
-            return _db.Query<CareerBandMember>("SELECT * FROM BandMembers WHERE BandId = ? ORDER BY JoinedAt, Id", bandId)
-                .Select(member => member.ProfileId)
-                .ToList();
+            return _db.Query<CareerBandMember>(
+                @"SELECT * FROM BandMembers
+                  WHERE BandId = ? ORDER BY JoinedAt, Id",
+                bandId).Select(member => member.ProfileId).ToList();
+        }
+
+        public List<CareerSaves> GetActiveSavesForBand(Guid bandId)
+        {
+            return _db.Query<CareerSaves>(
+                @"SELECT * FROM CareerSaves
+                  WHERE BandId = ? AND IsDeleted = 0",
+                bandId);
         }
 
         #endregion
