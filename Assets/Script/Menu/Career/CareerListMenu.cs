@@ -137,7 +137,7 @@ namespace YARG.Menu.Career
                 .ToList();
             if (members.Count == 0)
             {
-                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
+                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedPlayerToast"));
                 return;
             }
 
