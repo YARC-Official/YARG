@@ -16,8 +16,14 @@ namespace YARG.Menu.Overshell
     internal sealed class PlayerJoiner
     {
         private readonly List<InputDevice> _pendingJoins = new();
+        private readonly OvershellSeats _seats;
 
         private int _ownPlayerChanges;
+
+        public PlayerJoiner(OvershellSeats seats)
+        {
+            _seats = seats;
+        }
 
         public bool IsSuppressingPlayerEvents => _ownPlayerChanges > 0;
 
@@ -125,6 +131,62 @@ namespace YARG.Menu.Overshell
                 profile: profile,
                 live: live,
                 joinDevice: joinDevice);
+        }
+
+        public bool TrySwapProfile(CardModel card, YargProfile profile, out CardModel displacedHolder)
+        {
+            displacedHolder = null;
+
+            if (profile == card.Player.Profile)
+            {
+                return true;
+            }
+
+            var holder = _seats.Find(seat => seat != null && seat != card && seat.Player.Profile == profile);
+            if (!CanTakeProfile(profile, holder?.Player))
+            {
+                return false;
+            }
+
+            if (holder == null)
+            {
+                SwapProfile(card, profile);
+            }
+            else
+            {
+                displacedHolder = StealProfile(card, holder, profile);
+            }
+
+            return true;
+        }
+
+        private CardModel StealProfile(CardModel card, CardModel holder, YargProfile profile)
+        {
+            var previousProfile = card.Player.Profile;
+            var cardLiveDevice = LiveDevice(card);
+            var holderLiveDevice = LiveDevice(holder);
+            bool holderStaysSeated = !holder.Player.Profile.IsBot && !holder.Player.IsReplay;
+
+            DisposePlayer(holder.Player);
+            DisposePlayer(card.Player);
+            AttachJoin(
+                card: card,
+                profile: profile,
+                live: cardLiveDevice,
+                joinDevice: cardLiveDevice ?? card.JoinDevice);
+
+            if (!holderStaysSeated)
+            {
+                _seats.Remove(holder);
+                return null;
+            }
+
+            AttachJoin(
+                card: holder,
+                profile: previousProfile,
+                live: holderLiveDevice,
+                joinDevice: holderLiveDevice ?? holder.JoinDevice);
+            return holder;
         }
 
         public void DisposePlayer(YargPlayer player)

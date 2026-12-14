@@ -5,19 +5,6 @@ using YARG.Localization;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Moves a card between screens. Implemented by <see cref="CardController"/>, which owns the rebuild; screen
-    /// builders only ask for a move.
-    /// </summary>
-    internal interface ICardNavigator
-    {
-        void PushScreen(CardScreen screen, RowKey openedFrom);
-        void CloseScreen();
-        void ShowHome(RowKey focus);
-        void ShowResetScreen();
-        void Refresh();
-    }
-
-    /// <summary>
     /// What kind of row a <see cref="RowKey"/> names.
     /// </summary>
     internal enum RowId
@@ -91,15 +78,15 @@ namespace YARG.Menu.Overshell
     internal sealed class CardScreenRows
     {
         private readonly CardView _view;
-        private readonly ICardNavigator _navigator;
+        private readonly CardController _navigator;
 
-        public CardScreenRows(CardView view, ICardNavigator navigator)
+        public CardScreenRows(CardView view, CardController navigator)
         {
             _view = view;
             _navigator = navigator;
         }
 
-        public CardRow AddScreenRow(string header, RowBody body, CardScreen screen, bool enabled = true,
+        public ItemCardRow AddScreenRow(string header, RowBody body, CardScreen screen, bool enabled = true,
             float height = CardView.TWO_LINE_ROW_HEIGHT)
         {
             var key = RowKey.LinkTo(screen);

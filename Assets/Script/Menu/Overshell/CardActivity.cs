@@ -59,6 +59,12 @@ namespace YARG.Menu.Overshell
             _micLevel = 0f;
             KillTweens();
             _punchAmount = 0f;
+
+            if (_header == null)
+            {
+                return;
+            }
+
             _header.localScale = Vector3.one;
             _name.color = _nameColor;
             _border.color = _borderColors.Rest;

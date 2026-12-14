@@ -13,14 +13,6 @@ using YARG.Menu.Persistent;
 
 namespace YARG.Menu.Overshell
 {
-    /// <summary>What the main-screen rows ask the card controller to do when picked.</summary>
-    internal interface IMainScreenActions : ICardNavigator
-    {
-        void ToggleReady();
-        void OpenInstrumentPicker();
-        void ChooseProfile(YargProfile profile);
-    }
-
     /// <summary>
     /// Builds the rows of the card's main, profile, bot, position and instrument screens.
     /// </summary>
@@ -35,10 +27,10 @@ namespace YARG.Menu.Overshell
         private readonly CardScreenRows _rows;
         private readonly PartPickerScreens _partPickers;
         private readonly DifficultyRing _ringTemplate;
-        private readonly IMainScreenActions _actions;
+        private readonly CardController _actions;
 
         public MainScreenRows(OvershellSession session, CardModel model, CardView view, CardScreenRows rows,
-            PartPickerScreens partPickers, DifficultyRing ringTemplate, IMainScreenActions actions)
+            PartPickerScreens partPickers, DifficultyRing ringTemplate, CardController actions)
         {
             _session = session;
             _model = model;
@@ -215,9 +207,18 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _view.AddLabel(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
-                devices.Microphones.Count, devices.Microphones.Count + devices.UnresolvedMicrophones.Count,
-                string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name))), textColor: CardController.WARNING_COLOR);
+            int boundCount = devices.Microphones.Count;
+            int totalCount = boundCount + devices.UnresolvedMicrophones.Count;
+            var missingNames = devices.UnresolvedMicrophones.Select(mic => mic.Name);
+            string missingList = string.Join(", ", missingNames);
+            string warning = Localize.KeyFormat(
+                key: "Menu.DifficultySelect.WarningMissingBoundMicrophones",
+                f1: boundCount,
+                f2: totalCount,
+                f3: missingList);
+            _view.AddLabel(
+                text: warning,
+                textColor: CardController.WARNING_COLOR);
         }
 
         private void AddBandRows(ReadyBlocker? blocker)
@@ -256,6 +257,40 @@ namespace YARG.Menu.Overshell
             return RowBody.Plain(normalBody);
         }
 
+        private RowBody InstrumentRowBody(ReadyBlocker? blocker, out Instrument selectedInstrument)
+        {
+            var profile = _model.Player.Profile;
+            var selected = profile.CurrentInstrument;
+            string displayName = InstrumentLabels.GetInstrumentDisplayName(selected, profile.GameMode);
+
+            if (selected == Instrument.PartyVocals)
+            {
+                var leader = _session.Rules.VocalChartLeader(_model);
+                var requested = VocalChartSelector.ForPreference(leader.Player.Profile.PartyVocalsChartPreference);
+                bool resolved = VocalChartSelector.TryResolve(_session.CurrentSong, requested, out var effective);
+                var chart = resolved ? effective : requested;
+
+                selected = chart.ToSourceInstrument();
+                displayName = chart.ToLocalizedName();
+
+                if (resolved && effective != requested)
+                {
+                    displayName += " " + Localize.Key("Menu.DifficultySelect.ChartFallback");
+                }
+
+                if (leader != _model)
+                {
+                    displayName += " " + Localize.KeyFormat("Menu.DifficultySelect.ChartFollowing", leader.Player.Profile.Name);
+                }
+            }
+
+            selectedInstrument = selected;
+            return GetBlockerRowBody(
+                normalBody: displayName,
+                blocker: blocker,
+                place: ReadyBlockerPlace.InstrumentRow);
+        }
+
         private void AddInstrumentRow(YargProfile profile, List<Instrument> instruments, ReadyBlocker? blocker)
         {
             bool showRings = _ringTemplate != null;
@@ -265,27 +300,21 @@ namespace YARG.Menu.Overshell
                 height += DifficultyItemRings.RingRowHeight(DifficultyItemRings.INSTRUMENT_RING_SIZE, instruments.Count);
             }
 
-            var selected = profile.CurrentInstrument;
-            string displayName = InstrumentLabels.GetInstrumentDisplayName(selected, profile.GameMode);
-            if (selected == Instrument.PartyVocals)
-            {
-                var leader = _session.Rules.VocalChartLeader(_model);
-                var requested = VocalChartSelector.ForPreference(leader.Player.Profile.PartyVocalsChartPreference);
-                var resolved = VocalChartSelector.TryResolve(_session.CurrentSong, requested, out var effective);
-                selected = (resolved ? effective : requested).ToSourceInstrument();
-                int index = instruments.IndexOf(Instrument.PartyVocals);
-                if (index >= 0) instruments[index] = selected;
-                displayName = (resolved ? effective : requested).ToLocalizedName();
-                if (resolved && effective != requested)
-                    displayName += " " + Localize.Key("Menu.DifficultySelect.ChartFallback");
-                if (leader != _model)
-                    displayName += " " + Localize.KeyFormat("Menu.DifficultySelect.ChartFollowing", leader.Player.Profile.Name);
-            }
-
-            var rowBody = GetBlockerRowBody(
-                normalBody: displayName,
+            var rowBody = InstrumentRowBody(
                 blocker: blocker,
-                place: ReadyBlockerPlace.InstrumentRow);
+                selectedInstrument: out var selected);
+
+            var ringInstruments = instruments;
+            if (profile.CurrentInstrument == Instrument.PartyVocals)
+            {
+                ringInstruments = new List<Instrument>(instruments);
+                int index = ringInstruments.IndexOf(Instrument.PartyVocals);
+
+                if (index >= 0)
+                {
+                    ringInstruments[index] = selected;
+                }
+            }
 
             var row = _view.AddInstrumentButton(
                 key: RowKey.LinkTo(CardScreen.Instrument),
@@ -299,7 +328,7 @@ namespace YARG.Menu.Overshell
             if (showRings)
             {
                 row.Item.GetComponent<DifficultyItemRings>()
-                    .ShowInstrumentTiers(_ringTemplate, instruments, selected, _session.CurrentSong);
+                    .ShowInstrumentTiers(_ringTemplate, ringInstruments, selected, _session.CurrentSong);
             }
         }
 

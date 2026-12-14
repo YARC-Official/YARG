@@ -101,14 +101,14 @@ namespace YARG.Menu.Overshell
         private int _expandedBottomPadding;
 
         private CardRow _defaultRow;
-        private CardRow _editing;
+        private ItemCardRow _editing;
         private Tween _collapse;
         private bool _isLeaving;
 
         public bool IsCollapsing => _collapse != null && _collapse.IsActive();
         public float TopEdge => _card.anchoredPosition.y + _card.rect.height;
         public CardRow SelectedRow => FindRow(_nav.SelectedBehaviour);
-        public CardRow EditingRow => _editing;
+        public ItemCardRow EditingRow => _editing;
 
         public RowRestore KeepSelection => RowRestore.SameScreen(SelectedRow?.Key, _editing?.Key);
 
@@ -140,9 +140,9 @@ namespace YARG.Menu.Overshell
 
             foreach (var row in _rows)
             {
-                if (row.AvatarLayout != null)
+                if (row is ItemCardRow itemRow && itemRow.AvatarLayout != null)
                 {
-                    CardLayout.FitAvatar(row, Width);
+                    CardLayout.FitAvatar(itemRow, Width);
                 }
             }
 
@@ -201,7 +201,7 @@ namespace YARG.Menu.Overshell
                 label.GetComponent<LayoutElement>().preferredHeight = height.Value;
             }
 
-            _rows.Add(new CardRow(label, key: null, enabled: false, FindDivider(label.transform)));
+            _rows.Add(new ItemCardRow(label, key: null, enabled: false, FindDivider(label.transform)));
         }
 
         public void AddToggle(RowKey key, string label, Func<bool> isOn, Action<bool> toggled)
@@ -215,36 +215,36 @@ namespace YARG.Menu.Overshell
             toggle.CenterTitle();
             _nav.AddNavigatable(toggle);
 
-            _rows.Add(new CardRow(new ToggleControl(toggle, isOn), key, FindDivider(toggle.transform)));
+            _rows.Add(new ToggleCardRow(toggle, key, FindDivider(toggle.transform), isOn));
         }
 
-        public CardRow AddButton(RowKey key, string body, Action picked, bool enabled = true) =>
+        public ItemCardRow AddButton(RowKey key, string body, Action picked, bool enabled = true) =>
             BuildButton(_itemPrefab, key, body, picked, enabled);
 
-        public CardRow AddTallButton(RowKey key, string body, Action picked, float height, bool enabled = true) =>
+        public ItemCardRow AddTallButton(RowKey key, string body, Action picked, float height, bool enabled = true) =>
             BuildButton(_itemPrefab, key, body, picked, enabled, height: height);
 
-        public CardRow AddWrappingButton(RowKey key, string body, Action picked, string header = null) =>
+        public ItemCardRow AddWrappingButton(RowKey key, string body, Action picked, string header = null) =>
             BuildButton(_itemPrefab, key, body, picked, enabled: true, wrapIfLong: true, header: header);
 
-        public CardRow AddScreenLinkButton(RowKey key, string body, Action picked, bool enabled = true,
+        public ItemCardRow AddScreenLinkButton(RowKey key, string body, Action picked, bool enabled = true,
             float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null) =>
             BuildButton(_itemPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
 
-        public CardRow AddSmallButton(RowKey key, string body, Action picked) =>
+        public ItemCardRow AddSmallButton(RowKey key, string body, Action picked) =>
             BuildButton(_smallPrefab, key, body, picked, enabled: true);
 
-        public CardRow AddReadyButton(string body, Action picked) =>
+        public ItemCardRow AddReadyButton(string body, Action picked) =>
             BuildButton(_readyPrefab, RowId.Ready, body, picked, enabled: true);
 
-        public CardRow AddInstrumentButton(RowKey key, string body, Action picked, bool enabled, float? height,
+        public ItemCardRow AddInstrumentButton(RowKey key, string body, Action picked, bool enabled, float? height,
             bool wrapIfLong, string header, Color? bodyColor) =>
             BuildButton(_instrumentPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
 
-        public CardRow AddMeterButton(RowKey key, string body, Action picked) =>
+        public ItemCardRow AddMeterButton(RowKey key, string body, Action picked) =>
             BuildButton(_meterPrefab, key, body, picked, enabled: true, wrapIfLong: true);
 
-        private CardRow BuildButton(DifficultyItem prefab, RowKey key, string body, Action picked, bool enabled,
+        private ItemCardRow BuildButton(DifficultyItem prefab, RowKey key, string body, Action picked, bool enabled,
             float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null)
         {
             var item = CreateItem(prefab, header, body, picked);
@@ -259,18 +259,18 @@ namespace YARG.Menu.Overshell
                 item.SetBodyColor(bodyColor.Value);
             }
 
-            return Track(new CardRow(item, key, enabled, FindDivider(item.transform), wrapIfLong: wrapIfLong));
+            return Track(new ItemCardRow(item, key, enabled, FindDivider(item.transform), wrapIfLong: wrapIfLong));
         }
 
-        public CardRow AddProfileButton(YargProfile profile, Action picked)
+        public ItemCardRow AddProfileButton(YargProfile profile, Action picked)
         {
+            var key = new RowKey(RowId.Profile, profile);
             var item = CreateItem(_profilePrefab, header: null, profile.Name, picked);
             EnableItem(item, enabled: true);
 
             var texture = profile.Avatar != null && profile.Avatar.IsValid ? profile.Avatar.LoadTexture(false) : null;
             var avatarLayout = item.GetComponent<VerticalLayoutGroup>();
-            var key = new RowKey(RowId.Profile, profile);
-            var row = Track(new CardRow(item, key, FindDivider(item.transform), avatarLayout, texture));
+            var row = Track(new ItemCardRow(item, key, FindDivider(item.transform), avatarLayout, texture));
             if (texture != null)
             {
                 item.SetAvatar(CardHeaderView.CreateSquareSprite(texture), flipped: true);
@@ -288,7 +288,7 @@ namespace YARG.Menu.Overshell
         {
             var item = CreateItem(_stepperPrefab, header, CardRow.FormatStepper(value()), picked: null);
             EnableItem(item, enabled: true);
-            var row = Track(new CardRow(item, key, enabled: true, FindDivider(item.transform),
+            var row = Track(new ItemCardRow(item, key, enabled: true, FindDivider(item.transform),
                 new StepperControl(value, stepped)));
             row.Item.AllowTinyText();
             row.Item.GetComponent<PointerClickRelay>().Clicked += row.StepFromClick;
@@ -296,7 +296,7 @@ namespace YARG.Menu.Overshell
 
         public void MarkDefault(CardRow row) => _defaultRow = row;
 
-        public void MarkCurrent(CardRow row)
+        public void MarkCurrent(ItemCardRow row)
         {
             row.Item.SetTextColor(READY_COLOR);
             MarkDefault(row);
@@ -311,9 +311,9 @@ namespace YARG.Menu.Overshell
             }
 
             var editing = FindRow(restore.Editing);
-            if (editing != null && editing.IsStepper)
+            if (editing is ItemCardRow editingRow && editingRow.IsStepper)
             {
-                BeginEditing(editing);
+                BeginEditing(editingRow);
             }
 
             CardLayout.UpdateDividers(_rows, _nav.SelectedBehaviour);
@@ -331,7 +331,7 @@ namespace YARG.Menu.Overshell
         public void SelectNext(bool isRepeat) => _nav.SelectNext(isRepeat);
         public void ConfirmSelection() => _nav.ConfirmSelection();
 
-        public void BeginEditing(CardRow row)
+        public void BeginEditing(ItemCardRow row)
         {
             _editing = row;
             row.Item.SetBodyColor(READY_COLOR);
@@ -496,7 +496,8 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private CardRow Track(CardRow row)
+        private TRow Track<TRow>(TRow row)
+            where TRow : CardRow
         {
             _rows.Add(row);
             return row;
@@ -555,9 +556,9 @@ namespace YARG.Menu.Overshell
         {
             foreach (var row in _rows)
             {
-                if (row.AvatarTexture != null)
+                if (row is ItemCardRow itemRow && itemRow.AvatarTexture != null)
                 {
-                    Destroy(row.AvatarTexture);
+                    Destroy(itemRow.AvatarTexture);
                 }
             }
         }

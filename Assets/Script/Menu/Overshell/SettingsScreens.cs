@@ -31,16 +31,17 @@ namespace YARG.Menu.Overshell
         private const string HIGHWAY_LENGTH_LABEL = "HighwayLength";
         private const string BORDER_COLOR_LABEL = "BorderColor";
         private const string MENU_CONTROL_LABEL = "MenuControl";
+        private const string LEFTY_FLIP_LABEL = "LeftyFlip";
         private const int STEP_PRECISION_DIGITS = 3;
 
         private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
         private readonly CardScreenRows _rows;
-        private readonly ICardNavigator _navigator;
+        private readonly CardController _navigator;
 
         public SettingsScreens(OvershellSession session, CardModel model, CardView view, CardScreenRows rows,
-            ICardNavigator navigator)
+            CardController navigator)
         {
             _session = session;
             _model = model;
@@ -124,7 +125,7 @@ namespace YARG.Menu.Overshell
             if (PlayerSelectionRules.SupportsLeftyFlip(profile.GameMode))
             {
                 AddProfileToggle(
-                    labelKey: "LeftyFlip",
+                    labelKey: LEFTY_FLIP_LABEL,
                     label: Localize.Key("Menu.DifficultySelect.LeftyFlip"),
                     isOn: () => profile.LeftyFlip,
                     set: (target, on) => target.LeftyFlip = on);

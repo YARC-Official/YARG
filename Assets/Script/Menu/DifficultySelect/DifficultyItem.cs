@@ -118,6 +118,7 @@ namespace YARG.Menu.DifficultySelect
             _body.color = color ?? _bodyColor.Value;
         }
 
+
         public bool IsSingleLine => MainLabel.textWrappingMode == TextWrappingModes.NoWrap;
 
         private TextMeshProUGUI MainLabel => _body.gameObject.activeSelf ? _body : _header;

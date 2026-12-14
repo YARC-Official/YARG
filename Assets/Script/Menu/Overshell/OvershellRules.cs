@@ -51,7 +51,6 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// The song, instrument and readiness rules for one moment of a session: what a card may pick,
     /// whether it is sitting out, why it cannot ready, and whether the band can start.
-    /// Pure queries; a fresh value is taken from the session each time, so it never goes stale.
     /// </summary>
     internal readonly struct OvershellRules
     {

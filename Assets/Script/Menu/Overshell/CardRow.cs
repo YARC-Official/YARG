@@ -8,60 +8,57 @@ using YARG.Menu.Navigation;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// One row shown in a <see cref="CardView"/>, used for selection, stepper editing, and layout fitting. Toggle rows
-    /// have no <see cref="Item"/>; every other row does.
+    /// One row shown in a <see cref="CardView"/>, used for selection, stepper editing, and layout fitting.
     /// </summary>
-    internal sealed class CardRow
+    internal abstract class CardRow
     {
-        public readonly DifficultyItem Item;
         public readonly NavigatableBehaviour Navigatable;
         public readonly RectTransform Divider;
         public readonly RowControl Control;
+        public readonly RowKey? Key;
+
+        protected CardRow(RowKey? key, NavigatableBehaviour navigatable, RectTransform divider, RowControl control)
+        {
+            Key = key;
+            Navigatable = navigatable;
+            Divider = divider;
+            Control = control;
+        }
+
+        public bool IsStepper => Control is StepperControl;
+
+        public static string FormatStepper(string value) => $"<noparse><</noparse>  {value}  <noparse>></noparse>";
+    }
+
+    internal sealed class ItemCardRow : CardRow
+    {
+        public readonly DifficultyItem Item;
 
         /// <summary>The item's preferred height when it was added, before any wrapping grew it.</summary>
         public readonly float BaseHeight;
 
-        public readonly RowKey? Key;
-
         public readonly bool WrapIfLong;
         public readonly VerticalLayoutGroup AvatarLayout;
-
         public readonly Texture2D AvatarTexture;
 
         /// <summary>A row showing a <see cref="DifficultyItem"/>, navigatable only when enabled.</summary>
-        public CardRow(DifficultyItem item, RowKey? key, bool enabled, RectTransform divider, RowControl control = null,
-            bool wrapIfLong = false)
+        public ItemCardRow(DifficultyItem item, RowKey? key, bool enabled, RectTransform divider,
+            RowControl control = null, bool wrapIfLong = false)
+            : base(key, enabled ? item.Button : null, divider, control)
         {
             Item = item;
-            Key = key;
-            Navigatable = enabled ? item.Button : null;
-            Divider = divider;
-            Control = control;
             WrapIfLong = wrapIfLong && item.IsSingleLine;
             BaseHeight = item.GetComponent<LayoutElement>().preferredHeight;
         }
 
         /// <summary>A profile row, whose avatar is refit whenever the card resizes.</summary>
-        public CardRow(DifficultyItem item, RowKey key, RectTransform divider, VerticalLayoutGroup avatarLayout,
+        public ItemCardRow(DifficultyItem item, RowKey key, RectTransform divider, VerticalLayoutGroup avatarLayout,
             Texture2D avatarTexture)
             : this(item, key, enabled: true, divider)
         {
             AvatarLayout = avatarLayout;
             AvatarTexture = avatarTexture;
         }
-
-        /// <summary>A row showing a toggle, which is always navigatable.</summary>
-        public CardRow(ToggleControl toggle, RowKey key, RectTransform divider)
-        {
-            Key = key;
-            Navigatable = toggle.Toggle;
-            Divider = divider;
-            Control = toggle;
-        }
-
-        public bool IsStepper => Control is StepperControl;
-
-        public static string FormatStepper(string value) => $"<noparse><</noparse>  {value}  <noparse>></noparse>";
 
         public void Step(int direction)
         {
@@ -87,6 +84,18 @@ namespace YARG.Menu.Overshell
             {
                 Step(point.x < rect.rect.center.x ? -1 : 1);
             }
+        }
+    }
+
+    internal sealed class ToggleCardRow : CardRow
+    {
+        public readonly ModifierItem Toggle;
+
+        /// <summary>A row showing a toggle, which is always navigatable.</summary>
+        public ToggleCardRow(ModifierItem toggle, RowKey key, RectTransform divider, Func<bool> isOn)
+            : base(key, toggle, divider, new ToggleControl(toggle, isOn))
+        {
+            Toggle = toggle;
         }
     }
 

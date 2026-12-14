@@ -210,7 +210,7 @@ namespace YARG.Menu.Overshell
         /// Adds a removable mic row: a held mic shows a level meter, a saved mic that is not connected shows a
         /// "missing" header instead.
         /// </summary>
-        private CardRow AddMicRow(object mic, string name, Action remove, bool isMissing)
+        private ItemCardRow AddMicRow(object mic, string name, Action remove, bool isMissing)
         {
             var key = KeyOf(mic);
             Action picked = () => PickMicRow(mic, name, remove);
@@ -245,9 +245,9 @@ namespace YARG.Menu.Overshell
 
         private static RowKey KeyOf(object mic) => new(RowId.Microphone, mic);
 
-        private CardRow RowOf(object mic) => _view.RowFor(KeyOf(mic));
+        private ItemCardRow RowOf(object mic) => _view.RowFor(KeyOf(mic)) as ItemCardRow;
 
-        private static void ShowAsking(CardRow row, string name)
+        private static void ShowAsking(ItemCardRow row, string name)
         {
             string question = Localize.KeyFormat((KEY_PREFIX, "ConfirmRemoveMicrophone"), name);
             row.Item.SetBody(question);

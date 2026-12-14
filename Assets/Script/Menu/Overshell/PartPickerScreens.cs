@@ -17,9 +17,9 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
-        private readonly ICardNavigator _navigator;
+        private readonly CardController _navigator;
 
-        public PartPickerScreens(OvershellSession session, CardModel model, CardView view, ICardNavigator navigator)
+        public PartPickerScreens(OvershellSession session, CardModel model, CardView view, CardController navigator)
         {
             _session = session;
             _model = model;
@@ -121,10 +121,19 @@ namespace YARG.Menu.Overshell
         private void AddVocalChartChoices(bool isFirstScreen)
         {
             var leader = _session.Rules.VocalChartLeader(_model);
-            foreach (var preference in new[] { PartyVocalsChartPreference.Solo, PartyVocalsChartPreference.Harmony })
+            var preferences = new[]
+            {
+                PartyVocalsChartPreference.Solo,
+                PartyVocalsChartPreference.Harmony,
+            };
+
+            foreach (var preference in preferences)
             {
                 bool selected = preference == leader.Player.Profile.PartyVocalsChartPreference;
-                if (leader != _model && !selected) continue;
+                if (leader != _model && !selected)
+                {
+                    continue;
+                }
                 bool available = _session.Rules.CanPlayVocalChart(preference);
                 var requested = VocalChartSelector.ForPreference(preference);
                 var row = _view.AddTallButton(
@@ -133,8 +142,12 @@ namespace YARG.Menu.Overshell
                     picked: () => PickVocalChart(preference),
                     enabled: available,
                     height: CardView.TWO_LINE_ROW_HEIGHT);
-                if (selected && _model.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen)
+                bool isCurrentChoice =
+                    selected && _model.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen;
+                if (isCurrentChoice)
+                {
                     _view.MarkDefault(row);
+                }
             }
         }
     }

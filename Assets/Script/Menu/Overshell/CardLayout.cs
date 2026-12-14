@@ -13,7 +13,7 @@ namespace YARG.Menu.Overshell
         private const float AVATAR_MARGIN = 6f;
         private const float AVATAR_EDGE = 6f;
 
-        public static void FitAvatar(CardRow row, float cardWidth)
+        public static void FitAvatar(ItemCardRow row, float cardWidth)
         {
             float fullSize = row.BaseHeight - AVATAR_EDGE * 2f;
             float size = Mathf.Min(fullSize, cardWidth * CardView.AVATAR_WIDTH_SHARE);
@@ -28,7 +28,7 @@ namespace YARG.Menu.Overshell
 
         public static void WrapLongRows(List<CardRow> rows, RectTransform card)
         {
-            if (!rows.Exists(row => row.WrapIfLong))
+            if (!rows.Exists(row => row is ItemCardRow itemRow && itemRow.WrapIfLong))
             {
                 return;
             }
@@ -36,11 +36,11 @@ namespace YARG.Menu.Overshell
             LayoutRebuilder.ForceRebuildLayoutImmediate(card);
             foreach (var row in rows)
             {
-                if (row.WrapIfLong)
+                if (row is ItemCardRow itemRow && itemRow.WrapIfLong)
                 {
-                    bool wrapped = row.Item.WrapIfLong();
-                    row.Item.GetComponent<LayoutElement>().preferredHeight =
-                        row.BaseHeight + (wrapped ? CardView.WRAPPED_LINE_HEIGHT : 0f);
+                    bool wrapped = itemRow.Item.WrapIfLong();
+                    float height = itemRow.BaseHeight + (wrapped ? CardView.WRAPPED_LINE_HEIGHT : 0f);
+                    itemRow.Item.GetComponent<LayoutElement>().preferredHeight = height;
                 }
             }
         }

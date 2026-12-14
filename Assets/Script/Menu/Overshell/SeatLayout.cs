@@ -17,11 +17,13 @@ namespace YARG.Menu.Overshell
         public static List<SeatFrame> Measure(OvershellSession session, float stripWidth)
         {
             var seats = session.Seats;
+            var isSpare = new bool[seats.Count];
             int spareCount = 0;
+
             for (int i = 0; i < seats.Count; i++)
             {
-                bool isSpare = session.IsSpareSeat(i);
-                if (isSpare)
+                isSpare[i] = session.IsSpareSeat(i);
+                if (isSpare[i])
                 {
                     spareCount++;
                 }
@@ -35,10 +37,10 @@ namespace YARG.Menu.Overshell
 
             var frames = new List<SeatFrame>(seats.Count);
             float left = -usedWidth / 2f;
+
             for (int i = 0; i < seats.Count; i++)
             {
-                bool isSpare = session.IsSpareSeat(i);
-                float width = isSpare ? ADD_TAB_WIDTH : cardWidth;
+                float width = isSpare[i] ? ADD_TAB_WIDTH : cardWidth;
                 float centerX = left + width / 2f;
                 frames.Add(new SeatFrame(centerX, width));
                 left += width + CARD_SPACING;

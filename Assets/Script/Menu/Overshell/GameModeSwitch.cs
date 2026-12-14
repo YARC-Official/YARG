@@ -14,17 +14,20 @@ namespace YARG.Menu.Overshell
     {
         internal static void SyncToController(YargPlayer player)
         {
-            var profile = player.Profile;
-            var deviceInfo = player.DeviceInfo;
-            if (profile.IsBot || !deviceInfo.HasControllerAssigned || deviceInfo.HasGameplayBindingsForMode(profile.GameMode) ||
-                (profile.GameMode == GameMode.Vocals && deviceInfo.HasMicrophoneAssigned))
+            if (!NeedsControllerMode(player))
             {
                 return;
             }
 
+            var profile = player.Profile;
             foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
             {
-                if (mode == GameMode.Vocals || !deviceInfo.HasGameplayBindingsForMode(mode))
+                if (mode == GameMode.Vocals)
+                {
+                    continue;
+                }
+
+                if (!player.DeviceInfo.HasGameplayBindingsForMode(mode))
                 {
                     continue;
                 }
@@ -33,6 +36,25 @@ namespace YARG.Menu.Overshell
                 AnnouncePartChanged(profile);
                 return;
             }
+        }
+
+        private static bool NeedsControllerMode(YargPlayer player)
+        {
+            var profile = player.Profile;
+            var deviceInfo = player.DeviceInfo;
+
+            if (profile.IsBot || !deviceInfo.HasControllerAssigned)
+            {
+                return false;
+            }
+
+            if (deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
+            {
+                return false;
+            }
+
+            bool vocalWithMic = profile.GameMode == GameMode.Vocals && deviceInfo.HasMicrophoneAssigned;
+            return !vocalWithMic;
         }
 
         internal static bool Switch(YargPlayer player, GameMode mode)

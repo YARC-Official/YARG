@@ -10,7 +10,7 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// Runs one band card: populates <see cref="CardView"/> for the active screen and handles player actions.
     /// </summary>
-    internal sealed class CardController : IMainScreenActions
+    internal sealed class CardController
     {
         internal static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
 
@@ -48,7 +48,7 @@ namespace YARG.Menu.Overshell
 
         public void ShowNewScreen(RowKey? focus = null)
         {
-            _session.UpdateMicrophoneListening(Model);
+            _session.SyncMicrophoneListening();
             _microphones.ForgetRemoval();
             Rebuild(RowRestore.NewScreen(focus));
         }
@@ -166,9 +166,9 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (!View.StopEditing())
+            if (!View.StopEditing() && selected is ItemCardRow itemRow)
             {
-                View.BeginEditing(selected);
+                View.BeginEditing(itemRow);
             }
         }
 
@@ -199,7 +199,11 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            selected.Step(direction);
+            if (selected is ItemCardRow itemRow)
+            {
+                itemRow.Step(direction);
+            }
+
             return true;
         }
 
@@ -251,36 +255,24 @@ namespace YARG.Menu.Overshell
             }
 
             Model.Collapse();
-            _session.UpdateMicrophoneListening(Model);
+            _session.SyncMicrophoneListening();
             View.StopEditing();
             View.SlideDownAndCollapse(() => ShowNewScreen());
         }
 
-        void ICardNavigator.PushScreen(CardScreen screen, RowKey openedFrom) => PushScreen(screen, openedFrom);
-
-        void ICardNavigator.CloseScreen() => CloseScreen();
-
-        void ICardNavigator.ShowHome(RowKey focus)
+        public void ShowHome(RowKey focus)
         {
             Model.ReturnHome();
             ShowNavigatedScreen(focus);
         }
 
-        void ICardNavigator.ShowResetScreen() => ShowResetScreen();
-
-        void IMainScreenActions.ToggleReady() => ToggleReady();
-
-        void IMainScreenActions.OpenInstrumentPicker() => OpenInstrumentPicker();
-
-        void IMainScreenActions.ChooseProfile(YargProfile profile) => ChooseProfile(profile);
-
-        private void PushScreen(CardScreen screen, RowKey openedFrom)
+        public void PushScreen(CardScreen screen, RowKey openedFrom)
         {
             Model.Push(screen, openedFrom);
             ShowNavigatedScreen(focus: null);
         }
 
-        private void CloseScreen()
+        public void CloseScreen()
         {
             Model.Pop(out var openedFrom);
             ShowNavigatedScreen(openedFrom);
@@ -295,7 +287,7 @@ namespace YARG.Menu.Overshell
             _session.NotifyBandStatusChanged();
         }
 
-        private void ShowResetScreen()
+        public void ShowResetScreen()
         {
             float topEdge = View.TopEdge;
             ShowNewScreen();
@@ -309,7 +301,7 @@ namespace YARG.Menu.Overshell
             View.AnimateFromTopEdge(topEdge);
         }
 
-        private void OpenInstrumentPicker()
+        public void OpenInstrumentPicker()
         {
             if (_session.Rules.IsLocked(Model))
             {
@@ -320,7 +312,7 @@ namespace YARG.Menu.Overshell
             PushScreen(CardScreen.Instrument, RowKey.LinkTo(CardScreen.Instrument));
         }
 
-        private void ChooseProfile(YargProfile profile)
+        public void ChooseProfile(YargProfile profile)
         {
             if (_session.ChooseProfile(Model, profile))
             {
@@ -328,7 +320,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void ToggleReady()
+        public void ToggleReady()
         {
             if (!_session.ToggleReady(Model))
             {

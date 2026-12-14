@@ -26,7 +26,7 @@ namespace YARG.Menu.Overshell
         private const float SIBLING_CONFIRM_SECONDS = 0.05f;
 
         private readonly IReadOnlyList<CardModel> _seats;
-        private readonly List<CardModel> _listeningCards = new();
+        private readonly List<CardModel> _syncedListening = new();
         private readonly List<MicLevel> _levels = new();
         private bool _ambientMetering;
 
@@ -37,7 +37,36 @@ namespace YARG.Menu.Overshell
 
         public bool HasFreeMicrophones => _levels.Any(level => level.IsFree);
 
-        public bool IsTapOwner(CardModel card) => _listeningCards.Count > 0 && _listeningCards[0] == card;
+        public CardModel TapOwner
+        {
+            get
+            {
+                foreach (var seat in _seats)
+                {
+                    if (seat != null && seat.Screen == CardScreen.Microphones)
+                    {
+                        return seat;
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        public bool IsTapOwner(CardModel card) => TapOwner == card;
+
+        private bool AnyListening()
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat.Screen == CardScreen.Microphones)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public static bool IsSameDevice(MicId a, MicId b) => (a.EndpointId ?? a.BaseName) == (b.EndpointId ?? b.BaseName);
 
@@ -76,25 +105,26 @@ namespace YARG.Menu.Overshell
             return level;
         }
 
-        public bool StartListening(CardModel card)
+        public bool SyncListening()
         {
-            if (_listeningCards.Contains(card))
+            var listening = new List<CardModel>();
+
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat.Screen == CardScreen.Microphones)
+                {
+                    listening.Add(seat);
+                }
+            }
+
+            bool changed = !listening.SequenceEqual(_syncedListening);
+            if (!changed)
             {
                 return false;
             }
 
-            _listeningCards.Add(card);
-            Sync();
-            return true;
-        }
-
-        public bool StopListening(CardModel card)
-        {
-            if (!_listeningCards.Remove(card))
-            {
-                return false;
-            }
-
+            _syncedListening.Clear();
+            _syncedListening.AddRange(listening);
             Sync();
             return true;
         }
@@ -112,34 +142,9 @@ namespace YARG.Menu.Overshell
 
         public void CloseAll()
         {
-            _listeningCards.Clear();
+            _syncedListening.Clear();
             _ambientMetering = false;
             Sync();
-        }
-
-        public bool ForgetUnseatedListeners()
-        {
-            int removed = _listeningCards.RemoveAll(card => !IsSeated(card));
-            if (removed == 0)
-            {
-                return false;
-            }
-
-            Sync();
-            return true;
-        }
-
-        private bool IsSeated(CardModel card)
-        {
-            for (int i = 0; i < _seats.Count; i++)
-            {
-                if (_seats[i] == card)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         public void Remove(YargPlayer player, MicDevice device)
@@ -156,7 +161,7 @@ namespace YARG.Menu.Overshell
 
         public void Sync()
         {
-            bool isListening = _listeningCards.Count > 0;
+            bool isListening = AnyListening();
             HashSet<BassMicDevice> heldDevices;
             if (isListening)
             {
@@ -215,7 +220,7 @@ namespace YARG.Menu.Overshell
 
         public bool Tick()
         {
-            bool isListening = _listeningCards.Count > 0;
+            bool isListening = AnyListening();
             if (!isListening && !_ambientMetering)
             {
                 return false;
@@ -256,7 +261,7 @@ namespace YARG.Menu.Overshell
 
         private bool AddTappedMics(float loudest)
         {
-            var player = _listeningCards[0].Player;
+            var player = TapOwner.Player;
             bool addedAny = false;
             for (int i = 0; i < _levels.Count; i++)
             {
