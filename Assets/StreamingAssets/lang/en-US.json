@@ -611,6 +611,8 @@
             "CollapseHeaderHoldStartSet": "<align=left>Collapse Header<br><size=67%>(Hold) Start The Set</size></align>",
             "Search": "Search",
             "SelectArtist": "Select Current Artist",
+            "ShowAllSongs": "Show All Songs",
+            "ShowUnlockedSongs": "Show Unlocked Songs",
             "ExitSearchHold": "(Hold) Exit Search",
             "SkipSection": "<align=left>Navigate Sections</align>",
             "SkipPage": "<align=left>Navigate Pages</align>",
@@ -2558,6 +2560,10 @@
             "SaveScoresWithBots": {
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
+            },
+            "RetailMode": {
+                "Name": "Retail Mode",
+                "Description": "Hides songs in Quickplay until they have been played in a career."
             },
             "ShowOvershell": {
                 "Name": "Show Overshell",

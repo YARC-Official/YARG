@@ -306,6 +306,11 @@ namespace YARG.Menu.MusicLibrary
                     SelectedIndex = _savedIndex;
                 }
             }
+            else if (_retailFiltered != RetailFilterActive)
+            {
+                SetRecommendedSongs();
+                UpdateSearch(true);
+            }
             else if (_currentSong != null)
             {
                 UpdateSearch(true);
@@ -416,13 +421,14 @@ namespace YARG.Menu.MusicLibrary
             string jumpKey = SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages
                 ? "Menu.MusicLibrary.SkipPage"
                 : "Menu.MusicLibrary.SkipSection";
+            bool retailToggle = SettingsManager.Settings.RetailMode.Value && LibraryMode == MusicLibraryMode.QuickPlay;
             NavigationScheme.Entry leftEntry = MenuState == MenuState.Playlist
                 ? new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryUp)
-                : new NavigationScheme.Entry(MenuAction.Left, jumpKey, GoToPreviousSection);
+                : new NavigationScheme.Entry(MenuAction.Left, jumpKey, GoToPreviousSection, hide: retailToggle);
 
             NavigationScheme.Entry rightEntry = MenuState == MenuState.Playlist
                 ? new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryDown)
-                : new NavigationScheme.Entry(MenuAction.Right, jumpKey, GoToNextSection);
+                : new NavigationScheme.Entry(MenuAction.Right, jumpKey, GoToNextSection, hide: retailToggle);
 
             // Give yellow the same behaviour as green: press to add to set, hold to start the set
             NavigationScheme.Entry yellowEntry;
@@ -514,6 +520,13 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.SelectArtist, "Menu.MusicLibrary.SelectArtist",
                     () => CurrentSelection?.SecondaryTextClick(), hide: true),
             };
+
+            if (retailToggle)
+            {
+                entries.Add(new NavigationScheme.Entry(MenuAction.Select,
+                    _showAllSongs ? "Menu.MusicLibrary.ShowUnlockedSongs" : "Menu.MusicLibrary.ShowAllSongs",
+                    ToggleShowAllSongs));
+            }
 
             var scheme = new NavigationScheme(entries, false);
             if (MenuState == MenuState.Library)

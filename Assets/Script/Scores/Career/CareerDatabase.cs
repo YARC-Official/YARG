@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SQLite;
 using YARG.Career;
+using YARG.Core.Song;
 
 namespace YARG.Scores
 {
@@ -32,6 +33,12 @@ namespace YARG.Scores
             return _db.Query<CareerSongCompletions>(@"SELECT * FROM CareerSongCompletions
                                                     WHERE CareerSaveId = ?",
                                                     careerSaveId);
+        }
+
+        public HashSet<HashWrapper> GetPlayedSongs()
+        {
+            return _db.Query<CareerSongCompletions>("SELECT DISTINCT SongChecksum FROM CareerSongCompletions")
+                .Select(completion => HashWrapper.Create(completion.SongChecksum)).ToHashSet();
         }
 
         public List<CareerTierProgress> GetTierProgress(int careerSaveId)

@@ -997,6 +997,7 @@ namespace YARG.Settings
                 ? TempoEngine.YargStretch
                 : TempoEngine.BassFx;
             public ToggleSetting SaveScoresWithBots { get; } = new(false);
+            public ToggleSetting RetailMode { get; } = new(false);
             public DropdownSetting<OvershellMode> ShowOvershell { get; } = new(OvershellMode.Off)
             {
                 OvershellMode.Everywhere,

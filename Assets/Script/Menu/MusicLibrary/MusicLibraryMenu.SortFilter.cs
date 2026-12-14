@@ -12,6 +12,7 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Playlists;
+using YARG.Scores;
 using YARG.Settings;
 using YARG.Song;
 
@@ -112,6 +113,20 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
+        private static bool _showAllSongs;
+        private bool _retailFiltered;
+
+        private static bool RetailFilterActive => SettingsManager.Settings.RetailMode.Value &&
+            LibraryMode == MusicLibraryMode.QuickPlay && !_showAllSongs;
+
+        private void ToggleShowAllSongs()
+        {
+            _showAllSongs = !_showAllSongs;
+            SetRecommendedSongs();
+            UpdateSearch(true);
+            SetNavigationScheme(true);
+        }
+
         private void SetRecommendedSongs()
         {
             if (!SettingsManager.Settings.ShowRecommendedSongs.Value)
@@ -127,8 +142,11 @@ namespace YARG.Menu.MusicLibrary
                 : (int) recommendationSetting.Value;
             recommendationSetting.SetValueWithoutNotify(recommendationCount);
 
-            var recommendations = RecommendedSongs.GetRecommendedSongs(
-                YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate, recommendationCount);
+            var filters = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
+            var played = RetailFilterActive ? ScoreContainer.Careers.GetPlayedSongs() : null;
+            var recommendations = RecommendedSongs.GetRecommendedSongs(played is null
+                ? filters
+                : song => played.Contains(song.Hash) && filters?.Invoke(song) != false, recommendationCount);
             _recommendedSongs = recommendations.Length > 0 ? recommendations : null;
         }
 
@@ -185,6 +203,13 @@ namespace YARG.Menu.MusicLibrary
 
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
+
+            _retailFiltered = RetailFilterActive;
+            if (_retailFiltered)
+            {
+                var played = ScoreContainer.Careers.GetPlayedSongs();
+                _sortedSongs = ApplyFilterPredicate(_sortedSongs, song => played.Contains(song.Hash));
+            }
 
             if (shouldShowFilteredCounts)
             {
