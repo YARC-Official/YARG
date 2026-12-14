@@ -88,7 +88,7 @@ MonoBehaviour:
   _currentTierText: {fileID: 0}
   _tierStarsText: {fileID: 0}
   _totalStarsText: {fileID: 0}
-  _starView: {fileID: 0}
+  _starView: {fileID: 7420193847561029384}
   _headerRowHeight: 70
   _songRowHeight: 55
 --- !u!1 &425044748247620466
@@ -376,7 +376,7 @@ MonoBehaviour:
   m_IgnoreLayout: 0
   m_MinWidth: -1
   m_MinHeight: -1
-  m_PreferredWidth: 1131
+  m_PreferredWidth: 746
   m_PreferredHeight: -1
   m_FlexibleWidth: -1
   m_FlexibleHeight: -1
@@ -623,6 +623,7 @@ RectTransform:
   - {fileID: 3799935525254844879}
   - {fileID: 2302547474983338636}
   - {fileID: 7649139202884868667}
+  - {fileID: 6102938475610293847}
   m_Father: {fileID: 3533599584200465650}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -644,7 +645,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.HorizontalLayoutGroup
   m_Padding:
     m_Left: 45
-    m_Right: 0
+    m_Right: 45
     m_Top: 0
     m_Bottom: 0
   m_ChildAlignment: 3
@@ -1146,3 +1147,52 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!1001 &5730281946213770041
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 9124598553383402889}
+    m_Modifications:
+    - target: {fileID: 3220874986088491211, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+      propertyPath: m_MinWidth
+      value: 136
+      objectReference: {fileID: 0}
+    - target: {fileID: 3220874986088491211, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+      propertyPath: m_PreferredWidth
+      value: 136
+      objectReference: {fileID: 0}
+    - target: {fileID: 4099137989180180775, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 136
+      objectReference: {fileID: 0}
+    - target: {fileID: 4099137989180180775, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 25
+      objectReference: {fileID: 0}
+    - target: {fileID: 6897579188400701165, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+      propertyPath: m_Name
+      value: StarView
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+--- !u!224 &6102938475610293847 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 4099137989180180775, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+  m_PrefabInstance: {fileID: 5730281946213770041}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7420193847561029384 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2470621721023489253, guid: 8a14b88e9f52a4e41818129ae6aff258, type: 3}
+  m_PrefabInstance: {fileID: 5730281946213770041}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00cf00732a11481283c3c981d23f2d0a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 

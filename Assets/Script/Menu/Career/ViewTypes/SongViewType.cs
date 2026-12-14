@@ -51,7 +51,7 @@ namespace YARG.Menu.Career
                 Kind        = CareerRowKind.Song,
                 Unlocked    = true, // songs are only listed once their tier is unlocked
                 Completed   = _result?.Completed ?? false,
-                BestStars   = _result?.BestStars ?? 0,
+                BestStars   = _result is { IsGold: true } ? STARS_PER_SONG + 1 : _result?.BestStars ?? 0,
                 Artist      = _songEntry?.Artist.ToString() ?? string.Empty,
                 Album       = _songEntry?.Album.ToString() ?? string.Empty,
             };
