@@ -204,6 +204,26 @@ date whose `nightly-snap`, `nightly-macos-arm64`, `nightly-macos-x86_64` and
 together. Runtime still needs libvlc 4 next to the plugin (or on the system
 library path).
 
+## Testing in the macOS Editor
+
+libVLC isn't shipped, so the Editor plays VLC video only from a local copy of
+the pinned macOS SDK (`vlc/sdk/macos-arm64` after `vlc/build.sh`, or the
+nightly's `vlc-macos-sdk-*` download). `.gitignore` keeps these copies out of
+commits.
+
+```sh
+SDK=vlc/sdk/macos-arm64
+cp -L "$SDK"/lib/libvlc.dylib "$SDK"/lib/libvlccore.dylib Assets/Plugins/vlc/Mac/
+mkdir -p Assets/VLCUnity/Plugins/macOS/ARM64/vlc
+cp -R "$SDK"/lib/vlc/plugins Assets/VLCUnity/Plugins/macOS/ARM64/vlc/
+./vlc/unquarantine.sh
+```
+
+In the Inspector, both dylibs must be enabled for the Editor (OS: OSX) and
+macOS. Without the modules folder, libVLC finds no demuxer or decoder and YARG
+falls back to Unity's player. Restart the Editor after changing any of these
+files: native libraries stay loaded across Play sessions.
+
 ## Running a Linux standalone build on a libVLC 4 nightly
 
 libVLC isn't shipped, and the game has no setting for where it lives. A Linux
@@ -219,9 +239,10 @@ changes between nightlies, and a missing function only fails on its first call.
 Run the export check from the top of `vlc/build.sh` against the nightly's
 `libvlc.so.12` first. If libvlc renamed a function the DLL imports, the video
 falls back to Unity's player and `Player.log` shows
-`VLC failed to open the video, falling back to Unity VideoPlayer`.
+`VLC failed to open the video, falling back to Unity VideoPlayer`, as it does
+when libVLC presents no picture within 5s (e.g. no demux or codec modules).
 
-Three things go wrong with a snap on a non-Ubuntu distro:
+Four things go wrong with a snap on a non-Ubuntu distro:
 
 - **VLC 3's `libvlccore.so.9`.** VLC 3 and 4 both name their core library
   `libvlccore.so.9`. Without the nightly's `lib/` on `LD_LIBRARY_PATH`, VLC 4's
@@ -239,17 +260,35 @@ Three things go wrong with a snap on a non-Ubuntu distro:
   Ubuntu's name. Without it, `libavformat` fails and the avcodec plugin is
   silently unavailable.
 
-`vlc/run-linux-nightly.sh` does all of this and launches the build:
+To launch a build against a nightly, with `NIGHTLY` set to the snap's `usr/lib`
+and `build/test.x86_64` as the player:
 
 ```sh
-./vlc/run-linux-nightly.sh ~/vlc_libs/vlc_2026_12_07/lib build/test.x86_64
+NIGHTLY=~/vlc_libs/vlc_2026_12_07/lib
+DATA=build/test_Data
+
+ls "$DATA"/Plugins/libvlc* 2>/dev/null  # must print nothing
+# vlc-unity's OnLoad points VLC_PLUGIN_PATH at <Data>/Plugins/vlc/plugins.
+ln -sfn "$NIGHTLY/vlc" "$DATA/Plugins/vlc"
+
+# A gap folder: the bundled libraries the system lacks, never the graphics stack.
+GAP=~/.cache/yarg-vlc-gap
+rm -rf "$GAP"; mkdir -p "$GAP"
+for lib in "$NIGHTLY"/x86_64-linux-gnu/*.so.*; do
+    name=$(basename "$lib")
+    case $name in libGL*|libEGL*|libgbm*|libvulkan*|libdrm*|libX*|libxcb*|libwayland*) continue ;; esac
+    ls /usr/lib64/"$name" /usr/lib/"$name" /usr/lib/x86_64-linux-gnu/"$name" >/dev/null 2>&1 && continue
+    ln -s "$lib" "$GAP/$name"
+done
+[ -e "$GAP/libbz2.so.1.0" ] || ln -s /usr/lib64/libbz2.so.1 "$GAP/libbz2.so.1.0"
+
+export LD_LIBRARY_PATH="$NIGHTLY:$NIGHTLY/vlc:$GAP"
+ldd "$NIGHTLY/libvlccore.so.9" "$NIGHTLY/libvlc.so.12" | grep "not found"  # must print nothing
+build/test.x86_64
 ```
 
-It points `<Data>/Plugins/vlc` at the nightly's plugins. It rebuilds
-`~/.cache/yarg-vlc-gap` with the bundled libraries the system lacks and the
-`libbz2.so.1.0` alias, and sets `LD_LIBRARY_PATH`. It refuses to start if
-`Plugins/` holds a libvlc copy or if `ldd` still finds a missing dependency of
-libvlc or libvlccore. Extra arguments go to the player (e.g. `-force-glcore`).
+Use your distro's `libbz2.so.1` path in the alias (`/usr/lib64` on Fedora).
+Extra arguments go to the player (e.g. `-force-glcore`).
 
 Setting `LD_LIBRARY_PATH` to the nightly alone isn't enough. `libvlccore`
 needs `libidn.so.12` from the gap folder, and without it `libVLCUnityPlugin.so`

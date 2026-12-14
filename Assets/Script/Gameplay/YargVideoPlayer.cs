@@ -28,6 +28,9 @@ public class YargVideoPlayer : MonoBehaviour
     private bool _vlcStopRequested;
     // Pictures presented when a loop restart was issued; -1 when none is pending. See BlitToTargetTexture.
     private long _loopRestartPictures = -1;
+    // Realtime by which an opened video must reach prepareCompleted; -1 when not armed. See CheckVlcStarted.
+    private float _vlcFirstPictureDeadline = -1f;
+    private const float VLC_FIRST_PICTURE_TIMEOUT_SECONDS = 5f;
 
     // Per-media rather than on LibVLC, which is process-wide and built once.
     private static readonly string[] VLC_MEDIA_OPTIONS =
@@ -367,6 +370,7 @@ public class YargVideoPlayer : MonoBehaviour
             _vlcPreparedFired = false;
             _vlcDisplayAspect = 0f;
             _vlcStopRequested = false;
+            _vlcFirstPictureDeadline = -1f;
             PrepareVlc();
             return;
         }
@@ -391,10 +395,52 @@ public class YargVideoPlayer : MonoBehaviour
                 return;
             }
 
-            YargLogger.LogFormatWarning("[YargVideoPlayer] VLC failed to open the video, falling back to Unity VideoPlayer: {0}", ex);
-            SwitchToVideoPlayerFallback();
-            PrepareUnity();
+            FallBackFromVlc(ex.ToString());
+            return;
         }
+
+        // The open can also succeed while libVLC never presents a picture (a libvlc from another
+        // API era, or no demux/codec modules found). CheckVlcStarted watches for that.
+        if (!_vlcStopRequested)
+        {
+            _vlcFirstPictureDeadline = Time.realtimeSinceStartup + VLC_FIRST_PICTURE_TIMEOUT_SECONDS;
+        }
+    }
+
+    // Returns true when it fell back to Unity's player.
+    private bool CheckVlcStarted()
+    {
+        if (_vlcFirstPictureDeadline < 0f || _vlcPreparedFired)
+        {
+            _vlcFirstPictureDeadline = -1f;
+            return false;
+        }
+
+        var state = _vlcPlayer.MediaPlayer?.State;
+        if (state != LibVLCSharp.VLCState.Error && Time.realtimeSinceStartup <= _vlcFirstPictureDeadline)
+        {
+            return false;
+        }
+
+        FallBackFromVlc($"libVLC presented no picture (state {state})");
+        return true;
+    }
+
+    private void FallBackFromVlc(string reason)
+    {
+        YargLogger.LogFormatWarning("[YargVideoPlayer] VLC failed to open the video, falling back to Unity VideoPlayer: {0}", reason);
+        // Stop() also disarms the watchdog. It must not throw past here, or the fallback never runs.
+        try
+        {
+            Stop();
+        }
+        catch (Exception ex)
+        {
+            YargLogger.LogFormatWarning("[YargVideoPlayer] Stopping the failed VLC player threw: {0}", ex.Message);
+        }
+
+        SwitchToVideoPlayerFallback();
+        PrepareUnity();
     }
 #endif
 
@@ -457,6 +503,7 @@ public class YargVideoPlayer : MonoBehaviour
         if (usingVlc)
         {
             _vlcStopRequested = true;
+            _vlcFirstPictureDeadline = -1f;
             _vlcPlayer.Stop();
             return;
         }
@@ -480,6 +527,11 @@ public class YargVideoPlayer : MonoBehaviour
     private void Update()
     {
         if (!usingVlc)
+        {
+            return;
+        }
+
+        if (CheckVlcStarted())
         {
             return;
         }
@@ -841,7 +893,8 @@ public class YargVideoPlayer : MonoBehaviour
         // VLCMediaPlayer raises this with null when it tears its textures down. Throwing here
         // aborts its OnDestroy before it releases the native player, which then keeps its
         // renderer and video-output thread alive for the rest of the process.
-        if (texture == null || texture.height == 0)
+        // A late texture from a player already given up on must not raise prepareCompleted again.
+        if (texture == null || texture.height == 0 || !_usingVLC)
         {
             return;
         }
