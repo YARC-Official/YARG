@@ -399,8 +399,6 @@ namespace YARG.Menu.Career
                     }
                 }
             }
-
-            DialogManager.Instance.ShowMessage(Localize.Key("Menu.Career.UnlockTitle"), text);
         }
 
         private void StartBackgroundLoad(CareerPreset career)
