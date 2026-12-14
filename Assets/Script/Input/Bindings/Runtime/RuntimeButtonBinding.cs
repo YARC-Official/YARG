@@ -113,9 +113,9 @@ namespace YARG.Input.Bindings
         }
     }
 
-    // A retrigger binding is a button binding that also sends a Pressed event whenever one of its
-    // SingleBindings is pressed while another is already held, so every press counts on its own.
-    // Released events are still only fired when the last SingleBinding is released.
+    // Like a button binding, but every key you press counts as a new press,
+    // even if another key on the same binding is already held down.
+    // It only counts as released once you let go of all of its keys.
     public class RuntimeRetriggerBinding : RuntimeButtonBinding
     {
         public RuntimeRetriggerBinding(InputDevice controller, ReusableButtonBinding reusableBinding)
