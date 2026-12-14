@@ -47,22 +47,6 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// The device a joining player arrived with and any profile created just for the join, which is removed again
-    /// if the join is cancelled.
-    /// </summary>
-    internal readonly struct PendingJoin
-    {
-        public readonly InputDevice Device;
-        public readonly YargProfile CreatedProfile;
-
-        public PendingJoin(InputDevice device, YargProfile createdProfile)
-        {
-            Device = device;
-            CreatedProfile = createdProfile;
-        }
-    }
-
-    /// <summary>
     /// Every reachable combination of <see cref="CardPhase"/> and <see cref="CardReadiness"/>. Only a playing card
     /// can be collapsed or ready.
     /// </summary>
@@ -78,17 +62,17 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// A card's state; the pending join is only set while <see cref="CardState.Joining"/>.
+    /// A card's state; the join device is only set while <see cref="CardState.Joining"/>.
     /// </summary>
     internal readonly struct CardStage
     {
         public readonly CardState State;
-        public readonly PendingJoin Join;
+        public readonly InputDevice JoinDevice;
 
-        public CardStage(CardState state, PendingJoin join = default)
+        public CardStage(CardState state, InputDevice joinDevice = null)
         {
             State = state;
-            Join = join;
+            JoinDevice = joinDevice;
         }
     }
 
@@ -134,7 +118,7 @@ namespace YARG.Menu.Overshell
         private CardStage _stage;
 
         public YargPlayer Player { get; private set; }
-        public PendingJoin Join => _stage.Join;
+        public InputDevice JoinDevice => _stage.JoinDevice;
 
         public CardPhase Phase => _stage.State switch
         {
@@ -184,15 +168,15 @@ namespace YARG.Menu.Overshell
             ReturnHome();
         }
 
-        public CardModel(YargPlayer player, PendingJoin join)
+        public CardModel(YargPlayer player, InputDevice joinDevice)
         {
-            BeginJoin(player, join);
+            BeginJoin(player, joinDevice);
         }
 
-        public void BeginJoin(YargPlayer player, PendingJoin join)
+        public void BeginJoin(YargPlayer player, InputDevice joinDevice)
         {
             Player = player;
-            _stage = new CardStage(CardState.Joining, join);
+            _stage = new CardStage(CardState.Joining, joinDevice);
             ReturnHome();
         }
 

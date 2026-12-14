@@ -78,7 +78,7 @@ namespace YARG.Menu.Overshell
 
         public void BuildProfilePicker()
         {
-            var device = _model.Join.Device;
+            var device = _model.JoinDevice;
 
             if (device != null)
             {

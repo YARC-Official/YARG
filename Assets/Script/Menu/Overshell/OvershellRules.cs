@@ -264,7 +264,6 @@ namespace YARG.Menu.Overshell
             return PlayerContainer.Profiles.Where(profile => rules.IsChoosable(chooser, profile));
         }
 
-        /// <summary>A profile is not choosable while another seat is joining with it or holds it with a controller.</summary>
         public bool IsChoosable(CardModel chooser, YargProfile profile)
         {
             foreach (var seat in _seats)
@@ -274,10 +273,9 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                bool createdForJoin = seat.Join.CreatedProfile == profile;
                 bool heldByController = !seat.IsJoining && seat.Player.Profile == profile &&
                     seat.Player.DeviceInfo.HasControllerAssigned;
-                if (createdForJoin || heldByController)
+                if (heldByController)
                 {
                     return false;
                 }

@@ -38,7 +38,7 @@ namespace YARG.Menu.Overshell
         internal static bool IsControllerlessClickJoin(CardModel card)
         {
             var player = card.Player;
-            return card.Join.Device == null && !player.Profile.IsBot && !player.DeviceInfo.HasControllerAssigned;
+            return card.JoinDevice == null && !player.Profile.IsBot && !player.DeviceInfo.HasControllerAssigned;
         }
 
         internal static void Set(YargPlayer player, GameMode mode)
