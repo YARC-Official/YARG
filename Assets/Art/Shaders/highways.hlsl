@@ -170,4 +170,17 @@ inline float4 YargObjectToClipPos( in float3 pos )
 {
     return YargTransformWorldToHClip(mul(unity_ObjectToWorld, float4(pos, 1.0)).xyz);
 }
+
+inline float4 YargClampNearClip(float4 positionCS, float3 positionWS)
+{
+    float clipZBias = _YargHighwaysN > 0 && _YargHighwayOrderedDepth > 0.5
+        ? YargHighwayDepthBias(WorldPosToIndex(positionWS)) * positionCS.w
+        : 0.0;
+#if UNITY_REVERSED_Z
+    positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE + clipZBias);
+#else
+    positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE + clipZBias);
+#endif
+    return positionCS;
+}
 #endif
