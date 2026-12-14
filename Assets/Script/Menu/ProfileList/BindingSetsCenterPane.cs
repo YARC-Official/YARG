@@ -258,7 +258,7 @@ namespace YARG.Menu.ProfileList
             {
                 switch (info.Type)
                 {
-                    case BindingType.Button or BindingType.Impulse:
+                    case BindingType.Button or BindingType.Impulse or BindingType.Retrigger:
                         var buttonGroup = Instantiate(_buttonGroupPrefab, _bindsList);
                         buttonGroup.Init(
                             _profilesMenu,

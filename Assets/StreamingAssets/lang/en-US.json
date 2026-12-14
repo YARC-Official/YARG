@@ -1170,7 +1170,8 @@
                                 "Title": "{0}",
                                 "Text": "{0}",
                                 "Regular": "This is a button action; its state is either \"on\" or \"off\", representing the logical OR of all the controls bound to it. If at least one of them is on, then this action is considered on. Otherwise, it is off.",
-                                "Impulse": "This is an impulse action; it fires \"pressed\" events whenever you press any of its bound controls. It supports velocity information, but can also be bound with digital buttons; they will be treated as always sending maximum velocity."
+                                "Impulse": "This is an impulse action; it fires \"pressed\" events whenever you press any of its bound controls. It supports velocity information, but can also be bound with digital buttons; they will be treated as always sending maximum velocity.",
+                                "Retrigger": "This is a retrigger action; it fires a \"pressed\" event whenever you press any of its bound controls, even if another one is already held. It stays on until all of its bound controls are released."
                             },
                             "Settings": {
                                 "Title": "Configure/Test Effective Value",
