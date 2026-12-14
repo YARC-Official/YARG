@@ -546,11 +546,9 @@
                 "Row": "Create Your Own",
                 "NameTitle": "Tour Name",
                 "ShowName": "Show {0}",
-                "BonusName": "Bonus Show {0}",
+                "BonusName": "Add Bonus Show {0}...",
                 "AddSong": "Add a Song...",
-                "AddShow": "Add the Next Show...",
-                "AddTitle": "Add the Next Show",
-                "AddRegular": "Show {0}  ·  {1}"
+                "AddRegular": "Add Show {0}  ·  {1}"
             }
         },
         "Main": {

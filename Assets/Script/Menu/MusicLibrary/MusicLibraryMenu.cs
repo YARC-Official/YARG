@@ -1258,7 +1258,7 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            bool setListNotEmpty = ShowPlaylist.Count > 0;
+            bool setListNotEmpty = ShowPlaylist.Count > 0 && _songPicked is null;
 
             if (setListNotEmpty)
             {

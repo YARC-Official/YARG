@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Linq;
-using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Career;
@@ -49,9 +48,8 @@ namespace YARG.Menu.Career
             };
         }
 
-        public static async UniTaskVoid Open(CareerPreset tour, Action<CareerTheme> onSave)
+        public static void Open(CareerPreset tour, Action<CareerTheme> onSave)
         {
-            await DialogManager.Instance.WaitUntilCurrentClosed();
             new CareerThemeEditor(tour, onSave).ShowMain(0);
         }
 

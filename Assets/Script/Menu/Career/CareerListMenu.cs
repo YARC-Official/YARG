@@ -91,7 +91,7 @@ namespace YARG.Menu.Career
                 viewList.Add(new CareerViewType(career));
             }
 
-            viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.Row"), null, CreateTour));
+            viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.Row"), CreateTour));
             return viewList;
         }
 

@@ -32,9 +32,9 @@ namespace YARG.Career
                 Range(YearMin, YearMax),
                 Genres is { Length: > 0 } ? string.Join(or, Genres) : null,
                 Sources is { Length: > 0 } ? string.Join(or, Sources) : null,
-                Range(BandIntensityMin, BandIntensityMax) is { } intensity
-                    ? Localize.KeyFormat("Menu.Career.Theme.Intensity", intensity)
-                    : null,
+                BandIntensityMin is null && BandIntensityMax is null ? null
+                    : Localize.KeyFormat("Menu.Career.Theme.Intensity",
+                        Range(BandIntensityMin ?? 0, BandIntensityMax ?? 6)),
             }.Where(part => part is not null));
         }
 

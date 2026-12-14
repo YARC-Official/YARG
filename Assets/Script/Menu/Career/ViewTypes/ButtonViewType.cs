@@ -7,13 +7,11 @@ namespace YARG.Menu.Career
         public override BackgroundType Background => BackgroundType.Normal;
 
         private readonly string _primaryText;
-        private readonly string _secondaryText;
         private readonly Action _onClick;
 
-        public ButtonViewType(string primaryText, string secondaryText, Action onClick)
+        public ButtonViewType(string primaryText, Action onClick)
         {
             _primaryText = primaryText;
-            _secondaryText = secondaryText;
             _onClick = onClick;
         }
 
@@ -24,7 +22,7 @@ namespace YARG.Menu.Career
 
         public override string GetSecondaryText(bool selected)
         {
-            return FormatAs(_secondaryText, TextType.Secondary, selected);
+            return string.Empty;
         }
 
         public override void ViewClick()

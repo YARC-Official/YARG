@@ -25,7 +25,7 @@ namespace YARG.Career
 
         public static CareerTier LastShow(CareerPreset tour)
         {
-            return tour.Tiers.Last(tier => !tier.IsBonus);
+            return tour.Tiers.LastOrDefault(tier => !tier.IsBonus);
         }
 
         public static bool IsOpen(CareerPreset tour, CareerTier show)
@@ -35,12 +35,11 @@ namespace YARG.Career
 
         public static bool CanAddShow(CareerPreset tour, bool bonus)
         {
-            if (!tour.CreateYourOwn)
+            if (!tour.CreateYourOwn || LastShow(tour) is not { } last)
             {
                 return false;
             }
 
-            var last = LastShow(tour);
             return last.Songs.Length >= SONGS_TO_ADD_SHOW && (bonus
                 ? !tour.Tiers.SkipWhile(tier => tier != last).Any(tier => tier.IsBonus)
                 : tour.Tiers.Count(tier => !tier.IsBonus) < MAX_SHOWS);
@@ -69,8 +68,9 @@ namespace YARG.Career
 
         public static Func<SongEntry, bool> SongFilter(CareerPreset tour, CareerTheme theme)
         {
-            var used = tour.Tiers.SelectMany(tier => tier.Songs).Select(song => song.SongEntry).ToHashSet();
-            return song => !used.Contains(song) && theme?.Fits(song) != false;
+            var used = tour.Tiers.SelectMany(tier => tier.Songs).Where(song => song.SongEntry is not null)
+                .Select(song => song.SongEntry.Hash).ToHashSet();
+            return song => !used.Contains(song.Hash) && theme?.Fits(song) != false;
         }
 
         public static void AddSong(CareerPreset tour, CareerTier show, SongEntry song)
@@ -79,7 +79,7 @@ namespace YARG.Career
             UpdateUnlocks(tour);
         }
 
-        private static void UpdateUnlocks(CareerPreset tour)
+        public static void UpdateUnlocks(CareerPreset tour)
         {
             var songs = 0;
             foreach (var tier in tour.Tiers)

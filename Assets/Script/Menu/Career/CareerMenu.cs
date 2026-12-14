@@ -6,7 +6,6 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 using UnityEngine.Video;
 using YARG.Audio;
@@ -17,8 +16,6 @@ using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
-using YARG.Menu.Data;
-using YARG.Menu.Dialogs;
 using YARG.Menu.ListMenu;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
@@ -196,15 +193,23 @@ namespace YARG.Menu.Career
 
                 if (CareerCustomTours.IsOpen(_career, tier))
                 {
-                    viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.AddSong"), null,
+                    viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.AddSong"),
                         () => PickSong(tier)));
                 }
 
-                if ((CareerCustomTours.CanAddShow(_career, false) || CareerCustomTours.CanAddShow(_career, true)) &&
-                    tier == CareerCustomTours.LastShow(_career))
+                var shows = _career.Tiers.Count(other => !other.IsBonus);
+                if (tier == CareerCustomTours.LastShow(_career) && CareerCustomTours.CanAddShow(_career, false))
                 {
-                    viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.AddShow"), null,
-                        PickNextShow));
+                    var theme = CareerCustomTours.NextShowTheme(_career);
+                    viewList.Add(new ButtonViewType(
+                        Localize.KeyFormat("Menu.Career.CreateTour.AddRegular", shows + 1, theme.Describe()),
+                        () => AddShow(theme, false)));
+                }
+
+                if (tier == CareerCustomTours.LastShow(_career) && CareerCustomTours.CanAddShow(_career, true))
+                {
+                    viewList.Add(new ButtonViewType(Localize.KeyFormat("Menu.Career.CreateTour.BonusName", shows),
+                        () => CareerThemeEditor.Open(_career, theme => AddShow(theme, true))));
                 }
             }
 
@@ -213,6 +218,7 @@ namespace YARG.Menu.Career
 
         private void PickSong(CareerTier tier)
         {
+            _lastSelectedIndex = SelectedIndex;
             var fits = CareerCustomTours.SongFilter(_career, tier.Theme);
             if (!SongContainer.Songs.Any(fits))
             {
@@ -225,36 +231,6 @@ namespace YARG.Menu.Career
                 CareerCustomTours.AddSong(_career, tier, song);
                 SaveTour();
             }, fits);
-        }
-
-        private void PickNextShow()
-        {
-            var dialog = DialogManager.Instance.ShowList(Localize.Key("Menu.Career.CreateTour.AddTitle"));
-            var navGroup = dialog.GetComponentInChildren<NavigationGroup>();
-            dialog.ClearButtons();
-
-            var shows = _career.Tiers.Count(tier => !tier.IsBonus);
-            if (CareerCustomTours.CanAddShow(_career, false))
-            {
-                var theme = CareerCustomTours.NextShowTheme(_career);
-                AddChoice(dialog, navGroup, Localize.KeyFormat("Menu.Career.CreateTour.AddRegular", shows + 1,
-                    theme.Describe()), () => AddShow(theme, false));
-            }
-
-            if (CareerCustomTours.CanAddShow(_career, true))
-            {
-                AddChoice(dialog, navGroup, Localize.KeyFormat("Menu.Career.CreateTour.BonusName", shows),
-                    () => CareerThemeEditor.Open(_career, theme => AddShow(theme, true)).Forget());
-            }
-
-            dialog.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton,
-                DialogManager.Instance.ClearDialog);
-        }
-
-        private static void AddChoice(ListDialog dialog, NavigationGroup navGroup, string text, UnityAction onClick)
-        {
-            var button = dialog.AddListButton(text, onClick);
-            navGroup.AddNavigatable(RuntimeNavigatable.AttachTextHighlight(button.gameObject, button.OnClick.Invoke));
         }
 
         private void AddShow(CareerTheme theme, bool bonus)
@@ -345,6 +321,11 @@ namespace YARG.Menu.Career
 
         public static CareerEvaluation LoadProgress(CareerPreset career)
         {
+            if (career.CreateYourOwn)
+            {
+                CareerCustomTours.UpdateUnlocks(career);
+            }
+
             return Evaluate(career, FindSaveId(career));
         }
 
