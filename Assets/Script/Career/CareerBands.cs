@@ -11,6 +11,13 @@ namespace YARG.Career
     {
         public static CareerBand Active { get; set; }
 
+        public static bool HasMemberPlaying(CareerBand band)
+        {
+            var members = ScoreContainer.Careers.GetBandMembers(band.Id);
+            return PlayerContainer.Players.Any(player =>
+                !player.SittingOut && !player.Profile.IsBot && members.Contains(player.Profile.Id));
+        }
+
         public static List<string> MemberNames(Guid bandId)
         {
             return ScoreContainer.Careers.GetBandMembers(bandId)

@@ -105,7 +105,7 @@ namespace YARG.Menu.Career
 
         private void Refresh()
         {
-            if (CareerBands.Active is not null && !HasMemberPlaying(CareerBands.Active))
+            if (CareerBands.Active is not null && !CareerBands.HasMemberPlaying(CareerBands.Active))
             {
                 SetBand(null);
             }
@@ -121,16 +121,9 @@ namespace YARG.Menu.Career
             SelectedIndex = 0;
         }
 
-        private static bool HasMemberPlaying(CareerBand band)
-        {
-            var members = ScoreContainer.Careers.GetBandMembers(band.Id);
-            return PlayerContainer.Players.Any(player =>
-                !player.SittingOut && !player.Profile.IsBot && members.Contains(player.Profile.Id));
-        }
-
         private void SelectBand(CareerBand band)
         {
-            if (!HasMemberPlaying(band))
+            if (!CareerBands.HasMemberPlaying(band))
             {
                 ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
                 return;
@@ -148,7 +141,7 @@ namespace YARG.Menu.Career
                 PickMembers(name, playing, members =>
                 {
                     var band = ScoreContainer.Careers.CreateBand(name, members);
-                    SetBand(HasMemberPlaying(band) ? band : null);
+                    SetBand(CareerBands.HasMemberPlaying(band) ? band : null);
                 }).Forget());
         }
 

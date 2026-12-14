@@ -4,6 +4,7 @@ using YARG.Career;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Localization;
+using YARG.Menu.Persistent;
 
 namespace YARG.Menu.Career
 {
@@ -110,6 +111,12 @@ namespace YARG.Menu.Career
                 return;
             }
 
+            if (CareerBands.Active is not { } band || !CareerBands.HasMemberPlaying(band))
+            {
+                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
+                return;
+            }
+
             GlobalVariables.State.SetPlaybackSong(_songEntry, new CareerContext
             {
                 CareerId = _careerId,
@@ -118,7 +125,7 @@ namespace YARG.Menu.Career
                 VenueHint = _tierVenueHint,
                 CareerSongId = _song.Id,
                 SongIndex = _songIndex,
-                BandId = CareerBands.Active?.Id ?? Guid.Empty,
+                BandId = band.Id,
             });
 
             _onPlay?.Invoke();
