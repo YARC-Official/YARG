@@ -360,6 +360,7 @@ namespace YARG.Menu.Career
                 careers.MarkUnlockSeen(_careerSaveId, progress.TierId);
             }
 
+            _map.Pulse(fresh.Select(progress => progress.TierIndex));
             _ = HandleUnlockDisplay(names, tier);
         }
 

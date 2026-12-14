@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cysharp.Text;
 using TMPro;
 using UnityEngine;
@@ -22,6 +23,8 @@ namespace YARG.Menu.Career
         private const float BONUS_SCALE = 0.62f;
         private const float SELECTED_SCALE = 1.28f;
         private const int FULL_WIDTH_COLUMNS = 5;
+        private const float PULSE_SECONDS = 1.2f;
+        private const int PULSE_COUNT = 3;
 
         private TextMeshProUGUI _template;
         private Sprite _circle;
@@ -31,6 +34,10 @@ namespace YARG.Menu.Career
         private List<CareerEvaluation.TierResult> _results;
         private int _selected;
         private Vector2 _size;
+
+        private readonly List<Image> _pulses = new();
+        private int[] _pulsing = Array.Empty<int>();
+        private float _pulseStart;
 
         public void Initialize(TextMeshProUGUI template, Sprite circle, Action<int> onPick)
         {
@@ -47,17 +54,33 @@ namespace YARG.Menu.Career
             Rebuild();
         }
 
+        public void Pulse(IEnumerable<int> tiers)
+        {
+            _pulsing = tiers.ToArray();
+            _pulseStart = Time.unscaledTime;
+            Rebuild();
+        }
+
         private void Update()
         {
             if (((RectTransform) transform).rect.size != _size)
             {
                 Rebuild();
             }
+
+            var elapsed = (Time.unscaledTime - _pulseStart) / PULSE_SECONDS;
+            var phase = elapsed < PULSE_COUNT ? Mathf.Repeat(elapsed, 1f) : 1f;
+            foreach (var pulse in _pulses)
+            {
+                pulse.transform.localScale = Vector3.one * (1f + phase);
+                pulse.color = RING_COLOR.WithAlpha(1f - phase);
+            }
         }
 
         private void Rebuild()
         {
             transform.DestroyChildren();
+            _pulses.Clear();
             _size = ((RectTransform) transform).rect.size;
 
             var columns = new List<List<int>>();
@@ -113,6 +136,12 @@ namespace YARG.Menu.Career
                 if (i == _selected)
                 {
                     CreateImage(transform, _circle, Color.white, centers[i], Vector2.one * size * 1.32f);
+                }
+
+                if (_pulsing.Contains(i))
+                {
+                    _pulses.Add(CreateImage(transform, _circle, Color.clear, centers[i], Vector2.one * size));
+                    _pulses[^1].raycastTarget = false;
                 }
 
                 var ring = CreateImage(transform, _circle, unlocked ? RING_COLOR : RING_LOCKED_COLOR, centers[i],
