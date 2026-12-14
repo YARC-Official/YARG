@@ -24,11 +24,6 @@ namespace YARG.Career
                 AnyOf(Genres, song.Genre) && AnyOf(Sources, SongSources.SourceToGameName(song.Source));
         }
 
-        public CareerTheme Copy()
-        {
-            return (CareerTheme) MemberwiseClone();
-        }
-
         public string Describe()
         {
             var or = $" {Localize.Key("Menu.Career.Theme.Or")} ";

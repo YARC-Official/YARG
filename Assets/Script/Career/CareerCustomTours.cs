@@ -30,7 +30,7 @@ namespace YARG.Career
 
         public static bool IsOpen(CareerPreset tour, CareerTier show)
         {
-            return tour.CreateYourOwn && show.Songs.Length < MAX_SONGS && (show.IsBonus || show == LastShow(tour));
+            return tour.CreateYourOwn && show.Songs.Length < MAX_SONGS && (show.IsBonus || show == tour.Tiers.Last());
         }
 
         public static bool CanAddShow(CareerPreset tour, bool bonus)
@@ -58,8 +58,7 @@ namespace YARG.Career
             tour.AddTier(new CareerTier
             {
                 Id = Guid.NewGuid(),
-                Name = Localize.KeyFormat(bonus ? "Menu.Career.CreateTour.BonusName" : "Menu.Career.CreateTour.ShowName",
-                    number),
+                Name = Localize.KeyFormat("Menu.Career.CreateTour.ShowName", number),
                 Songs = Array.Empty<CareerSong>(),
                 UnlockType = UnlockType.CompletionCount,
                 IsBonus = bonus,
@@ -68,10 +67,10 @@ namespace YARG.Career
             UpdateUnlocks(tour);
         }
 
-        public static Func<SongEntry, bool> SongFilter(CareerPreset tour, CareerTier show)
+        public static Func<SongEntry, bool> SongFilter(CareerPreset tour, CareerTheme theme)
         {
             var used = tour.Tiers.SelectMany(tier => tier.Songs).Select(song => song.SongEntry).ToHashSet();
-            return song => !used.Contains(song) && show.Theme?.Fits(song) != false;
+            return song => !used.Contains(song) && theme?.Fits(song) != false;
         }
 
         public static void AddSong(CareerPreset tour, CareerTier show, SongEntry song)

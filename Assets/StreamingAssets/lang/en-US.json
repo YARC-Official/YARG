@@ -528,11 +528,22 @@
                 "Or": "or",
                 "Intensity": "Intensity {0}",
                 "PickTitle": "Pick a Song for the Show",
-                "NoSongs": "No song in your library fits this show's theme"
+                "NoSongs": "No song in your library fits this show's theme",
+                "Editor": {
+                    "Title": "Bonus Show Theme  ·  {0} songs",
+                    "Any": "Any",
+                    "Field": "{0}: {1}",
+                    "FromYear": "From Year",
+                    "ToYear": "To Year",
+                    "Genres": "Genres",
+                    "Sources": "Sources",
+                    "MinIntensity": "Min Intensity",
+                    "MaxIntensity": "Max Intensity",
+                    "Done": "Done"
+                }
             },
             "CreateTour": {
                 "Row": "Create Your Own",
-                "RowDetail": "Build a tour show by show from your own library",
                 "NameTitle": "Tour Name",
                 "ShowName": "Show {0}",
                 "BonusName": "Bonus Show {0}",

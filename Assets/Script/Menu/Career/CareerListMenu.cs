@@ -91,8 +91,7 @@ namespace YARG.Menu.Career
                 viewList.Add(new CareerViewType(career));
             }
 
-            viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.Row"),
-                Localize.Key("Menu.Career.CreateTour.RowDetail"), CreateTour));
+            viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.Row"), null, CreateTour));
             return viewList;
         }
 
@@ -217,7 +216,7 @@ namespace YARG.Menu.Career
             });
         }
 
-        private static void ShowMember(ColoredButton button, bool member)
+        internal static void ShowMember(ColoredButton button, bool member)
         {
             button.SetBackgroundAndTextColor(member ? MenuData.Colors.NavigationBlue : MenuData.Colors.DarkButton,
                 button.Text.color, button.Text.color);

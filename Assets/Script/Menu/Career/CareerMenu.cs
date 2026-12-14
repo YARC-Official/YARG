@@ -213,7 +213,7 @@ namespace YARG.Menu.Career
 
         private void PickSong(CareerTier tier)
         {
-            var fits = CareerCustomTours.SongFilter(_career, tier);
+            var fits = CareerCustomTours.SongFilter(_career, tier.Theme);
             if (!SongContainer.Songs.Any(fits))
             {
                 ToastManager.ToastWarning(Localize.Key("Menu.Career.Theme.NoSongs"));
@@ -244,7 +244,7 @@ namespace YARG.Menu.Career
             if (CareerCustomTours.CanAddShow(_career, true))
             {
                 AddChoice(dialog, navGroup, Localize.KeyFormat("Menu.Career.CreateTour.BonusName", shows),
-                    () => AddShow(null, true));
+                    () => CareerThemeEditor.Open(_career, theme => AddShow(theme, true)).Forget());
             }
 
             dialog.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton,

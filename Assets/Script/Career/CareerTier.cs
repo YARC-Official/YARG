@@ -117,7 +117,7 @@ namespace YARG.Career
             UnlockCriteria = other.UnlockCriteria;
             CompletionMode = other.CompletionMode;
             IsBonus = other.IsBonus;
-            Theme = other.Theme?.Copy();
+            Theme = other.Theme;
         }
 
         public void AddSong(CareerSong song)
