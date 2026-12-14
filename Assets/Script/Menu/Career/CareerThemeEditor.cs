@@ -19,7 +19,7 @@ namespace YARG.Menu.Career
 
         private readonly CareerPreset _tour;
         private readonly Action<CareerTheme> _onSave;
-        private readonly CareerTheme _theme = new();
+        private readonly CareerTheme _theme;
         private readonly ListDialog _dialog;
         private readonly NavigationGroup _navGroup;
         private readonly ScrollRect _scroll;
@@ -30,9 +30,10 @@ namespace YARG.Menu.Career
         private readonly string[] _genres = Distinct(song => song.Genre);
         private readonly string[] _sources = Distinct(song => SongSources.SourceToGameName(song.Source));
 
-        private CareerThemeEditor(CareerPreset tour, Action<CareerTheme> onSave)
+        private CareerThemeEditor(CareerPreset tour, CareerTheme theme, Action<CareerTheme> onSave)
         {
             _tour = tour;
+            _theme = theme?.Copy() ?? new CareerTheme();
             _onSave = onSave;
             _dialog = DialogManager.Instance.ShowList(null);
             _navGroup = _dialog.GetComponentInChildren<NavigationGroup>();
@@ -48,9 +49,9 @@ namespace YARG.Menu.Career
             };
         }
 
-        public static void Open(CareerPreset tour, Action<CareerTheme> onSave)
+        public static void Open(CareerPreset tour, CareerTheme theme, Action<CareerTheme> onSave)
         {
-            new CareerThemeEditor(tour, onSave).ShowMain(0);
+            new CareerThemeEditor(tour, theme, onSave).ShowMain(0);
         }
 
         private static string[] Distinct(Func<SongEntry, string> value) => SongContainer.Songs.Select(value)

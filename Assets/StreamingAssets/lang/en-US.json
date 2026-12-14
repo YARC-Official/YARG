@@ -548,6 +548,7 @@
                 "ShowName": "Show {0}",
                 "BonusName": "Add Bonus Show {0}...",
                 "AddSong": "Add a Song...",
+                "EditTheme": "Edit Theme...",
                 "AddRegular": "Add Show {0}  ·  {1}"
             }
         },

@@ -15,6 +15,8 @@ namespace YARG.Career
         public int?     BandIntensityMin;
         public int?     BandIntensityMax;
 
+        public CareerTheme Copy() => (CareerTheme) MemberwiseClone();
+
         public bool Fits(SongEntry song)
         {
             int? year = song.YearAsNumber == int.MaxValue ? null : song.YearAsNumber;

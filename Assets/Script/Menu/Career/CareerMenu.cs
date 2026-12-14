@@ -195,6 +195,15 @@ namespace YARG.Menu.Career
                 {
                     viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.AddSong"),
                         () => PickSong(tier)));
+                    if (tier.IsBonus)
+                    {
+                        viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.EditTheme"),
+                            () => CareerThemeEditor.Open(_career, tier.Theme, theme =>
+                            {
+                                tier.Theme = theme;
+                                SaveTour();
+                            })));
+                    }
                 }
 
                 var shows = _career.Tiers.Count(other => !other.IsBonus);
@@ -209,7 +218,7 @@ namespace YARG.Menu.Career
                 if (tier == CareerCustomTours.LastShow(_career) && CareerCustomTours.CanAddShow(_career, true))
                 {
                     viewList.Add(new ButtonViewType(Localize.KeyFormat("Menu.Career.CreateTour.BonusName", shows),
-                        () => CareerThemeEditor.Open(_career, theme => AddShow(theme, true))));
+                        () => CareerThemeEditor.Open(_career, null, theme => AddShow(theme, true))));
                 }
             }
 
