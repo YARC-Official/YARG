@@ -1,0 +1,93 @@
+﻿using System;
+using System.Linq;
+using YARG.Core.Song;
+using YARG.Localization;
+
+namespace YARG.Career
+{
+    public static class CareerCustomTours
+    {
+        public const int SONGS_TO_ADD_SHOW = 5;
+        public const int MAX_SONGS = 10;
+        public const int MAX_SHOWS = 10;
+
+        private static readonly (int Min, int Max)[] INTENSITIES =
+        {
+            (0, 0), (0, 1), (0, 2), (1, 2), (2, 3), (2, 4), (3, 4), (3, 5), (4, 6), (5, 6),
+        };
+
+        public static CareerPreset Create(string name)
+        {
+            var tour = new CareerPreset(Guid.NewGuid(), name, null, false) { CreateYourOwn = true };
+            AddShow(tour, NextShowTheme(tour), false);
+            return tour;
+        }
+
+        public static CareerTier LastShow(CareerPreset tour)
+        {
+            return tour.Tiers.Last(tier => !tier.IsBonus);
+        }
+
+        public static bool IsOpen(CareerPreset tour, CareerTier show)
+        {
+            return tour.CreateYourOwn && show.Songs.Length < MAX_SONGS && (show.IsBonus || show == LastShow(tour));
+        }
+
+        public static bool CanAddShow(CareerPreset tour, bool bonus)
+        {
+            if (!tour.CreateYourOwn)
+            {
+                return false;
+            }
+
+            var last = LastShow(tour);
+            return last.Songs.Length >= SONGS_TO_ADD_SHOW && (bonus
+                ? !tour.Tiers.SkipWhile(tier => tier != last).Any(tier => tier.IsBonus)
+                : tour.Tiers.Count(tier => !tier.IsBonus) < MAX_SHOWS);
+        }
+
+        public static CareerTheme NextShowTheme(CareerPreset tour)
+        {
+            var (min, max) = INTENSITIES[tour.Tiers.Count(tier => !tier.IsBonus)];
+            return new CareerTheme { BandIntensityMin = min, BandIntensityMax = max };
+        }
+
+        public static void AddShow(CareerPreset tour, CareerTheme theme, bool bonus)
+        {
+            var number = tour.Tiers.Count(tier => !tier.IsBonus) + (bonus ? 0 : 1);
+            tour.AddTier(new CareerTier
+            {
+                Id = Guid.NewGuid(),
+                Name = Localize.KeyFormat(bonus ? "Menu.Career.CreateTour.BonusName" : "Menu.Career.CreateTour.ShowName",
+                    number),
+                Songs = Array.Empty<CareerSong>(),
+                UnlockType = UnlockType.CompletionCount,
+                IsBonus = bonus,
+                Theme = theme,
+            });
+            UpdateUnlocks(tour);
+        }
+
+        public static Func<SongEntry, bool> SongFilter(CareerPreset tour, CareerTier show)
+        {
+            var used = tour.Tiers.SelectMany(tier => tier.Songs).Select(song => song.SongEntry).ToHashSet();
+            return song => !used.Contains(song) && show.Theme?.Fits(song) != false;
+        }
+
+        public static void AddSong(CareerPreset tour, CareerTier show, SongEntry song)
+        {
+            show.AddSong(CareerSong.FromSongEntry(song, CareerSongIdentifier.SongHash));
+            UpdateUnlocks(tour);
+        }
+
+        private static void UpdateUnlocks(CareerPreset tour)
+        {
+            var songs = 0;
+            foreach (var tier in tour.Tiers)
+            {
+                tier.UnlockCriteria = songs;
+                songs += tier.IsBonus ? 0 : tier.Songs.Length;
+            }
+        }
+    }
+}

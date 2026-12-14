@@ -21,6 +21,7 @@ namespace YARG.Career
         [SettingType(SettingType.String)]
         public string Source;
         public int    Version = 1;
+        public bool   CreateYourOwn;
 
         private readonly List<CareerTier>          _tiers;
         public           IReadOnlyList<CareerTier> Tiers => _tiers;
@@ -161,7 +162,10 @@ namespace YARG.Career
 
             // TODO: Create extra content folder and copy content from source preset
 
-            return new CareerPreset(Guid.NewGuid(), name, Description, BackgroundImageName?.Name, Source, false, tiers);
+            return new CareerPreset(Guid.NewGuid(), name, Description, BackgroundImageName?.Name, Source, false, tiers)
+            {
+                CreateYourOwn = CreateYourOwn,
+            };
         }
 
         public override string ToString()

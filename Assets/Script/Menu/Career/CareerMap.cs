@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using YARG.Career;
 using YARG.Helpers.Extensions;
+using YARG.Localization;
 
 namespace YARG.Menu.Career
 {
@@ -166,8 +167,12 @@ namespace YARG.Menu.Career
                 text.fontStyle = FontStyles.Normal;
                 text.paragraphSpacing = 20f;
                 text.overflowMode = TextOverflowModes.Ellipsis;
-                text.text = ZString.Format("<size=150%>{0}</size>\n{1}\n{2}", view.GetPrimaryText(false),
-                    view.GetSecondaryText(false), _tiers[_selected].CustomUnlockText);
+                var theme = _tiers[_selected].Theme?.Describe();
+                var themeLine = string.IsNullOrEmpty(theme)
+                    ? null
+                    : "\n" + Localize.KeyFormat("Menu.Career.Theme.Line", theme);
+                text.text = ZString.Format("<size=150%>{0}</size>\n{1}{2}\n{3}", view.GetPrimaryText(false),
+                    view.GetSecondaryText(false), themeLine, _tiers[_selected].CustomUnlockText);
             }
         }
 

@@ -91,6 +91,8 @@ namespace YARG.Menu.Career
                 viewList.Add(new CareerViewType(career));
             }
 
+            viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.Row"),
+                Localize.Key("Menu.Career.CreateTour.RowDetail"), CreateTour));
             return viewList;
         }
 
@@ -143,6 +145,19 @@ namespace YARG.Menu.Career
                     var band = ScoreContainer.Careers.CreateBand(name, members);
                     SetBand(CareerBands.HasMemberPlaying(band) ? band : null);
                 }).Forget());
+        }
+
+        private static void CreateTour()
+        {
+            DialogManager.Instance.ShowRenameDialog(Localize.Key("Menu.Career.CreateTour.NameTitle"), name =>
+                OpenTour(CareerCustomTours.Create(name)).Forget());
+        }
+
+        private static async UniTaskVoid OpenTour(CareerPreset tour)
+        {
+            await DialogManager.Instance.WaitUntilCurrentClosed();
+            CustomContentManager.Careers.AddPreset(tour);
+            new CareerViewType(tour).ViewClick();
         }
 
         private void EditMembers()

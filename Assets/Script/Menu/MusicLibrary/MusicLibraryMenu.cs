@@ -306,7 +306,7 @@ namespace YARG.Menu.MusicLibrary
                     SelectedIndex = _savedIndex;
                 }
             }
-            else if (_retailFiltered != RetailFilterActive)
+            else if (_retailFiltered != RetailFilterActive || _pickFiltered != _songPickerFilter)
             {
                 SetRecommendedSongs();
                 UpdateSearch(true);
@@ -333,7 +333,7 @@ namespace YARG.Menu.MusicLibrary
             _reloadState = MusicLibraryReloadState.None;
 
             // Set proper text
-            _subHeader.text = LibraryMode switch
+            _subHeader.text = _songPicked is not null ? Localize.Key("Menu.Career.Theme.PickTitle") : LibraryMode switch
             {
                 MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
                 MusicLibraryMode.Practice  => Localize.Key("Menu.GameModes.Options.Practice"),
@@ -421,7 +421,8 @@ namespace YARG.Menu.MusicLibrary
             string jumpKey = SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages
                 ? "Menu.MusicLibrary.SkipPage"
                 : "Menu.MusicLibrary.SkipSection";
-            bool retailToggle = SettingsManager.Settings.RetailMode.Value && LibraryMode == MusicLibraryMode.QuickPlay;
+            bool retailToggle = SettingsManager.Settings.RetailMode.Value && LibraryMode == MusicLibraryMode.QuickPlay &&
+                _songPicked is null;
             NavigationScheme.Entry leftEntry = MenuState == MenuState.Playlist
                 ? new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryUp)
                 : new NavigationScheme.Entry(MenuAction.Left, jumpKey, GoToPreviousSection, hide: retailToggle);
@@ -1160,6 +1161,8 @@ namespace YARG.Menu.MusicLibrary
         protected override void OnDisable()
         {
             base.OnDisable();
+            _songPicked = null;
+            _songPickerFilter = null;
             SetSidebarDifficultiesVisible(false);
             Setlist.Changed -= OnSetlistChanged;
 

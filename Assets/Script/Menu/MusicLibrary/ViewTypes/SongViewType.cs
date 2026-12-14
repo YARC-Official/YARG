@@ -160,6 +160,11 @@ namespace YARG.Menu.MusicLibrary
         {
             base.PrimaryButtonClick();
 
+            if (_musicLibrary.TryPickSong(SongEntry))
+            {
+                return;
+            }
+
             if (MenuManager.NeedsPlayers)
             {
                 return;

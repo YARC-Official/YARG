@@ -6,6 +6,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 using UnityEngine.Video;
 using YARG.Audio;
@@ -16,10 +17,15 @@ using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
+using YARG.Menu.Data;
+using YARG.Menu.Dialogs;
 using YARG.Menu.ListMenu;
+using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Scores;
+using YARG.Settings.Customization;
+using YARG.Song;
 
 namespace YARG.Menu.Career
 {
@@ -187,9 +193,83 @@ namespace YARG.Menu.Career
                         songIndex < result.Songs.Count ? result.Songs[songIndex] : null,
                         OnSongPlayed));
                 }
+
+                if (CareerCustomTours.IsOpen(_career, tier))
+                {
+                    viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.AddSong"), null,
+                        () => PickSong(tier)));
+                }
+
+                if ((CareerCustomTours.CanAddShow(_career, false) || CareerCustomTours.CanAddShow(_career, true)) &&
+                    tier == CareerCustomTours.LastShow(_career))
+                {
+                    viewList.Add(new ButtonViewType(Localize.Key("Menu.Career.CreateTour.AddShow"), null,
+                        PickNextShow));
+                }
             }
 
             return viewList;
+        }
+
+        private void PickSong(CareerTier tier)
+        {
+            var fits = CareerCustomTours.SongFilter(_career, tier);
+            if (!SongContainer.Songs.Any(fits))
+            {
+                ToastManager.ToastWarning(Localize.Key("Menu.Career.Theme.NoSongs"));
+                return;
+            }
+
+            MusicLibraryMenu.OpenSongPicker(song =>
+            {
+                CareerCustomTours.AddSong(_career, tier, song);
+                SaveTour();
+            }, fits);
+        }
+
+        private void PickNextShow()
+        {
+            var dialog = DialogManager.Instance.ShowList(Localize.Key("Menu.Career.CreateTour.AddTitle"));
+            var navGroup = dialog.GetComponentInChildren<NavigationGroup>();
+            dialog.ClearButtons();
+
+            var shows = _career.Tiers.Count(tier => !tier.IsBonus);
+            if (CareerCustomTours.CanAddShow(_career, false))
+            {
+                var theme = CareerCustomTours.NextShowTheme(_career);
+                AddChoice(dialog, navGroup, Localize.KeyFormat("Menu.Career.CreateTour.AddRegular", shows + 1,
+                    theme.Describe()), () => AddShow(theme, false));
+            }
+
+            if (CareerCustomTours.CanAddShow(_career, true))
+            {
+                AddChoice(dialog, navGroup, Localize.KeyFormat("Menu.Career.CreateTour.BonusName", shows),
+                    () => AddShow(null, true));
+            }
+
+            dialog.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton,
+                DialogManager.Instance.ClearDialog);
+        }
+
+        private static void AddChoice(ListDialog dialog, NavigationGroup navGroup, string text, UnityAction onClick)
+        {
+            var button = dialog.AddListButton(text, onClick);
+            navGroup.AddNavigatable(RuntimeNavigatable.AttachTextHighlight(button.gameObject, button.OnClick.Invoke));
+        }
+
+        private void AddShow(CareerTheme theme, bool bonus)
+        {
+            CareerCustomTours.AddShow(_career, theme, bonus);
+            SaveTour();
+        }
+
+        private void SaveTour()
+        {
+            CustomContentManager.Careers.SavePresetFile(_career);
+            _career.SyncProgress(ScoreContainer.Careers, _careerSaveId);
+            ApplyProgress(Evaluate(_career, _careerSaveId));
+            RequestViewListUpdate();
+            CheckUnlocks();
         }
 
         private CareerMap CreateMap()
