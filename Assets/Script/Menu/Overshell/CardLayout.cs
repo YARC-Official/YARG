@@ -83,13 +83,13 @@ namespace YARG.Menu.Overshell
 
         public static void FitToggleCentering(List<CardRow> rows)
         {
-            bool centeredOnRow = rows.TrueForAll(row =>
+            bool allTogglesFitCenteredOnRow = rows.TrueForAll(row =>
                 row.Control is not ToggleControl toggle || toggle.Toggle.FitsCenteredOnRow());
             foreach (var row in rows)
             {
                 if (row.Control is ToggleControl toggle)
                 {
-                    toggle.Toggle.SetCenteredOnRow(centeredOnRow);
+                    toggle.Toggle.SetCenteredOnRow(allTogglesFitCenteredOnRow);
                 }
             }
         }

@@ -43,7 +43,9 @@ namespace YARG.Menu.Overshell
         private float MicAmount =>
             Mathf.InverseLerp(MIC_GLOW_LEVEL, MIC_FULL_SCALE_LEVEL, _micLevel) * MIC_MAX_PUNCH_SHARE;
 
-        private bool IsLit => _holdTween != null || _controlHeld || IsMicLit;
+        private bool IsHoldLit => _holdTween != null;
+
+        private bool IsLit => IsHoldLit || _controlHeld || IsMicLit;
 
         private Color LitNameColor => Color.Lerp(_nameColor, _borderColors.Lit, NAME_TINT).WithAlpha(_nameColor.a);
 

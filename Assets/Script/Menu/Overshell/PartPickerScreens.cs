@@ -17,14 +17,17 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
-        private readonly CardController _navigator;
+        private readonly CardRowFactory _rowFactory;
+        private readonly CardActions _actions;
 
-        public PartPickerScreens(OvershellSession session, CardModel model, CardView view, CardController navigator)
+        public PartPickerScreens(OvershellSession session, CardModel model, CardView view,
+            CardRowFactory rowFactory, CardActions actions)
         {
             _session = session;
             _model = model;
             _view = view;
-            _navigator = navigator;
+            _rowFactory = rowFactory;
+            _actions = actions;
         }
 
         public void BuildDifficultyPicker()
@@ -37,7 +40,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var row = _view.AddButton(
+                var row = _rowFactory.AddButton(
                     key: new RowKey(RowId.Option, difficulty),
                     body: difficulty.ToLocalizedName(),
                     picked: () => ConfirmDifficulty(difficulty));
@@ -52,7 +55,7 @@ namespace YARG.Menu.Overshell
         private void ConfirmDifficulty(Difficulty difficulty)
         {
             _session.SetDifficulty(_model, difficulty);
-            _navigator.ShowHome(focus: RowId.Ready);
+            _actions.ShowHome(RowId.Ready);
         }
 
         /// <summary>
@@ -73,7 +76,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var row = _view.AddTallButton(
+                var row = _rowFactory.AddTallButton(
                     key: new RowKey(RowId.Option, instrument),
                     body: InstrumentLabels.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
                     picked: () => PickInstrument(instrument),
@@ -89,7 +92,7 @@ namespace YARG.Menu.Overshell
                 return true;
             }
 
-            _view.AddLabel(
+            _rowFactory.AddLabel(
                 text: PlayerSelectionRules.GetNoPlayableInstrumentsText(_model.Player),
                 wrapText: true,
                 height: CardView.TWO_LINE_ROW_HEIGHT);
@@ -110,17 +113,17 @@ namespace YARG.Menu.Overshell
         {
             if (picked)
             {
-                _navigator.ShowResetScreen();
+                _actions.ShowResetScreen();
             }
             else
             {
-                _navigator.Refresh();
+                _actions.Refresh();
             }
         }
 
         private void AddVocalChartChoices(bool isFirstScreen)
         {
-            var leader = _session.Rules.VocalChartLeader(_model);
+            var vocalLeader = _session.Rules.VocalChartLeader(_model);
             var preferences = new[]
             {
                 PartyVocalsChartPreference.Solo,
@@ -129,21 +132,22 @@ namespace YARG.Menu.Overshell
 
             foreach (var preference in preferences)
             {
-                bool selected = preference == leader.Player.Profile.PartyVocalsChartPreference;
-                if (leader != _model && !selected)
+                bool isLeadersPreference = preference == vocalLeader.Player.Profile.PartyVocalsChartPreference;
+                if (vocalLeader != _model && !isLeadersPreference)
                 {
                     continue;
                 }
                 bool available = _session.Rules.CanPlayVocalChart(preference);
-                var requested = VocalChartSelector.ForPreference(preference);
-                var row = _view.AddTallButton(
+                var requestedChart = VocalChartSelector.ForPreference(preference);
+                var row = _rowFactory.AddTallButton(
                     key: new RowKey(RowId.Option, preference),
-                    body: InstrumentLabels.GetVocalChartLabel(_session.CurrentSong, requested, available),
+                    body: InstrumentLabels.GetVocalChartLabel(_session.CurrentSong, requestedChart, available),
                     picked: () => PickVocalChart(preference),
                     enabled: available,
                     height: CardView.TWO_LINE_ROW_HEIGHT);
                 bool isCurrentChoice =
-                    selected && _model.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen;
+                    isLeadersPreference && _model.Player.Profile.CurrentInstrument == Instrument.PartyVocals &&
+                    !isFirstScreen;
                 if (isCurrentChoice)
                 {
                     _view.MarkDefault(row);

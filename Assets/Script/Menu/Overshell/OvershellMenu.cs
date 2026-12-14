@@ -15,6 +15,12 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// Hosts the band strip: manages Unity lifecycle, input routing, footer status, and song-start transition.
+    /// Input routing has two modes that share card dispatch: song mode routes through a
+    /// <see cref="NavigationScheme"/> (<see cref="RouteBandInput"/>), where Red at a card's top level exits the
+    /// menu; everywhere mode intercepts menu input (<see cref="InterceptEverywhereInput"/>), where an expanded
+    /// card consumes input and other actions are blocked from exiting while a controller card is open. The two
+    /// entry points stay separate because the Navigator contracts differ (void scheme handler vs bool
+    /// interceptor); their shared steps are extracted into the helpers below them.
     /// </summary>
     public sealed class OvershellMenu : MonoBehaviour
     {
@@ -55,7 +61,10 @@ namespace YARG.Menu.Overshell
         public bool IsStripVisible => _footerBackground.gameObject.activeSelf;
 
         /// <summary>Strip height in screen pixels (its canvas may be scaled).</summary>
-        public float StripHeightPixels => _footerBackground.rect.height * (_canvas != null ? _canvas.scaleFactor : 1f);
+        public float StripHeightPixels => _footerBackground.rect.height * CanvasScaleFactor(_canvas);
+
+        internal static float CanvasScaleFactor(Canvas canvas) =>
+            canvas != null ? canvas.scaleFactor : 1f;
 
         private void Awake()
         {
@@ -182,7 +191,7 @@ namespace YARG.Menu.Overshell
 
         private void OnBandStatusChanged()
         {
-            if (_session.IsEverywhere)
+            if (_session.IsEverywhere || !_open.HasValue)
             {
                 return;
             }
@@ -226,14 +235,9 @@ namespace YARG.Menu.Overshell
             }
 
             var card = ResolveCard(context.Player);
-            bool exitsMenu = context.Action == MenuAction.Red && (card == null || card.Model.IsAtTopLevel);
-            if (exitsMenu)
+            if (IsMenuExitInput(context: context, card: card))
             {
-                if (context.Player == null || context.Player.Profile.CanControlMenus)
-                {
-                    _open?.ExitMenu?.Invoke();
-                }
-
+                ExitMenuIfPlayerAllowed(context);
                 return;
             }
 
@@ -242,12 +246,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            bool movesFocus = context.Action is MenuAction.Left or MenuAction.Right &&
-                context.Player == null && _strip.HasCards;
-            if (movesFocus)
-            {
-                _session.MoveFocus(context.Action == MenuAction.Left ? -1 : 1);
-            }
+            MoveFocusForMouseInput(context);
         }
 
         private bool InterceptEverywhereInput(NavigationContext context)
@@ -275,13 +274,43 @@ namespace YARG.Menu.Overshell
                 return true;
             }
 
-            if (!context.Player.Profile.CanControlMenus && context.Action == MenuAction.Green)
+            if (ShouldExpandForRestrictedPlayer(context))
             {
                 card.Expand();
                 return true;
             }
 
             return BlocksMenuExit(context.Action);
+        }
+
+        private bool IsMenuExitInput(NavigationContext context, CardController card)
+        {
+            return context.Action == MenuAction.Red && (card == null || card.Model.IsAtTopLevel);
+        }
+
+        private void ExitMenuIfPlayerAllowed(NavigationContext context)
+        {
+            bool playerCanControlMenus = context.Player == null || context.Player.Profile.CanControlMenus;
+            if (playerCanControlMenus)
+            {
+                _open?.ExitMenu?.Invoke();
+            }
+        }
+
+        private void MoveFocusForMouseInput(NavigationContext context)
+        {
+            bool mouseMovedFocus = context.Action is MenuAction.Left or MenuAction.Right &&
+                context.Player == null && _strip.HasCards;
+            if (mouseMovedFocus)
+            {
+                _session.MoveFocus(context.Action == MenuAction.Left ? -1 : 1);
+            }
+        }
+
+        private bool ShouldExpandForRestrictedPlayer(NavigationContext context)
+        {
+            bool playerCannotControlMenus = !context.Player.Profile.CanControlMenus;
+            return playerCannotControlMenus && context.Action == MenuAction.Green;
         }
 
         private CardController ResolveCard(YargPlayer player)
@@ -292,7 +321,8 @@ namespace YARG.Menu.Overshell
 
         private bool BlocksMenuExit(MenuAction action)
         {
-            return action is MenuAction.Green or MenuAction.Red && _session.Rules.AnyControllerCardOpen();
+            bool actionCanExitMenu = action is MenuAction.Green or MenuAction.Red;
+            return actionCanExitMenu && _session.Rules.AnyControllerCardOpen();
         }
 
         private static bool DispatchCardAction(CardController card, NavigationContext context)

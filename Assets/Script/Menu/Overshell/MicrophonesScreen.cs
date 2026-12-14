@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 using YARG.Core.Audio;
 using YARG.Core.Engine.Vocals;
 using YARG.Input;
@@ -20,6 +21,7 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
+        private readonly CardRowFactory _rowFactory;
         private readonly Action _fitRows;
         private readonly Dictionary<LevelFill, MicDevice> _heldMeters = new();
 
@@ -28,23 +30,25 @@ namespace YARG.Menu.Overshell
         /// </summary>
         private readonly struct RemovalPrompt
         {
-            public readonly object Mic;
+            public readonly object MicIdentity;
             public readonly string Name;
 
-            public RemovalPrompt(object mic, string name)
+            public RemovalPrompt(object micIdentity, string name)
             {
-                Mic = mic;
+                MicIdentity = micIdentity;
                 Name = name;
             }
         }
 
         private RemovalPrompt? _removal;
 
-        public MicrophonesScreen(OvershellSession session, CardModel model, CardView view, Action fitRows)
+        public MicrophonesScreen(OvershellSession session, CardModel model, CardView view,
+            CardRowFactory rowFactory, Action fitRows)
         {
             _session = session;
             _model = model;
             _view = view;
+            _rowFactory = rowFactory;
             _fitRows = fitRows;
         }
 
@@ -80,7 +84,7 @@ namespace YARG.Menu.Overshell
             string prompt = ChoosePrompt();
             if (prompt != null)
             {
-                _view.AddLabel(
+                _rowFactory.AddLabel(
                     text: prompt,
                     wrapText: true);
             }
@@ -95,12 +99,12 @@ namespace YARG.Menu.Overshell
                 AddMissingRow(saved);
             }
 
-            if (_removal.HasValue && RowOf(_removal.Value.Mic) == null)
+            if (_removal.HasValue && RowOf(_removal.Value.MicIdentity) == null)
             {
                 ForgetRemoval();
             }
 
-            var doneRow = _view.AddButton(
+            var doneRow = _rowFactory.AddButton(
                 key: RowId.Done,
                 body: Localize.Key("Menu.DifficultySelect.Done"),
                 picked: done);
@@ -127,7 +131,7 @@ namespace YARG.Menu.Overshell
             }
 
             var asking = _removal.Value;
-            var row = RowOf(asking.Mic);
+            var row = RowOf(asking.MicIdentity);
             ForgetRemoval();
             if (row != null)
             {
@@ -141,8 +145,9 @@ namespace YARG.Menu.Overshell
 
         public void OnSelectionChanged(CardRow selected)
         {
-            bool movedOff = selected != null && _removal.HasValue && selected != RowOf(_removal.Value.Mic);
-            if (movedOff)
+            bool selectionMovedOffPromptRow =
+                selected != null && _removal.HasValue && selected != RowOf(_removal.Value.MicIdentity);
+            if (selectionMovedOffPromptRow)
             {
                 CancelRemoval();
             }
@@ -171,9 +176,10 @@ namespace YARG.Menu.Overshell
             }
 
             var deviceInfo = Player.DeviceInfo;
-            bool hasMics = deviceInfo.MicrophoneCount > 0 || deviceInfo.UnresolvedMicrophones.Count > 0;
-            bool isTapOwner = _session.Microphones.IsTapOwner(_model);
-            if (hasMics || isTapOwner)
+            bool playerHasMicrophones =
+                deviceInfo.MicrophoneCount > 0 || deviceInfo.UnresolvedMicrophones.Count > 0;
+            bool thisCardIsTapOwner = _session.Microphones.IsTapOwner(_model);
+            if (playerHasMicrophones || thisCardIsTapOwner)
             {
                 return null;
             }
@@ -190,6 +196,7 @@ namespace YARG.Menu.Overshell
                 isMissing: false);
 
             var meter = row.Item.GetComponent<LevelFill>();
+            Debug.Assert(meter != null, "Meter rows need a LevelFill on the meter prefab.");
             _heldMeters[meter] = device;
             float level = LevelOf(device);
             meter.SetLevel(level);
@@ -215,8 +222,8 @@ namespace YARG.Menu.Overshell
             var key = KeyOf(mic);
             Action picked = () => PickMicRow(mic, name, remove);
             var row = isMissing
-                ? _view.AddWrappingButton(key, name, picked, header: Localize.Key(KEY_PREFIX, "MissingMicrophone"))
-                : _view.AddMeterButton(key, name, picked);
+                ? _rowFactory.AddWrappingButton(key, name, picked, header: Localize.Key(KEY_PREFIX, "MissingMicrophone"))
+                : _rowFactory.AddMeterButton(key, name, picked);
 
             if (IsAskingToRemove(mic))
             {
@@ -241,7 +248,8 @@ namespace YARG.Menu.Overshell
             _fitRows();
         }
 
-        private bool IsAskingToRemove(object mic) => _removal.HasValue && _removal.Value.Mic == mic;
+        private bool IsAskingToRemove(object micIdentity) =>
+            _removal.HasValue && _removal.Value.MicIdentity == micIdentity;
 
         private static RowKey KeyOf(object mic) => new(RowId.Microphone, mic);
 
@@ -268,7 +276,7 @@ namespace YARG.Menu.Overshell
 
         private static bool IsSiblingChannel(MicId candidate, MicId id)
         {
-            return candidate.Channel != id.Channel && OvershellMicrophones.IsSameDevice(candidate, id);
+            return candidate.Channel != id.Channel && MicClaimRules.IsSameDevice(candidate, id);
         }
     }
 }

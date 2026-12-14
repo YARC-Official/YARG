@@ -2,18 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using UnityEngine;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
-using YARG.Core.Audio;
-using YARG.Core.Chart;
-using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
-using YARG.Menu.MusicLibrary;
-using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
 using YARG.Player;
 using YARG.Settings.Customization;
@@ -22,6 +16,7 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// Builds the profile Settings screen, the Highway screen, and the option lists for input mode and presets.
+    /// Setting availability is collected across the card's current mode and Vocals (see CollectAvailableSettings).
     /// </summary>
     internal sealed class SettingsScreens
     {
@@ -32,22 +27,27 @@ namespace YARG.Menu.Overshell
         private const string BORDER_COLOR_LABEL = "BorderColor";
         private const string MENU_CONTROL_LABEL = "MenuControl";
         private const string LEFTY_FLIP_LABEL = "LeftyFlip";
+        private const string ENGINE_PRESET_LABEL = "EnginePreset";
+        private const string NOTE_THEME_LABEL = "NoteTheme";
+        private const string HIGHWAY_PRESET_LABEL = "HighwayPreset";
         private const int STEP_PRECISION_DIGITS = 3;
 
         private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
+        private readonly CardRowFactory _rowFactory;
         private readonly CardScreenRows _rows;
-        private readonly CardController _navigator;
+        private readonly CardActions _actions;
 
-        public SettingsScreens(OvershellSession session, CardModel model, CardView view, CardScreenRows rows,
-            CardController navigator)
+        public SettingsScreens(OvershellSession session, CardModel model, CardView view,
+            CardRowFactory rowFactory, CardScreenRows rows, CardActions actions)
         {
             _session = session;
             _model = model;
             _view = view;
+            _rowFactory = rowFactory;
             _rows = rows;
-            _navigator = navigator;
+            _actions = actions;
         }
 
         public void BuildSettings()
@@ -82,10 +82,10 @@ namespace YARG.Menu.Overshell
             }
 
             var positionKey = RowKey.LinkTo(CardScreen.Position);
-            _view.AddButton(
+            _rowFactory.AddButton(
                 key: positionKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Position"),
-                picked: () => _navigator.PushScreen(CardScreen.Position, positionKey));
+                picked: () => _actions.PushScreen(CardScreen.Position, positionKey));
 
             _rows.AddDoneRow();
         }
@@ -137,11 +137,11 @@ namespace YARG.Menu.Overshell
         private static HashSet<string> CollectAvailableSettings(YargProfile profile)
         {
             var available = new HashSet<string>();
-            var modes = new[] { GameMode.Vocals, profile.GameMode };
-            foreach (var mode in modes)
+            var modesToConsider = new[] { GameMode.Vocals, profile.GameMode };
+            foreach (var mode in modesToConsider)
             {
-                var settings = mode.PossibleProfileSettings(new());
-                foreach (var (setting, _) in settings)
+                var modeSettings = mode.PossibleProfileSettings(new());
+                foreach (var (setting, _) in modeSettings)
                 {
                     available.Add(setting);
                 }
@@ -171,24 +171,10 @@ namespace YARG.Menu.Overshell
         private static string FormatSettingNumber(float value) =>
             value.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
 
-        private readonly struct StepRange
-        {
-            public readonly float Step;
-            public readonly float Min;
-            public readonly float Max;
-
-            public StepRange(float step, float min, float max)
-            {
-                Step = step;
-                Min = min;
-                Max = max;
-            }
-        }
-
         private void AddNumberStepper(string labelKey, Func<float> get, Action<YargProfile, float> set,
             StepRange range)
         {
-            _view.AddStepper(
+            _rowFactory.AddStepper(
                 key: new RowKey(RowId.Stepper, labelKey),
                 header: GetSettingLabel(labelKey),
                 value: () => FormatSettingNumber(get()),
@@ -202,7 +188,7 @@ namespace YARG.Menu.Overshell
 
         private void AddBorderColorStepper(YargProfile profile)
         {
-            _view.AddStepper(
+            _rowFactory.AddStepper(
                 key: new RowKey(RowId.Stepper, BORDER_COLOR_LABEL),
                 header: GetSettingLabel(BORDER_COLOR_LABEL),
                 value: () => ProfileBorderColors.GetLabel(ProfileBorderColors.GetChoice(profile.Id)),
@@ -213,7 +199,7 @@ namespace YARG.Menu.Overshell
 
         private void AddProfileToggle(string labelKey, string label, Func<bool> isOn, Action<YargProfile, bool> set)
         {
-            _view.AddToggle(
+            _rowFactory.AddToggle(
                 key: new RowKey(RowId.Toggle, labelKey),
                 label: label,
                 isOn: isOn,
@@ -223,10 +209,10 @@ namespace YARG.Menu.Overshell
         private void AddSettingRow(CardScreen setting)
         {
             var key = RowKey.LinkTo(setting);
-            var row = _view.AddScreenLinkButton(
+            var row = _rowFactory.AddScreenLinkButton(
                 key: key,
                 body: GetCurrentSettingLabel(setting),
-                picked: () => _navigator.PushScreen(setting, key),
+                picked: () => _actions.PushScreen(setting, key),
                 height: CardView.TWO_LINE_ROW_HEIGHT,
                 wrapIfLong: true,
                 header: GetSettingLabel(LabelKeyOf(setting)));
@@ -248,9 +234,9 @@ namespace YARG.Menu.Overshell
         private static string LabelKeyOf(CardScreen setting) => setting switch
         {
             CardScreen.InputMode     => INPUT_MODE_LABEL,
-            CardScreen.EnginePreset  => "EnginePreset",
-            CardScreen.NoteTheme     => "NoteTheme",
-            CardScreen.HighwayPreset => "HighwayPreset",
+            CardScreen.EnginePreset  => ENGINE_PRESET_LABEL,
+            CardScreen.NoteTheme     => NOTE_THEME_LABEL,
+            CardScreen.HighwayPreset => HIGHWAY_PRESET_LABEL,
             _                        => throw new ArgumentOutOfRangeException(nameof(setting), setting, null),
         };
 
@@ -284,12 +270,12 @@ namespace YARG.Menu.Overshell
                     container: CustomContentManager.ThemePresets,
                     current: profile.ThemePreset,
                     pick: (target, id) => target.ThemePreset = id,
-                    isAllowed: null),
+                    isAllowed: id => true),
                 CardScreen.HighwayPreset => new PresetBinding(
                     container: CustomContentManager.HighwayPresets,
                     current: profile.HighwayPreset,
                     pick: (target, id) => target.HighwayPreset = id,
-                    isAllowed: null),
+                    isAllowed: id => true),
                 _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, null),
             };
         }
@@ -307,7 +293,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var row = _view.AddButton(
+                var row = _rowFactory.AddButton(
                     key: new RowKey(RowId.Option, mode),
                     body: mode.ToLocalizedName(),
                     picked: () => PickInputMode(mode));
@@ -321,7 +307,7 @@ namespace YARG.Menu.Overshell
         private void PickInputMode(GameMode mode)
         {
             _session.ChangeInputMode(_model, mode);
-            _navigator.CloseScreen();
+            _actions.CloseScreen();
         }
 
         public void BuildPresetOptions(CardScreen setting)
@@ -331,7 +317,7 @@ namespace YARG.Menu.Overshell
             var container = binding.Container;
             foreach (var preset in container.DefaultBasePresets.Concat(container.CustomBasePresets))
             {
-                if (binding.IsAllowed != null && !binding.IsAllowed(preset.Id))
+                if (!binding.IsAllowed(preset.Id))
                 {
                     continue;
                 }
@@ -347,11 +333,25 @@ namespace YARG.Menu.Overshell
 
         private void AddOptionsTitle(string labelKey)
         {
-            _view.AddLabel(
+            _rowFactory.AddLabel(
                 text: GetSettingLabel(labelKey),
                 wrapText: true);
         }
 
         private static string GetSettingLabel(string key) => Localize.Key(SETTING_LABEL_PREFIX, key, "Title");
+
+        private readonly struct StepRange
+        {
+            public readonly float Step;
+            public readonly float Min;
+            public readonly float Max;
+
+            public StepRange(float step, float min, float max)
+            {
+                Step = step;
+                Min = min;
+                Max = max;
+            }
+        }
     }
 }

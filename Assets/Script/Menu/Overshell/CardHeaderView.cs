@@ -29,7 +29,7 @@ namespace YARG.Menu.Overshell
         private readonly PlayerCardHeader _playerHeader;
         private readonly Color _headingColor;
 
-        private bool _showHeaderImage;
+        private bool _hasHeaderImageToShow;
         private HeaderAvatar _headerAvatar;
 
         public CardHeaderView(HorizontalLayoutGroup headerLayout, TextMeshProUGUI heading, Image icon,
@@ -59,13 +59,13 @@ namespace YARG.Menu.Overshell
             var headingColor = isReadyProfile ? CardView.READY_COLOR : _headingColor;
             _activity.SetNameColor(headingColor);
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
-            _showHeaderImage = profile != null && (_icon.sprite != null || _headerAvatar != null);
+            _hasHeaderImageToShow = profile != null && (_icon.sprite != null || _headerAvatar != null);
             Fit(width);
         }
 
         public void Fit(float width)
         {
-            _icon.gameObject.SetActive(_showHeaderImage && width >= ICON_MIN_CARD_WIDTH);
+            _icon.gameObject.SetActive(_hasHeaderImageToShow && width >= ICON_MIN_CARD_WIDTH);
 
             float iconScale = Mathf.Clamp01(width * CardView.AVATAR_WIDTH_SHARE / ICON_SIZE);
             float iconSize = ICON_SIZE * iconScale;
@@ -89,7 +89,8 @@ namespace YARG.Menu.Overshell
         private void ShowProfileImage(YargProfile profile)
         {
             var avatar = profile.Avatar;
-            if (avatar == null || !avatar.IsValid)
+            bool profileHasAvatar = HasValidAvatar(profile);
+            if (!profileHasAvatar)
             {
                 ReleaseHeaderAvatar();
                 _avatarMask.SetActive(false);
@@ -136,6 +137,9 @@ namespace YARG.Menu.Overshell
                 Sprite = sprite;
             }
         }
+
+        internal static bool HasValidAvatar(YargProfile profile) =>
+            profile.Avatar != null && profile.Avatar.IsValid;
 
         internal static Sprite CreateSquareSprite(Texture2D texture)
         {

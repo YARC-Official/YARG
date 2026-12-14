@@ -27,7 +27,9 @@ namespace YARG.Menu.Overshell
 
     /// <summary>
     /// Names one row on a card screen so it can be selected again after the screen is rebuilt or reopened: the kind
-    /// of row, plus the screen, profile, option or mic it stands for when several rows share a kind.
+    /// of row, plus the screen, profile, option or mic it stands for when several rows share a kind. Item equality
+    /// is object equality — reference identity for profiles and mics, value equality for enums and Guids — so
+    /// builders must recreate a key with the same item instance or value after a rebuild.
     /// </summary>
     internal readonly struct RowKey : IEquatable<RowKey>
     {
@@ -78,22 +80,24 @@ namespace YARG.Menu.Overshell
     internal sealed class CardScreenRows
     {
         private readonly CardView _view;
-        private readonly CardController _navigator;
+        private readonly CardRowFactory _rowFactory;
+        private readonly CardActions _actions;
 
-        public CardScreenRows(CardView view, CardController navigator)
+        public CardScreenRows(CardView view, CardRowFactory rowFactory, CardActions actions)
         {
             _view = view;
-            _navigator = navigator;
+            _rowFactory = rowFactory;
+            _actions = actions;
         }
 
         public ItemCardRow AddScreenRow(string header, RowBody body, CardScreen screen, bool enabled = true,
             float height = CardView.TWO_LINE_ROW_HEIGHT)
         {
             var key = RowKey.LinkTo(screen);
-            return _view.AddScreenLinkButton(
+            return _rowFactory.AddScreenLinkButton(
                 key: key,
                 body: body.Text,
-                picked: () => _navigator.PushScreen(screen, key),
+                picked: () => _actions.PushScreen(screen, key),
                 enabled: enabled,
                 height: height,
                 wrapIfLong: body.WrapIfLong,
@@ -103,13 +107,13 @@ namespace YARG.Menu.Overshell
 
         public void AddOptionRow(object option, string label, bool isCurrent, Action pick)
         {
-            var row = _view.AddWrappingButton(
+            var row = _rowFactory.AddWrappingButton(
                 key: new RowKey(RowId.Option, option),
                 body: label,
                 picked: () =>
                 {
                     pick();
-                    _navigator.CloseScreen();
+                    _actions.CloseScreen();
                 });
             if (isCurrent)
             {
@@ -119,10 +123,10 @@ namespace YARG.Menu.Overshell
 
         public void AddDoneRow()
         {
-            _view.AddButton(
+            _rowFactory.AddButton(
                 key: RowId.Done,
                 body: Localize.Key("Menu.DifficultySelect.Done"),
-                picked: _navigator.CloseScreen);
+                picked: _actions.CloseScreen);
         }
     }
 }

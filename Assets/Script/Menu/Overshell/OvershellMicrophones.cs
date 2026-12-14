@@ -10,40 +10,37 @@ using YARG.Settings;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Meters microphones for cards showing their Microphones screen: the mics each of those players holds, plus
-    /// every free connected mic, and the mics of seated players while the strip is visible. Mics are not monitored while
-    /// a card is listening, so taps are seen on the meters but not heard. When at least one card is listening, every free mic that gets tapped is added to the
-    /// first listening card's player, so a group can tap their mics at once and all of them get added in the same
-    /// frame; double-tapping a
-    /// mic another player holds takes it from them, unless that player is ready. A mic that only hears a tap on
-    /// another mic, or that is another channel of a mic already held, is never added (channels of one device within
-    /// 15 dB or with no signal yet count as the same mic).
+    /// Meters microphones in one of two modes. While any card shows its Microphones screen ("listening"), it meters
+    /// every mic held by any player plus every free connected mic, with held mics muted so taps are seen on the
+    /// meters but not heard; tapped mics are claimed for the first listening card in seat order. Otherwise, while
+    /// the strip is visible ("ambient"), it meters only seated players' mics with normal monitoring. Whether a tap
+    /// may be claimed (loud enough above bleed from the loudest mic; sibling channels of one device within 15 dB or
+    /// silent count as the same mic; double-tap to take a held mic unless its owner is ready) is decided by
+    /// <see cref="MicClaimRules"/>.
     /// </summary>
     internal sealed class OvershellMicrophones
     {
-        private const float SAME_MIC_DB = 15f;
-        private const float BLEED_BELOW_LOUDEST_DB = 15f;
         private const float SIBLING_CONFIRM_SECONDS = 0.05f;
 
-        private readonly IReadOnlyList<CardModel> _seats;
+        private readonly OvershellSeats _seats;
         private readonly List<CardModel> _syncedListening = new();
         private readonly List<MicLevel> _levels = new();
         private bool _ambientMetering;
 
-        public OvershellMicrophones(IReadOnlyList<CardModel> seats)
+        public OvershellMicrophones(OvershellSeats seats)
         {
             _seats = seats;
         }
 
         public bool HasFreeMicrophones => _levels.Any(level => level.IsFree);
 
-        public CardModel TapOwner
+        private CardModel FirstListeningCard
         {
             get
             {
                 foreach (var seat in _seats)
                 {
-                    if (seat != null && seat.Screen == CardScreen.Microphones)
+                    if (seat != null && seat.IsOnMicrophonesScreen)
                     {
                         return seat;
                     }
@@ -53,28 +50,20 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public bool IsTapOwner(CardModel card) => TapOwner == card;
+        public bool IsTapOwner(CardModel card) => FirstListeningCard == card;
 
-        private bool AnyListening()
-        {
-            foreach (var seat in _seats)
-            {
-                if (seat != null && seat.Screen == CardScreen.Microphones)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        public static bool IsSameDevice(MicId a, MicId b) => (a.EndpointId ?? a.BaseName) == (b.EndpointId ?? b.BaseName);
+        private bool AnyListening() => FirstListeningCard != null;
 
         public MicLevel LevelOf(MicDevice device)
         {
+            if (device is not BassMicDevice bassDevice)
+            {
+                return null;
+            }
+
             foreach (var level in _levels)
             {
-                if (level.Device == device)
+                if (level.Device.IsSameChannel(bassDevice))
                 {
                     return level;
                 }
@@ -107,26 +96,32 @@ namespace YARG.Menu.Overshell
 
         public bool SyncListening()
         {
-            var listening = new List<CardModel>();
+            var listeningCards = ListeningCards();
 
-            foreach (var seat in _seats)
-            {
-                if (seat != null && seat.Screen == CardScreen.Microphones)
-                {
-                    listening.Add(seat);
-                }
-            }
-
-            bool changed = !listening.SequenceEqual(_syncedListening);
+            bool changed = !listeningCards.SequenceEqual(_syncedListening);
             if (!changed)
             {
                 return false;
             }
 
             _syncedListening.Clear();
-            _syncedListening.AddRange(listening);
+            _syncedListening.AddRange(listeningCards);
             Sync();
             return true;
+        }
+
+        private List<CardModel> ListeningCards()
+        {
+            var listeningCards = new List<CardModel>();
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat.IsOnMicrophonesScreen)
+                {
+                    listeningCards.Add(seat);
+                }
+            }
+
+            return listeningCards;
         }
 
         public void SetAmbientMetering(bool enabled)
@@ -162,42 +157,96 @@ namespace YARG.Menu.Overshell
         public void Sync()
         {
             bool isListening = AnyListening();
-            HashSet<BassMicDevice> heldDevices;
-            if (isListening)
-            {
-                heldDevices = FindHeldDevices();
-            }
-            else if (_ambientMetering)
-            {
-                heldDevices = FindAmbientHeldDevices();
-            }
-            else
-            {
-                heldDevices = new HashSet<BassMicDevice>();
-            }
+            var heldDevices = FindWantedHeldDevices(isListening: isListening);
 
             if (!isListening && heldDevices.Count == 0)
             {
-                foreach (var level in _levels.ToList())
-                {
-                    Close(level);
-                }
-
+                CloseAllLevels();
                 return;
             }
 
             var freeInputs = isListening ? FindFreeInputs() : new List<InputDeviceInfo>();
+            CloseUnwantedLevels(freeInputs: freeInputs, heldDevices: heldDevices);
+            OpenMissingHeldLevels(heldDevices);
+            OpenMissingFreeLevels(freeInputs);
+            ApplyMonitoring(isListening: isListening);
+        }
+
+        private List<BassMicDevice> FindWantedHeldDevices(bool isListening)
+        {
+            if (!isListening && !_ambientMetering)
+            {
+                return new List<BassMicDevice>();
+            }
+
+            return CollectHeldDevices(WantedMicPlayers(isListening: isListening));
+        }
+
+        private IEnumerable<YargPlayer> WantedMicPlayers(bool isListening)
+        {
+            if (isListening)
+            {
+                foreach (var player in PlayerContainer.Players)
+                {
+                    if (!player.IsReplay)
+                    {
+                        yield return player;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var player in _seats.PlayersInSeatOrder())
+                {
+                    if (player.DeviceInfo != null && !player.IsReplay)
+                    {
+                        yield return player;
+                    }
+                }
+            }
+        }
+
+        private static List<BassMicDevice> CollectHeldDevices(IEnumerable<YargPlayer> players)
+        {
+            var heldDevices = new List<BassMicDevice>();
+            foreach (var player in players)
+            {
+                foreach (var mic in player.DeviceInfo.Microphones.OfType<BassMicDevice>())
+                {
+                    if (!ContainsChannel(heldDevices, mic))
+                    {
+                        heldDevices.Add(mic);
+                    }
+                }
+            }
+
+            return heldDevices;
+        }
+
+        private void CloseAllLevels()
+        {
             foreach (var level in _levels.ToList())
             {
-                bool wanted = level.IsFree
-                    ? freeInputs.Any(info => IsSameInput(info, level.FreeInput.Value))
-                    : heldDevices.Contains(level.Device);
-                if (!wanted)
+                Close(level);
+            }
+        }
+
+        private void CloseUnwantedLevels(List<InputDeviceInfo> freeInputs, List<BassMicDevice> heldDevices)
+        {
+            foreach (var level in _levels.ToList())
+            {
+                bool isWanted = level.IsFree
+                    ? freeInputs.Any(info => level.Device.MatchesInputDevice(info))
+                    : ContainsChannel(heldDevices, level.Device);
+                if (!isWanted)
                 {
                     Close(level);
                 }
             }
+        }
 
+        private void OpenMissingHeldLevels(List<BassMicDevice> heldDevices)
+        {
             foreach (var device in heldDevices)
             {
                 if (LevelOf(device) == null)
@@ -205,17 +254,19 @@ namespace YARG.Menu.Overshell
                     Open(new MicLevel(freeInput: null, device: device));
                 }
             }
+        }
 
+        private void OpenMissingFreeLevels(List<InputDeviceInfo> freeInputs)
+        {
             foreach (var info in freeInputs)
             {
-                bool metered = _levels.Any(level => level.IsFree && IsSameInput(level.FreeInput.Value, info));
-                if (!metered && GlobalAudioHandler.CreateInputDevice(info) is BassMicDevice device)
+                bool alreadyMetered = _levels.Any(level =>
+                    level.IsFree && level.Device.MatchesInputDevice(info));
+                if (!alreadyMetered && GlobalAudioHandler.CreateInputDevice(info) is BassMicDevice device)
                 {
                     Open(new MicLevel(freeInput: info, device: device));
                 }
             }
-
-            ApplyMonitoring(isListening);
         }
 
         public bool Tick()
@@ -261,20 +312,20 @@ namespace YARG.Menu.Overshell
 
         private bool AddTappedMics(float loudest)
         {
-            var player = TapOwner.Player;
+            var tapOwnerPlayer = FirstListeningCard.Player;
             bool addedAny = false;
             for (int i = 0; i < _levels.Count; i++)
             {
                 var level = _levels[i];
-                if (IsHeldBy(player, level.Device))
+                if (MicClaimRules.IsHeldBy(tapOwnerPlayer, level.Device))
                 {
                     continue;
                 }
 
                 int levelCount = _levels.Count;
                 addedAny |= level.IsFree
-                    ? TryClaimFree(player, level, loudest)
-                    : TryTakeFromOwner(player, level, loudest);
+                    ? TryClaimFree(tapOwnerPlayer, level, loudest)
+                    : TryTakeFromOwner(tapOwnerPlayer, level, loudest);
                 if (_levels.Count < levelCount)
                 {
                     i--;
@@ -286,23 +337,23 @@ namespace YARG.Menu.Overshell
 
         private bool TryTakeFromOwner(YargPlayer player, MicLevel level, float loudest)
         {
-            return IsLoudEnough(level, loudest) && level.LastTap == MicTap.DoubleTap &&
-                !IsSuppressedBySibling(level, player) && TakeFromOwner(player, level);
+            return MicClaimRules.IsLoudEnough(level, loudest) && level.LastTap == MicTap.DoubleTap &&
+                !MicClaimRules.IsSuppressedBySibling(_levels, level, player) && TakeFromOwner(player, level);
         }
 
         private bool TryClaimFree(YargPlayer player, MicLevel level, float loudest)
         {
-            if (IsLoudEnough(level, loudest))
-            {
-                if (!HasSiblingOnSameDevice(level))
-                {
-                    return Claim(player, level);
-                }
+            bool isLoudEnough = MicClaimRules.IsLoudEnough(level, loudest);
+            bool hasSiblingOnSameDevice = MicClaimRules.HasSiblingOnSameDevice(_levels, level);
 
-                if (!level.PendingTapAge.HasValue)
-                {
-                    level.StartPendingTap();
-                }
+            if (isLoudEnough && !hasSiblingOnSameDevice)
+            {
+                return Claim(player, level);
+            }
+
+            if (isLoudEnough && !level.PendingTapAge.HasValue)
+            {
+                level.StartPendingTap();
             }
 
             if (!level.PendingTapAge.HasValue)
@@ -310,7 +361,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            if (IsSuppressedBySibling(level, player))
+            if (MicClaimRules.IsSuppressedBySibling(_levels, level, player))
             {
                 level.ClearPendingTap();
                 return false;
@@ -325,59 +376,6 @@ namespace YARG.Menu.Overshell
             return Claim(player, level);
         }
 
-        private static bool IsLoudEnough(MicLevel level, float loudest)
-        {
-            return level.LastTap != MicTap.None && level.Decibels >= loudest - BLEED_BELOW_LOUDEST_DB;
-        }
-
-        private bool HasSiblingOnSameDevice(MicLevel target)
-        {
-            foreach (var other in _levels)
-            {
-                if (other != target && IsSameDevice(other.Device.Id, target.Device.Id))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private bool IsSuppressedBySibling(MicLevel tapped, YargPlayer listener)
-        {
-            foreach (var other in _levels)
-            {
-                if (other != tapped && Outranks(other, tapped, listener) && AreSameMic(tapped, other))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool AreSameMic(MicLevel a, MicLevel b)
-        {
-            if (!IsSameDevice(a.Device.Id, b.Device.Id))
-            {
-                return false;
-            }
-
-            bool eitherSilent = a.Decibels <= MicLevel.SILENT_DB || b.Decibels <= MicLevel.SILENT_DB;
-            return eitherSilent || Mathf.Abs(a.RecentPeak - b.RecentPeak) <= SAME_MIC_DB;
-        }
-
-        private static bool Outranks(MicLevel other, MicLevel tapped, YargPlayer listener)
-        {
-            bool isLoudLowerChannel = other.IsLoud && other.Device.Id.Channel < tapped.Device.Id.Channel;
-            if (other.IsFree)
-            {
-                return isLoudLowerChannel;
-            }
-
-            return tapped.IsFree || IsHeldBy(listener, other.Device) || isLoudLowerChannel;
-        }
-
         private bool TakeFromOwner(YargPlayer player, MicLevel tapped)
         {
             if (IsHeldByReadyPlayer(tapped.Device) || MicrophoneClaim.IsAtLimit(player, tapped.Device.Id))
@@ -386,7 +384,7 @@ namespace YARG.Menu.Overshell
             }
 
             var owner = PlayerContainer.Players.FirstOrDefault(other =>
-                !other.IsReplay && IsHeldBy(other, tapped.Device));
+                !other.IsReplay && MicClaimRules.IsHeldBy(other, tapped.Device));
             if (owner == null)
             {
                 return false;
@@ -396,11 +394,17 @@ namespace YARG.Menu.Overshell
             return owner.DeviceInfo.TransferMicrophoneTo(tapped.Device, player.DeviceInfo, unique);
         }
 
-        private static bool IsHeldBy(YargPlayer player, MicDevice device) => player.DeviceInfo.Microphones.Contains(device);
-
         private bool IsHeldByReadyPlayer(MicDevice device)
         {
-            return _seats.Any(seat => seat != null && seat.IsReady && IsHeldBy(seat.Player, device));
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat.IsReady && MicClaimRules.IsHeldBy(seat.Player, device))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool IsUniqueConnected(MicId id) => MicrophoneWatcher.Connected.Count(other => other.Id == id) == 1;
@@ -437,103 +441,26 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        private static HashSet<BassMicDevice> FindHeldDevices()
-        {
-            var held = new HashSet<BassMicDevice>();
-            foreach (var player in PlayerContainer.Players)
-            {
-                if (!player.IsReplay)
-                {
-                    held.UnionWith(player.DeviceInfo.Microphones.OfType<BassMicDevice>());
-                }
-            }
-
-            return held;
-        }
-
         private bool IsMeteringStale(bool isListening)
         {
-            int wanted = 0;
-            if (isListening)
+            var wantedDevices = CollectHeldDevices(WantedMicPlayers(isListening: isListening));
+            foreach (var device in wantedDevices)
             {
-                var players = PlayerContainer.Players;
-                for (int i = 0; i < players.Count; i++)
+                if (LevelOf(device) == null)
                 {
-                    if (!players[i].IsReplay && HasUnmeteredMic(players[i], ref wanted))
-                    {
-                        return true;
-                    }
-                }
-            }
-            else
-            {
-                for (int i = 0; i < _seats.Count; i++)
-                {
-                    var seat = _seats[i];
-                    bool counts = seat != null && seat.Player.DeviceInfo != null && !seat.Player.IsReplay;
-                    if (counts && HasUnmeteredMic(seat.Player, ref wanted))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
 
-            return wanted != HeldLevelCount();
-        }
-
-        private bool HasUnmeteredMic(YargPlayer player, ref int wanted)
-        {
-            foreach (var mic in player.DeviceInfo.Microphones)
+            foreach (var level in _levels)
             {
-                if (mic is not BassMicDevice)
-                {
-                    continue;
-                }
-
-                wanted++;
-                if (LevelOf(mic) == null)
+                if (!level.IsFree && !ContainsChannel(wantedDevices, level.Device))
                 {
                     return true;
                 }
             }
 
             return false;
-        }
-
-        private int HeldLevelCount()
-        {
-            int count = 0;
-            foreach (var level in _levels)
-            {
-                if (!level.IsFree)
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-
-        private HashSet<BassMicDevice> FindAmbientHeldDevices()
-        {
-            var held = new HashSet<BassMicDevice>();
-            foreach (var seat in _seats)
-            {
-                if (seat == null)
-                {
-                    continue;
-                }
-
-                var deviceInfo = seat.Player.DeviceInfo;
-                if (deviceInfo == null || seat.Player.IsReplay)
-                {
-                    continue;
-                }
-
-                held.UnionWith(deviceInfo.Microphones.OfType<BassMicDevice>());
-            }
-
-            return held;
         }
 
         private static List<InputDeviceInfo> FindFreeInputs()
@@ -549,9 +476,17 @@ namespace YARG.Menu.Overshell
             return live == null;
         }
 
-        private static bool IsSameInput(InputDeviceInfo a, InputDeviceInfo b)
+        private static bool ContainsChannel(IEnumerable<BassMicDevice> devices, BassMicDevice target)
         {
-            return a.DeviceId == b.DeviceId && a.Channel == b.Channel && a.Id == b.Id;
+            foreach (var device in devices)
+            {
+                if (device.IsSameChannel(target))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void Open(MicLevel level)

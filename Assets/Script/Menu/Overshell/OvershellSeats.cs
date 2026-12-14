@@ -118,14 +118,26 @@ namespace YARG.Menu.Overshell
             _seats.Clear();
             Resize(System.Math.Max(MIN_SEATS, cards.Count + 1));
 
+            TryRestoreSavedSeats(cards);
+            PlaceRemainingCards(cards);
+            Focused = NearestCard(0, 1);
+        }
+
+        private void TryRestoreSavedSeats(List<CardModel> cards)
+        {
             foreach (var card in cards)
             {
-                if (_savedSeats.TryGetValue(card.Player, out int savedIndex) && IsEmptySeat(savedIndex))
+                bool savedSeatIsFree = _savedSeats.TryGetValue(card.Player, out int savedSeatIndex) &&
+                    IsEmptySeat(savedSeatIndex);
+                if (savedSeatIsFree)
                 {
-                    _seats[savedIndex] = card;
+                    _seats[savedSeatIndex] = card;
                 }
             }
+        }
 
+        private void PlaceRemainingCards(List<CardModel> cards)
+        {
             foreach (var card in cards)
             {
                 if (!_seats.Contains(card))
@@ -133,8 +145,6 @@ namespace YARG.Menu.Overshell
                     _seats[_seats.IndexOf(null)] = card;
                 }
             }
-
-            Focused = NearestCard(0, 1);
         }
 
         public void Sit(int seatIndex, CardModel card)
@@ -201,15 +211,16 @@ namespace YARG.Menu.Overshell
 
         public bool CanMove(CardModel card, int direction)
         {
-            int index = _seats.IndexOf(card);
-            if (index < 0)
+            int currentSeatIndex = _seats.IndexOf(card);
+            if (currentSeatIndex < 0)
             {
                 return false;
             }
 
-            int to = index + direction;
-            bool isInside = to >= 0 && to < _seats.Count;
-            return isInside && !IsSpareSeat(to);
+            int destinationSeatIndex = currentSeatIndex + direction;
+            bool destinationIsInsideSeatRow =
+                destinationSeatIndex >= 0 && destinationSeatIndex < _seats.Count;
+            return destinationIsInsideSeatRow && !IsSpareSeat(destinationSeatIndex);
         }
 
         public bool TryMove(CardModel card, int direction)
@@ -219,9 +230,10 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            int from = _seats.IndexOf(card);
-            int to = from + direction;
-            (_seats[from], _seats[to]) = (_seats[to], _seats[from]);
+            int currentSeatIndex = _seats.IndexOf(card);
+            int destinationSeatIndex = currentSeatIndex + direction;
+            (_seats[currentSeatIndex], _seats[destinationSeatIndex]) =
+                (_seats[destinationSeatIndex], _seats[currentSeatIndex]);
             return true;
         }
 
@@ -253,20 +265,25 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void Settle()
         {
-            bool anyJoining = false;
+            bool anyCardJoining = false;
             foreach (var seat in _seats)
             {
-                anyJoining |= seat != null && seat.IsJoining;
+                anyCardJoining |= seat != null && seat.IsJoining;
             }
 
-            Resize(System.Math.Max(MIN_SEATS, OccupiedCount + (anyJoining ? 0 : 1)));
+            int spareSeatCount = anyCardJoining ? 0 : 1;
+            Resize(System.Math.Max(MIN_SEATS, OccupiedCount + spareSeatCount));
+            SaveCurrentSeatIndices();
+        }
 
+        private void SaveCurrentSeatIndices()
+        {
             _savedSeats.Clear();
-            for (int i = 0; i < _seats.Count; i++)
+            for (int seatIndex = 0; seatIndex < _seats.Count; seatIndex++)
             {
-                if (_seats[i] != null)
+                if (_seats[seatIndex] != null)
                 {
-                    _savedSeats[_seats[i].Player] = i;
+                    _savedSeats[_seats[seatIndex].Player] = seatIndex;
                 }
             }
         }

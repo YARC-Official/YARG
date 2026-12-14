@@ -30,6 +30,7 @@ namespace YARG.Menu.Overshell
             }
 
             int cardCount = seats.Count - spareCount;
+            Debug.Assert(cardCount > 0, "SeatLayout needs at least one non-spare seat to share the strip width.");
             float gaps = CARD_SPACING * (seats.Count - 1);
             float spaceForCards = stripWidth - gaps - ADD_TAB_WIDTH * spareCount;
             float cardWidth = Mathf.Min(MAX_CARD_WIDTH, spaceForCards / cardCount);
@@ -60,6 +61,12 @@ namespace YARG.Menu.Overshell
         {
             X = x;
             Width = width;
+        }
+
+        public void PlaceOn(RectTransform root)
+        {
+            root.anchoredPosition = new Vector2(X, root.anchoredPosition.y);
+            root.sizeDelta = new Vector2(Width, root.sizeDelta.y);
         }
     }
 }

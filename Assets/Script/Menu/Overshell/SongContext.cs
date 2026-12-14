@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using YARG.Core;
 using YARG.Core.Song;
 
 namespace YARG.Menu.Overshell
@@ -22,5 +23,27 @@ namespace YARG.Menu.Overshell
             CurrentSong = currentSong;
             IsCareer = isCareer;
         }
+    }
+
+    /// <summary>
+    /// The song payload of a song-mode session: its context and pickable instruments. Replaced whole when the
+    /// session opens for a song; <see cref="None"/> while closed or in everywhere mode, where the session state
+    /// alone says whether and how the session is open.
+    /// </summary>
+    internal readonly struct SongSession
+    {
+        public readonly SongContext Song;
+        public readonly List<Instrument> Instruments;
+
+        private SongSession(SongContext song, List<Instrument> instruments)
+        {
+            Song = song;
+            Instruments = instruments;
+        }
+
+        public static readonly SongSession None = new(SongContext.NONE, new List<Instrument>());
+
+        public static SongSession ForSong(SongContext song, List<Instrument> instruments) =>
+            new(song, instruments);
     }
 }

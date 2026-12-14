@@ -24,17 +24,20 @@ namespace YARG.Menu.Overshell
         private readonly OvershellSession _session;
         private readonly CardModel _model;
         private readonly CardView _view;
+        private readonly CardRowFactory _rowFactory;
         private readonly CardScreenRows _rows;
         private readonly PartPickerScreens _partPickers;
         private readonly DifficultyRing _ringTemplate;
-        private readonly CardController _actions;
+        private readonly CardActions _actions;
 
-        public MainScreenRows(OvershellSession session, CardModel model, CardView view, CardScreenRows rows,
-            PartPickerScreens partPickers, DifficultyRing ringTemplate, CardController actions)
+        public MainScreenRows(OvershellSession session, CardModel model, CardView view,
+            CardRowFactory rowFactory, CardScreenRows rows, PartPickerScreens partPickers,
+            DifficultyRing ringTemplate, CardActions actions)
         {
             _session = session;
             _model = model;
             _view = view;
+            _rowFactory = rowFactory;
             _rows = rows;
             _partPickers = partPickers;
             _ringTemplate = ringTemplate;
@@ -60,7 +63,7 @@ namespace YARG.Menu.Overshell
 
         public void BuildSittingOut()
         {
-            _view.AddButton(
+            _rowFactory.AddButton(
                 key: RowId.SittingOut,
                 body: Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
                 picked: _actions.OpenInstrumentPicker,
@@ -73,7 +76,7 @@ namespace YARG.Menu.Overshell
 
             if (device != null)
             {
-                _view.AddLabel(device.displayName);
+                _rowFactory.AddLabel(device.displayName);
             }
 
             var choosable = _session.Rules.ChoosableProfilesFor(_model);
@@ -115,7 +118,7 @@ namespace YARG.Menu.Overshell
         private void AddIgnoreDeviceRow()
         {
             string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
-            var row = _view.AddSmallButton(
+            var row = _rowFactory.AddSmallButton(
                 key: RowId.IgnoreDevice,
                 body: label,
                 picked: IgnoreDevice);
@@ -141,7 +144,7 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(profile);
             }
 
-            _view.AddSmallButton(
+            _rowFactory.AddSmallButton(
                 key: RowId.Cancel,
                 body: Localize.Key("Menu.Common.Cancel"),
                 picked: _actions.CloseScreen);
@@ -149,7 +152,7 @@ namespace YARG.Menu.Overshell
 
         private void AddProfileRow(YargProfile profile)
         {
-            var row = _view.AddProfileButton(profile, () => _actions.ChooseProfile(profile));
+            var row = _rowFactory.AddProfileButton(profile, () => _actions.ChooseProfile(profile));
             if (profile == _model.Player.Profile)
             {
                 _view.MarkDefault(row);
@@ -159,22 +162,24 @@ namespace YARG.Menu.Overshell
         private void AddSongRows(ReadyBlocker? blocker)
         {
             var profile = _model.Player.Profile;
-            if (blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel)
+            bool blockerBelongsOnTopLabel =
+                blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel;
+            if (blockerBelongsOnTopLabel)
             {
-                _view.AddLabel(blocker.Value.Text, textColor: CardController.WARNING_COLOR, wrapText: true);
+                _rowFactory.AddLabel(blocker.Value.Text, textColor: CardController.WARNING_COLOR, wrapText: true);
             }
             else if (!blocker.HasValue)
             {
                 AddMissingMicrophonesWarning();
                 string readyKey = _model.IsReady ? "Unready" : "Ready";
-                var readyRow = _view.AddReadyButton(
+                var readyRow = _rowFactory.AddReadyButton(
                     body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
                     picked: _actions.ToggleReady);
                 _view.MarkDefault(readyRow);
             }
 
             var instruments = _session.Rules.PickableInstruments(_model);
-            if (instruments.Count > 0)
+            if (_session.Rules.HasPickableInstrument(_model))
             {
                 AddInstrumentRow(profile, instruments, blocker);
 
@@ -216,7 +221,7 @@ namespace YARG.Menu.Overshell
                 f1: boundCount,
                 f2: totalCount,
                 f3: missingList);
-            _view.AddLabel(
+            _rowFactory.AddLabel(
                 text: warning,
                 textColor: CardController.WARNING_COLOR);
         }
@@ -226,7 +231,7 @@ namespace YARG.Menu.Overshell
             AddMicrophonesRow(blocker);
 
             var settingsKey = RowKey.LinkTo(CardScreen.Settings);
-            _view.AddButton(
+            _rowFactory.AddButton(
                 key: settingsKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Settings"),
                 picked: () => _actions.PushScreen(CardScreen.Settings, settingsKey),
@@ -237,7 +242,7 @@ namespace YARG.Menu.Overshell
 
         private void AddDropOutRow()
         {
-            _view.AddSmallButton(
+            _rowFactory.AddSmallButton(
                 key: RowId.DropOut,
                 body: Localize.Key("Menu.DifficultySelect.Band.DropOut"),
                 picked: () => _session.Disconnect(_model));
@@ -260,31 +265,36 @@ namespace YARG.Menu.Overshell
         private RowBody InstrumentRowBody(ReadyBlocker? blocker, out Instrument selectedInstrument)
         {
             var profile = _model.Player.Profile;
-            var selected = profile.CurrentInstrument;
-            string displayName = InstrumentLabels.GetInstrumentDisplayName(selected, profile.GameMode);
+            var currentInstrument = profile.CurrentInstrument;
+            string displayName = InstrumentLabels.GetInstrumentDisplayName(currentInstrument, profile.GameMode);
 
-            if (selected == Instrument.PartyVocals)
+            if (currentInstrument == Instrument.PartyVocals)
             {
-                var leader = _session.Rules.VocalChartLeader(_model);
-                var requested = VocalChartSelector.ForPreference(leader.Player.Profile.PartyVocalsChartPreference);
-                bool resolved = VocalChartSelector.TryResolve(_session.CurrentSong, requested, out var effective);
-                var chart = resolved ? effective : requested;
+                var vocalLeader = _session.Rules.VocalChartLeader(_model);
+                var requestedChart =
+                    VocalChartSelector.ForPreference(vocalLeader.Player.Profile.PartyVocalsChartPreference);
+                bool chartWasResolved =
+                    VocalChartSelector.TryResolve(_session.CurrentSong, requestedChart, out var effectiveChart);
+                var displayChart = chartWasResolved ? effectiveChart : requestedChart;
 
-                selected = chart.ToSourceInstrument();
-                displayName = chart.ToLocalizedName();
+                currentInstrument = displayChart.ToSourceInstrument();
+                displayName = displayChart.ToLocalizedName();
 
-                if (resolved && effective != requested)
+                if (chartWasResolved && effectiveChart != requestedChart)
                 {
                     displayName += " " + Localize.Key("Menu.DifficultySelect.ChartFallback");
                 }
 
-                if (leader != _model)
+                if (vocalLeader != _model)
                 {
-                    displayName += " " + Localize.KeyFormat("Menu.DifficultySelect.ChartFollowing", leader.Player.Profile.Name);
+                    displayName += " " +
+                        Localize.KeyFormat(
+                            "Menu.DifficultySelect.ChartFollowing",
+                            vocalLeader.Player.Profile.Name);
                 }
             }
 
-            selectedInstrument = selected;
+            selectedInstrument = currentInstrument;
             return GetBlockerRowBody(
                 normalBody: displayName,
                 blocker: blocker,
@@ -304,19 +314,19 @@ namespace YARG.Menu.Overshell
                 blocker: blocker,
                 selectedInstrument: out var selected);
 
-            var ringInstruments = instruments;
+            var instrumentsShownInRings = instruments;
             if (profile.CurrentInstrument == Instrument.PartyVocals)
             {
-                ringInstruments = new List<Instrument>(instruments);
-                int index = ringInstruments.IndexOf(Instrument.PartyVocals);
+                instrumentsShownInRings = new List<Instrument>(instruments);
+                int partyVocalsRingIndex = instrumentsShownInRings.IndexOf(Instrument.PartyVocals);
 
-                if (index >= 0)
+                if (partyVocalsRingIndex >= 0)
                 {
-                    ringInstruments[index] = selected;
+                    instrumentsShownInRings[partyVocalsRingIndex] = selected;
                 }
             }
 
-            var row = _view.AddInstrumentButton(
+            var row = _rowFactory.AddInstrumentButton(
                 key: RowKey.LinkTo(CardScreen.Instrument),
                 body: rowBody.Text,
                 picked: _actions.OpenInstrumentPicker,
@@ -327,19 +337,24 @@ namespace YARG.Menu.Overshell
                 bodyColor: rowBody.Color);
             if (showRings)
             {
-                row.Item.GetComponent<DifficultyItemRings>()
-                    .ShowInstrumentTiers(_ringTemplate, ringInstruments, selected, _session.CurrentSong);
+                var itemRings = row.Item.GetComponent<DifficultyItemRings>();
+                Debug.Assert(itemRings != null, "Instrument rows need DifficultyItemRings on the instrument prefab.");
+                itemRings.ShowInstrumentTiers(
+                    _ringTemplate,
+                    instrumentsShownInRings,
+                    selected,
+                    _session.CurrentSong);
             }
         }
 
         public void BuildPosition()
         {
-            _view.AddButton(
+            _rowFactory.AddButton(
                 key: RowId.MoveLeft,
                 body: Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
                 picked: () => MoveCard(-1),
                 enabled: _session.CanMoveCard(_model, -1));
-            _view.AddButton(
+            _rowFactory.AddButton(
                 key: RowId.MoveRight,
                 body: Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
                 picked: () => MoveCard(1),

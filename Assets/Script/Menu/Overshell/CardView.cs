@@ -15,7 +15,9 @@ using YARG.Menu.Navigation;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Renders one band card's header, scrollable rows, selection, and collapse/dismiss animations.
+    /// Renders one band card's header, scrollable rows, selection, and collapse/dismiss animations. Row creation
+    /// belongs to <see cref="CardRowFactory"/> (exposed as <see cref="RowFactory"/> for the screen builders);
+    /// selection, layout fitting, and animation stay here.
     /// </summary>
     internal sealed class CardView : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
@@ -24,13 +26,11 @@ namespace YARG.Menu.Overshell
 
         private const float ROW_HEIGHT = 52f;
         internal const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
-        private const string DIVIDER_NAME = "Divider";
         private const float FOCUSED_BORDER_BRIGHTNESS = 0.75f;
         private const float UNFOCUSED_BORDER_BRIGHTNESS = 0.5f;
         internal const float AVATAR_WIDTH_SHARE = 0.25f;
-        private const float SMALL_FONT_SIZE = 20f;
-        private const float LABEL_FONT_SIZE = 18f;
-        private const float VALUE_FONT_SIZE = 28f;
+        internal const float LABEL_FONT_SIZE = 18f;
+        internal const float VALUE_FONT_SIZE = 28f;
         private const float SCROLLBAR_WIDTH = 15f;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
         private const int COLLAPSED_BOTTOM_PADDING_TRIM = 18;
@@ -98,6 +98,7 @@ namespace YARG.Menu.Overshell
 
         private CardHeaderView _header;
         private CardActivity _activity;
+        private CardRowFactory _rowFactory;
         private int _expandedBottomPadding;
 
         private CardRow _defaultRow;
@@ -112,6 +113,8 @@ namespace YARG.Menu.Overshell
 
         public RowRestore KeepSelection => RowRestore.SameScreen(SelectedRow?.Key, _editing?.Key);
 
+        internal CardRowFactory RowFactory => _rowFactory;
+
         public event Action<bool> Clicked;
         public event Action<CardRow, bool> SelectionChanged;
 
@@ -124,7 +127,26 @@ namespace YARG.Menu.Overshell
         private void Awake()
         {
             _activity = GetComponent<CardActivity>();
+            Debug.Assert(_activity != null, "CardView needs a sibling CardActivity on the card prefab.");
+            Debug.Assert(
+                _scroll.verticalScrollbar != null,
+                "CardView needs a vertical scrollbar on its scroll rect prefab.");
             _header = new CardHeaderView(_headerLayout, _heading, _icon, _iconLayout, _avatarMask, _avatar, _activity);
+            _rowFactory = new CardRowFactory(
+                rowsParent: _scroll.content,
+                nav: _nav,
+                rows: _rows,
+                cardRoot: (RectTransform) transform,
+                itemPrefab: _itemPrefab,
+                smallPrefab: _smallPrefab,
+                readyPrefab: _readyPrefab,
+                profilePrefab: _profilePrefab,
+                instrumentPrefab: _instrumentPrefab,
+                stepperPrefab: _stepperPrefab,
+                meterPrefab: _meterPrefab,
+                modifierPrefab: _modifierPrefab,
+                profileGenericSprite: _profileGenericSprite,
+                profileBotSprite: _profileBotSprite);
             _expandedBottomPadding = _cardLayout.padding.bottom;
 
             _scroll.onValueChanged.AddListener(_ => UpdateScrollFade());
@@ -172,126 +194,18 @@ namespace YARG.Menu.Overshell
             _rows.Clear();
             _defaultRow = null;
             _editing = null;
+            DestroyRowObjects();
+
+            _header.Show(headerText, headerProfile, isHeaderReady, Width);
+        }
+
+        private void DestroyRowObjects()
+        {
             foreach (Transform child in Rows)
             {
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
             }
-
-            _header.Show(headerText, headerProfile, isHeaderReady, Width);
-        }
-
-        public void AddLabel(string text, Color? textColor = null, bool wrapText = false, float? height = null)
-        {
-            var label = Instantiate(_itemPrefab, Rows);
-            label.InitializeAsTitle(text);
-            label.UseCompactText(SMALL_FONT_SIZE);
-            if (textColor.HasValue)
-            {
-                label.SetTextColor(textColor.Value);
-            }
-
-            if (wrapText)
-            {
-                label.UseWrappedText();
-            }
-
-            if (height.HasValue)
-            {
-                label.GetComponent<LayoutElement>().preferredHeight = height.Value;
-            }
-
-            _rows.Add(new ItemCardRow(label, key: null, enabled: false, FindDivider(label.transform)));
-        }
-
-        public void AddToggle(RowKey key, string label, Func<bool> isOn, Action<bool> toggled)
-        {
-            var toggle = Instantiate(_modifierPrefab, Rows);
-            toggle.Initialize(label, isOn(), on =>
-            {
-                toggled(on);
-                CardLayout.RefreshToggles(_rows);
-            });
-            toggle.CenterTitle();
-            _nav.AddNavigatable(toggle);
-
-            _rows.Add(new ToggleCardRow(toggle, key, FindDivider(toggle.transform), isOn));
-        }
-
-        public ItemCardRow AddButton(RowKey key, string body, Action picked, bool enabled = true) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled);
-
-        public ItemCardRow AddTallButton(RowKey key, string body, Action picked, float height, bool enabled = true) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled, height: height);
-
-        public ItemCardRow AddWrappingButton(RowKey key, string body, Action picked, string header = null) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled: true, wrapIfLong: true, header: header);
-
-        public ItemCardRow AddScreenLinkButton(RowKey key, string body, Action picked, bool enabled = true,
-            float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
-
-        public ItemCardRow AddSmallButton(RowKey key, string body, Action picked) =>
-            BuildButton(_smallPrefab, key, body, picked, enabled: true);
-
-        public ItemCardRow AddReadyButton(string body, Action picked) =>
-            BuildButton(_readyPrefab, RowId.Ready, body, picked, enabled: true);
-
-        public ItemCardRow AddInstrumentButton(RowKey key, string body, Action picked, bool enabled, float? height,
-            bool wrapIfLong, string header, Color? bodyColor) =>
-            BuildButton(_instrumentPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
-
-        public ItemCardRow AddMeterButton(RowKey key, string body, Action picked) =>
-            BuildButton(_meterPrefab, key, body, picked, enabled: true, wrapIfLong: true);
-
-        private ItemCardRow BuildButton(DifficultyItem prefab, RowKey key, string body, Action picked, bool enabled,
-            float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null)
-        {
-            var item = CreateItem(prefab, header, body, picked);
-            if (height.HasValue)
-            {
-                item.GetComponent<LayoutElement>().preferredHeight = height.Value;
-            }
-
-            EnableItem(item, enabled);
-            if (bodyColor.HasValue)
-            {
-                item.SetBodyColor(bodyColor.Value);
-            }
-
-            return Track(new ItemCardRow(item, key, enabled, FindDivider(item.transform), wrapIfLong: wrapIfLong));
-        }
-
-        public ItemCardRow AddProfileButton(YargProfile profile, Action picked)
-        {
-            var key = new RowKey(RowId.Profile, profile);
-            var item = CreateItem(_profilePrefab, header: null, profile.Name, picked);
-            EnableItem(item, enabled: true);
-
-            var texture = profile.Avatar != null && profile.Avatar.IsValid ? profile.Avatar.LoadTexture(false) : null;
-            var avatarLayout = item.GetComponent<VerticalLayoutGroup>();
-            var row = Track(new ItemCardRow(item, key, FindDivider(item.transform), avatarLayout, texture));
-            if (texture != null)
-            {
-                item.SetAvatar(CardHeaderView.CreateSquareSprite(texture), flipped: true);
-            }
-            else
-            {
-                item.SetAvatar(profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
-            }
-
-            CardLayout.FitAvatar(row, Width);
-            return row;
-        }
-
-        public void AddStepper(RowKey key, string header, Func<string> value, Action<int> stepped)
-        {
-            var item = CreateItem(_stepperPrefab, header, CardRow.FormatStepper(value()), picked: null);
-            EnableItem(item, enabled: true);
-            var row = Track(new ItemCardRow(item, key, enabled: true, FindDivider(item.transform),
-                new StepperControl(value, stepped)));
-            row.Item.AllowTinyText();
-            row.Item.GetComponent<PointerClickRelay>().Clicked += row.StepFromClick;
         }
 
         public void MarkDefault(CardRow row) => _defaultRow = row;
@@ -304,7 +218,9 @@ namespace YARG.Menu.Overshell
 
         public void EndContent(RowRestore restore)
         {
-            CardLayout.SizeDividers(_rows, GetComponentInParent<Canvas>().rootCanvas.scaleFactor);
+            var rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
+            Debug.Assert(rootCanvas != null, "CardView needs an ancestor Canvas on the card prefab.");
+            CardLayout.SizeDividers(_rows, rootCanvas.scaleFactor);
             if (_nav.Count > 0)
             {
                 SelectRow(FindRow(restore.Focus) ?? _defaultRow);
@@ -360,15 +276,20 @@ namespace YARG.Menu.Overshell
             float maxHeight = Mathf.Max(ROW_HEIGHT, maxCardHeight - _cardLayout.padding.vertical);
             _viewportLayout.preferredHeight = Mathf.Min(contentHeight, maxHeight);
 
-            var scrollbar = (RectTransform) _scroll.verticalScrollbar.transform;
-            float scrollbarWidth = Mathf.Min(SCROLLBAR_WIDTH, Width * SCROLLBAR_WIDTH_SHARE);
-            scrollbar.sizeDelta = new Vector2(scrollbarWidth, scrollbar.sizeDelta.y);
-            _rowLayout.padding.right = contentHeight > maxHeight ? Mathf.CeilToInt(scrollbarWidth) : 0;
+            FitScrollbar(contentHeight: contentHeight, maxHeight: maxHeight);
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
             CardLayout.FitToggleCentering(_rows);
             ScrollToSelection();
             UpdateScrollFade();
+        }
+
+        private void FitScrollbar(float contentHeight, float maxHeight)
+        {
+            var scrollbar = (RectTransform) _scroll.verticalScrollbar.transform;
+            float scrollbarWidth = Mathf.Min(SCROLLBAR_WIDTH, Width * SCROLLBAR_WIDTH_SHARE);
+            scrollbar.sizeDelta = new Vector2(scrollbarWidth, scrollbar.sizeDelta.y);
+            _rowLayout.padding.right = contentHeight > maxHeight ? Mathf.CeilToInt(scrollbarWidth) : 0;
         }
 
         public void SetBorder(Color playerColor, bool focused)
@@ -466,43 +387,6 @@ namespace YARG.Menu.Overshell
 
         public void OnScroll(PointerEventData eventData) => _scroll.OnScroll(eventData);
 
-        /// <summary>
-        /// Instantiates and initializes a row item. The caller finishes styling it, calls <see cref="EnableItem"/>,
-        /// and then records it with <see cref="Track"/>.
-        /// </summary>
-        private DifficultyItem CreateItem(DifficultyItem prefab, string header, string body, Action picked)
-        {
-            var item = Instantiate(prefab, Rows);
-            if (header == null)
-            {
-                item.Initialize(body, () => picked?.Invoke());
-            }
-            else
-            {
-                item.Initialize(header, body, () => picked?.Invoke());
-                item.UseCompactText(LABEL_FONT_SIZE, VALUE_FONT_SIZE);
-            }
-
-            return item;
-        }
-
-        /// <summary>Makes the item interactable and navigatable, or greys it out.</summary>
-        private void EnableItem(DifficultyItem item, bool enabled)
-        {
-            item.SetInteractable(enabled);
-            if (enabled)
-            {
-                _nav.AddNavigatable(item.Button);
-            }
-        }
-
-        private TRow Track<TRow>(TRow row)
-            where TRow : CardRow
-        {
-            _rows.Add(row);
-            return row;
-        }
-
         private void SelectRow(CardRow row)
         {
             var target = row?.Navigatable;
@@ -529,12 +413,6 @@ namespace YARG.Menu.Overshell
             return _rows.Find(row => row.Key.HasValue && row.Key.Value.Equals(wanted));
         }
 
-        /// <summary>Every row but the first draws a divider above it.</summary>
-        private RectTransform FindDivider(Transform root)
-        {
-            return _rows.Count > 0 ? (RectTransform) root.Find(DIVIDER_NAME) : null;
-        }
-
         private void OnNavSelectionChanged(NavigatableBehaviour selected, SelectionOrigin origin)
         {
             bool fromMouse = origin == SelectionOrigin.Mouse;
@@ -556,9 +434,17 @@ namespace YARG.Menu.Overshell
         {
             foreach (var row in _rows)
             {
-                if (row is ItemCardRow itemRow && itemRow.AvatarTexture != null)
+                if (row is ItemCardRow itemRow)
                 {
-                    Destroy(itemRow.AvatarTexture);
+                    if (itemRow.AvatarSprite != null)
+                    {
+                        Destroy(itemRow.AvatarSprite);
+                    }
+
+                    if (itemRow.AvatarTexture != null)
+                    {
+                        Destroy(itemRow.AvatarTexture);
+                    }
                 }
             }
         }

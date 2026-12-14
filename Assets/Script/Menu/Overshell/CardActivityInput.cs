@@ -11,7 +11,9 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// Reports presses, held buttons, and meaningful control movements on seated players' controllers so their cards
-    /// can react.
+    /// can react. A press reports activity; a release only updates held state (reporting a hold ending when the last
+    /// button goes up), so letting go does not pulse the card. Axis movement reports only once it has moved past the
+    /// threshold from the last reported value.
     /// </summary>
     internal sealed class CardActivityInput
     {
@@ -125,8 +127,7 @@ namespace YARG.Menu.Overshell
 
             if (heldButtons.Count == 0)
             {
-                _heldButtons.Remove(card);
-                HoldChanged?.Invoke(card, false);
+                EndHold(card);
             }
 
             return false;
@@ -150,20 +151,23 @@ namespace YARG.Menu.Overshell
                 heldButtons.RemoveWhere(button => button.device == device);
                 if (heldButtons.Count == 0)
                 {
-                    _heldButtons.Remove(card);
-                    HoldChanged?.Invoke(card, false);
+                    EndHold(card);
                 }
             }
         }
 
         private void ReleaseAllHolds()
         {
-            foreach (var card in _heldButtons.Keys)
+            foreach (var card in _heldButtons.Keys.ToList())
             {
-                HoldChanged?.Invoke(card, false);
+                EndHold(card);
             }
+        }
 
-            _heldButtons.Clear();
+        private void EndHold(CardModel card)
+        {
+            _heldButtons.Remove(card);
+            HoldChanged?.Invoke(card, false);
         }
 
         private CardModel FindCard(InputDevice device)
@@ -224,19 +228,19 @@ namespace YARG.Menu.Overshell
 
         private bool HasMoved(InputControl control, Vector3 value, float threshold)
         {
-            if (!_lastValues.TryGetValue(control, out var lastValue))
+            if (!_lastValues.TryGetValue(control, out var lastReportedValue))
             {
                 _lastValues[control] = value;
                 return false;
             }
 
-            bool moved = Vector3.Distance(value, lastValue) >= threshold;
-            if (moved)
+            bool movedBeyondThreshold = Vector3.Distance(value, lastReportedValue) >= threshold;
+            if (movedBeyondThreshold)
             {
                 _lastValues[control] = value;
             }
 
-            return moved;
+            return movedBeyondThreshold;
         }
     }
 }

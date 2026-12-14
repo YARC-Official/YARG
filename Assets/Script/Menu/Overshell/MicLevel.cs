@@ -18,6 +18,8 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// One microphone input being metered: either a free input opened just for metering, or a mic a player holds.
     /// Tracks its smoothed level, whether it is currently loud, and whether it was just tapped once or twice in a row.
+    /// Each update drains queued tap frames before reading the new peak, so a tap is judged against the level it
+    /// arrived with.
     /// </summary>
     internal sealed class MicLevel
     {

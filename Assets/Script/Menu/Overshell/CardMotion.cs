@@ -7,9 +7,9 @@ using Object = UnityEngine.Object;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Builds the card slide tweens. Each one first kills the card's running tween and dies with the card, except
-    /// <see cref="SlideOffScreen"/>, which the strip nests in its song-start sequence. The caller decides what happens
-    /// when one ends.
+    /// Builds the card slide tweens and decides how long seat shifts and join-slot rises wait. Each tween first
+    /// kills the card's running tween and dies with the card, except <see cref="SlideOffScreen"/>, which the strip
+    /// nests in its song-start sequence. The caller decides what happens when one ends.
     /// </summary>
     internal static class CardMotion
     {
@@ -56,6 +56,34 @@ namespace YARG.Menu.Overshell
             return card.DOAnchorPosY(-OvershellStrip.SLIDE_DISTANCE, OvershellStrip.SLIDE_SECONDS)
                 .SetEase(Ease.InCubic)
                 .SetUpdate(true);
+        }
+
+        public static SeatShiftTiming GetSeatShiftTiming(SeatingChange change, bool removedAnyCard)
+        {
+            float shiftDelay =
+                removedAnyCard || change == SeatingChange.Left ? OvershellStrip.SLIDE_SECONDS : 0f;
+            float? joinSlotRiseDelay = removedAnyCard
+                ? OvershellStrip.SLIDE_SECONDS
+                : change switch
+                {
+                    SeatingChange.Joined         => OvershellStrip.SLIDE_SECONDS * 2f,
+                    SeatingChange.Left           => OvershellStrip.SLIDE_SECONDS,
+                    SeatingChange.ProfileChanged => OvershellStrip.SLIDE_SECONDS,
+                    _                            => null,
+                };
+            return new SeatShiftTiming(shiftDelay: shiftDelay, joinSlotRiseDelay: joinSlotRiseDelay);
+        }
+
+        public readonly struct SeatShiftTiming
+        {
+            public readonly float ShiftDelay;
+            public readonly float? JoinSlotRiseDelay;
+
+            public SeatShiftTiming(float shiftDelay, float? joinSlotRiseDelay)
+            {
+                ShiftDelay = shiftDelay;
+                JoinSlotRiseDelay = joinSlotRiseDelay;
+            }
         }
 
         public static void SlideOffAndDestroy(RectTransform card, Action onComplete)

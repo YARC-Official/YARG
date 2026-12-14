@@ -1,22 +1,8 @@
-using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using UnityEngine;
-using YARG.Assets.Script.Helpers;
 using YARG.Core;
-using YARG.Core.Audio;
-using YARG.Core.Chart;
-using YARG.Core.Extensions;
 using YARG.Core.Game;
-using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
-using YARG.Menu.MusicLibrary;
-using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
-using YARG.Player;
-using YARG.Settings.Customization;
 
 namespace YARG.Menu.Overshell
 {
@@ -27,14 +13,15 @@ namespace YARG.Menu.Overshell
     {
         private readonly OvershellSession _session;
         private readonly CardModel _model;
-        private readonly CardView _view;
+        private readonly CardRowFactory _rowFactory;
         private readonly CardScreenRows _rows;
 
-        public AdjustmentScreens(OvershellSession session, CardModel model, CardView view, CardScreenRows rows)
+        public AdjustmentScreens(OvershellSession session, CardModel model, CardRowFactory rowFactory,
+            CardScreenRows rows)
         {
             _session = session;
             _model = model;
-            _view = view;
+            _rowFactory = rowFactory;
             _rows = rows;
         }
 
@@ -86,7 +73,7 @@ namespace YARG.Menu.Overshell
             var profile = _model.Player.Profile;
             if (PlayerSelectionRules.SupportsRangeShifts(profile.GameMode))
             {
-                _view.AddToggle(
+                _rowFactory.AddToggle(
                     key: new RowKey(RowId.Toggle, Modifier.RangeCompress),
                     label: Localize.Key("Menu.DifficultySelect.NoRangeShifts"),
                     isOn: () => PlayerSelectionRules.HasNoRangeShifts(profile, _model.Modifiers),
@@ -96,7 +83,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var modifier in _model.Modifiers)
             {
-                if (PlayerSelectionRules.IsAccessibilityModifier(modifier) && modifier != Modifier.RangeCompress)
+                if (IsGenericAccessibilityModifier(modifier))
                 {
                     AddModifierToggle(profile, modifier);
                 }
@@ -105,9 +92,12 @@ namespace YARG.Menu.Overshell
             _rows.AddDoneRow();
         }
 
+        private static bool IsGenericAccessibilityModifier(Modifier modifier) =>
+            PlayerSelectionRules.IsAccessibilityModifier(modifier) && modifier != Modifier.RangeCompress;
+
         private void AddModifierToggle(YargProfile profile, Modifier modifier)
         {
-            _view.AddToggle(
+            _rowFactory.AddToggle(
                 key: new RowKey(RowId.Toggle, modifier),
                 label: modifier.ToLocalizedName(),
                 isOn: () => profile.IsModifierActive(modifier),

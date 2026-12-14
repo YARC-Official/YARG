@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -11,7 +12,9 @@ namespace YARG.Menu.Overshell
 {
     /// <summary>
     /// The overshell's gateway to <see cref="PlayerContainer"/>: creates joining players, swaps and cancels
-    /// them, and flags its own player events (however deeply nested) so the session can ignore them.
+    /// them, and flags its own player events (however deeply nested) so the session can ignore them. A card's
+    /// live device is the controller currently assigned to its player; its join device is the device that pressed
+    /// to join. The two differ after a profile swap when the original device could not be re-attached.
     /// </summary>
     internal sealed class PlayerJoiner
     {
@@ -48,7 +51,8 @@ namespace YARG.Menu.Overshell
             List<CardModel> joined = null;
             foreach (var device in _pendingJoins)
             {
-                if (!canClickCards || PlayerContainer.Players.Count >= OvershellSession.MAX_PLAYERS)
+                bool bandHasRoomForJoin = PlayerContainer.Players.Count < OvershellSession.MAX_PLAYERS;
+                if (!canClickCards || !bandHasRoomForJoin)
                 {
                     break;
                 }
@@ -123,7 +127,7 @@ namespace YARG.Menu.Overshell
         public void SwapProfile(CardModel card, YargProfile profile)
         {
             var live = LiveDevice(card);
-            var joinDevice = live ?? card.JoinDevice;
+            var joinDevice = EffectiveJoinDevice(card, live);
 
             DisposePlayer(card.Player);
             AttachJoin(
@@ -162,7 +166,7 @@ namespace YARG.Menu.Overshell
 
         private CardModel StealProfile(CardModel card, CardModel holder, YargProfile profile)
         {
-            var previousProfile = card.Player.Profile;
+            var cardPreviousProfile = card.Player.Profile;
             var cardLiveDevice = LiveDevice(card);
             var holderLiveDevice = LiveDevice(holder);
             bool holderStaysSeated = !holder.Player.Profile.IsBot && !holder.Player.IsReplay;
@@ -173,7 +177,7 @@ namespace YARG.Menu.Overshell
                 card: card,
                 profile: profile,
                 live: cardLiveDevice,
-                joinDevice: cardLiveDevice ?? card.JoinDevice);
+                joinDevice: EffectiveJoinDevice(card, cardLiveDevice));
 
             if (!holderStaysSeated)
             {
@@ -183,18 +187,23 @@ namespace YARG.Menu.Overshell
 
             AttachJoin(
                 card: holder,
-                profile: previousProfile,
+                profile: cardPreviousProfile,
                 live: holderLiveDevice,
-                joinDevice: holderLiveDevice ?? holder.JoinDevice);
+                joinDevice: EffectiveJoinDevice(holder, holderLiveDevice));
             return holder;
         }
 
         public void DisposePlayer(YargPlayer player)
         {
+            SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
+        }
+
+        private void SuppressOwnPlayerChanges(Action action)
+        {
             _ownPlayerChanges++;
             try
             {
-                PlayerContainer.DisposePlayer(player);
+                action();
             }
             finally
             {
@@ -220,28 +229,28 @@ namespace YARG.Menu.Overshell
             return player == null ? null : new CardModel(player, device);
         }
 
-        private YargPlayer AttachPlayer(YargProfile profile, InputDevice device)
+        private YargPlayer AttachPlayer(YargProfile profile, InputDevice joinDevice)
         {
-            var player = CreatePlayer(profile, resolveDevices: device == null);
+            var player = CreatePlayer(profile, resolveDevices: joinDevice == null);
             if (player == null)
             {
                 return null;
             }
 
-            if (device == null || PlayerContainer.IsControllerTaken(device))
+            if (joinDevice == null || PlayerContainer.IsControllerTaken(joinDevice))
             {
                 return player;
             }
 
             var deviceInfo = player.DeviceInfo;
             player.DisableInputs();
-            if (deviceInfo.MatchesController(device))
+            if (deviceInfo.MatchesController(joinDevice))
             {
-                deviceInfo.AddController(device);
+                deviceInfo.AddController(joinDevice);
             }
             else
             {
-                deviceInfo.AddSessionController(device);
+                deviceInfo.AddSessionController(joinDevice);
             }
 
             deviceInfo.ResolveMicrophones();
@@ -251,15 +260,13 @@ namespace YARG.Menu.Overshell
 
         private YargPlayer CreatePlayer(YargProfile profile, bool resolveDevices)
         {
-            _ownPlayerChanges++;
-            try
-            {
-                return PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices);
-            }
-            finally
-            {
-                _ownPlayerChanges--;
-            }
+            YargPlayer player = null;
+            SuppressOwnPlayerChanges(() =>
+                player = PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices));
+            return player;
         }
+
+        private static InputDevice EffectiveJoinDevice(CardModel card, InputDevice live) =>
+            live ?? card.JoinDevice;
     }
 }

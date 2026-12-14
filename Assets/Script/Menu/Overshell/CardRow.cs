@@ -40,6 +40,7 @@ namespace YARG.Menu.Overshell
         public readonly bool WrapIfLong;
         public readonly VerticalLayoutGroup AvatarLayout;
         public readonly Texture2D AvatarTexture;
+        public readonly Sprite AvatarSprite;
 
         /// <summary>A row showing a <see cref="DifficultyItem"/>, navigatable only when enabled.</summary>
         public ItemCardRow(DifficultyItem item, RowKey? key, bool enabled, RectTransform divider,
@@ -53,11 +54,12 @@ namespace YARG.Menu.Overshell
 
         /// <summary>A profile row, whose avatar is refit whenever the card resizes.</summary>
         public ItemCardRow(DifficultyItem item, RowKey key, RectTransform divider, VerticalLayoutGroup avatarLayout,
-            Texture2D avatarTexture)
+            Texture2D avatarTexture, Sprite avatarSprite = null)
             : this(item, key, enabled: true, divider)
         {
             AvatarLayout = avatarLayout;
             AvatarTexture = avatarTexture;
+            AvatarSprite = avatarSprite;
         }
 
         public void Step(int direction)
@@ -89,13 +91,10 @@ namespace YARG.Menu.Overshell
 
     internal sealed class ToggleCardRow : CardRow
     {
-        public readonly ModifierItem Toggle;
-
         /// <summary>A row showing a toggle, which is always navigatable.</summary>
         public ToggleCardRow(ModifierItem toggle, RowKey key, RectTransform divider, Func<bool> isOn)
             : base(key, toggle, divider, new ToggleControl(toggle, isOn))
         {
-            Toggle = toggle;
         }
     }
 

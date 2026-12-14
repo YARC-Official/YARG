@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
 using YARG.Core.Game;
-using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
 
@@ -26,12 +25,13 @@ namespace YARG.Menu.Overshell
         private JoinSlot _joinSlotTemplate;
 
         private readonly Dictionary<CardModel, CardController> _cardsByModel = new();
-        private readonly List<JoinSlot> _joinSlots = new();
         private readonly List<CardView> _dismissingViews = new();
-        private readonly List<JoinSlot> _dismissingSlots = new();
+
+        private JoinSlots _joinSlots;
 
         private OvershellSession _session;
         private CardActivityInput _activityInput;
+        private Canvas _canvas;
         private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
         private bool _needsRefit;
@@ -40,7 +40,9 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _baseSortingOrder = GetComponent<Canvas>().sortingOrder;
+            _canvas = GetComponent<Canvas>();
+            Debug.Assert(_canvas != null, "OvershellStrip needs a Canvas on its prefab.");
+            _baseSortingOrder = _canvas.sortingOrder;
         }
 
         private void OnDestroy()
@@ -88,6 +90,11 @@ namespace YARG.Menu.Overshell
         public void Initialize(OvershellSession session)
         {
             _session = session;
+            _joinSlots = new JoinSlots(
+                parent: transform,
+                template: _joinSlotTemplate,
+                session: session,
+                destroyNow: DestroyNow);
             _session.SeatingChanged += Sync;
             _session.FocusChanged += UpdateCardFocus;
             _session.BandChanged += OnBandChanged;
@@ -107,15 +114,7 @@ namespace YARG.Menu.Overshell
 
         public void Clear()
         {
-            while (_joinSlots.Count > 0)
-            {
-                DestroyJoinSlot(_joinSlots[0]);
-            }
-
-            foreach (var slot in _dismissingSlots)
-            {
-                DestroyNow(slot.gameObject);
-            }
+            _joinSlots?.Clear();
 
             foreach (var card in _cardsByModel.Values)
             {
@@ -130,8 +129,7 @@ namespace YARG.Menu.Overshell
 
             _cardsByModel.Clear();
             _dismissingViews.Clear();
-            _dismissingSlots.Clear();
-            GetComponent<Canvas>().sortingOrder = _baseSortingOrder;
+            _canvas.sortingOrder = _baseSortingOrder;
             gameObject.SetActive(false);
         }
 
@@ -190,10 +188,10 @@ namespace YARG.Menu.Overshell
             bool removedAnyCard = RemoveUnseatedCards();
             var frames = SeatLayout.Measure(_session, ((RectTransform) transform).rect.width);
             var arrivedCards = CreateMissingCards(frames: frames);
-            var newSlots = AssignJoinSlots(
+            var newSlots = _joinSlots.Assign(
                 change: change,
                 frames: frames);
-            UpdateJoinSlotPrompts();
+            _joinSlots.UpdatePrompts();
             UpdateCardFocus();
 
             if (change != SeatingChange.Opened || removedAnyCard)
@@ -223,7 +221,7 @@ namespace YARG.Menu.Overshell
                 slide.Insert(0f, card.View.SlideOut());
             }
 
-            foreach (var slot in _joinSlots)
+            foreach (var slot in _joinSlots.All)
             {
                 slide.Insert(0f, CardMotion.SlideOffScreen(slot.Card));
             }
@@ -262,16 +260,16 @@ namespace YARG.Menu.Overshell
         {
             var view = Instantiate(_cardPrefab, transform);
             var root = (RectTransform) view.transform;
-            var replacedSlot = FindJoinSlot(seatIndex);
+            var replacedSlot = _joinSlots.FindInSeat(seatIndex);
             if (replacedSlot != null)
             {
                 root.anchoredPosition = replacedSlot.Root.anchoredPosition;
                 root.sizeDelta = replacedSlot.Root.sizeDelta;
-                DestroyJoinSlot(replacedSlot);
+                _joinSlots.DestroySlot(replacedSlot);
             }
             else
             {
-                Place(root, frame);
+                frame.PlaceOn(root);
             }
 
             var card = new CardController(
@@ -283,82 +281,6 @@ namespace YARG.Menu.Overshell
             card.Rebuilt += OnCardRebuilt;
             _cardsByModel[model] = card;
             return card;
-        }
-
-        private List<JoinSlot> AssignJoinSlots(SeatingChange change, List<SeatFrame> frames)
-        {
-            var seats = _session.Seats;
-            var displaced = new Queue<JoinSlot>(_joinSlots.FindAll(IsDisplaced));
-            var newSlots = new List<JoinSlot>();
-
-            for (int i = 0; i < seats.Count; i++)
-            {
-                if (seats[i] != null)
-                {
-                    continue;
-                }
-
-                if (FindJoinSlot(i) != null)
-                {
-                    continue;
-                }
-
-                if (change == SeatingChange.Moved && displaced.Count > 0)
-                {
-                    displaced.Dequeue().Seat = i;
-                    continue;
-                }
-
-                var created = CreateJoinSlot(i);
-                Place(created.Root, frames[i]);
-                newSlots.Add(created);
-            }
-
-            while (displaced.Count > 0)
-            {
-                DismissJoinSlot(displaced.Dequeue());
-            }
-
-            return newSlots;
-        }
-
-        private bool IsDisplaced(JoinSlot slot)
-        {
-            var seats = _session.Seats;
-            if (slot.Seat >= seats.Count)
-            {
-                return true;
-            }
-
-            return seats[slot.Seat] != null;
-        }
-
-        private void UpdateJoinSlotPrompts()
-        {
-            string joinText;
-            if (_session.IsFull)
-            {
-                joinText = Localize.KeyFormat(
-                    key: "Menu.DifficultySelect.Band.Full",
-                    f1: OvershellSession.MAX_PLAYERS);
-            }
-            else
-            {
-                joinText = Localize.Key(
-                    key: "Menu.DifficultySelect.Band.JoinPrompt");
-            }
-
-            foreach (var slot in _joinSlots)
-            {
-                if (_session.IsSpareSeat(slot.Seat))
-                {
-                    slot.ShowAddTab();
-                }
-                else
-                {
-                    slot.ShowPrompt(joinText);
-                }
-            }
         }
 
         private void OnBorderColorsChanged()
@@ -424,18 +346,14 @@ namespace YARG.Menu.Overshell
             List<JoinSlot> newSlots,
             List<SeatFrame> frames)
         {
-            bool delayShift = removedAnyCard || change == SeatingChange.Left;
-            float shiftDelay = delayShift ? SLIDE_SECONDS : 0f;
-            for (int i = 0; i < frames.Count; i++)
+            var timing = CardMotion.GetSeatShiftTiming(change: change, removedAnyCard: removedAnyCard);
+            for (int seatIndex = 0; seatIndex < frames.Count; seatIndex++)
             {
-                var root = SeatRoot(i);
-                Shift(root, frames[i], shiftDelay);
+                var seatRoot = SeatRoot(seatIndex);
+                Shift(seatRoot, frames[seatIndex], timing.ShiftDelay);
             }
 
-            float? riseDelay = RiseDelay(
-                change: change,
-                removedAnyCard: removedAnyCard);
-            if (!riseDelay.HasValue)
+            if (!timing.JoinSlotRiseDelay.HasValue)
             {
                 return;
             }
@@ -444,27 +362,11 @@ namespace YARG.Menu.Overshell
             {
                 slot.Card.anchoredPosition = new Vector2(0f, -SLIDE_DISTANCE);
                 slot.Card.DOAnchorPosY(0f, SLIDE_SECONDS)
-                    .SetDelay(riseDelay.Value)
+                    .SetDelay(timing.JoinSlotRiseDelay.Value)
                     .SetEase(Ease.OutCubic)
                     .SetUpdate(true)
                     .SetLink(slot.Card.gameObject);
             }
-        }
-
-        private static float? RiseDelay(SeatingChange change, bool removedAnyCard)
-        {
-            if (removedAnyCard)
-            {
-                return SLIDE_SECONDS;
-            }
-
-            return change switch
-            {
-                SeatingChange.Joined         => SLIDE_SECONDS * 2f,
-                SeatingChange.Left           => SLIDE_SECONDS,
-                SeatingChange.ProfileChanged => SLIDE_SECONDS,
-                _                            => null,
-            };
         }
 
         private void Refit()
@@ -474,7 +376,7 @@ namespace YARG.Menu.Overshell
             {
                 var root = SeatRoot(i);
                 root.DOKill();
-                Place(root, frames[i]);
+                frames[i].PlaceOn(root);
             }
 
             foreach (var card in _cardsByModel.Values)
@@ -483,29 +385,28 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private RectTransform SeatRoot(int seat)
+        private RectTransform SeatRoot(int seatIndex)
         {
-            var model = _session.Seats[seat];
-            return model == null
-                ? FindJoinSlot(seat).Root
-                : (RectTransform) _cardsByModel[model].View.transform;
-        }
+            var model = _session.Seats[seatIndex];
+            if (model != null)
+            {
+                return (RectTransform) _cardsByModel[model].View.transform;
+            }
 
-        private static void Place(RectTransform root, SeatFrame frame)
-        {
-            root.anchoredPosition = new Vector2(frame.X, root.anchoredPosition.y);
-            root.sizeDelta = new Vector2(frame.Width, root.sizeDelta.y);
+            var joinSlot = _joinSlots.FindInSeat(seatIndex);
+            Debug.Assert(joinSlot != null, "Every empty seat must have a join slot before the strip shifts.");
+            return joinSlot.Root;
         }
 
         private static void Shift(RectTransform root, SeatFrame frame, float delaySeconds)
         {
             root.DOKill();
 
-            bool moves = Mathf.Abs(root.anchoredPosition.x - frame.X) >= SETTLE_TOLERANCE;
-            bool resizes = Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE;
-            if (!moves && !resizes)
+            bool cardNeedsToMove = Mathf.Abs(root.anchoredPosition.x - frame.X) >= SETTLE_TOLERANCE;
+            bool cardNeedsResize = Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE;
+            if (!cardNeedsToMove && !cardNeedsResize)
             {
-                Place(root, frame);
+                frame.PlaceOn(root);
                 return;
             }
 
@@ -544,42 +445,15 @@ namespace YARG.Menu.Overshell
                     float cardHeight = _joinSlotTemplate.Card.rect.height;
                     card.View.AnimateFromTopEdge(cardHeight);
                 }
-                else if (!_session.IsEverywhere || change == SeatingChange.Added)
+                else
                 {
-                    card.View.RiseFromBelowScreen();
+                    bool arrivesFromBelowScreen = !_session.IsEverywhere || change == SeatingChange.Added;
+                    if (arrivesFromBelowScreen)
+                    {
+                        card.View.RiseFromBelowScreen();
+                    }
                 }
             }
-        }
-
-        private JoinSlot CreateJoinSlot(int seat)
-        {
-            var slot = Instantiate(_joinSlotTemplate, transform);
-            slot.Seat = seat;
-            slot.Clicked += _session.JoinAtSeat;
-            slot.gameObject.SetActive(true);
-            _joinSlots.Add(slot);
-            return slot;
-        }
-
-        private void DestroyJoinSlot(JoinSlot slot)
-        {
-            _joinSlots.Remove(slot);
-            slot.Clicked -= _session.JoinAtSeat;
-            DestroyNow(slot.gameObject);
-        }
-
-        private void DismissJoinSlot(JoinSlot slot)
-        {
-            _joinSlots.Remove(slot);
-            _dismissingSlots.Add(slot);
-            slot.Clicked -= _session.JoinAtSeat;
-            CardMotion.SlideOffScreen(slot.Card)
-                .SetLink(slot.gameObject)
-                .OnComplete(() =>
-                {
-                    _dismissingSlots.Remove(slot);
-                    Destroy(slot.gameObject);
-                });
         }
 
         private static void DestroyNow(GameObject target)
@@ -593,19 +467,6 @@ namespace YARG.Menu.Overshell
             Destroy(target);
         }
 
-        private JoinSlot FindJoinSlot(int seat)
-        {
-            foreach (var slot in _joinSlots)
-            {
-                if (slot.Seat == seat)
-                {
-                    return slot;
-                }
-            }
-
-            return null;
-        }
-
         private void UpdateSortingOrder()
         {
             if (!_session.IsEverywhere)
@@ -615,7 +476,7 @@ namespace YARG.Menu.Overshell
 
             _dismissingViews.RemoveAll(view => view == null);
             bool anyCardOpen = _dismissingViews.Count > 0 || IsAnyCardOpen();
-            GetComponent<Canvas>().sortingOrder = anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
+            _canvas.sortingOrder = anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
         }
 
         private bool IsAnyCardOpen()

@@ -34,6 +34,19 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// How a card stands for band purposes: ready to start, still undecided, or sitting out — on the
+    /// SittingOut screen, stuck on the instrument screen with nothing playable, or locked out as a career bot.
+    /// </summary>
+    internal enum CardVerdict
+    {
+        Ready,
+        Undecided,
+        SittingOut,
+        StuckOnInstrument,
+        LockedSittingOut,
+    }
+
+    /// <summary>
     /// Why a card cannot ready, and where that reason belongs on the card.
     /// </summary>
     internal readonly struct ReadyBlocker
@@ -51,6 +64,9 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// The song, instrument and readiness rules for one moment of a session: what a card may pick,
     /// whether it is sitting out, why it cannot ready, and whether the band can start.
+    /// Vocal-leader rule: the first singer in seat order leads; later singers follow that leader's chart for
+    /// this session without overwriting their own saved preference, and only the leader may change it.
+    /// "Pickable" instruments may use an available microphone; "playable" ones must be playable without mic help.
     /// </summary>
     internal readonly struct OvershellRules
     {
@@ -151,9 +167,33 @@ namespace YARG.Menu.Overshell
 
         public bool IsSittingOut(CardModel card)
         {
-            return card.Screen == CardScreen.SittingOut ||
-                (card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card)) ||
-                (!_isEverywhere && card.Screen == CardScreen.Main && !HasPickableInstrument(card));
+            return Classify(card) is CardVerdict.SittingOut or CardVerdict.StuckOnInstrument or CardVerdict.LockedSittingOut;
+        }
+
+        private CardVerdict Classify(CardModel card)
+        {
+            if (card.Screen == CardScreen.SittingOut)
+            {
+                return IsLocked(card) ? CardVerdict.LockedSittingOut : CardVerdict.SittingOut;
+            }
+
+            bool instrumentScreenHasNothingPlayable =
+                card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card);
+            if (instrumentScreenHasNothingPlayable)
+            {
+                return card.IsAtHome ? CardVerdict.SittingOut : CardVerdict.StuckOnInstrument;
+            }
+
+            bool mainScreenHasNothingPickable =
+                !_isEverywhere && card.Screen == CardScreen.Main && !HasPickableInstrument(card);
+            if (mainScreenHasNothingPickable)
+            {
+                return CardVerdict.SittingOut;
+            }
+
+            bool isReadyAndUnblocked =
+                card.Screen == CardScreen.Main && card.IsReady && !GetReadyBlocker(card).HasValue;
+            return isReadyAndUnblocked ? CardVerdict.Ready : CardVerdict.Undecided;
         }
 
         public bool HasPickableInstrument(CardModel card) =>
@@ -201,7 +241,8 @@ namespace YARG.Menu.Overshell
 
             if (player.Profile.GameMode != GameMode.Vocals)
             {
-                return HasPlayableInstrument(card)
+                bool hasPlayableInstrumentWithoutMicHelp = HasPlayableInstrument(card);
+                return hasPlayableInstrumentWithoutMicHelp
                     ? null
                     : new ReadyBlocker(
                         text: PlayerSelectionRules.GetNoPlayableInstrumentsText(player),
@@ -238,42 +279,35 @@ namespace YARG.Menu.Overshell
 
         public BandStatus GetStatus()
         {
-            bool anyReady = false;
-            bool allDecided = _seats.OccupiedCount > 0;
-            bool anyConfirmable = false;
-            for (int i = 0; i < _seats.Count; i++)
+            bool anyCardReady = false;
+            bool everyOccupiedCardDecided = _seats.OccupiedCount > 0;
+            bool anyCardCanStillConfirm = false;
+            foreach (var card in _seats)
             {
-                var card = _seats[i];
                 if (card == null)
                 {
                     continue;
                 }
 
-                bool stuckOnNoInstruments = card.Screen == CardScreen.Instrument && !HasPlayableInstrument(card) && !card.IsAtHome;
-                bool lockedSittingOut = card.Screen == CardScreen.SittingOut && IsLocked(card);
-                if (!stuckOnNoInstruments && !lockedSittingOut)
+                var verdict = Classify(card);
+                if (verdict is not (CardVerdict.StuckOnInstrument or CardVerdict.LockedSittingOut))
                 {
-                    anyConfirmable = true;
+                    anyCardCanStillConfirm = true;
                 }
 
-                if (IsSittingOut(card))
+                if (verdict == CardVerdict.Ready)
                 {
-                    continue;
+                    anyCardReady = true;
                 }
-
-                if (card.Screen == CardScreen.Main && card.IsReady && !GetReadyBlocker(card).HasValue)
+                else if (verdict == CardVerdict.Undecided)
                 {
-                    anyReady = true;
-                }
-                else
-                {
-                    allDecided = false;
+                    everyOccupiedCardDecided = false;
                 }
             }
 
             return new BandStatus(
-                isEveryoneReady: allDecided && anyReady,
-                isGreenDisabled: !anyConfirmable);
+                isEveryoneReady: everyOccupiedCardDecided && anyCardReady,
+                isGreenDisabled: !anyCardCanStillConfirm);
         }
 
         public List<YargProfile> ChoosableProfilesFor(CardModel chooser)

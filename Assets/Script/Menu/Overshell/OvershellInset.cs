@@ -109,18 +109,20 @@ namespace YARG.Menu.Overshell
 
         private float ChromeInMenuUnits()
         {
-            float chromePixels = _reserveHelpBar && HelpBar.Instance != null
+            float helpBarPixels = _reserveHelpBar && HelpBar.Instance != null
                 ? HelpBar.Instance.HeightPixels
                 : 0f;
 
+            float overshellStripPixels = 0f;
             var overshell = MenuManager.Instance != null ? MenuManager.Instance.Overshell : null;
             if (overshell != null && overshell.IsStripVisible)
             {
-                chromePixels += overshell.StripHeightPixels;
+                overshellStripPixels = overshell.StripHeightPixels;
             }
 
-            float canvasScale = _canvas != null ? _canvas.scaleFactor : 1f;
-            return chromePixels / Mathf.Max(canvasScale, 0.0001f);
+            float totalChromePixels = helpBarPixels + overshellStripPixels;
+            float canvasScaleFactor = OvershellMenu.CanvasScaleFactor(_canvas);
+            return totalChromePixels / Mathf.Max(canvasScaleFactor, 0.0001f);
         }
     }
 }

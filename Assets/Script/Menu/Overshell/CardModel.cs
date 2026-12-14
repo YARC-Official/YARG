@@ -76,7 +76,9 @@ namespace YARG.Menu.Overshell
 
     /// <summary>
     /// Per-card state: the player's phase in joining the band, readiness, the screens opened on top of the
-    /// phase's home screen, and song option caches.
+    /// phase's home screen, and song option caches. Readiness only varies while Playing (see
+    /// <see cref="CardState"/>); every other phase reads as Open. <see cref="IsCollapsed"/> means collapsed on
+    /// Main; <see cref="IsExpanded"/> is its negation, so a joining or sub-screen card counts as expanded.
     /// </summary>
     internal sealed class CardModel
     {
@@ -138,6 +140,7 @@ namespace YARG.Menu.Overshell
         public bool IsReady => Readiness == CardReadiness.Ready;
         public bool IsCollapsed => Screen == CardScreen.Main && Readiness != CardReadiness.Open;
         public bool IsExpanded => !IsCollapsed;
+        public bool IsOnMicrophonesScreen => Screen == CardScreen.Microphones;
 
         public bool IsControllerlessClickJoin => IsJoining && JoinDevice == null && !Player.Profile.IsBot &&
             !Player.DeviceInfo.HasControllerAssigned;
@@ -145,12 +148,19 @@ namespace YARG.Menu.Overshell
         public bool UsesMicrophones => Player.Profile.GameMode == GameMode.Vocals && !Player.Profile.IsBot &&
             !Player.IsReplay;
 
-        public bool IsAtTopLevel => IsAtHome && Phase switch
+        public bool IsAtTopLevel
         {
-            CardPhase.Joining => false,
-            CardPhase.Playing => !IsReady,
-            _                 => true,
-        };
+            get
+            {
+                bool phaseLeavesAtTopLevel = Phase switch
+                {
+                    CardPhase.Joining => false,
+                    CardPhase.Playing => !IsReady,
+                    _                 => true,
+                };
+                return IsAtHome && phaseLeavesAtTopLevel;
+            }
+        }
 
         public CardModel(YargPlayer player)
         {
