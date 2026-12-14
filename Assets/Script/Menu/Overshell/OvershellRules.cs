@@ -1,13 +1,52 @@
 using System.Collections.Generic;
+using System.Linq;
 using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
+using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
+    /// <summary>
+    /// Whether the band can start the song, and what the Confirm prompt shows.
+    /// </summary>
+    internal readonly struct BandStatus
+    {
+        public readonly bool IsEveryoneReady;
+        public readonly bool IsGreenDisabled;
+
+        public BandStatus(bool isEveryoneReady, bool isGreenDisabled)
+        {
+            IsEveryoneReady = isEveryoneReady;
+            IsGreenDisabled = isGreenDisabled;
+        }
+    }
+
+    internal enum ReadyBlockerPlace
+    {
+        TopLabel,
+        InstrumentRow,
+        MicrophonesRow,
+    }
+
+    /// <summary>
+    /// Why a card cannot ready, and where that reason belongs on the card.
+    /// </summary>
+    internal readonly struct ReadyBlocker
+    {
+        public readonly string Text;
+        public readonly ReadyBlockerPlace Place;
+
+        public ReadyBlocker(string text, ReadyBlockerPlace place)
+        {
+            Text = text;
+            Place = place;
+        }
+    }
+
     /// <summary>
     /// The song, instrument and readiness rules for one moment of a session: what a card may pick,
     /// whether it is sitting out, why it cannot ready, and whether the band can start.
@@ -27,6 +66,10 @@ namespace YARG.Menu.Overshell
             _instruments = instruments;
             _seats = seats;
         }
+
+        public SongContext Song => _song;
+        public bool IsEverywhere => _isEverywhere;
+        public IReadOnlyList<Instrument> Instruments => _instruments;
 
         public bool CanPickInstrument(CardModel card, Instrument instrument)
         {
@@ -74,6 +117,19 @@ namespace YARG.Menu.Overshell
                 CanPlayVocalChart(VocalChartLeader(card).Player.Profile.PartyVocalsChartPreference));
 
         public bool IsLocked(CardModel card) => _song is { IsCareer: true } && card.Player.Profile.IsBot;
+
+        public bool AnyControllerCardOpen()
+        {
+            foreach (var card in _seats)
+            {
+                if (card != null && card.IsExpanded && !IsSittingOut(card) && card.Player.DeviceInfo.HasControllerAssigned)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public bool IsSittingOut(CardModel card)
         {
@@ -200,6 +256,34 @@ namespace YARG.Menu.Overshell
             return new BandStatus(
                 isEveryoneReady: allDecided && anyReady,
                 isGreenDisabled: !anyConfirmable);
+        }
+
+        public IEnumerable<YargProfile> ChoosableProfilesFor(CardModel chooser)
+        {
+            var rules = this;
+            return PlayerContainer.Profiles.Where(profile => rules.IsChoosable(chooser, profile));
+        }
+
+        /// <summary>A profile is not choosable while another seat is joining with it or holds it with a controller.</summary>
+        public bool IsChoosable(CardModel chooser, YargProfile profile)
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat == null || seat == chooser)
+                {
+                    continue;
+                }
+
+                bool createdForJoin = seat.Join.CreatedProfile == profile;
+                bool heldByController = !seat.IsJoining && seat.Player.Profile == profile &&
+                    seat.Player.DeviceInfo.HasControllerAssigned;
+                if (createdForJoin || heldByController)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

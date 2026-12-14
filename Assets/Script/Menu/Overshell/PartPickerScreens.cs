@@ -74,7 +74,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var instrument in instruments)
             {
-                if (!_session.CanPickInstrument(_model, instrument))
+                if (!_session.Rules.CanPickInstrument(_model, instrument))
                 {
                     continue;
                 }
@@ -86,7 +86,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var row = _view.AddButton(
+                var row = _view.AddTallButton(
                     body: InstrumentLabels.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
                     picked: () => PickInstrument(instrument),
                     height: CardView.TWO_LINE_ROW_HEIGHT);
@@ -148,14 +148,14 @@ namespace YARG.Menu.Overshell
 
         private void AddVocalChartChoices(bool isFirstScreen)
         {
-            var leader = _session.VocalChartLeader(_model);
+            var leader = _session.Rules.VocalChartLeader(_model);
             foreach (var preference in new[] { PartyVocalsChartPreference.Solo, PartyVocalsChartPreference.Harmony })
             {
                 bool selected = preference == leader.Player.Profile.PartyVocalsChartPreference;
                 if (leader != _model && !selected) continue;
-                bool available = _session.CanPlayVocalChart(preference);
+                bool available = _session.Rules.CanPlayVocalChart(preference);
                 var requested = VocalChartSelector.ForPreference(preference);
-                var row = _view.AddButton(
+                var row = _view.AddTallButton(
                     body: InstrumentLabels.GetVocalChartLabel(_session.CurrentSong, requested, available),
                     picked: () => PickVocalChart(preference),
                     enabled: available,

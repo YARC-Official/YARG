@@ -59,7 +59,7 @@ namespace YARG.Menu.Overshell
             float height = CardView.TWO_LINE_ROW_HEIGHT)
         {
             string key = screen.ToString();
-            return _view.AddButton(
+            return _view.AddScreenLinkButton(
                 body: body.Text,
                 picked: () => _navigator.PushScreen(screen, key),
                 enabled: enabled,
@@ -72,14 +72,13 @@ namespace YARG.Menu.Overshell
 
         public void AddOptionRow(string label, bool isCurrent, Action pick)
         {
-            var row = _view.AddButton(
+            var row = _view.AddWrappingButton(
                 body: label,
                 picked: () =>
                 {
                     pick();
                     _navigator.PopScreen();
-                },
-                wrapIfLong: true);
+                });
             if (isCurrent)
             {
                 _view.MarkCurrent(row);

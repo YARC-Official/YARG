@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Helpers;
+using YARG.Input;
 using YARG.Input.Bindings;
 using YARG.Input.Serialization;
 using YARG.Player;
@@ -32,7 +34,51 @@ namespace YARG.Menu.Overshell
             GameMode.Vocals,
         };
 
+        private readonly List<InputDevice> _pendingJoins = new();
+
         public bool IsSuppressingPlayerEvents { get; private set; }
+
+        public void QueuePendingJoin(InputDevice device)
+        {
+            if (_pendingJoins.Contains(device) || IgnoredDevices.IsIgnored(device))
+            {
+                return;
+            }
+
+            _pendingJoins.Add(device);
+        }
+
+        public void ClearPendingJoins() => _pendingJoins.Clear();
+
+        /// <summary>
+        /// Joins every queued device that still has room and empties the queue. Returns the new cards in
+        /// queue order, or null when none joined; the caller seats them.
+        /// </summary>
+        public List<CardModel> JoinPendingDevices(bool canClickCards)
+        {
+            List<CardModel> joined = null;
+            foreach (var device in _pendingJoins)
+            {
+                if (!canClickCards || PlayerContainer.Players.Count >= OvershellSession.MAX_PLAYERS)
+                {
+                    break;
+                }
+
+                if (PlayerContainer.IsControllerTaken(device))
+                {
+                    continue;
+                }
+
+                var card = JoinWithDevice(device);
+                if (card != null)
+                {
+                    (joined ??= new List<CardModel>()).Add(card);
+                }
+            }
+
+            _pendingJoins.Clear();
+            return joined;
+        }
 
         public CardModel JoinWithDevice(InputDevice device)
         {
@@ -54,13 +100,24 @@ namespace YARG.Menu.Overshell
             return StartJoin(profile, new PendingJoin(device: null, createdProfile: null));
         }
 
+        public CardModel JoinWithFreeProfile()
+        {
+            var freeProfile = PlayerContainer.Profiles
+                .Where(p => !PlayerContainer.IsProfileTaken(p))
+                .OrderBy(p => p.IsBot)
+                .ThenByDescending(p => p.LastUsed)
+                .FirstOrDefault();
+
+            return freeProfile == null ? JoinWithNewProfile() : JoinWithoutDevice(freeProfile);
+        }
+
         public CardModel JoinWithNewProfile()
         {
             var created = CreateNewProfile(device: null);
             return StartJoin(created, new PendingJoin(device: null, createdProfile: created));
         }
 
-        public bool TryRejoinWithNewProfile(CardModel card, InputDevice live)
+        private bool TryRejoinWithNewProfile(CardModel card, InputDevice live)
         {
             var joinDevice = live ?? card.Join.Device;
             var created = CreateNewProfile(joinDevice);
@@ -72,7 +129,7 @@ namespace YARG.Menu.Overshell
                 join: new PendingJoin(device: joinDevice, createdProfile: created));
         }
 
-        public InputDevice LiveDevice(CardModel card)
+        private InputDevice LiveDevice(CardModel card)
         {
             var device = card.Join.Device;
             if (device == null)
@@ -106,6 +163,26 @@ namespace YARG.Menu.Overshell
                 join: new PendingJoin(device: joinDevice, createdProfile: null));
         }
 
+        public bool ReleaseAndRejoin(CardModel card)
+        {
+            bool wasJoining = card.IsJoining;
+            var device = LiveDevice(card);
+            Release(card);
+            return wasJoining && TryRejoinWithNewProfile(card, device);
+        }
+
+        public void Release(CardModel card)
+        {
+            if (card.IsJoining)
+            {
+                CancelJoin(card);
+            }
+            else
+            {
+                DisposePlayer(card.Player);
+            }
+        }
+
         public void CancelJoin(CardModel card)
         {
             DisposePlayer(card.Player);
@@ -115,7 +192,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void DisposePlayer(YargPlayer player)
+        private void DisposePlayer(YargPlayer player)
         {
             IsSuppressingPlayerEvents = true;
             try

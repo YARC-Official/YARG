@@ -1,0 +1,377 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using YARG.Core;
+using YARG.Core.Chart;
+using YARG.Core.Game;
+using YARG.Helpers.Extensions;
+using YARG.Localization;
+using YARG.Menu.DifficultySelect;
+using YARG.Menu.MusicLibrary;
+using YARG.Menu.Persistent;
+
+namespace YARG.Menu.Overshell
+{
+    /// <summary>What the main-screen rows ask the card controller to do when picked.</summary>
+    internal interface IMainScreenActions : ICardNavigator
+    {
+        void ToggleReady();
+        void OpenInstrumentPicker();
+        void ChooseProfile(YargProfile profile);
+    }
+
+    /// <summary>
+    /// Builds the rows of the card's main, profile, bot, position and instrument screens.
+    /// </summary>
+    internal sealed class MainScreenRows
+    {
+        private const float MODIFIER_LINE_HEIGHT = 34f;
+        private const string MOVE_LEFT_KEY = "MoveLeft";
+        private const string MOVE_RIGHT_KEY = "MoveRight";
+        private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
+
+        private readonly OvershellSession _session;
+        private readonly CardModel _model;
+        private readonly CardView _view;
+        private readonly CardScreenRows _rows;
+        private readonly PartPickerScreens _partPickers;
+        private readonly DifficultyRing _ringTemplate;
+        private readonly IMainScreenActions _actions;
+
+        public MainScreenRows(OvershellSession session, CardModel model, CardView view, CardScreenRows rows,
+            PartPickerScreens partPickers, DifficultyRing ringTemplate, IMainScreenActions actions)
+        {
+            _session = session;
+            _model = model;
+            _view = view;
+            _rows = rows;
+            _partPickers = partPickers;
+            _ringTemplate = ringTemplate;
+            _actions = actions;
+        }
+
+        public void BuildMain()
+        {
+            if (_model.IsCollapsed)
+            {
+                return;
+            }
+
+            ReadyBlocker? blocker = null;
+            if (!_session.IsEverywhere)
+            {
+                blocker = _model.IsReady ? null : _session.Rules.GetReadyBlocker(_model);
+                AddSongRows(blocker);
+            }
+
+            AddBandRows(blocker);
+        }
+
+        public void BuildSittingOut()
+        {
+            _view.AddButton(
+                body: Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
+                picked: _actions.OpenInstrumentPicker,
+                enabled: !_session.Rules.IsLocked(_model));
+        }
+
+        public void BuildProfilePicker()
+        {
+            var device = _model.Join.Device;
+
+            if (device != null)
+            {
+                _view.AddLabel(device.displayName);
+            }
+
+            foreach (var profile in _session.Rules.ChoosableProfilesFor(_model)
+                .Where(profile => !profile.IsBot)
+                .OrderByDescending(profile => profile.LastUsed)
+                .ThenBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                AddProfileRow(profile);
+            }
+
+            int botCount = _session.Rules.ChoosableProfilesFor(_model).Count(profile => profile.IsBot);
+            if (botCount > 0)
+            {
+                AddBotsRow(botCount);
+            }
+
+            if (device != null)
+            {
+                AddIgnoreDeviceRow();
+            }
+
+            AddDropOutRow();
+        }
+
+        private void AddBotsRow(int botCount)
+        {
+            string available = Localize.KeyFormat("Menu.DifficultySelect.Band.BotsAvailable", botCount);
+            var botsRow = _rows.AddScreenRow(
+                header: Localize.Key("Menu.ProfileList.Bots"),
+                body: RowBody.Plain(available),
+                screen: CardScreen.BotPicker);
+            if (_model.Player.Profile.IsBot)
+            {
+                _view.MarkDefault(botsRow);
+            }
+        }
+
+        private void AddIgnoreDeviceRow()
+        {
+            string label = Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice");
+            var row = _view.AddSmallButton(
+                body: label,
+                picked: IgnoreDevice);
+            row.Item.SetAccentColors(
+                textColor: IGNORE_COLOR,
+                selectedTextColor: Color.white);
+        }
+
+        private void IgnoreDevice()
+        {
+            _session.IgnoreDevice(_model);
+
+            string notice = Localize.Key("Menu.DifficultySelect.Band.DeviceIgnored");
+            ToastManager.ToastInformation(notice);
+        }
+
+        public void BuildBotPicker()
+        {
+            foreach (var profile in _session.Rules.ChoosableProfilesFor(_model)
+                .Where(profile => profile.IsBot)
+                .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                AddProfileRow(profile);
+            }
+
+            _view.AddSmallButton(
+                body: Localize.Key("Menu.Common.Cancel"),
+                picked: _actions.PopScreen);
+        }
+
+        private void AddProfileRow(YargProfile profile)
+        {
+            var row = _view.AddProfileButton(profile, () => _actions.ChooseProfile(profile));
+            if (profile == _model.Player.Profile)
+            {
+                _view.MarkDefault(row);
+            }
+        }
+
+        private void AddSongRows(ReadyBlocker? blocker)
+        {
+            var profile = _model.Player.Profile;
+            if (blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel)
+            {
+                _view.AddLabel(blocker.Value.Text, textColor: CardController.WARNING_COLOR, wrapText: true);
+            }
+            else if (!blocker.HasValue)
+            {
+                AddMissingMicrophonesWarning();
+                string readyKey = _model.IsReady ? "Unready" : "Ready";
+                var readyRow = _view.AddReadyButton(
+                    body: Localize.Key("Menu.DifficultySelect.Band", readyKey),
+                    picked: _actions.ToggleReady,
+                    focusKey: CardScreenRows.READY_KEY);
+                _view.MarkDefault(readyRow);
+            }
+
+            var instruments = GetPickableInstruments();
+            if (instruments.Count > 0)
+            {
+                AddInstrumentRow(profile, instruments, blocker);
+
+                _rows.AddScreenRow(
+                    header: Localize.Key("Menu.DifficultySelect.Difficulty"),
+                    body: RowBody.Plain(profile.CurrentDifficulty.ToLocalizedName()),
+                    screen: CardScreen.Difficulty,
+                    enabled: !_model.IsReady && _model.Difficulties.Count > 0);
+            }
+
+            string adjustments = PlayerSelectionRules.BuildCardAdjustmentsSummary(
+                profile: profile,
+                possibleModifiers: _model.Modifiers,
+                excusableModifiers: _model.ExcusableModifiers,
+                optionCount: out int optionCount);
+            int extraLines = Mathf.Max(0, optionCount - 1);
+            _rows.AddScreenRow(
+                header: Localize.Key("Menu.DifficultySelect.Adjustments"),
+                body: RowBody.Plain(adjustments),
+                screen: CardScreen.Adjustments,
+                enabled: !_model.IsReady,
+                height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
+        }
+
+        private void AddMissingMicrophonesWarning()
+        {
+            var player = _model.Player;
+            var devices = player.DeviceInfo;
+            if (player.Profile.GameMode != GameMode.Vocals || player.Profile.IsBot || player.IsReplay ||
+                devices.UnresolvedMicrophones.Count == 0)
+            {
+                return;
+            }
+
+            _view.AddLabel(Localize.KeyFormat("Menu.DifficultySelect.WarningMissingBoundMicrophones",
+                devices.Microphones.Count, devices.Microphones.Count + devices.UnresolvedMicrophones.Count,
+                string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name))), textColor: CardController.WARNING_COLOR);
+        }
+
+        private void AddBandRows(ReadyBlocker? blocker)
+        {
+            AddMicrophonesRow(blocker);
+
+            string settingsKey = nameof(CardScreen.Settings);
+            _view.AddButton(
+                body: Localize.Key("Menu.DifficultySelect.Band.Settings"),
+                picked: () => _actions.PushScreen(CardScreen.Settings, settingsKey),
+                enabled: !_model.IsReady,
+                focusKey: settingsKey);
+
+            AddDropOutRow();
+        }
+
+        private void AddDropOutRow()
+        {
+            _view.AddSmallButton(
+                body: Localize.Key("Menu.DifficultySelect.Band.DropOut"),
+                picked: () => _session.Disconnect(_model));
+        }
+
+        private List<Instrument> GetPickableInstruments()
+        {
+            return _session.Instruments
+                .Where(instrument => _session.Rules.CanPickInstrument(_model, instrument))
+                .ToList();
+        }
+
+        private static RowBody GetBlockerRowBody(string normalBody, ReadyBlocker? blocker,
+            ReadyBlockerPlace place)
+        {
+            if (blocker.HasValue && blocker.Value.Place == place)
+            {
+                return new RowBody(
+                    text: blocker.Value.Text,
+                    color: CardController.WARNING_COLOR,
+                    wrapIfLong: true);
+            }
+
+            return RowBody.Plain(normalBody);
+        }
+
+        private void AddInstrumentRow(YargProfile profile, List<Instrument> instruments, ReadyBlocker? blocker)
+        {
+            PartPickerScreens.SortInstrumentsByNativeFirst(instruments, profile.GameMode);
+
+            bool showRings = _ringTemplate != null;
+            float height = CardView.TWO_LINE_ROW_HEIGHT;
+            if (showRings)
+            {
+                height += DifficultyItemRings.RingRowHeight(DifficultyItemRings.INSTRUMENT_RING_SIZE, instruments.Count);
+            }
+
+            var selected = profile.CurrentInstrument;
+            string displayName = InstrumentLabels.GetInstrumentDisplayName(selected, profile.GameMode);
+            if (selected == Instrument.PartyVocals)
+            {
+                var leader = _session.Rules.VocalChartLeader(_model);
+                var requested = VocalChartSelector.ForPreference(leader.Player.Profile.PartyVocalsChartPreference);
+                var resolved = VocalChartSelector.TryResolve(_session.CurrentSong, requested, out var effective);
+                selected = (resolved ? effective : requested).ToSourceInstrument();
+                int index = instruments.IndexOf(Instrument.PartyVocals);
+                if (index >= 0) instruments[index] = selected;
+                displayName = (resolved ? effective : requested).ToLocalizedName();
+                if (resolved && effective != requested)
+                    displayName += " " + Localize.Key("Menu.DifficultySelect.ChartFallback");
+                if (leader != _model)
+                    displayName += " " + Localize.KeyFormat("Menu.DifficultySelect.ChartFollowing", leader.Player.Profile.Name);
+            }
+
+            var rowBody = GetBlockerRowBody(
+                normalBody: displayName,
+                blocker: blocker,
+                place: ReadyBlockerPlace.InstrumentRow);
+
+            var row = _view.AddInstrumentButton(
+                body: rowBody.Text,
+                picked: _actions.OpenInstrumentPicker,
+                enabled: !_model.IsReady,
+                height: height,
+                wrapIfLong: rowBody.WrapIfLong,
+                header: Localize.Key("Menu.DifficultySelect.Instrument"),
+                bodyColor: rowBody.Color);
+            if (showRings)
+            {
+                row.Item.GetComponent<DifficultyItemRings>()
+                    .ShowInstrumentTiers(_ringTemplate, instruments, selected, _session.CurrentSong);
+            }
+        }
+
+        public void BuildPosition()
+        {
+            _view.AddButton(
+                body: Localize.Key("Menu.DifficultySelect.Band.MoveLeft"),
+                picked: () => MoveCard(-1),
+                enabled: _session.CanMoveCard(_model, -1),
+                focusKey: MOVE_LEFT_KEY);
+            _view.AddButton(
+                body: Localize.Key("Menu.DifficultySelect.Band.MoveRight"),
+                picked: () => MoveCard(1),
+                enabled: _session.CanMoveCard(_model, 1),
+                focusKey: MOVE_RIGHT_KEY);
+            _rows.AddDoneRow();
+        }
+
+        private void MoveCard(int direction)
+        {
+            if (!_session.MoveCard(_model, direction))
+            {
+                return;
+            }
+
+            _actions.Rebuild();
+            bool movedLeft = direction < 0;
+            string sameWay = movedLeft ? MOVE_LEFT_KEY : MOVE_RIGHT_KEY;
+            string otherWay = movedLeft ? MOVE_RIGHT_KEY : MOVE_LEFT_KEY;
+            _view.Select(_session.CanMoveCard(_model, direction) ? sameWay : otherWay);
+        }
+
+        public void BuildInstrumentPicker()
+        {
+            bool isFirstScreen = _model.IsAtHome;
+            bool anyPlayable = _partPickers.BuildInstrumentPicker();
+            if (!anyPlayable && isFirstScreen)
+            {
+                AddBandRows(blocker: null);
+            }
+        }
+
+        private void AddMicrophonesRow(ReadyBlocker? blocker)
+        {
+            var player = _model.Player;
+            if (player.Profile.GameMode != GameMode.Vocals || player.Profile.IsBot || player.IsReplay)
+            {
+                return;
+            }
+
+            var rowBody = GetBlockerRowBody(
+                normalBody: MicrophonesScreen.Summarize(player),
+                blocker: blocker,
+                place: ReadyBlockerPlace.MicrophonesRow);
+
+            var row = _rows.AddScreenRow(
+                header: Localize.Key("Menu.DifficultySelect.Band.Microphones"),
+                body: rowBody,
+                screen: CardScreen.Microphones,
+                enabled: !_model.IsReady);
+            if (player.IsMissingMicrophone)
+            {
+                _view.MarkDefault(row);
+            }
+        }
+    }
+}

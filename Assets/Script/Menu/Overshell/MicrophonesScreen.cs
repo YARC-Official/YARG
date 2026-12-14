@@ -214,12 +214,10 @@ namespace YARG.Menu.Overshell
         private CardRow AddMicRow(object mic, string name, Action remove, bool isMissing)
         {
             CardRow row = null;
-            row = _view.AddButton(
-                body: name,
-                picked: () => PickMicRow(row, mic, name, remove),
-                style: isMissing ? CardRowStyle.Normal : CardRowStyle.Meter,
-                wrapIfLong: true,
-                header: isMissing ? Localize.Key(KEY_PREFIX, "MissingMicrophone") : null);
+            Action picked = () => PickMicRow(row, mic, name, remove);
+            row = isMissing
+                ? _view.AddWrappingButton(name, picked, header: Localize.Key(KEY_PREFIX, "MissingMicrophone"))
+                : _view.AddMeterButton(name, picked);
 
             if (_removal is { } asking && mic == asking.Mic)
             {

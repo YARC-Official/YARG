@@ -18,6 +18,8 @@ namespace YARG.Menu.Overshell
 
         public IReadOnlyList<CardModel> All => _seats;
 
+        public CardModel Focused { get; private set; }
+
         public int Count => _seats.Count;
 
         public CardModel this[int seatIndex] => _seats[seatIndex];
@@ -48,11 +50,54 @@ namespace YARG.Menu.Overshell
 
         public bool Contains(CardModel card) => _seats.Contains(card);
 
-        public void Clear() => _seats.Clear();
+        public void Clear()
+        {
+            _seats.Clear();
+            Focused = null;
+        }
 
         public bool IsEmptySeat(int seatIndex) => seatIndex >= 0 && seatIndex < _seats.Count && _seats[seatIndex] == null;
 
         public bool IsSpareSeat(int seatIndex) => _seats.Count > MIN_SEATS && IsEmptySeat(seatIndex);
+
+        public IEnumerable<CardModel> OthersOnScreen(CardModel except, CardScreen screen)
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat != except && seat.Screen == screen)
+                {
+                    yield return seat;
+                }
+            }
+        }
+
+        public IEnumerable<CardModel> Joining => OthersJoining(except: null);
+
+        public IEnumerable<CardModel> OthersJoining(CardModel except)
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat != except && seat.IsJoining)
+                {
+                    yield return seat;
+                }
+            }
+        }
+
+        public List<CardModel> CollapseExpanded()
+        {
+            var collapsed = new List<CardModel>();
+            foreach (var seat in _seats)
+            {
+                if (seat != null && !seat.IsJoining && seat.IsExpanded)
+                {
+                    seat.Collapse();
+                    collapsed.Add(seat);
+                }
+            }
+
+            return collapsed;
+        }
 
         public CardModel NearestCard(int startIndex, int step)
         {
@@ -88,13 +133,20 @@ namespace YARG.Menu.Overshell
                     _seats[_seats.IndexOf(null)] = card;
                 }
             }
+
+            Focused = NearestCard(0, 1);
         }
 
-        public void Sit(int seatIndex, CardModel card) => _seats[seatIndex] = card;
+        public void Sit(int seatIndex, CardModel card)
+        {
+            Focused ??= card;
+            _seats[seatIndex] = card;
+        }
 
         /// <summary>Seats a card in the first empty seat, adding a seat when none is empty.</summary>
         public void Add(CardModel card)
         {
+            Focused ??= card;
             int empty = _seats.IndexOf(null);
             if (empty >= 0)
             {
@@ -106,16 +158,43 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        /// <summary>Empties the card's seat and returns its index, or -1 when it is not seated.</summary>
-        public int Remove(CardModel card)
+        /// <summary>Empties the card's seat, moving focus to the nearest seated card when it had focus.</summary>
+        public void Remove(CardModel card)
         {
             int index = _seats.IndexOf(card);
-            if (index >= 0)
+            if (index < 0)
             {
-                _seats[index] = null;
+                return;
             }
 
-            return index;
+            _seats[index] = null;
+            if (card == Focused)
+            {
+                Focused = NearestCard(index + 1, 1) ?? NearestCard(index - 1, -1);
+            }
+        }
+
+        public bool Focus(CardModel card)
+        {
+            if (card == Focused || !_seats.Contains(card))
+            {
+                return false;
+            }
+
+            Focused = card;
+            return true;
+        }
+
+        public bool MoveFocus(int direction)
+        {
+            var next = NearestCard(_seats.IndexOf(Focused) + direction, direction);
+            if (next == null)
+            {
+                return false;
+            }
+
+            Focused = next;
+            return true;
         }
 
         public static void Forget(YargPlayer player) => _savedSeats.Remove(player);
@@ -133,19 +212,53 @@ namespace YARG.Menu.Overshell
             return isInside && !IsSpareSeat(to);
         }
 
-        public void Move(CardModel card, int direction)
+        public bool TryMove(CardModel card, int direction)
         {
+            if (!CanMove(card, direction))
+            {
+                return false;
+            }
+
             int from = _seats.IndexOf(card);
             int to = from + direction;
             (_seats[from], _seats[to]) = (_seats[to], _seats[from]);
+            return true;
+        }
+
+        public void AddAll(List<CardModel> cards)
+        {
+            foreach (var card in cards)
+            {
+                Add(card);
+            }
+        }
+
+        public List<YargPlayer> PlayersInSeatOrder()
+        {
+            var players = new List<YargPlayer>(OccupiedCount);
+            foreach (var seat in _seats)
+            {
+                if (seat != null)
+                {
+                    players.Add(seat.Player);
+                }
+            }
+
+            return players;
         }
 
         /// <summary>
         /// Keeps one spare seat (none while someone is joining, at least MIN_SEATS in total)
         /// and remembers every player's seat.
         /// </summary>
-        public void Settle(bool anyJoining)
+        public void Settle()
         {
+            bool anyJoining = false;
+            foreach (var seat in _seats)
+            {
+                anyJoining |= seat != null && seat.IsJoining;
+            }
+
             Resize(System.Math.Max(MIN_SEATS, OccupiedCount + (anyJoining ? 0 : 1)));
 
             _savedSeats.Clear();

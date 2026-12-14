@@ -192,7 +192,7 @@ namespace YARG.Menu.Overshell
         private void AddSettingRow(CardScreen setting)
         {
             string key = setting.ToString();
-            var row = _view.AddButton(
+            var row = _view.AddScreenLinkButton(
                 body: GetCurrentSettingLabel(setting),
                 picked: () => _navigator.PushScreen(setting, key),
                 height: CardView.TWO_LINE_ROW_HEIGHT,
@@ -276,7 +276,7 @@ namespace YARG.Menu.Overshell
         private void BuildInputModeOptions()
         {
             var player = _model.Player;
-            bool canGetMicrophone = _session.CanGetMicrophone(_model);
+            bool canGetMicrophone = OvershellRules.CanGetMicrophone(_model);
             foreach (var mode in ProfileSettingsCatalog.GAME_MODES)
             {
                 bool isCurrent = mode == player.Profile.GameMode;

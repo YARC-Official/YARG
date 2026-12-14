@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Game;
@@ -62,16 +63,31 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
-    /// Where a card is in joining the band; the pending join is only set while <see cref="CardPhase.Joining"/>.
+    /// Every reachable combination of <see cref="CardPhase"/> and <see cref="CardReadiness"/>. Only a playing card
+    /// can be collapsed or ready.
+    /// </summary>
+    internal enum CardState
+    {
+        Joining,
+        NeedsMicrophone,
+        PickingInstrument,
+        SittingOut,
+        PlayingOpen,
+        PlayingCollapsed,
+        PlayingReady,
+    }
+
+    /// <summary>
+    /// A card's state; the pending join is only set while <see cref="CardState.Joining"/>.
     /// </summary>
     internal readonly struct CardStage
     {
-        public readonly CardPhase Phase;
+        public readonly CardState State;
         public readonly PendingJoin Join;
 
-        public CardStage(CardPhase phase, PendingJoin join)
+        public CardStage(CardState state, PendingJoin join = default)
         {
-            Phase = phase;
+            State = state;
             Join = join;
         }
     }
@@ -119,14 +135,28 @@ namespace YARG.Menu.Overshell
 
         public YargPlayer Player { get; private set; }
         public PendingJoin Join => _stage.Join;
-        public CardPhase Phase => _stage.Phase;
+
+        public CardPhase Phase => _stage.State switch
+        {
+            CardState.Joining           => CardPhase.Joining,
+            CardState.NeedsMicrophone   => CardPhase.NeedsMicrophone,
+            CardState.PickingInstrument => CardPhase.PickingInstrument,
+            CardState.SittingOut        => CardPhase.SittingOut,
+            _                           => CardPhase.Playing,
+        };
 
         /// <summary>Decided only by <see cref="OvershellSession"/>.</summary>
-        public CardReadiness Readiness { get; private set; }
+        public CardReadiness Readiness => _stage.State switch
+        {
+            CardState.PlayingCollapsed => CardReadiness.Collapsed,
+            CardState.PlayingReady     => CardReadiness.Ready,
+            _                          => CardReadiness.Open,
+        };
         public List<Modifier> Modifiers { get; } = new();
         public Modifier ExcusableModifiers { get; set; }
         public List<Difficulty> Difficulties { get; } = new();
-        public VocalsFallback? ModeBeforeVocals { get; set; }
+
+        private VocalsFallback? _modeBeforeVocals;
 
         private ScreenEntry Current => _screens[^1];
 
@@ -150,7 +180,7 @@ namespace YARG.Menu.Overshell
         public CardModel(YargPlayer player)
         {
             Player = player;
-            _stage = new CardStage(CardPhase.Playing, default);
+            _stage = new CardStage(CardState.PlayingOpen);
             ReturnHome();
         }
 
@@ -162,22 +192,99 @@ namespace YARG.Menu.Overshell
         public void BeginJoin(YargPlayer player, PendingJoin join)
         {
             Player = player;
-            Readiness = CardReadiness.Open;
-            _stage = new CardStage(CardPhase.Joining, join);
+            _stage = new CardStage(CardState.Joining, join);
             ReturnHome();
         }
 
         public void Reset(CardReadiness readiness, CardPhase phase)
         {
-            Readiness = readiness;
-            _stage = new CardStage(phase, default);
+            _stage = new CardStage(ToState(phase, readiness));
             ReturnHome();
+        }
+
+        /// <summary>Opens a collapsed card's main screen again (it stays not ready).</summary>
+        public void Expand()
+        {
+            if (Readiness == CardReadiness.Collapsed)
+            {
+                SetReadiness(CardReadiness.Open);
+            }
+        }
+
+        /// <summary>Folds an everywhere-mode card back to its collapsed playing state.</summary>
+        public void Collapse()
+        {
+            Reset(CardReadiness.Collapsed, CardPhase.Playing);
+        }
+
+        /// <summary>Takes back the card's readiness without announcing a band status change.</summary>
+        public void ClearReady()
+        {
+            if (IsReady)
+            {
+                SetReadiness(CardReadiness.Open);
+            }
+        }
+
+        public void RememberModeBeforeVocals(GameMode mode)
+        {
+            var profile = Player.Profile;
+            if (mode == GameMode.Vocals && profile.GameMode != GameMode.Vocals)
+            {
+                _modeBeforeVocals = new VocalsFallback(profile.GameMode, profile.CurrentInstrument);
+            }
+            else if (mode != GameMode.Vocals)
+            {
+                _modeBeforeVocals = null;
+            }
+        }
+
+        public VocalsFallback? TakeModeBeforeVocals()
+        {
+            var fallback = _modeBeforeVocals;
+            _modeBeforeVocals = null;
+            return fallback;
+        }
+
+        public bool ToggleReady(bool canReady)
+        {
+            if (IsReady)
+            {
+                SetReadiness(CardReadiness.Open);
+                return true;
+            }
+
+            if (!canReady)
+            {
+                return false;
+            }
+
+            SetReadiness(CardReadiness.Ready);
+            return true;
         }
 
         public void SetReadiness(CardReadiness readiness)
         {
-            Readiness = readiness;
+            Debug.Assert(Phase == CardPhase.Playing || readiness == CardReadiness.Open);
+            if (Phase == CardPhase.Playing)
+            {
+                _stage = new CardStage(ToState(CardPhase.Playing, readiness));
+            }
         }
+
+        private static CardState ToState(CardPhase phase, CardReadiness readiness) => phase switch
+        {
+            CardPhase.Joining           => CardState.Joining,
+            CardPhase.NeedsMicrophone   => CardState.NeedsMicrophone,
+            CardPhase.PickingInstrument => CardState.PickingInstrument,
+            CardPhase.SittingOut        => CardState.SittingOut,
+            _ => readiness switch
+            {
+                CardReadiness.Collapsed => CardState.PlayingCollapsed,
+                CardReadiness.Ready     => CardState.PlayingReady,
+                _                       => CardState.PlayingOpen,
+            },
+        };
 
         public void ReturnHome()
         {

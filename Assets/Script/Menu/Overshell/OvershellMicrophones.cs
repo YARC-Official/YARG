@@ -99,15 +99,16 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public void SetAmbientMetering(bool enabled)
+        public bool SetAmbientMetering(bool enabled)
         {
             if (_ambientMetering == enabled)
             {
-                return;
+                return false;
             }
 
             _ambientMetering = enabled;
             Sync();
+            return true;
         }
 
         public void Remove(YargPlayer player, MicDevice device)

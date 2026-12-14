@@ -137,10 +137,8 @@ namespace YARG.Menu.Overshell
             CardOf(model)?.View.Pulse();
         }
 
-        private void OnControlHoldChanged(CardModel model, bool isHeld)
-        {
+        private void OnControlHoldChanged(CardModel model, bool isHeld) =>
             CardOf(model)?.View.SetControlHeld(isHeld: isHeld);
-        }
 
         private void UpdateActivityFeedback()
         {
@@ -151,18 +149,15 @@ namespace YARG.Menu.Overshell
 
         private void SetActivityFeedback(bool active)
         {
-            _activityInput?.SetListening(active);
-            _session?.Microphones.SetAmbientMetering(active);
+            if (_session != null && _session.Microphones.SetAmbientMetering(active))
+            {
+                _activityInput?.SetListening(active);
+            }
         }
 
         public CardController CardOf(CardModel model)
         {
-            if (model == null)
-            {
-                return null;
-            }
-
-            if (_cardsByModel.TryGetValue(model, out var card))
+            if (model != null && _cardsByModel.TryGetValue(model, out var card))
             {
                 return card;
             }
@@ -476,12 +471,9 @@ namespace YARG.Menu.Overshell
         private RectTransform SeatRoot(int seat)
         {
             var model = _session.Seats[seat];
-            if (model == null)
-            {
-                return FindJoinSlot(seat).Root;
-            }
-
-            return (RectTransform) _cardsByModel[model].View.transform;
+            return model == null
+                ? FindJoinSlot(seat).Root
+                : (RectTransform) _cardsByModel[model].View.transform;
         }
 
         private static void Place(RectTransform root, SeatFrame frame)
@@ -513,10 +505,7 @@ namespace YARG.Menu.Overshell
                 .SetLink(root.gameObject);
         }
 
-        private void OnCardChanged(CardModel model)
-        {
-            CardOf(model)?.Rebuild();
-        }
+        private void OnCardChanged(CardModel model) => CardOf(model)?.Rebuild();
 
         private void OnCardRebuilt() => UpdateSortingOrder();
 

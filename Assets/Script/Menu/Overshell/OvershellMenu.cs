@@ -32,10 +32,22 @@ namespace YARG.Menu.Overshell
 
         private readonly OvershellSession _session = new();
 
-        private Action _startSong;
-        private Action _exitMenu;
+        private readonly struct OpenMenu
+        {
+            public readonly NavigationScheme Scheme;
+            public readonly Action StartSong;
+            public readonly Action ExitMenu;
+
+            public OpenMenu(NavigationScheme scheme, Action startSong, Action exitMenu)
+            {
+                Scheme = scheme;
+                StartSong = startSong;
+                ExitMenu = exitMenu;
+            }
+        }
+
+        private OpenMenu? _open;
         private SongStart _songStart;
-        private NavigationScheme _scheme;
 
         public bool IsEverywhere => _session.IsEverywhere;
 
@@ -76,11 +88,9 @@ namespace YARG.Menu.Overshell
         public void Open(SongContext song, DifficultyRing ringTemplate, Action startSong, Action exitMenu)
         {
             Close();
-            _startSong = startSong;
-            _exitMenu = exitMenu;
-
-            _scheme = CreateBandScheme();
-            _ = Navigator.Instance.PushScheme(_scheme);
+            var scheme = CreateBandScheme();
+            _open = new OpenMenu(scheme, startSong, exitMenu);
+            _ = Navigator.Instance.PushScheme(scheme);
 
             _strip.Show(ringTemplate);
             SetHelpBarOffset(true);
@@ -119,10 +129,10 @@ namespace YARG.Menu.Overshell
             _strip.Clear();
             SetHelpBarOffset(false);
 
-            if (_scheme != null)
+            if (_open != null)
             {
                 Navigator.Instance.PopScheme();
-                _scheme = null;
+                _open = null;
             }
         }
 
@@ -175,12 +185,13 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var status = _session.GetStatus();
+            var status = _session.Rules.GetStatus();
 
-            bool greenChanged = _scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
+            var scheme = _open.Value.Scheme;
+            bool greenChanged = scheme.SetActionDisabled(MenuAction.Green, status.IsGreenDisabled);
             if (greenChanged && HelpBar.Instance != null)
             {
-                HelpBar.Instance.RefreshDisabledActions(_scheme);
+                HelpBar.Instance.RefreshDisabledActions(scheme);
             }
 
             if (status.IsEveryoneReady)
@@ -218,7 +229,7 @@ namespace YARG.Menu.Overshell
             {
                 if (context.Player == null || context.Player.Profile.CanControlMenus)
                 {
-                    _exitMenu?.Invoke();
+                    _open?.ExitMenu?.Invoke();
                 }
 
                 return;
@@ -275,7 +286,7 @@ namespace YARG.Menu.Overshell
 
         private bool BlocksMenuExit(MenuAction action)
         {
-            return action is MenuAction.Green or MenuAction.Red && _session.AnyEverywhereCardOpen();
+            return action is MenuAction.Green or MenuAction.Red && _session.Rules.AnyControllerCardOpen();
         }
 
         private static bool DispatchCardAction(CardController card, NavigationContext context)
@@ -336,7 +347,7 @@ namespace YARG.Menu.Overshell
             // The delay is completing, so only the input blocker is left to release.
             _songStart.InputBlocker.Dispose();
             _songStart = null;
-            _startSong();
+            _open?.StartSong();
         }
 
         private void ClearSongStart()

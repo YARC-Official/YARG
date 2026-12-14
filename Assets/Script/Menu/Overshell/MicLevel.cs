@@ -33,8 +33,22 @@ namespace YARG.Menu.Overshell
         private float? _noiseFloor;
         private float _secondsSinceLoudTap = float.PositiveInfinity;
 
-        public InputDeviceInfo? FreeInput { get; private set; }
-        public BassMicDevice Device { get; private set; }
+        private readonly struct MicSource
+        {
+            public readonly InputDeviceInfo? FreeInput;
+            public readonly BassMicDevice Device;
+
+            public MicSource(InputDeviceInfo? freeInput, BassMicDevice device)
+            {
+                FreeInput = freeInput;
+                Device = device;
+            }
+        }
+
+        private MicSource _source;
+
+        public InputDeviceInfo? FreeInput => _source.FreeInput;
+        public BassMicDevice Device => _source.Device;
         public float Level { get; private set; }
         public float Decibels { get; private set; } = float.NegativeInfinity;
         public float RecentPeak { get; private set; } = float.NegativeInfinity;
@@ -51,14 +65,12 @@ namespace YARG.Menu.Overshell
 
         public MicLevel(InputDeviceInfo? freeInput, BassMicDevice device)
         {
-            FreeInput = freeInput;
-            Device = device;
+            _source = new MicSource(freeInput, device);
         }
 
         public void HandTo(BassMicDevice heldDevice)
         {
-            FreeInput = null;
-            Device = heldDevice;
+            _source = new MicSource(null, heldDevice);
             ClearPendingTap();
         }
 

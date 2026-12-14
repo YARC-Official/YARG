@@ -21,8 +21,6 @@ namespace YARG.Menu.Overshell
         private readonly Dictionary<InputControl, Vector3> _lastValues = new();
         private readonly Dictionary<CardModel, HashSet<ButtonControl>> _heldButtons = new();
 
-        private bool _isListening;
-
         public CardActivityInput(OvershellSession session)
         {
             _session = session;
@@ -34,12 +32,6 @@ namespace YARG.Menu.Overshell
 
         public void SetListening(bool active)
         {
-            if (_isListening == active)
-            {
-                return;
-            }
-
-            _isListening = active;
             if (active)
             {
                 InputSystem.onEvent += OnEvent;

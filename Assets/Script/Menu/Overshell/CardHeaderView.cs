@@ -102,7 +102,7 @@ namespace YARG.Menu.Overshell
             if (avatar != _headerAvatar?.Source)
             {
                 ReleaseHeaderAvatar();
-                _headerAvatar = new HeaderAvatar(avatar, CardView.CreateSquareSprite(avatar.LoadTexture(false)));
+                _headerAvatar = new HeaderAvatar(avatar, CreateSquareSprite(avatar.LoadTexture(false)));
             }
 
             _playerHeader.ReleaseIcon();
@@ -135,6 +135,13 @@ namespace YARG.Menu.Overshell
                 Source = source;
                 Sprite = sprite;
             }
+        }
+
+        internal static Sprite CreateSquareSprite(Texture2D texture)
+        {
+            float side = Mathf.Min(texture.width, texture.height);
+            var square = new Rect((texture.width - side) / 2f, (texture.height - side) / 2f, side, side);
+            return Sprite.Create(texture, square, new Vector2(0.5f, 0.5f));
         }
     }
 }
