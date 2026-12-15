@@ -17,7 +17,7 @@ namespace YARG.Career
 
         public CareerTheme Copy() => (CareerTheme) MemberwiseClone();
 
-        public bool Fits(SongEntry song)
+        public bool DoesSongFitTheme(SongEntry song)
         {
             int? year = song.YearAsNumber == int.MaxValue ? null : song.YearAsNumber;
             int? intensity = song.BandDifficulty < 0 ? null : song.BandDifficulty;
@@ -26,7 +26,7 @@ namespace YARG.Career
                 AnyOf(Genres, song.Genre) && AnyOf(Sources, SongSources.SourceToGameName(song.Source));
         }
 
-        public string Describe()
+        public string DescribeRules()
         {
             var or = $" {Localize.Key("Menu.Career.Theme.Or")} ";
             return string.Join(", ", new[]

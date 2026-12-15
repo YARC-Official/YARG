@@ -31,7 +31,7 @@ namespace YARG.Menu.Career
         private CareerBandPanel _bandPanel;
 
         protected override int ExtraListViewPadding => 10;
-        private CareerBand TargetBand => CareerBands.Active ?? (CurrentSelection as BandViewType)?.Band;
+        private CareerBand SelectedBand => CareerBands.Active ?? (CurrentSelection as BandViewType)?.Band;
 
         // TEMPORARY (Phase D): only used by the auto-open shortcut below.
         private bool _autoOpenChecked;
@@ -101,7 +101,7 @@ namespace YARG.Menu.Career
             _careerNameText.text = CurrentSelection?.GetPrimaryText(true);
             _careerDescriptionText.text = CurrentSelection?.GetSecondaryText(true);
             _bandPanel ??= CareerBandPanel.Create(_careerNameText, _careerDescriptionText, _fanSprites);
-            _bandPanel.Show(TargetBand);
+            _bandPanel.ShowBandOrHidePanel(SelectedBand);
         }
 
         private void Refresh()
@@ -161,7 +161,7 @@ namespace YARG.Menu.Career
 
         private void EditMembers()
         {
-            if (TargetBand is not { } band)
+            if (SelectedBand is not { } band)
             {
                 return;
             }
@@ -224,7 +224,7 @@ namespace YARG.Menu.Career
 
         private void RenameBand()
         {
-            if (TargetBand is not { } band)
+            if (SelectedBand is not { } band)
             {
                 return;
             }
@@ -239,7 +239,7 @@ namespace YARG.Menu.Career
 
         private void DeleteBand()
         {
-            if (TargetBand is not { } band)
+            if (SelectedBand is not { } band)
             {
                 return;
             }

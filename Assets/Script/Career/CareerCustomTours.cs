@@ -10,6 +10,7 @@ namespace YARG.Career
         public const int SONGS_TO_ADD_SHOW = 5;
         public const int MAX_SONGS = 10;
         public const int MAX_SHOWS = 10;
+        public const int STARS_PER_SHOW = 25;
 
         private static readonly (int Min, int Max)[] INTENSITIES =
         {
@@ -59,7 +60,6 @@ namespace YARG.Career
                 Id = Guid.NewGuid(),
                 Name = Localize.KeyFormat("Menu.Career.CreateTour.ShowName", number),
                 Songs = Array.Empty<CareerSong>(),
-                UnlockType = UnlockType.CompletionCount,
                 IsBonus = bonus,
                 Theme = theme,
             });
@@ -70,22 +70,22 @@ namespace YARG.Career
         {
             var used = tour.Tiers.SelectMany(tier => tier.Songs).Where(song => song.SongEntry is not null)
                 .Select(song => song.SongEntry.Hash).ToHashSet();
-            return song => !used.Contains(song.Hash) && theme?.Fits(song) != false;
+            return song => !used.Contains(song.Hash) && theme?.DoesSongFitTheme(song) != false;
         }
 
-        public static void AddSong(CareerPreset tour, CareerTier show, SongEntry song)
+        public static void AddSong(CareerTier show, SongEntry song)
         {
             show.AddSong(CareerSong.FromSongEntry(song, CareerSongIdentifier.SongHash));
-            UpdateUnlocks(tour);
         }
 
         public static void UpdateUnlocks(CareerPreset tour)
         {
-            var songs = 0;
+            var shows = 0;
             foreach (var tier in tour.Tiers)
             {
-                tier.UnlockCriteria = songs;
-                songs += tier.IsBonus ? 0 : tier.Songs.Length;
+                tier.UnlockType = UnlockType.StarCount;
+                tier.UnlockCriteria = shows * STARS_PER_SHOW;
+                shows += tier.IsBonus ? 0 : 1;
             }
         }
     }

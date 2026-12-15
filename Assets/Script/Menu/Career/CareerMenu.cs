@@ -135,8 +135,8 @@ namespace YARG.Menu.Career
                         SetWrapAroundState(!ctx.IsRepeat);
                         SelectedIndex++;
                     }),
-                new NavigationScheme.Entry(MenuAction.Left, "Menu.Career.ChangeTier", () => StepTier(-1)),
-                new NavigationScheme.Entry(MenuAction.Right, "Menu.Career.ChangeTier", () => StepTier(1)),
+                new NavigationScheme.Entry(MenuAction.Left, "Menu.Career.ChangeTier", () => SelectAdjacentTier(-1)),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.Career.ChangeTier", () => SelectAdjacentTier(1)),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
                     () => CurrentSelection?.ViewClick()),
                 new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Career.Reset",
@@ -169,9 +169,9 @@ namespace YARG.Menu.Career
 
             _evaluation ??= Evaluate(_career, _careerSaveId);
 
-            var selected = SelectedTier();
+            var selected = FindSelectedTier();
             _map ??= CreateMap();
-            _map.Show(_career.Tiers, _evaluation.Tiers, selected?.TierIndex ?? -1);
+            _map.ShowTour(_career.Tiers, _evaluation.Tiers, selected?.TierIndex ?? -1);
 
             for (var tierIndex = 0; tierIndex < _career.Tiers.Count; tierIndex++)
             {
@@ -211,7 +211,7 @@ namespace YARG.Menu.Career
                 {
                     var theme = CareerCustomTours.NextShowTheme(_career);
                     viewList.Add(new ButtonViewType(
-                        Localize.KeyFormat("Menu.Career.CreateTour.AddRegular", shows + 1, theme.Describe()),
+                        Localize.KeyFormat("Menu.Career.CreateTour.AddRegular", shows + 1, theme.DescribeRules()),
                         () => AddShow(theme, false)));
                 }
 
@@ -237,7 +237,7 @@ namespace YARG.Menu.Career
 
             MusicLibraryMenu.OpenSongPicker(song =>
             {
-                CareerCustomTours.AddSong(_career, tier, song);
+                CareerCustomTours.AddSong(tier, song);
                 SaveTour();
             }, fits);
         }
@@ -277,7 +277,7 @@ namespace YARG.Menu.Career
             return area.GetComponent<T>();
         }
 
-        private CareerEvaluation.TierResult SelectedTier()
+        private CareerEvaluation.TierResult FindSelectedTier()
         {
             var selected = _evaluation.Tiers.FirstOrDefault(result => result.TierId == _selectedTier)
                 ?? _evaluation.Tiers.FirstOrDefault(result => result.Unlocked && !result.Completed)
@@ -293,9 +293,9 @@ namespace YARG.Menu.Career
             SelectedIndex = 0;
         }
 
-        private void StepTier(int direction)
+        private void SelectAdjacentTier(int direction)
         {
-            var index = (SelectedTier()?.TierIndex ?? 0) + direction;
+            var index = (FindSelectedTier()?.TierIndex ?? 0) + direction;
             if (index >= 0 && index < _evaluation.Tiers.Count)
             {
                 SelectTier(index);
@@ -365,7 +365,7 @@ namespace YARG.Menu.Career
             _evaluation = evaluation;
             _careerSaveId = evaluation?.CareerSaveId ?? 0;
             _bandPanel ??= CareerBandPanel.Create(_careerNameText, _careerDescriptionText, _fanSprites);
-            _bandPanel.Show(CareerBands.Active, _career.Name);
+            _bandPanel.ShowBandOrHidePanel(CareerBands.Active, _career.Name);
         }
 
         private void OnSongPlayed()

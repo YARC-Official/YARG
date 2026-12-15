@@ -90,7 +90,7 @@ namespace YARG.Menu.Career
                 }
 
                 DialogManager.Instance.ClearDialog();
-                _onSave(string.IsNullOrEmpty(_theme.Describe()) ? null : _theme);
+                _onSave(string.IsNullOrEmpty(_theme.DescribeRules()) ? null : _theme);
             });
         }
 

@@ -23,6 +23,13 @@ namespace YARG.Menu.Career
         private static readonly Color BAR_FILL_COLOR = new(0.18f, 0.85f, 1f);
         private static readonly Color BACK_ROW_COLOR = new(0.42f, 0.52f, 0.68f);
 
+        private const int PANEL_PADDING = 40;
+        private const float ITEM_SPACING = 8f;
+        private const float TILE_SIZE = 220f;
+        private const float TILE_PADDING = 15f;
+        private const float RANK_BAR_WIDTH = 500f;
+        private const float RANK_BAR_HEIGHT = 8f;
+
         private const int MAX_CROWD = 240;
         private const double CROWD_CURVE = 0.23;
         private const int MAX_ROWS = 8;
@@ -78,8 +85,8 @@ namespace YARG.Menu.Career
             rect.sizeDelta = Vector2.zero;
 
             var layout = gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(40, 40, 40, 0);
-            layout.spacing = 8f;
+            layout.padding = new RectOffset(PANEL_PADDING, PANEL_PADDING, PANEL_PADDING, 0);
+            layout.spacing = ITEM_SPACING;
             layout.childAlignment = TextAnchor.UpperCenter;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
@@ -94,14 +101,14 @@ namespace YARG.Menu.Career
             _crowd.pivot = new Vector2(0.5f, 0f);
             _crowd.sizeDelta = new Vector2(0f, CROWD_HEIGHT);
 
-            var tile = CreateBox("Tile", rect, TILE_COLOR, 220f, 220f);
+            var tile = CreateBox("Tile", rect, TILE_COLOR, TILE_SIZE, TILE_SIZE);
             tile.GetComponent<Image>().raycastTarget = true;
             _tile = tile.gameObject.AddComponent<Button>();
             _name = CreateText(title, tile, Color.white, 60f);
             _name.rectTransform.anchorMin = Vector2.zero;
             _name.rectTransform.anchorMax = Vector2.one;
-            _name.rectTransform.offsetMin = new Vector2(15f, 15f);
-            _name.rectTransform.offsetMax = new Vector2(-15f, -15f);
+            _name.rectTransform.offsetMin = Vector2.one * TILE_PADDING;
+            _name.rectTransform.offsetMax = Vector2.one * -TILE_PADDING;
             _name.enableAutoSizing = true;
             _name.fontSizeMin = 18f;
             _name.fontSizeMax = 60f;
@@ -116,7 +123,7 @@ namespace YARG.Menu.Career
             _members = CreateText(body, rect, DIM_COLOR, 24f);
             _rank = CreateText(title, rect, GOLD_COLOR, 32f);
             _rank.characterSpacing = 12f;
-            var bar = CreateBox("Rank Bar", rect, BAR_COLOR, 500f, 8f);
+            var bar = CreateBox("Rank Bar", rect, BAR_COLOR, RANK_BAR_WIDTH, RANK_BAR_HEIGHT);
             _rankFill = CreateBox("Fill", bar, BAR_FILL_COLOR, 0f, 0f);
             _rankFill.anchorMin = Vector2.zero;
             _rankFill.sizeDelta = Vector2.zero;
@@ -125,7 +132,7 @@ namespace YARG.Menu.Career
             _fanCount = CreateText(title, rect, Color.white, 34f);
         }
 
-        public void Show(CareerBand band, string subtitle = null)
+        public void ShowBandOrHidePanel(CareerBand band, string subtitle = null)
         {
             gameObject.SetActive(band is not null);
             _textColumn.SetActive(band is null);
@@ -135,51 +142,88 @@ namespace YARG.Menu.Career
             }
 
             var evaluations = CareerBands.Evaluations(band.Id);
-            var fans = CareerFans.Total(evaluations.Select(evaluation => evaluation.TotalFans));
-            var stars = evaluations.Sum(evaluation => evaluation.Tiers.Sum(tier => tier.StarSum));
-            var members = CareerBands.MemberNames(band.Id);
-            var (nextRank, fansNeeded) = CareerFans.NextRank(fans);
+            var totalFans = CareerFans.Total(evaluations.Select(evaluation => evaluation.TotalFans));
+            var totalStars = evaluations.Sum(evaluation => evaluation.Tiers.Sum(tier => tier.StarSum));
 
+            ChooseLogoOnTileClick(band, subtitle);
+            ShowBandNameAndMembers(band, subtitle);
+            ShowRankProgress(totalFans);
+            ShowTotals(totalStars, totalFans);
+            UpdateCrowdIfChanged(band.Id, totalFans);
+            ShowLogoOrBandName(band.Id);
+        }
+
+        private void ChooseLogoOnTileClick(CareerBand band, string subtitle)
+        {
             _tile.onClick.RemoveAllListeners();
-            _tile.onClick.AddListener(() => CareerBands.ChooseLogo(band.Id, () => Show(band, subtitle)));
+            _tile.onClick.AddListener(() => CareerBands.ChooseLogo(band.Id, () => ShowBandOrHidePanel(band, subtitle)));
+        }
+
+        private void ShowBandNameAndMembers(CareerBand band, string subtitle)
+        {
+            var memberNames = CareerBands.MemberNames(band.Id);
             _name.text = band.Name;
             _subtitle.text = subtitle;
             _subtitle.gameObject.SetActive(subtitle is not null);
-            _members.text = Localize.KeyFormat("Menu.Career.Band.Members", Localize.List(members));
-            _members.gameObject.SetActive(members.Count > 0);
-            _rank.text = Localize.Key("Menu.Career.Rank", CareerFans.Rank(fans));
-            _rankFill.anchorMax = new Vector2(fans / (float) (fans + fansNeeded), 1f);
+            _members.text = Localize.KeyFormat("Menu.Career.Band.Members", Localize.List(memberNames));
+            _members.gameObject.SetActive(memberNames.Count > 0);
+        }
+
+        private void ShowRankProgress(int totalFans)
+        {
+            var (nextRank, fansNeeded) = CareerFans.NextRank(totalFans);
+            _rank.text = Localize.Key("Menu.Career.Rank", CareerFans.Rank(totalFans));
+            _rankFill.anchorMax = new Vector2(totalFans / (float) (totalFans + fansNeeded), 1f);
             _nextRank.text = Localize.KeyFormat("Menu.Career.Band.NextRank", fansNeeded.ToString("N0"),
                 Localize.Key("Menu.Career.Rank", nextRank));
             _nextRank.gameObject.SetActive(fansNeeded > 0);
-            _stars.text = Localize.KeyFormat("Menu.Career.Band.Stars", stars.ToString("N0"));
-            _fanCount.text = Localize.KeyFormat("Menu.Career.Band.Fans", fans.ToString("N0"));
+        }
 
-            var crowdSize = (int) Math.Round(MAX_CROWD * Math.Pow(fans / (double) CareerFans.MAX_FANS, CROWD_CURVE));
-            if (crowdSize != _crowdSize || band.Id.GetHashCode() != _crowdSeed)
+        private void ShowTotals(int totalStars, int totalFans)
+        {
+            _stars.text = Localize.KeyFormat("Menu.Career.Band.Stars", totalStars.ToString("N0"));
+            _fanCount.text = Localize.KeyFormat("Menu.Career.Band.Fans", totalFans.ToString("N0"));
+        }
+
+        private void UpdateCrowdIfChanged(Guid bandId, int totalFans)
+        {
+            var crowdSize = (int) Math.Round(MAX_CROWD *
+                Math.Pow(totalFans / (double) CareerFans.MAX_FANS, CROWD_CURVE));
+            if (crowdSize == _crowdSize && bandId.GetHashCode() == _crowdSeed)
             {
-                _crowdSize = crowdSize;
-                _crowdSeed = band.Id.GetHashCode();
-                LayoutCrowd();
+                return;
             }
 
-            var logoPath = CareerBands.LogoPath(band.Id);
-            var logoKey = (band.Id, File.GetLastWriteTimeUtc(logoPath));
-            if (logoKey != _logoKey)
-            {
-                _logoKey = logoKey;
-                Destroy(_logo.texture);
-                using var image = File.Exists(logoPath) ? YARGImage.Load(logoPath) : null;
-                _logo.texture = image?.LoadTexture(false);
-                if (_logo.texture != null)
-                {
-                    _logo.GetComponent<AspectRatioFitter>().aspectRatio =
-                        _logo.texture.width / (float) _logo.texture.height;
-                }
-            }
+            _crowdSize = crowdSize;
+            _crowdSeed = bandId.GetHashCode();
+            LayoutCrowd();
+        }
 
+        private void ShowLogoOrBandName(Guid bandId)
+        {
+            LoadLogoIfChanged(bandId);
             _logo.gameObject.SetActive(_logo.texture != null);
             _name.gameObject.SetActive(_logo.texture == null);
+        }
+
+        private void LoadLogoIfChanged(Guid bandId)
+        {
+            var logoPath = CareerBands.LogoPath(bandId);
+            var logoKey = (bandId, File.GetLastWriteTimeUtc(logoPath));
+            if (logoKey == _logoKey)
+            {
+                return;
+            }
+
+            _logoKey = logoKey;
+            Destroy(_logo.texture);
+            using var image = File.Exists(logoPath) ? YARGImage.Load(logoPath) : null;
+            _logo.texture = image?.LoadTexture(false);
+            if (_logo.texture != null)
+            {
+                _logo.GetComponent<AspectRatioFitter>().aspectRatio =
+                    _logo.texture.width / (float) _logo.texture.height;
+            }
         }
 
         private void Update()
@@ -203,43 +247,69 @@ namespace YARG.Menu.Career
             _fans.Clear();
             _crowdWidth = _crowd.rect.width;
 
-            var rows = 0;
-            var perRow = 0;
-            var height = 0f;
-            while (rows < MAX_ROWS && rows * perRow < _crowdSize)
-            {
-                rows++;
-                height = Mathf.Min(MAX_FAN_HEIGHT, CROWD_HEIGHT / (1f + ROW_SPACING * (rows - 1)));
-                perRow = (int) (_crowdWidth / (height * FAN_ASPECT * COLUMN_SPACING)) - 1;
-            }
-
+            var (rowCount, fansPerRow, frontRowFanHeight) = CalculateCrowdRows();
+            var fanCount = Mathf.Min(_crowdSize, rowCount * fansPerRow);
             var random = new Random(_crowdSeed);
-            float Jitter() => (float) random.NextDouble() * 2f - 1f;
 
-            for (var i = 0; i < Mathf.Min(_crowdSize, rows * perRow); i++)
+            for (var fanIndex = 0; fanIndex < fanCount; fanIndex++)
             {
-                var row = i / perRow;
-                var slot = i % perRow;
-                var column = (slot + 1) / 2 * (slot % 2 == 0 ? -1f : 1f) + row % 2 * 0.5f;
-                var depth = rows > 1 ? row / (rows - 1f) : 0f;
-                var size = height * Mathf.Lerp(1f, BACK_ROW_SCALE, depth);
+                var row = fanIndex / fansPerRow;
+                var positionInRow = fanIndex % fansPerRow;
+                var rowDepth = rowCount > 1 ? row / (rowCount - 1f) : 0f;
+                var fanHeight = frontRowFanHeight * Mathf.Lerp(1f, BACK_ROW_SCALE, rowDepth);
 
-                var fan = new GameObject("Fan", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-                fan.rectTransform.SetParent(_crowd, false);
-                fan.rectTransform.SetAsFirstSibling();
-                fan.sprite = _fanSprites[random.Next(_fanSprites.Length)];
-                fan.useSpriteMesh = true;
-                fan.raycastTarget = false;
-                fan.color = Color.Lerp(Color.white, BACK_ROW_COLOR, depth);
-
-                var rect = fan.rectTransform;
-                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0f);
-                rect.sizeDelta = new Vector2(size * FAN_ASPECT, size);
-                rect.localScale = new Vector3(random.Next(2) == 0 ? 1f : -1f, 1f, 1f);
-                rect.localRotation = Quaternion.Euler(0f, 0f, Jitter() * MAX_TILT);
-                var x = (column * COLUMN_SPACING + Jitter() * X_JITTER) * height * FAN_ASPECT;
-                _fans.Add((rect, new Vector2(x, row * ROW_SPACING * height - size * FAN_SINK)));
+                var fan = CreateFan(random, rowDepth, fanHeight);
+                var position = CalculateFanPosition(random, row, positionInRow, frontRowFanHeight, fanHeight);
+                _fans.Add((fan, position));
             }
+        }
+
+        private (int RowCount, int FansPerRow, float FrontRowFanHeight) CalculateCrowdRows()
+        {
+            var rowCount = 0;
+            var fansPerRow = 0;
+            var frontRowFanHeight = 0f;
+            while (rowCount < MAX_ROWS && rowCount * fansPerRow < _crowdSize)
+            {
+                rowCount++;
+                frontRowFanHeight = Mathf.Min(MAX_FAN_HEIGHT, CROWD_HEIGHT / (1f + ROW_SPACING * (rowCount - 1)));
+                fansPerRow = (int) (_crowdWidth / (frontRowFanHeight * FAN_ASPECT * COLUMN_SPACING)) - 1;
+            }
+
+            return (rowCount, fansPerRow, frontRowFanHeight);
+        }
+
+        private RectTransform CreateFan(Random random, float rowDepth, float fanHeight)
+        {
+            var fan = new GameObject("Fan", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            fan.rectTransform.SetParent(_crowd, false);
+            fan.rectTransform.SetAsFirstSibling();
+            fan.sprite = _fanSprites[random.Next(_fanSprites.Length)];
+            fan.useSpriteMesh = true;
+            fan.raycastTarget = false;
+            fan.color = Color.Lerp(Color.white, BACK_ROW_COLOR, rowDepth);
+
+            var rect = fan.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0f);
+            rect.sizeDelta = new Vector2(fanHeight * FAN_ASPECT, fanHeight);
+            rect.localScale = new Vector3(random.Next(2) == 0 ? 1f : -1f, 1f, 1f);
+            rect.localRotation = Quaternion.Euler(0f, 0f, RandomBetweenMinusOneAndOne(random) * MAX_TILT);
+            return rect;
+        }
+
+        private static Vector2 CalculateFanPosition(Random random, int row, int positionInRow, float frontRowFanHeight,
+            float fanHeight)
+        {
+            var columnsFromCenter = (positionInRow + 1) / 2 * (positionInRow % 2 == 0 ? -1f : 1f) + row % 2 * 0.5f;
+            var fanX = (columnsFromCenter * COLUMN_SPACING + RandomBetweenMinusOneAndOne(random) * X_JITTER) *
+                frontRowFanHeight * FAN_ASPECT;
+            var fanY = row * ROW_SPACING * frontRowFanHeight - fanHeight * FAN_SINK;
+            return new Vector2(fanX, fanY);
+        }
+
+        private static float RandomBetweenMinusOneAndOne(Random random)
+        {
+            return (float) random.NextDouble() * 2f - 1f;
         }
 
         private static RectTransform CreateBox(string name, Transform parent, Color color, float width, float height)

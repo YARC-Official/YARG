@@ -47,7 +47,7 @@ namespace YARG.Menu.Career
             _onPick = onPick;
         }
 
-        public void Show(IReadOnlyList<CareerTier> tiers, List<CareerEvaluation.TierResult> results, int selected)
+        public void ShowTour(IReadOnlyList<CareerTier> tiers, List<CareerEvaluation.TierResult> results, int selected)
         {
             _tiers = tiers;
             _results = results;
@@ -78,41 +78,54 @@ namespace YARG.Menu.Career
             }
         }
 
+
         private void Rebuild()
         {
             transform.DestroyChildren();
             _pulses.Clear();
             _size = ((RectTransform) transform).rect.size;
 
-            var columns = new List<List<int>>();
-            for (var i = 0; i < _tiers.Count; i++)
-            {
-                if (i < 2 || _tiers[i].UnlockType != _tiers[i - 1].UnlockType ||
-                    _tiers[i].UnlockCriteria != _tiers[i - 1].UnlockCriteria)
-                {
-                    columns.Add(new List<int>());
-                }
+            //The map is divided into columns, going left to right. Shows (called tiers in code)
+            //that unlock at the same time share a column. So we group the columns here.
+            var columns = Enumerable.Range(0, _tiers.Count)
+                .GroupBy(i => (_tiers[i].UnlockType, _tiers[i].UnlockCriteria))
+                .Select(column => column.ToArray())
+                .ToArray();
 
-                columns[^1].Add(i);
-            }
 
             var margin = _size.x * 0.075f;
-            var step = (_size.x - 2f * margin) / Mathf.Max(columns.Count - 1, FULL_WIDTH_COLUMNS - 1);
-            var diameter = Mathf.Min(_size.y * 0.165f, step * 1.5f);
+            var distanceBetweenColumns = (_size.x - 2f * margin) / Mathf.Max(columns.Length - 1, FULL_WIDTH_COLUMNS - 1);
+            var mapCircleDiameter = Mathf.Min(_size.y * 0.165f, distanceBetweenColumns * 1.5f);
 
+            var centers = CalculateCircleLocations(columns, margin, distanceBetweenColumns);
+
+            DrawLinesBetweenShows(columns, centers, mapCircleDiameter);
+
+            DrawShowCirclesOnMap(centers, mapCircleDiameter);
+
+            WriteBottomOfMapText();
+        }
+
+        private Vector2[] CalculateCircleLocations(int[][] columns, float margin, float distanceBetweenColumns)
+        {
             var centers = new Vector2[_tiers.Count];
-            for (var column = 0; column < columns.Count; column++)
+            for (var columnIndex = 0; columnIndex < columns.Length; columnIndex++)
             {
-                var stops = columns[column];
-                for (var k = 0; k < stops.Count; k++)
+                var shows = columns[columnIndex];
+                for (var k = 0; k < shows.Length; k++)
                 {
-                    var y = stops.Count > 1 ? Mathf.Lerp(0.165f, 0.445f, k / (stops.Count - 1f))
-                        : column % 2 == 0 ? 0.4f : 0.21f;
-                    centers[stops[k]] = new Vector2(margin + column * step, -y * _size.y);
+                    var y = shows.Length > 1 ? Mathf.Lerp(0.165f, 0.445f, k / (shows.Length - 1f))
+                        : columnIndex % 2 == 0 ? 0.4f : 0.21f;
+                    centers[shows[k]] = new Vector2(margin + columnIndex * distanceBetweenColumns, -y * _size.y);
                 }
             }
+            return centers;
+        }
 
-            for (var column = 1; column < columns.Count; column++)
+
+        private void DrawLinesBetweenShows(int[][] columns, Vector2[] centers, float mapCircleDiameter)
+        {
+            for (var column = 1; column < columns.Length; column++)
             {
                 foreach (var previous in columns[column - 1])
                 {
@@ -121,19 +134,23 @@ namespace YARG.Menu.Career
                         var delta = centers[next] - centers[previous];
                         var color = _results[next].Unlocked ? ROUTE_COLOR : ROUTE_LOCKED_COLOR;
                         var line = CreateImage(transform, null, color, (centers[previous] + centers[next]) / 2f,
-                            new Vector2(delta.magnitude, Mathf.Max(2f, diameter * 0.07f)));
+                            new Vector2(delta.magnitude, Mathf.Max(2f, mapCircleDiameter * 0.07f)));
                         line.rectTransform.localRotation =
                             Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
                     }
                 }
             }
+        }
 
+
+        private void DrawShowCirclesOnMap(Vector2[] centers, float mapCircleDiameter)
+        {
             var number = 0;
             for (var i = 0; i < _tiers.Count; i++)
             {
                 var index = i;
                 var unlocked = _results[i].Unlocked;
-                var size = diameter * (_tiers[i].IsBonus ? BONUS_SCALE : 1f) * (i == _selected ? SELECTED_SCALE : 1f);
+                var size = mapCircleDiameter * (_tiers[i].IsBonus ? BONUS_SCALE : 1f) * (i == _selected ? SELECTED_SCALE : 1f);
                 if (i == _selected)
                 {
                     CreateImage(transform, _circle, Color.white, centers[i], Vector2.one * size * 1.32f);
@@ -158,7 +175,11 @@ namespace YARG.Menu.Career
                 label.color = unlocked ? Color.white : RING_LOCKED_COLOR;
                 label.text = _tiers[i].IsBonus ? "+" : (++number).ToString();
             }
+        }
 
+
+        private void WriteBottomOfMapText()
+        {
             if (_selected >= 0)
             {
                 var view = new TierViewType(_tiers[_selected], _results[_selected]);
@@ -167,7 +188,7 @@ namespace YARG.Menu.Career
                 text.fontStyle = FontStyles.Normal;
                 text.paragraphSpacing = 20f;
                 text.overflowMode = TextOverflowModes.Ellipsis;
-                var theme = _tiers[_selected].Theme?.Describe();
+                var theme = _tiers[_selected].Theme?.DescribeRules();
                 var themeLine = string.IsNullOrEmpty(theme)
                     ? null
                     : "\n" + Localize.KeyFormat("Menu.Career.Theme.Line", theme);
@@ -175,6 +196,7 @@ namespace YARG.Menu.Career
                     view.GetSecondaryText(false), themeLine, _tiers[_selected].CustomUnlockText);
             }
         }
+
 
         private static Image CreateImage(Transform parent, Sprite sprite, Color color, Vector2 position, Vector2 size)
         {
