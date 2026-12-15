@@ -1,903 +1,1081 @@
-# Overshell — Feature Specification
+# Overshell — Recreation Spec
 
-This document lets a fresh developer recreate the Overshell exactly as-is in behavior and appearance, without seeing the code. Parts A and B describe behavior and appearance only — never code organization, class structure, or implementation walkthroughs. Part C is a clean-room architecture draft derived only from the finished Parts A and B: boundaries and responsibilities first, then wiring, then proposed core types, then leaf contracts, sequence flows, and presenter internals. Part C names are invented for the recreation design and do not copy the existing implementation.
+This document describes one feature, the **Overshell** (the band strip of player cards shown at the bottom of menus and on the song-setup screen), completely enough that a fresh developer can rebuild it exactly in behavior and appearance without seeing the code.
 
-Measurements are in the strip's own UI units (the units authored in its prefabs) unless a section says screen pixels. Canvas-scale-dependent sizes are called out where they occur.
+- **Parts A and B describe behavior and appearance only** — what the user sees, what every input does, every rule, number, string, and color. They never describe code organization, class structure, or how the existing code is laid out.
+- **Part C is a clean-room architecture draft** derived only from the finished Parts A and B (boundaries and responsibilities first, then wiring/ownership, proposed types/signatures, leaf contracts and lifecycle, sequence flows, presenter internals), then refined only against hard external integration constraints so it assembles in the real host framework. It is a recreation design, not a description of the existing code; existing internal class/file/member names must never be copied into it.
+- **Units:** distances, sizes, and font sizes are in Unity canvas/UI units (the units the prefabs are authored in) unless a row says screen pixels, seconds, or decibels (dB). Colors are hex (`#RRGGBB`, alpha appended when it is not opaque).
 
-The Overshell is the band strip at the bottom of the screen: one card per player, side by side, with empty seats that invite new players to join. It runs in two modes that share the same cards:
+The Overshell has **two modes** that share the same cards:
 
-- **Menu-strip mode** ("everywhere" in the rules below): an always-available strip over ordinary menus. Cards start collapsed (header only). There is no ready state and no song to start.
-- **Song mode**: a dedicated full-screen setup over the song/difficulty screen. Cards start open, each player picks an instrument and difficulty, readies up, and when the band is decided the strip slides away and the song starts.
-
----
-
-# Part A — Behavior Rules
-
-## A1 When it appears
-
-- Menu-strip mode appears over a menu screen only when that screen is the current top menu, is marked as supporting the Overshell, and is active in the hierarchy. The supporting screens are: Main Menu, Music Library, History, Content (Store), Career List, Career, Game Modes, Venue Select, and Instrument Select. The Profile List screen does not support it. The song/difficulty screen does not support it as a menu-strip host either — song mode is opened directly by that screen, not by the host rule.
-- If the top menu stops supporting the Overshell (navigating to a non-supporting screen, or the menu scene is disabled), the strip closes completely. Coming back to a supporting screen reopens it fresh.
-- Opening, closing, or switching between supporting menus does not reset who sits where: each player returns to their last seat (see A5).
-- In song mode, the strip is open exactly while the difficulty screen is open. Leaving that screen (backing out, or the song starting) closes it.
-- While the global Settings or Filters panel is open over a menu-strip, the strip hides: footer and cards disappear, pending joins are dropped, joining cards are cancelled and removed, and open cards collapse. Closing the panel brings the collapsed strip back; cancelled joining cards do not come back.
-- Neither mode's cards can be clicked while a modal dialog is showing, while the strip is hidden, or (song mode) while the song is starting. Joining by controller press is likewise blocked in those states.
-
-## A2 The band of cards
-
-- There is a row of seats, left to right. Each seat is either occupied by one player's card or empty. There are always at least 4 seats, and (when nobody is joining) exactly one spare empty seat beyond the occupied ones, up to the seat cap described in A3. The spare seat, when it exists beyond the minimum 4, is drawn as a narrow add-tab instead of a full card.
-- Every player already in the game when the strip opens gets a card, seated in their remembered seat if that seat is still free, otherwise in the first free seat in order. Focus (the highlighted card used by mouse/keyboard in song mode) starts on the first occupied seat.
-- Players added to or removed from the game while the strip is open gain and lose cards to match, in the first free seat (or a new seat at the end if none is free). A player removed from the game forgets their remembered seat; a player who merely leaves the strip keeps theirs.
-- A card's border is its profile's chosen color. Joining cards always use the default blue. In song mode the focused card's border is brighter than the others; in menu-strip mode all borders are equally bright. If a keyboard profile is connected, no card is highlighted in song mode.
-
-## A3 Joining
-
-- Maximum band size is 32 players. When the game already has 32 players, empty seats show "Full (32 of 32)" instead of the join prompt, and no new joins happen.
-- Pressing a button on a controller (or MIDI device) that belongs to nobody queues a join. Queued joins are processed on the next frame in press order: each queued device that is still free and while the band has room joins with a profile (below), becomes a joining card in a free seat, and the prompt/seat layout updates. Ignored devices never queue. Devices already taken by a seated player never join.
-- Clicking an empty full-size seat joins a player into exactly that seat, with no device. This is a *controllerless click-join*, and it matters later (A4): such a player is forced to Vocals when they pick a profile.
-- Clicking the narrow spare add-tab does the same seat-join into the spare seat.
-- A join by device picks its profile as: the profile already associated with that device if any, otherwise the most recently used non-bot profile that is not already taken in the game. If no such profile exists, nobody joins. A seat-join (no device) picks: free profiles preferred in the order non-bot before bot, then most recently used first; if none is free, nobody joins.
-- A joining card starts on the Choose Profile screen. It is not yet playing: it does not count as decided, sing, or use microphones.
-
-## A4 Choosing a profile — a steal is usually a swap
-
-- The profile picker lists every profile that can be taken: a profile is blocked only if another seated, non-joining card holds it with a controller assigned. Profiles held only by joining or controllerless cards can be taken.
-- Picking a free profile: the joining card's temporary player is replaced by a real player for that profile, keeping its live controller if that controller still matches, otherwise the join device becomes a session-only controller (and if there is no live device at all, the join device is remembered as dropped for later reconnection). The card stays a joining card and re-runs its starting rules (A6).
-- Picking a profile held by another card is a **swap, not a theft**, when the holder may stay seated: the holder takes over the picking card's previous profile (with its own controller), and both cards are reset to their starting screens. Only when the holder is a bot or a replay does the holder leave the strip entirely and the picking card simply takes the profile.
-- Picking the profile the card already has still succeeds and re-runs the starting rules.
-- A successful pick by a non-bot claims the profile for its player and saves the profile list. A failed pick (profile became unchoosable) rebuilds the picker so the list is current.
-- The picker's first focus is the row for the card's current profile, or the Bots row if the current profile is a bot and that row exists; otherwise the first row.
-- Bots live behind a Bots row showing how many are available ("{0} available"). The bot picker lists choosable bots by name, then a Cancel row.
-- "Ignore This Device" appears only on a joining card that arrived by device. Picking it ignores that device for future joins, drops the joining card, and toasts "Device ignored. You can see and restore ignored devices in Settings".
-- "Drop Out" (on the profile picker and on the main screen) removes the card's player and frees the seat. Backing out of the profile picker, or backing out of the instrument screen when that screen is the card's home, also drops out.
-- Controllerless click-join special case: a card that joined by clicking a seat (no join device), is not a bot, and has no controller assigned is forced to the Vocals game mode when it picks a profile, even if the picked profile was set to another mode. The mode change is announced like any part change. In song mode it then goes straight to Playing with options collected, without auto-selecting an instrument first.
-
-## A5 Seats, focus, and moving
-
-- Seat memory: whenever seating settles (open, join, leave, move, add, profile change), every seated player's seat index is remembered for the rest of the game's run, across strip closes and scene rebuilds. On reopen, saved seats are restored first (in player order), then remaining players fill the first free seats left to right.
-- Seat count settling: total seats = the larger of 4 and (occupied + spare), where spare is 1 when nobody is joining and 0 while anyone is joining. Empty seats are always moved to the end of the row. A seat is a "spare seat" for display only when the row has more than 4 seats and that seat is empty (in practice, the trailing tab).
-- Focus moves to the nearest occupied seat in the requested direction, skipping empties, and does not wrap. Removing the focused card moves focus to the nearest occupied seat to its right, else to its left. Adding the first card to an empty band focuses it.
-- A card can move one seat left or right only if the destination is inside the row and is not a spare seat. Moving swaps the two seats' cards, saves the profile list, and keeps focus on the moved card. The Position screen's Move Left/Move Right rows are enabled exactly when that move is legal; after a successful move the selection stays on the same-direction row if still legal, otherwise it switches to the opposite row.
-
-## A6 How a card starts (initial phase)
-
-When a card is created, a profile is picked, or a player is added externally, its starting phase is decided:
-
-- Menu-strip mode: always starts as a Playing card, collapsed, on the Main screen. No instrument logic runs.
-- Song mode, in order:
-  1. If the song run is a career run and the profile is a bot, the card starts on the Sitting Out screen, locked: its only row is disabled and it counts as locked-out sitting out (A8).
-  2. Else if the profile's preferred instrument, or failing that its current instrument, is both offered by this song and pickable by this player right now, that instrument is auto-selected, options are collected, and the card starts Playing on Main.
-  3. Else if any instrument is pickable, the card starts in the Picking Instrument phase on the Instrument screen as its home screen.
-  4. Else (nothing pickable) options are collected and the card starts Playing on Main anyway — its ready blocker will explain why it cannot ready (A8).
-
-## A7 Picking instrument, difficulty, and input mode (song mode)
-
-- The song's instrument list is computed once when song mode opens: every instrument any game mode offers for the current song (excluding the Menu and Pro Guitar modes, and excluding the plain Vocals and Harmony instruments), in enum order, keeping only instruments that every song in the set has a chart for. Drum charts convert between 4-lane, 5-lane, and Pro Drums; Party Vocals counts as present when a harmony chart resolves.
-- An instrument is *pickable* for a player when: for vocal instruments, only Party Vocals counts, the player's mode is Vocals, and the player is a bot, already has a microphone, or any microphone is connected at all; for other instruments, the player's mode offers the instrument on this song, and the player is a bot or has a controller with gameplay bindings for their mode. It is *playable* when the same holds with "any microphone connected" disallowed. Pickable determines what the picker lists and what the Main screen offers; playable determines ready blockers and whether a card counts as sitting out.
-- The picker lists pickable instruments with the player's native-mode instruments first (stable within each group). Each row shows the instrument name, a 6-fret-mode suffix "(5-Fret)" or "(5-Lane)" when a 5-fret instrument is shown in 6-fret mode, and a dimmed tier second line ("{intensity} - {tier name}", "? - Unknown" when uncharted, orange at intensity 5, red at 6+).
-- Party Vocals in the picker becomes two chart rows — Solo first, then Harmony — instead of one instrument row. The first singer in seat order (the vocal leader, A9) sees both; every later singer sees only the leader's chart row. A chart row is enabled only when every song in the set can play that chart. A failed pick attempt rebuilds the picker in place; a successful pick goes to Playing.
-- Picking a non-vocal instrument sets it current, and updates the saved preferred instrument only if the old preference was also offered by this song. Picking a vocal chart as leader saves it as the leader's own chart preference; picking as a follower never overwrites their saved preference.
-- After any successful instrument pick: an engine preset the player's mode does not allow is reset to the default preset; the part change is announced (intensity filters reset for that profile, profile-changed notification); the card's modifier and difficulty options are (re)collected; and other ready vocal cards that are now blocked lose their ready state (A8).
-- Difficulty options are the difficulties charted for the current instrument in *every* song of the set (vocals: all except Expert+; the Pro Keys instrument: never Beginner; drum conversions count). When options are collected, the current difficulty is moved to the closest available one: searching down from the saved fallback difficulty first, then up. Picking a difficulty sets both the current and fallback difficulty, saves, and returns to the Main screen with the Ready row focused.
-- Input Mode is a Settings screen, not a card phase. It lists, in order: 5-Fret Guitar, 6-Fret Guitar, Elite Drums (MIDI Drumkit), 4-Lane Drums, 5-Lane Drums, Vocals, Pro Keys. A bot sees all seven. A human sees their current mode always, plus any other mode they can currently play (controller with bindings for that mode, or Vocals with a microphone assigned or any microphone connected). Picking a mode applies that mode's profile defaults (Vocals runs the vocals migration; other modes set the mode and its first instrument; a disallowed engine preset resets to default), refreshes the player's device mode, and announces the part change. Picking the already-current mode changes nothing but still closes the screen. In song mode only, after a real switch the card tries to auto-select its preferred/current instrument and recollect options if that works; otherwise, if it had chosen an instrument, it is sent to the instrument picker as its home screen. In menu-strip mode no instrument logic runs after a switch.
-
-## A8 Ready, blockers, sitting out, and starting the song
-
-- Ready exists only for Playing cards. A card toggles ready only when it is already ready, or when it has no ready blocker. A blocked toggle attempt rebuilds the card so the blocker is visible.
-- Ready blockers (song mode, non-replay players only; menu-strip and replay cards never have one), checked in this order:
-  1. Non-vocals mode with no playable instrument: the no-playable-instruments text, shown as a red label at the top of the Main screen in place of the Ready row. The text is: bots → "No {mode} parts"; Vocals with a microphone → "No {mode} parts"; Vocals without → "No microphone assigned"; other modes without a controller → "No controller assigned"; with a controller but no bindings for the mode → "No bindings for {mode}"; otherwise "No {mode} parts".
-  2. Vocals mode when the song has no Party Vocals instrument: "No vocals part", top label.
-  3. Vocals mode while the player is missing a microphone: "No microphone assigned", shown in place of the Microphones row body (red, wrapped).
-  4. Vocals mode with more than 7 microphones counted (bound plus unresolved): "Vocals supports up to seven microphones per profile.", in place of the Microphones row body.
-  5. Vocals mode when the leader's chart cannot be played by every song: "Selected vocal chart unavailable", in place of the Instrument row body.
-- Any blocker hides the Ready/Unready row. A card that is already ready never shows a blocker on its Main screen.
-- When a band change can block a ready vocalist — an instrument pick, an input-mode switch, finishing microphone setup, or any seating change other than opening — every *other* ready vocal card that now has a blocker silently loses ready. Ready non-vocal cards are never auto-unreadied this way (their blocker can only appear via their own actions, which rebuild them).
-- Losing a microphone (disconnect, removal, binding change) also un-readies a ready vocalist who is now missing a microphone.
-- How a card counts for band readiness, in order:
-  - On the Sitting Out screen: sitting out — locked if a career bot, plain otherwise.
-  - On the Instrument screen with nothing playable: sitting out if that screen is the card's home, otherwise "stuck" (a pushed picker with nothing to pick).
-  - Song mode, on Main with nothing pickable: sitting out.
-  - On Main, ready, and unblocked: ready.
-  - Anything else: undecided (still has to act).
-- The band can start when at least one card is ready and no card is undecided. Sitting-out cards (including plain sitting out) do not block the start. The Confirm (Green) action is disabled only when no card can still confirm — that is, the band is empty, or every card is stuck or locked-out. A single plain sitting-out or undecided card keeps Confirm enabled.
-- When the band can start, the song starts immediately (no extra confirm): input is blocked, the strip slides down off screen, and only then the song load is invoked. During the slide-out nothing on the strip responds.
-
-## A9 Vocal leader and charts
-
-- The vocal leader is the first card in seat order that has chosen an instrument, is not a replay, is in Vocals mode, and is not sitting out. For any given singer, their leader is the first such singer strictly before them, or themselves if there is none.
-- Later singers follow the leader's chart preference for this session: their Instrument row shows the leader's resolved chart (with "(following {leader name})" appended), a "(fallback)" suffix when the requested chart resolves to a different chart on the current song, and only the leader may change the preference (A7). A follower's own saved preference is never overwritten by following.
-- When the song starts, the leader's modifiers are shared to every other non-sitting-out vocalist for this session only (their saved modifiers survive).
-
-## A10 Microphones
-
-- A card uses microphones only when its profile mode is Vocals, it is not a bot, and it is not a replay. Only such cards get a Microphones row, a missing-microphone reading, and microphone screens.
-- The Main screen's Microphones row body summarizes bound microphones: "No microphones" when none are bound, else "{count} connected" counting bound microphones only (unresolved saved ones are shown separately as a warning label, A11). A player counts as *missing a microphone* when in Vocals or Party Vocals mode, not a bot, not a replay, and with no microphone bound. A missing-microphone card gets its Microphones row as the default focus.
-- The Microphones screen prompt, in priority order: microphone limit reached (bound plus unresolved ≥ 7) → "Vocals supports up to seven microphones per profile."; no microphones connected at all → "No microphones connected"; this card is the tap owner (below) with free microphones metered → "Tap the top of your mic to add it"; this player already has microphones or this card is tap owner → no prompt; otherwise → "Another player is adding mics".
-- Tap-to-add: while any card shows its Microphones screen, *listening* metering runs: every non-replay player's held microphones plus every free connected microphone input is metered (sound-server inputs are metered only if no other free inputs exist). Held microphones are muted during listening so taps are seen but not heard. The tap owner is the first listening card in seat order; only the owner can claim taps.
-- A tap is a loud hit on a metered microphone: level at or above the microphone sensitivity setting and at least 15 dB above that microphone's tracked noise floor. A second loud tap 0.1–1.0 s after the previous one is a double-tap. A tapped free microphone may be claimed by the tap owner when it is loud enough (within 15 dB of the loudest loud microphone this frame), not suppressed by a sibling channel (below), and the owner is under the microphone limit. With a sibling channel also metered on the same device, the claim is deferred 0.05 s and cancelled if the sibling suppresses it.
-- Sibling rule: two metered microphones on the same device (same endpoint or base name) count as the same microphone when either is silent or their recent peaks are within 15 dB. A sibling suppresses a claim when it outranks the tapped one: a free sibling outranks when it is loud on a lower channel; a held sibling outranks when the tapped mic is free, when the listener holds the sibling, or when it is loud on a lower channel.
-- Taking a held microphone needs a double-tap, the same loudness and sibling rules, the claimant under the limit, and the current holder not ready (a ready holder's microphone cannot be taken). The microphone is transferred to the tap owner; whether a saved binding is matched depends on whether the tapped microphone id is uniquely connected.
-- The Microphones screen lists bound microphones first (in bound order, each a meter row), then unresolved saved microphones (each with a "Missing" header). A microphone's displayed name uses its full display name when a sibling channel is also held or saved, otherwise its base name, in both cases through the shared microphone display-name formatting.
-- Removing a microphone is a two-step confirm on its row: the first pick turns the row's body into "Remove {name}?" in the warning color; picking it again removes it (bound: metering for it closes and it is unbound; saved-missing: the saved binding is removed), saves bindings, and refreshes all cards. Moving the selection away, pressing Back, or rebuilding the screen cancels the prompt and restores the name. Back on the Microphones screen cancels a pending removal first; a second Back (or Done) leaves, runs microphone-setup finishing (A7's auto-select attempt in song mode for Vocals cards), and returns to the row that opened the screen.
-- When nobody is on a Microphones screen but the strip is visible, *ambient* metering runs instead: only seated players' microphones are metered, with normal monitoring at the global vocal-monitoring setting. Closing the strip stops all metering and restores held microphones' monitoring. Any microphone change (claim, take, remove, connect/disconnect) saves bindings and refreshes cards; a ready vocalist left missing a microphone loses ready.
-- Held-microphone rows show a live level fill (0–1, lower is quieter); the card header also reacts to the loudest bound microphone's level (A13).
-
-## A11 Warnings and labels on the Main screen
-
-- If a microphone-using player has unresolved (saved but not currently connected) microphones, and there is no ready blocker, the Main screen shows a red warning label above the Ready row: "{bound} of {bound + unresolved} bound microphones are available. Missing: {comma-separated names}. Reconnect them or remove their bindings in profile setup." It is not selectable.
-
-## A12 Screens, navigation, and Back
-
-- Each card has a home screen by phase — Joining → Profile Picker, Picking Instrument → Instrument, Sitting Out → Sitting Out, Playing → Main — and a stack of screens pushed on top of home. Closing a pushed screen returns focus to the exact row that opened it. Returning home from a pushed screen can focus a named row (used for Ready after picking a difficulty).
-- Screen order is fixed per screen (Part B5). Focus defaults: a screen may mark one row as its default; reopening a screen tries, in order: the row it was opened from, then the default row, then the first selectable row. Rebuilding the same screen in place keeps the current selection and any in-progress stepper edit; when the kept row no longer exists, the default/first rule applies. A newly opened screen scrolls to the top; a rebuilt screen keeps its scroll except as needed to reveal the selection.
-- Controller input in song mode: Up/Down move selection (or step an editing stepper: Up increases, Down decreases), Green confirms, Red goes back, Left/Right step a selected stepper row and otherwise do nothing for a controller player. Left/Right from the mouse/keyboard (no player) move card focus instead. Red at a card's top level exits the difficulty screen instead of reaching the card: top level means home screen and (not joining, and either not ready or not Playing). A joining card never exits this way — its Red drops out. A player whose profile cannot control menus can still drive their own card in song mode, but their Red cannot exit the screen.
-- Menu-strip mode intercepts menu input instead: Start toggles the acting player's card expanded/collapsed (joining cards ignore Start). While a player's card is expanded, that player's Up/Down/Green/Red/Left/Right all go to the card and nothing reaches the host menu. A collapsed card's player who cannot control menus presses Green to expand their own card. Green/Red from anyone are swallowed (blocked from the host menu) while any controller-assigned card is expanded and not sitting out — including joining cards. Input is never intercepted while the strip is hidden or a dialog is showing.
-- In both modes, a player whose profile has Overshell Control off never resolves to a card from controller input; the mouse still can (mouse resolves to the focused card in song mode; in menu-strip mode each card is clickable regardless).
-- Back, per screen (after cancelling a stepper edit, which Back does first when a stepper is being edited):
-  - Profile Picker, or Instrument as home screen: drop out (card and player removed).
-  - Main: if ready, un-ready; otherwise collapse (menu-strip only — in song mode a non-ready Main card is at top level, so Red exits the screen and never arrives here).
-  - Sitting Out: open the instrument picker (no-op when locked).
-  - Microphones: cancel a removal prompt, else leave the screen.
-  - Any other pushed screen: pop back to the previous screen, focusing the row that opened it.
-- Mouse: clicking a card's rows activates them normally through their own buttons. Clicking the header area (outside the rows) of a pushed screen collapses the card (menu-strip only) or, on the Profile Picker, drops out. Clicking a ready card anywhere un-readies it. Clicking a collapsed card anywhere expands it. In menu-strip mode, clicking the header of an expanded Main card goes back (collapsing it). Hovering a row selects it and, in the strip, focuses that card; mouse wheel scrolls the card's rows. Clicking a stepper row's left half steps down, right half steps up.
-- Stepper editing: confirming a selected stepper row enters edit mode (its body turns ready-cyan); while editing, Up/Down step the value, Left/Right also step, Green or Back exits edit mode without leaving the screen, and moving the selection away exits edit mode. Confirming a non-stepper row activates it.
-
-## A13 Live activity feedback
-
-- While the strip visibly shows cards, raw controller activity of seated players lights up their own card: a button press (not release) pulses the header and lights the border/name; holding any button keeps it lit until all are released. Axis movement counts only after moving at least 0.2 (single axis) or 0.25 (vector) from the last reported value. Noisy controls, editor-frame events, devices not assigned to a seated player, and device disconnects produce no activity (disconnect also clears held state).
-- A microphone level of 0.25 or more also lights the card; from 0.25 to 0.9 the header grows up to half its punch size. The header punch (scale to 1.05) combines button pulses and microphone level, whichever is larger, and relaxes when both subside.
-
-## A14 Leaving, hiding, and reopening
-
-- Closing the strip (mode switch, host change, song-mode screen exit, or destruction): joining players are disposed and their cards discarded; seated players stay in the game; all seat, focus, and microphone-listening state is forgotten for the session; metering stops; footer, help-bar offset, and input subscriptions are torn down. Seat memory (A5) survives closing.
-- Hiding (menu-strip only, Settings/Filters open): same joiner cancellation as A1, expanded cards collapse, but seats and players are kept; unhiding shows the collapsed strip again with the same seats.
-- Reopening rebuilds cards from the game's current players and re-runs starting rules (A6) for each. Nothing about a previous session's phases, screens, readiness, or selections survives except seat positions.
-- Song start is the one close that first animates: ready state is frozen, sitting-out flags are stamped onto players, vocal modifiers are shared (A9), input is blocked, cards slide off, and only on slide completion is the song load invoked. Closing by any other route during that slide cancels the slide and the pending start.
+1. **Menu-strip mode** (called *everywhere mode* in the rules below): a strip of collapsed player cards along the bottom of most main menus. A resistive player can open their own card from any menu; the strip stays alive between menus.
+2. **Song mode**: the dedicated song-setup screen after a song is picked. Cards decide instrument, difficulty, adjustments, microphones, and readiness; when every card has decided and at least one is ready, the song starts.
 
 ---
 
-# Part B — Buildable Detail
+## Part A — Behavior Rules
 
-## B1 Hosts, lifecycle, layout contracts
+### A1. When it appears
 
-- One strip instance lives for the whole menu scene, hosted by the menu system. It has two opening paths, which first close any current session:
-  - *Menu-strip open*: shown when the top menu supports the Overshell and is active. Hidden (not closed) while Settings or Filters is open. Closed when the top menu no longer supports it or the menu scene disables.
-  - *Song open*: opened directly by the difficulty screen on enable (with that screen's difficulty-ring template, a start-song action, and an exit-menu action), closed on disable. This screen's own menu entry is marked non-supporting, so the menu-strip rule never also claims it.
-- Footer contract: while the strip shows cards, a footer bar of height **54** sits at the bottom; the help bar's bottom offset becomes footer height × canvas scale factor (in screen pixels), and every registered bottom-inset surface re-lays-out. When hidden or closed the offset is 0.
-- Bottom insets: surfaces that must clear the bottom chrome carry an inset with authored margin **0**. The inset's bottom offset = margin + (help-bar height if it reserves the help bar + visible strip height), divided by its canvas scale factor. Inset hosts and reservation: Music Library (does **not** reserve help bar; instead its own spacer reserves help-bar height + 54), History, Career List, Career, Venue Select, Instrument Select (reserve help bar). Main Menu, Game Modes, and Content/Store support the strip but have no inset; they rely on the help-bar offset alone.
-- All other menu screens keep their own layouts; the strip overlays the bottom of the screen and cards grow upward over menu content. The strip's own canvas sorting order is **107** (captured as its base order from the prefab; an open card in menu-strip mode raises it to 107). The footer canvas sorting order is **102**. The strip root is a full-width rect (size delta −86 × −177 against its parent) with a rect mask whose bottom padding is **103**, clipping cards as they slide from below.
-- Open/close/hide semantics are exactly A14/A1. Reopen starts from current players only.
+- In menu-strip mode the strip appears whenever the top-most open menu screen is one that hosts it (see §B1 for the list). It stays on screen while moving between hosting menus. On a non-hosting menu, and while the global Settings or Filters panels are open, the strip is hidden (it is not closed; see A5).
+- In song mode the strip replaces the song-setup screen content as soon as that screen opens, and stays until the song starts or the player backs out to the previous menu.
+- Each seated player gets exactly one card. A seat is either occupied by a card or empty; empty seats show a join slot ("Press to Join", or an add tab for the spare seat). The row always shows at least 4 seats, and exactly one spare empty seat at the end unless someone is mid-join or the band is full (see §B6 seating).
 
-## B2 Data consumed
+### A2. Main actions
 
-Persisted profile fields read and written (functional definitions):
+**Joining (both modes).**
+- Pressing a game button on an unclaimed controller joins that device: a new card appears on the profile immediately associated with the device, or on the most-recently-used untaken non-bot profile if the device has none. Joining starts on the profile-picker screen, unless the seat was filled by clicking (then the card is controllerless; see the vocals rule in §B6).
+- Clicking an empty seat's join slot joins the seat with no controller: the first untaken profile (non-bots first, then most recently used) is used, and the card starts on the profile picker with no device label (it is still a joining card). Picking a profile there then applies the forced-vocals rule in song mode — see §B6.
+- On the profile picker, picking a profile either takes a free profile, swaps profiles with a holder who has no controller of their own, or steals the profile from a holder with a controller, who then takes the picker's old profile (a true swap). Picking a bot or replay holder's profile makes that holder leave instead. Picking a profile held by another seated card *with a controller* is not offered at all. A joining card can also drop out, or ignore its join device (which removes the card and permanently ignores that device for joining; it can be restored in Settings).
+- A joining card on the profile picker, or on the instrument screen at home (its first screen), drops out when the player presses Back.
 
-- Identity/presentation: profile id, name, avatar image, bot flag, last-used time.
-- Part: game mode; current instrument and preferred instrument; current difficulty and difficulty fallback; party-vocals chart preference (Solo/Harmony); current modifiers (flags) plus profile range-enabled flag and open-lane display type (Never / IfChartContainsOpens / Always).
-- Highway: note speed, highway length, lefty-flip flag.
-- Presets by id: engine preset, note-theme preset, highway preset.
-- Permissions: can-control-menus, can-control-overshell (both default true on new profiles; the Overshell Control setting is editable only outside the Overshell, in the profile editor).
-- Border-color pick per profile id, stored beside the profiles file in `border_colors.json` (8-color palette, B8); an unknown/absent pick means the default (Blue).
+**Playing cards (the main screen).**
+- In song mode the main screen shows, top to bottom: a blocking reason instead of the ready button when the card cannot ready (see A4); otherwise an optional missing-microphone warning label, then the Ready/Unready button; then the Instrument row (if the card has any pickable instrument); then the Difficulty row; then the Adjustments row. Below those (both modes) come the Microphones row (vocals profiles only), the Settings row, and Drop Out.
+- Instrument, Difficulty, Adjustments, Microphones, and Settings are links to sub-screens. Picking an instrument or difficulty in song mode returns the card to its main screen; picking a difficulty focuses the Ready row; picking a vocal chart returns to a reset main screen.
+- Ready toggles readiness. Becoming ready collapses the card (in both modes the ready card folds down). Unreadying expands it again. A ready card cannot be edited: instrument/difficulty/adjustment/settings/microphone rows are disabled while ready, and opening the instrument picker while ready first clears readiness.
+- In menu-strip mode there is no Ready button and no instrument/difficulty/adjustments rows; the card shows only Microphones (if vocals), Settings, and Drop Out. Settings still edits the profile (input mode, highway, engine/notes presets, border color, menu control, seat position).
 
-Per-player (session) state read: assigned controllers (any, and with gameplay bindings for a given mode), bound microphones, unresolved saved microphones, dropped join device (remembered on swap), replay flag, sitting-out stamp. Device-info rules used: has-controller = any controller assigned (including session-only); has-microphone = at least one bound microphone; missing-microphone as defined in A10; microphone count = bound + unresolved.
+**Sub-screens.** Difficulty lists the difficulties the current instrument actually charts in every song of the set; modifiers and accessibility are toggle lists that apply immediately (and save) as they are flipped; highway steppers change note speed/track length in fixed steps; preset lists (engine, note theme, highway) pick a preset and return; the Position screen moves the card one seat left/right; the Microphones screen lists held and missing microphones and listens for tapped mics (see A4).
 
-External state read: the game's player list and profile list (order matters: profile order is the storage order), free/taken profile and controller queries; connected microphone inputs and their display names; global settings for microphone sensitivity and vocal monitoring; dialog visibility; help-bar height/offset; whether a keyboard profile is connected; the current song, the setlist's songs, per-song instrument charts and tier values; preset containers (default then custom presets, by id lookup). Writes back: profile edits + profile-list save on difficulty/modifier/toggle/stepper/preset border-color changes and on seating/profile changes; bindings save on any microphone change; player order is re-set to seat order whenever seating syncs.
+**Starting the song (song mode only).** When every occupied card has decided (ready, sitting out, or stuck/sitting-out — see §B6) and at least one card is ready, the song starts automatically: input blocks, the whole strip slides down off screen, then the host's start action runs. There is no separate "press confirm to start" step — readiness *is* the start signal. The green Confirm prompt in the footer help bar is enabled exactly when some card can still confirm (not stuck and not locked sitting out).
 
-Song context: the chosen song, the full song list it was picked from (one for a single song, many for a setlist), and whether this is a career run. Menu-strip mode has no song (empty list, no current song, not career).
+### A3. Leaving, hiding, closing, reopening
 
-## B3 Reference tables
+- **Back at a card's top level** (home screen, and the card is expanded and not ready) collapses the card in menu-strip mode; in song mode it exits the song-setup screen to the previous menu (only if that player may control menus — see A6).
+- **Back on a sub-screen** pops back to the previous screen, refocusing the row that opened it. Back on the Sitting Out screen reopens the instrument picker. Back on the Microphones screen first cancels a pending mic removal, otherwise finishes mic setup (which may auto-select an instrument) and pops.
+- **Start** toggles the card: expanded cards go through the Back path; collapsed cards expand. Joining cards ignore Start.
+- **Hiding** (menu-strip mode only, when a non-hosting menu opens or Settings/Filters open): pending joins are dropped, joining cards are cancelled and disposed, and every expanded non-joining card collapses. Hidden cards keep their seats and profiles.
+- **Closing** (song mode ends, or the menu scene disables): all cards are discarded; joining players are disposed; seats are forgotten in the strip (but each player's last seat is remembered for the next opening, §B6). A player who leaves the game externally also loses their card and saved seat immediately.
+- **Reopening** rebuilds cards from the current player list, in each player's remembered seat when free, initializing each card per §B6 (collapsed in menu-strip mode; in song mode: locked sitting out, auto-selected instrument playing, picking an instrument, or playing with the saved instrument).
 
-Card screens, in the order a reader meets them (home screen by phase in A12; pushed screens in B5):
+### A4. The tricky interactions (read these before building)
 
-| Screen | Reached from | Home for phase |
+- **Stealing a profile is usually a swap, not a theft.** If the holder has a controller, the two players trade profiles (each keeps their own live controller where possible; a controller that cannot be re-attached is remembered as a dropped session controller). If the holder is a bot or a replay, the holder simply leaves the band.
+- **Readiness is blocked, not just disabled.** A card that cannot ready shows *why* in red, in one of three places (top warning label, instrument row, or microphones row), and the Ready button is replaced by that label when the blocker belongs on top. Blockers, in priority order: no pickable instrument without mic help (non-vocals); a vocals card on a song with no vocals part; a vocals card missing a microphone; a vocals card over the 7-microphone limit; a vocals card whose leader's chart cannot be played on every song. When a band change makes a *ready* vocalist blocked, that vocalist is automatically un-readied (in song mode only).
+- **All singers follow the first singer's vocal chart.** The leader is the first card in seat order that has chosen vocals and is not sitting out. Followers cannot pick a different chart (only the leader's preference is listed for them), their saved preference is not overwritten, and picking vocals as a follower applies the leader's chart for the session. The instrument row shows the *effective* chart, with "(fallback)" when resolution fell back to the other chart and "(following \<leader name\>)" for followers. At song start, the leader's modifiers are copied (session-only) to every other non-sitting-out vocalist.
+- **Tapping a microphone claims it — but only the first listener listens.** While any card shows its Microphones screen, that card (the first such card in seat order) is the tap owner: tapping the top of a free mic loud enough claims it for the tap owner; double-tapping someone else's held mic takes it, unless its owner is ready or the tapper is at the mic limit. Sibling channels of one physical device within 15 dB (or silent) count as the same mic and are suppressed/deferred (see §B6). Held mics are muted while listening so taps are seen on meters but not heard.
+- **A controllerless click-join is forced to vocals when it picks a profile.** A card with no controller, no bot, and no assigned controller that joined by clicking a seat first shows the profile picker like any joining card; when it picks a profile, it is switched to the Vocals input mode and plays vocals in song mode, collecting its options from there — it never sees the instrument picker after picking. In menu-strip mode a pick simply initializes it collapsed like everyone else.
+- **Career bots are locked out.** In a career song, a bot card cannot pick an instrument (the picker refuses to open) and starts locked sitting out; its Sitting Out row is disabled. It still occupies a seat and counts as decided, but a band of only locked bots can never start and green Confirm stays disabled.
+- **"Sitting out" is a classification, not a button.** A card counts as sitting out when it is on the Sitting Out screen, stuck on the instrument screen with nothing playable, (song mode) on the main screen with nothing pickable, or locked as a career bot. There is no "skip this song" action a playing card can press; the Sitting Out screen itself is only a home screen for cards that start there.
+- **Seat moving is a swap with the neighbor, not a jump.** Moving left/right swaps the card with the adjacent seat (which may be empty), the player order follows seat order, and the new seat is saved. You cannot move into a spare seat or off either end of the row.
+- **Stepper editing traps Up/Down.** Confirm on a stepper row starts editing it in place (its text turns ready-cyan); while editing, Up steps the value up and Down steps it down (the vertical navigation direction is negated before stepping), Left/Right step it down/up respectively, Confirm exits editing, and Back exits editing instead of leaving the screen. Changing selection to another row also exits editing.
+- **Done on the Microphones screen is not the same as Done elsewhere.** The Done row (and Back) on the Microphones screen finishes mic setup — auto-selecting an instrument if one is now pickable — before popping. Elsewhere Done simply pops one screen.
+
+### A5. Input routing and permissions (who may drive what)
+
+- **Song mode** plays through the menu navigation scheme (Up/Down/Left/Right/Green=Confirm/Red=Back, plus hidden Left/Right help entries). A player's key goes to their own card; a mouse/keyboard press with no player goes to the focused card. Back at a card's top level exits the song-setup screen instead of reaching the card. **Menu-strip mode** instead intercepts menu input before the menus: an expanded card consumes its driver's keys; a collapsed card owned by a player who cannot control menus expands on Green; Green/Red are blocked from driving the underlying menu while any controller card is open. Both modes share the same per-card key handling once a key reaches a card.
+- **CanControlOvershell** (per profile, default on): when off, that player's controllers cannot drive their card by game input (mouse still works), and cannot open it by Green. They can still join by pressing a button on an unclaimed device.
+- **CanControlMenus** (per profile, default on): when off, that player's input never drives the underlying menus and cannot exit the song-setup screen; in menu-strip mode Green opens their own card instead. Mouse/keyboard (no player) always counts as allowed.
+- **Modal blocks:** while a dialog is showing, while the strip is hidden, or while the song is starting, card input, join-slot clicks, and seat clicks are all ignored. In song mode, a focused-card keyboard profile suppresses the focused-card border highlight (only in the sense that no card is highlighted when a keyboard profile is connected).
+
+---
+
+---
+
+## Part B — Buildable Detail
+
+### B1. Hosts, lifecycle, layout contracts
+
+**Menu-strip hosts.** The strip is hosted by the menu manager: it opens menu-strip mode when the top-most open menu both supports the overshell and is active in the hierarchy, and closes when the top menu stops qualifying. Moving between two hosting menus does not reopen the strip (cards, seats, and any open card survive the move). Re-evaluation is triggered on menu push/pop, menu enable, scene disable, settings/filters open-state changes, and a deferred menu reactivation.
+
+Hosting menus (serialized opt-in): Main Menu, Music Library, History, Store (Content), Career List, Career, Game Modes, Venue Select, Instrument Select. Explicitly non-hosting: Difficulty Select (song mode replaces it, below), Profile List. No opt-in serialized (defaults off): Credits, Profile Info.
+
+**Hidden state.** While the global Settings or the Filters panel is open, the strip hides (see §A3) but stays open; closing those panels unhides it. Hide is also what happens on `DisableCurrentMenu` paths only insofar as the host becomes null, which *closes* rather than hides.
+
+**Song-mode host.** Exactly one host opens song mode: the difficulty-select (song setup) screen, when it becomes enabled. It passes the song choice (current song; the full song list — more than one for a setlist/show; career flag), a difficulty-ring template for instrument rows, a start-song action (loads gameplay with the typed song-speed percent clamped to 10–5000 %), and an exit action (pops back to the previous menu). When that screen disables, the strip closes. Because the difficulty-select menu does not opt into menu-strip hosting, the menu manager closing the everywhere strip and the song screen opening song mode are two halves of the same handoff on one shared strip instance.
+
+**Bottom chrome contract.** The strip's footer is forced to 54 units high. While the strip is visible, the footer help bar is pushed up by the strip's on-screen pixel height, and every surface carrying a bottom inset reserves `margin + (help bar pixels if reserved + visible strip pixels) / canvas scale factor` below its content (margin is the surface's authored bottom offset; all six current inset instances use margin 0; the Music Library sidebar does not reserve the help bar). Disabling an inset restores its authored margin. The help bar's Confirm (green) action is enabled/disabled live from the band's confirm rule (§B6), and its disabled state refreshes when that flips.
+
+**Navigator contracts.** Song mode pushes a navigation scheme that owns the screen (Up/Down/Green/Red visible in the help bar; Left/Right hidden), allows restricted (non-menu-controlling) players, and forbids the music player. Menu-strip mode instead registers an input interceptor ahead of the menus. Popping/exiting removes whichever contract was installed; a dying strip removes both defensively. Song start pushes an input blocker for the duration of the slide-out.
+
+**Dialogs and song-start block input.** A showing dialog, a hidden strip, or a starting song blocks card keys, join clicks, and seat clicks (§A5).
+
+### B2. Data consumed
+
+**The song choice (song mode).** The list of songs being set up (the current song plus, for setlists, every song in the set), the current song, and whether this is a career run. Menu-strip mode uses an empty choice (no songs, not career). From the song set the strip derives the pickable instrument list once at open (§B6).
+
+**Players and profiles.** One live player per card. Each player has a persisted profile and live device info. Profile fields the cards read or write (defaults in parentheses):
+
+| Field | Meaning | Overshell use |
 |---|---|---|
-| Profile Picker | Joining home | Joining |
-| Bot Picker | Bots row on Profile Picker | — |
-| Main | Playing home | Playing |
-| Difficulty | Difficulty row on Main | — |
-| Instrument | Picking home; Instrument row on Main; Sitting Out row | Picking Instrument |
-| Adjustments | Adjustments row on Main | — |
-| Modifiers | Modifiers row on Adjustments | — |
-| Accessibility | Accessibility row on Adjustments (only when options exist, B5) | — |
-| Open Lane | Open Note Lane row on Modifiers (Pro Keys only) | — |
-| Sitting Out | Sitting-out phase home | Sitting Out (locked career bots, and instrument-less fallbacks per A6/A8) |
-| Position | Position button on Settings | — |
-| Settings | Settings button on Main | — |
-| Highway | Highway row on Settings (non-Vocals modes only) | — |
-| Input Mode | Input Mode row on Settings | — |
-| Engine Preset | Engine Preset row on Settings (when available) | — |
-| Note Theme | Note Theme row on Highway (when available) | — |
-| Highway Preset | Highway Preset row on Highway (when available) | — |
-| Microphones | Microphones row on Main (microphone users only) | — |
-
-Game modes offered on the Input Mode screen, in display order: FiveFretGuitar "Guitar (5-Fret)", SixFretGuitar "Guitar (6-Fret)", EliteDrums "MIDI Drumkit", FourLaneDrums "Drumkit (4-Lane, Pro)", FiveLaneDrums "Drumkit (5-Lane)", Vocals "Vocals", ProKeys "Keys (5-Lane, Pro)". (Pro Guitar and Menu modes are never offered.)
-
-Difficulties, display/enum order: Beginner, Easy, Medium, Hard, Expert, Expert+ (localized height names in B7).
-
-Instruments and native modes (for picker ordering and native-first sort): FiveFretGuitar/Bass/Rhythm/CoopGuitar/Keys → FiveFretGuitar mode; SixFret* and SixLaneKeys → SixFretGuitar; FourLaneDrums/ProDrums → FourLaneDrums; FiveLaneDrums → FiveLaneDrums; EliteDrums instrument does not exist as a separate enum value (Elite mode offers FourLaneDrums, ProDrums, FiveLaneDrums); ProGuitar 17/22-fret guitar/bass → ProGuitar (never offered in song instruments because Pro Guitar mode is excluded at collection); ProKeys → ProKeys; Vocals/Harmony → Vocals; PartyVocals → PartyVocals. A mode's possible instruments for a song: SixFretGuitar offers its six 6-fret instruments plus the five 5-fret equivalents; EliteDrums offers only FiveLaneDrums when the song has it, otherwise FourLaneDrums + ProDrums; every other mode offers its fixed instrument list (FiveFret: Guitar, Bass, Rhythm, Co-op, Keys; FourLane: FourLaneDrums, ProDrums; FiveLane: FiveLaneDrums; ProKeys: ProKeys, Keys, FiveFretGuitar, FiveFretBass, FiveFretRhythm, FiveFretCoopGuitar; Vocals: Vocals, Harmony, PartyVocals; PartyVocals mode: PartyVocals).
-
-Possible modifiers per mode/instrument and excusable modifiers come from the profile's mode definition (external catalog; the Overshell only collects, lists, and toggles them). Accessibility modifiers are exactly: Opens To Greens, No Kicks, Unpitched Only, Range Compress. Open-lane display types in catalog order: Never, IfChartContainsOpens, Always.
-
-Border-color palette, in stepper order (index 0 is the default): Blue `#007AB8`, Orange `#FF8A1F`, Magenta `#FF3DA5`, Lime `#8FE33B`, Violet `#A070FF`, Yellow `#FFD23F`, Red `#FF4D4D`, Mint `#3DFFB0`.
+| Identity, name, bot flag | Who this is; bots need no controller/mic | Header name; bot rules throughout |
+| Game mode (input mode) | Guitar/drums/keys/vocals family; determines instruments, settings, modifiers | Everywhere; changed from the Input Mode screen |
+| Current instrument / preferred instrument | Instrument played now / the user's standing preference | Instrument row, auto-select, picker defaults |
+| Current difficulty / difficulty fallback (Easy) | Difficulty for this chart / saved explicit choice that survives songs lacking it | Difficulty row and picker; both written on an explicit pick |
+| Party-vocals chart preference (Solo/Harmony) | Which vocal chart this singer wants | Written only by the vocal leader; all singers follow it |
+| Current modifiers | Flag set of active modifiers; the saved selection is restored when a card (re)starts | Toggle screens; some collected modifiers are silently cleared (§B6) |
+| Note speed (6), highway length (1), lefty flip (off), range enabled (on), open-lane display (Never) | Highway/accessibility settings | Steppers and toggles on Settings/Highway/Accessibility screens |
+| Engine/Theme/Highway preset ids | Custom-content preset choices | Preset picker screens; engine presets are filtered per game mode |
+| Can control menus (on), can control overshell (on) | Input permissions (§A5) | Menu-control is toggleable inside the overshell; overshell-control is only read there (set in the profile editor) |
+| Last used | Recency timestamp | Ordering ties for auto-chosen profiles and the profile picker |
+| Avatar (image file named by profile id, not in the profile data) | Profile picture | Card header and profile-row avatars; missing/invalid falls back to the game-mode instrument icon |
 
-Preset option lists: engine/note-theme/highway-preset containers list default presets first, then custom presets, in container order. Engine allowlist by mode: Solo Taps engine → FiveFretGuitar only; Casual engine → FiveFretGuitar, Vocals, or SixFretGuitar; Precision engine → every mode except ProKeys; all other engines → every mode. Note-theme and highway presets: no mode restriction.
+**Live device info per player.** Assigned controllers; bound microphones; saved microphone bindings that are not currently connected ("missing" mics, with names); whether a controller/microphone is assigned; whether gameplay bindings exist for a mode; session-only controllers (attached for this session, never saved).
 
-## B4 Visual design
+**External state read live (never copied into cards).** The profile list (for picking and for "taken" checks); the player list and its order (seat order is written back on every seating change); which controllers are taken and by whom; connected microphones and who holds each; ignored devices (a computer-level list — name/layout/hash per device, saved immediately, restored from Settings); machine settings consumed: microphone sensitivity (default 2 dB, range −50…50), vocal monitoring level (default 0.7, max 1), and wrap-around navigation (default on); dialog-showing state; whether a keyboard profile is connected; custom-content containers (engine/note-theme/highway presets: built-in defaults first, then customs); song charts (which instruments/difficulties each song charts, vocal-chart availability and tier intensity).
 
-Units below are prefab/UI units. Colors as hex (alpha where relevant).
+**Persistence.** Profile edits made through card screens (difficulty, modifiers, toggles, steppers, presets, open-lane, range shifts) save the profiles file immediately (atomic write with backup, which also saves bindings). Seat moves and profile picks also save profiles immediately. Instrument picks, input-mode switches, and the leader's chart-preference write are **not** saved immediately — they persist at application shutdown or at the next profile save. Border-color picks save immediately to a sidecar file beside the profiles file (`border_colors.json`, keyed by profile id). Microphone changes save the bindings file immediately. Seat positions are memory-only (a static per-player seat memory for the process lifetime, forgotten when a player leaves the game externally); they are never written to disk.
 
-**Strip anatomy, bottom to top**: footer background (black, full width, height 54 at runtime) → seat row (cards and join slots side by side, centered as a group) → each card grows upward from the footer line. The strip rect is masked at the bottom (padding 103) so cards sliding in from below are clipped until they pass the footer.
+### B3. Reference tables
 
-**Seat layout formula** (strip width W, seat count N, spare count S, non-spare count C = N − S): gaps total `8 × (N − 1)`; card width = `min(460, (W − gaps − 72 × S) / C)`; spare (add-tab) width = **72**; the whole row is centered: first seat's left edge at `−(C × cardW + 72 × S + gaps) / 2`, seats laid left to right with 8-unit spacing. A seat's frame sets its root's x-center and width only; height comes from the card content (or the join slot's authored 157 height).
+**Strip modes:** Menu-strip (everywhere) · Song · (plus internal Closed / SongStarting / EverywhereHidden states that only gate input and visibility).
 
-**Card anatomy** (top to bottom): header row (avatar or instrument icon + heading text) → scrollable rows viewport → (collapsed: nothing below header). Card background is a rounded-square sprite tinted `#13253D` at full opacity. Card vertical layout padding: left 2, right 2, top **54**, bottom **121** expanded; collapsed bottom padding is 121 − 18 = **103**, so a collapsed card's height is 54 + 103 = **157** (= the join slot's authored height, so collapsing and joining line up). Rows layout spacing **2**, no padding, force-expand width.
+**Card phases and home screens:** Joining → Profile Picker · Picking an instrument → Instrument · Sitting out → Sitting Out · Playing → Main. Readiness (Open / Collapsed / Ready) only varies while Playing; every other phase reads as Open. Collapsed means: on Main, not Open (i.e. collapsed or ready folded). Expanded is simply "not collapsed", so joining cards and sub-screen cards count as expanded.
 
-**Header**: horizontal layout, spacing `10 × iconScale²` where `iconScale = clamp01(cardWidth × 0.25 / 38)`; bottom padding 6. Icon/avatar target size **38** × iconScale (min/max/preferred all set to it); the icon shows only when the card is at least **110** wide and a sprite exists. A valid profile avatar is center-square-cropped into a sprite shown inside a circle mask (flipped vertically in profile rows, not in the header); otherwise the mode's instrument icon resource (`InstrumentIcons[{mode resource name}]`) shows, or nothing when the mode has no icon. Heading text: profile name normally; "Choose Profile" on the Profile Picker and "Bots" on the Bot Picker (no avatar/icon then). Heading color is the card prefab's authored heading color, except a ready profile's heading is ready cyan `#00D3FF`. Heading font: autosize min 6, max 26 (card variant). Header text fitting (shrink-to-fit within card width minus `40 × iconScale²` margin) is shared header behavior; exact shrink is inspector/runtime text behavior, not Overshell-authored.
+**Screens (18), in enum order:** Profile Picker, Bot Picker, Main, Difficulty, Instrument, Adjustments, Modifiers, Accessibility, Open Lane, Sitting Out, Position, Settings, Highway, Input Mode, Engine Preset, Note Theme, Highway Preset, Microphones.
 
-**Border**: a full-card border image behind the card art. Rest color = profile color × brightness (focused **0.75**, unfocused **0.5**, alpha preserved). Lit (activity) color = full profile color. Joining cards always use default blue `#007AB8`; others use their palette pick (B3).
+**Input modes offered on the Input Mode screen, in order** (localized names): Guitar (5-Fret) · Guitar (6-Fret) · MIDI Drumkit · Drumkit (4-Lane, Pro) · Drumkit (5-Lane) · Vocals · Pro Keys. (Pro Guitar and Menu are never offered.) Bots are offered all seven; humans only modes they can currently play plus their current mode (§B6).
 
-**Row kinds and heights**:
+**Difficulties, in display order:** Beginner · Easy · Medium · Hard · Expert · Expert+. A difficulty row is listed only if every song in the set charts it for the card's instrument (vocals: all but Expert+; Pro Keys: never Beginner; drum lane conversions count, §B6).
 
-| Kind | Prefab role | Height | Text |
-|---|---|---|---|
-| Normal button (single-line body) | OvershellItem variant of the shared DifficultyItem | preferred **52** | header/body 26, autosize min 13, ellipsis, no wrap |
-| Two-line link row (header + body) | same | forced **72** (or formula below) | header 18 / body 28 compact (min = half), ellipsis unless wrap requested |
-| Ready button (Ready/Unready) | OvershellItemGreen variant | 52 | green-family text `#17E289` (authored on the body's font color) on a plain filled background (sprite cleared, white tint) |
-| Small button (Drop Out, Cancel, Ignore This Device) | OvershellItemSmallRed variant | 52, body font base **18.85** in the Overshell variant (shared red variant base is 18) | text `#F32B37` |
-| Instrument button | OvershellInstrumentItem variant (+ shared ring row when a ring template exists, song mode only) | **72 + ringRowHeight(40, instrumentCount)** | as two-line row; ring row height = `rows × 40 + (rows − 1) × 6 + 8`, rows = 1 up to 6 rings, then `ceil(count / 6)` |
-| Profile button | OvershellProfileItem variant | preferred **64** | name 26 autosize; avatar at left (below) |
-| Stepper row | OvershellStepperItem variant | preferred **72** | header/value compact; value rendered as `<  {value}  >` |
-| Meter row (held microphone) | OvershellMeterItem variant (+ level fill) | shared item height (authored rect 483 × 96.9 in variant source; layout preferred comes from the shared meter item) | body 26 autosize |
-| Toggle row | OvershellModifierItem variant of shared ModifierItem | shared modifier-item height (authored rect 483 × 60) | title 25 autosize; check box graphic (Toggle sprite, checked/unchecked sub-images) |
-| Label (prompt/title/warning) | OvershellItem as title | 52 unless a height is given (no-playable-instrument label and settings titles use 72 / wrapped growth) | compact 20 (min 10), warning labels in `#FB443F`; wrapped labels: min font 4, wrap on, overflow |
+**Instruments by game mode** (the picker's universe; a song-mode instrument is pickable only if every song in the set charts it, counting conversions):
 
-- Wrapped growth: a row marked wrap-if-long whose single-line preferred width exceeds its actual width wraps to two lines and grows by **20** (72 − 52) over its base height. "Base height" always means the row's preferred height at creation.
-- Adjustments row height: `72 + max(0, summaryLineCount − 1) × 34`.
-- Two-line rows default to 72 wherever B5 says two-line; the Difficulty, Modifiers, Accessibility, Microphones, Highway, and preset-setting link rows are two-line rows.
-- Divider: every row after the first carries a divider image at its top (color `#007AB8` at alpha 0.3), thickness `1 / canvasScaleFactor` (one screen pixel), sized when the screen build finishes. The dividers above and below the selected row are hidden; all others show. There is no divider on the first row.
-- Disabled rows (not interactable): whole-row alpha **0.3**, no raycasts, not selectable, no divider hiding exception (they still count as rows for divider placement; selection never lands on them).
-- Current-value marking (picked option rows, difficulty row): body text in ready cyan `#00D3FF`, and the row becomes the screen's default focus.
-- Editing stepper: body text in ready cyan `#00D3FF` while editing; cleared on exit.
-- Warning text (blockers, missing-microphone warning, removal question, Ignore This Device at rest): `#FB443F` for blockers/questions; Ignore This Device uses accent `#FF8C1A` at rest and white when selected.
-- Selected row visuals (highlight background sprite, text tint on selection) are the shared navigatable-button visuals (inspector-set on the shared item prefab); the Overshell layers only the colors above. A recreation must reuse those shared visuals or match them by eye (B9).
-- Meter fill: a plain fill image `#2DD9FE` at alpha 0.35 (`#2DD9FE59`) whose right anchor is the clamped level 0–1, stretching from the row's left edge.
-- Scrollbar: a shared scrollbar prefab instance pinned right (width 15 authored, resized at runtime to `min(15, cardWidth × 0.08)`); when content is taller than the viewport, the rows' right padding becomes `ceil(scrollbarWidth)`, else 0.
-- Viewport fade: a rect mask with vertical softness **28**; at rest the mask padding pulls in by −28 at the bottom when scrolled to the bottom (within 0.5) and at the top when at the top (within 0.5), producing a fade only on the side with more content. (Padding values are −softness on the non-scrollable side, 0 on the scrollable side.)
+- 5-Fret Guitar: Guitar, Bass, Rhythm, Co-op, Keys
+- 6-Fret Guitar: Guitar (6-Fret), Bass (6-Fret), Rhythm (6-Fret), Co-op (6-Fret), Keys (6-Lane), plus the five 5-fret instruments
+- 4-Lane Drums: 4-Lane Drums, Pro Drums · 5-Lane Drums: 5-Lane Drums · Elite (MIDI) Drums: 5-Lane Drums if charted, else 4-Lane Drums + Pro Drums
+- Pro Keys: Pro Keys, Keys, plus the four 5-fret guitar instruments
+- Vocals: Party Vocals only as a pick (Solo/Harmony charts); the solo Vocals and Harmony instruments are never pickable directly
+- Pro Guitar: never offered by the overshell (excluded from the song instrument collection)
 
-**Avatar fitting (profile rows)**: full size = row base height (64) − 12; shown size = `min(fullSize, cardWidth × 0.25)`; scale = shown/full; edge inset = `12 × scale`; gap = `6 × scale`; the row's horizontal layout padding on both sides = `ceil(edge + shown + gap)`. Real avatars are square-cropped sprites flipped vertically; fallback avatars are the generic/bot sprites (no flip). Rows allow tiny text (min font 4) after avatar fitting.
+**Party-vocals chart preferences:** Solo (`Solo`) · Harmony (`Harmonies`). Solo resolves only to the solo chart; Harmony resolves to the harmony chart, falling back to solo when the song has solo content but no harmony part.
 
-**Card fitting**: on every rebuild and resize: wrapped rows re-measure; viewport preferred height = `min(contentPreferredHeight, max(52, stripHeight − cardPaddingVertical))` where stripHeight is the strip rect's height and padding vertical is 175 expanded / 157 collapsed; then scrollbar fit, forced layout rebuild, scroll-to-selection. Collapsed cards fit with the collapsed bottom padding.
+**Open-lane display types, in order:** Never · If chart contains open notes · Always. Shown only for Pro Keys (on the Modifiers screen).
 
-**Join slot anatomy**: full-size slot (157 + authored card rect 483 × 157 source): background rounded-square black at alpha 0.98, border image default blue `#007AB8`, centered prompt text 18 autosize (min 15, max 30), hidden add-tab text 36. Spare slot: same card, prompt hidden, add-tab both-mark ("+") label shown (the add-tab label's authored text is set in the prefab; recreation shows the same mark). Slot root pivot is center-bottom; cards replace it in place on join.
+**Modifiers** (full vocabulary): None, All Strums, All HOPOs, All Taps, HOPOs To Taps, Taps to HOPOs, Note Shuffle, No Kicks, Unpitched Only, No Dynamics, No Percussion, No Range Shifts (RangeCompress), Opens To Greens. Possible sets per game mode are in §B6; the Accessibility screen relocates Opens To Greens, No Kicks, Unpitched Only, and RangeCompress (the last as the No Range Shifts toggle).
 
-**Animations** (all unscaled-time, OutCubic unless noted):
+**Border colors, in stepper order** (default first): Blue `#007AB8` · Orange `#FF8A1F` · Magenta `#FF3DA5` · Lime `#8FE33B` · Violet `#A070FF` · Yellow `#FFD23F` · Red `#FF4D4D` · Mint `#3DFFB0`. Stepping wraps around the ends.
 
-| Motion | Duration | Distance/easing |
-|---|---|---|
-| Card rise from below / screen-change rise (grow up keeping top edge) | 0.3 s | from offset −900 (off-screen) or computed top-edge offset |
-| Card fall on screen change (shrink viewport to new height) | 0.3 s | from `newHeight + offset` down to new height, layout rebuilt each frame |
-| Collapse slide-down | 0.3 s | anchored Y from 0 to `collapsedHeight − currentHeight` (up to −(height−157)) |
-| Seat shift (move + resize together) | 0.3 s, delay per B6 | anchored X and width to the new frame |
-| New join slot rise | 0.3 s after its delay | Y −900 → 0 |
-| Leaving card / slot slide-off, song-start slide-off | 0.3 s | Y → −900, InCubic; song-start holds 0.3 s before all slides begin (sequence length 0.3 s total) |
-| Header punch out / back | 0.08 s / 0.14 s | scale to 1.05 (OutCubic), back to 1 when released |
-| Activity lit fade (border + name) | 0.08 s | OutCubic color tween |
-| Hold-lit delay after a pulse | 0.1 s | lit held this long after the last pulse unless held/lit by mic |
+### B4. Visual design
 
-Seat-shift delays: shift delay = 0.3 s when a card was removed or the change is Left, else 0. Join-slot rise delay = 0.3 s when a card was removed; else Joined → 0.6 s, Left → 0.3 s, ProfileChanged → 0.3 s, otherwise no rise animation (new slots for Opened/Added/Moved appear in place, except Moved reuses displaced slots). A seat shift that moves/resizes by less than 0.5 units snaps instantly.
+**Shared assets.** All text uses the RedHatDisplay-Bold font asset. All images use the default UI material. Item rows are variants of one shared difficulty-item design (background + selected background + header label + body label); modifier/toggle rows are variants of one shared modifier-item design (background + selected background + title + checked/unchecked switch images).
 
-Arrival animation: a Joined card starts at its replaced slot's rect, then animates from that top edge with its new content height. Other arrivals rise from −900, except in menu-strip mode arrivals that are not Added (e.g. profile-change replacements already have views; external adds do rise). Opening (either mode) plays no seat-shift animation; arrivals on open rise from below in song mode and in menu-strip Added only.
+**The strip.** Root canvas: Screen Space Overlay, sorting order 1, CanvasScaler reference resolution 1920×1080, MatchWidthOrHeight = Width. Children: the footer background and the strip.
 
-**Focus/selection visuals**: selected row uses the shared highlight (B4 above); dividers hide around it; the card border brightness marks the focused card (song mode) — in menu-strip mode every card border is at focused brightness.
+- *Footer Background:* anchored full-width at the bottom, pivot bottom-center, height forced to **54** at runtime (authored 195), solid black `#000000`, no sprite, raycast off; own canvas sorting order **102**.
+- *OvershellStrip:* owns canvas sorting order **107** (the runtime base order), a RectMask2D with bottom padding **103** and no softness, and a graphic raycaster. Exposed height is the strip minus a bottom offset of 86 and vertical insets totaling 177 in the authored prefab — in practice the strip occupies the area above the footer and cards rise from the bottom edge. (Pixel-exact recreation needs the prefab itself; see §B9.)
+- *Join slot (empty seat):* a card 157 units tall, anchored to the bottom, full seat width. Anatomy top-to-bottom as drawn: a blue border image (`#007AB8`, rounded-square sprite, sliced), inset 2 units on each side by a background (`#000000` at 98 % alpha, same sprite, with a mask showing the graphic) — note the background is inset 2 per side against the border. Center text: the join prompt (18 units, color `#7B7F9A`, centered, 10-unit side margins) **or**, for a spare seat, a "+" glyph at 36 units in the same color. The whole card is a button with no transition coloring. Spare seats are 72 units wide; occupied seats share the rest (below).
 
-## B5 Screen-by-screen spec
+**Seat layout formula.** For strip width W, S seats of which P are spare: gaps = 8 × (S−1); space for cards = W − gaps − 72×P; card width = min(460, spaceForCards / (S−P)); spare seats are 72 wide. Seats are laid left-to-right with 8-unit spacing and centered as a group. Heights are not part of seat measurement; each card fits its own height (§B4 card fitting).
 
-Conventions: "Default" = the row marked as the screen's default focus (selection fallback order in A12). "Current" = cyan body + default (B4). Link rows are two-line (header over body) unless stated. Small rows are the small-red prefab. Every screen ends with the rows listed; a Done row, where listed, closes the screen.
+**The card (column).** Anchored bottom-center of its seat, pivot bottom-center. Anatomy, top to bottom:
 
-**Profile Picker** (home while Joining; header "Choose Profile", no avatar):
-1. Device label (only with a join device): the device's display name, non-selectable label.
-2. One profile row per choosable non-bot profile, sorted by last-used descending, then name ascending (case-insensitive, current culture). Avatar + name. Default: the row matching the card's current profile.
-3. Bots link row (only if at least one choosable bot): header "Bots", body "{0} available". Default if the card's current profile is a bot (overrides step 2's default only in that case, since bots have no row in step 2).
-4. Ignore This Device small row (only with a join device): accent `#FF8C1A`, white when selected. Picks A4's ignore.
-5. Drop Out small row.
-Row clicks pick the profile; header-area click drops out; Back drops out.
+1. *Border:* full-card image, rounded-square sprite, base color the player's border color (default `#007AB8`), raycast on.
+2. *Background:* inset 3 units per side from the border, color `#13253D`, rounded-square sprite, masked (shows its own graphic).
+3. *Header Gradient:* a 93-unit-tall header backdrop image (MenuHeader sprite) at the top of the background.
+4. *Header Content:* centered horizontal row of instrument icon (or avatar) + heading text, spacing fit to card width (formula below). Heading: authored 32.7 units, auto-sizing between minimum 6 and maximum 26, centered, white; turns ready-cyan `#00D3FF` while the card is ready. Empty heading text hides the heading object.
+   - Icon: 38 units at full size, scaled by `clamp01(cardWidth × 0.25 / 38)`, hidden below card width 110. Header spacing = 10 × scale²; heading side margin = 40 × scale².
+   - Avatar (valid profile picture): center-cropped square sprite in a circular mask, vertically flipped; otherwise the game-mode instrument icon from the InstrumentIcons sprite sheet; when neither, no image.
+5. *Viewport:* the scrolling row area, with a RectMask2D whose softness is 28 units vertically; scroll fades are applied by padding the mask (below). Inside: the *Options* content column (vertical layout, spacing 2, full width) holding the rows, and a vertical scrollbar at the right edge.
+6. *Scrollbar:* track 15 units wide (runtime width = min(15, cardWidth × 0.08)), ScrollbarBackground sprite sliced; handle is an Input_Button sprite inset 6 with ScrollBarDots (5.67 × 11.33) on top. The row content gets right padding equal to the scrollbar width (rounded up) only while content overflows. ScrollRect: vertical only, elastic movement (elasticity 0.1), no inertia (deceleration 0.135), scroll sensitivity 30.
 
-**Bot Picker** (header "Bots"): choosable bot profile rows sorted by name ascending (default: current profile's row if present), then Cancel small row ("Cancel"). Picking a bot chooses it; Cancel/Back pops to the Profile Picker focusing the Bots row.
+**Card layout and fitting.** The card's root layout is a vertical layout group with padding L2 R2 T54 B121 and a content-size fitter (vertical preferred-size). The bottom padding 121 is captured as the *expanded* padding; collapsed bottom padding = 121 − 18 = **103**, so collapsed card height = 54 + 103 = **157** (exactly the join-slot height). Fitting a card: set bottom padding by collapsed state; wrap long rows (below); rebuild rows layout; content height = rows preferred height; max height = max(52, parent height − vertical padding); viewport preferred height = min(content height, max height); fit scrollbar; rebuild card; center toggles; scroll selection into view; update scroll fade. All sizes recomputed on strip resize.
 
-**Main** (home while Playing). If the card is collapsed (collapsed or ready on Main), the body is empty (header only). Otherwise song mode rows:
-1. If blocked at the top label: warning label with the blocker text (red, wrapped, non-selectable) — and no Ready row and no missing-microphone warning.
-2. Else when unblocked: missing-microphone warning label if applicable (A11, red, non-selectable), then Ready/Unready button (default) — body "Ready" or "Unready". This is the green ready-prefab row.
-3. Instrument row (only when a pickable instrument exists): header "Instrument", body = current instrument display (A7/A9 rules, including vocal-chart resolution suffixes, or the chart-unavailable blocker in red wrapped); enabled unless ready. Height per B4 with rings in song mode. Picks: pushes Instrument screen (clears ready first).
-4. Difficulty link row (only when a pickable instrument exists): header "Difficulty", body = current difficulty name. Enabled only when not ready and at least one difficulty option was collected.
-5. Adjustments link row: header "Adjustments", body = adjustments summary (B6), enabled unless ready, height by summary lines.
-6. Microphones link row (only for microphone users): header "Microphones", body = mic summary, or the mic-row blocker in red wrapped. Enabled unless ready. Default if the player is missing a microphone (this overrides the Ready row's default).
-7. Settings button: body "Settings", enabled unless ready. Pushes Settings.
-8. Drop Out small row.
+**Rows.** Row kinds and their templates: Label → plain item as title; Button (default) → plain item; ReadyButton → green item; SmallButton → small-red item; Instrument → instrument item (plain item + difficulty rings); Profile → profile item; Stepper → stepper item (plain item, preferred height **72**); Meter → meter item (plain item + level fill); Toggle → modifier item. Row kinds Label and Toggle come from the plain-item and modifier designs respectively; every other kind is a difficulty-item variant.
 
-Menu-strip Main shows only rows 6–8 (no song rows, no blocker concept); a collapsed card shows none.
+- *Heights:* plain rows are 52 units preferred height (the item's authored layout element); two-line rows are **72**; the wrapped extra line is **+20** (72−52); the stepper row is 72; profile rows are 64; toggle rows are 60; small-red rows are 52 (authored 50, layout element 52 governs). Adjustments rows grow by 34 per extra summary line (see §B5). Rows where the builder supplies a base height override it.
+- *Text:* header labels are white at 50 % alpha (`#FFFFFF80`) in the shared design, but headered rows are restyled at build time to header 18 (minimum 9) / body 28 (minimum 14) auto-sizing, no-wrap, ellipsis. Body-only rows keep the shared body style (25 authored, min 18, max 72) unless restyled. Label rows use 20 (minimum 10) with ellipsis, or wrapped text (minimum 4) when flagged. The instrument/meter/stepper/tier secondary line is 18 units at `#FFFFFF80`.
+- *Wrap-if-long:* only on rows flagged for it and only when the item is single-line at build: if the one-line preferred width exceeds the label width, wrapping is enabled and the row grows by 20; otherwise it stays single-line. A wrapped row's height is base + 20.
+- *Tiny text:* flagged rows, profile rows, and toggle rows allow shrinking to a 4-unit minimum font size.
+- *Dividers:* every row after the first has a divider child (a 1-unit design element, color `#007AB8` at 30 % alpha, no sprite). At runtime its thickness is set to 1/canvas-scale (one screen pixel) and it is hidden when it sits directly above or below the selected row (i.e. the dividers adjacent to the selection are hidden).
+- *Instrument rows (song mode):* height = 72 + the difficulty-ring row height for the number of instruments shown (the host's ring template measures its own rings; each ring shows the instrument's tier segments for the current song with the selected instrument ringed). The instrument row's ring list mirrors the picker options, with Party Vocals' ring replaced by the effective chart's source instrument when the card is on party vocals.
+- *Profile rows:* avatar at the left (circle mask, square-cropped real avatar flipped vertically; generic person sprite for humans without an avatar, bot sprite for bots, unflipped). Avatar size = min(rowHeight − 12, cardWidth × 0.25), with edge inset 12×scale and gap 6×scale (scale = size/(rowHeight−12)); the row's horizontal padding becomes ceil(edge + size + gap) on both sides so text clears the avatar. Avatar is refit on card resize.
+- *Stepper rows:* value text is `<  value  >` (angle brackets with two spaces each side, brackets not parsed as rich text). Clicking the left/right half of the row steps down/up.
+- *Toggle rows:* switch image at the right (75×30 authored, scaled by `min(1, width × 0.3 / 75)`, right inset from the edge = 25×scale, title right inset = 108×scale). Titles are centered by default; if **every** toggle on the screen fits centered (title width at max font ≤ row width − 2×right inset), all toggles center across the whole row, otherwise titles start 25×scale from the left. Checked/unchecked switch sprites swap by state. Toggle font: max = authored 25, min 4, auto-sizing.
 
-**Difficulty** (pushed): one plain button per collected difficulty in enum order (Beginner → Expert+), localized names; the current difficulty is Current. Picking sets current+fallback difficulty, saves, and returns Main focusing Ready. Back pops to Main focusing the Difficulty row. (If no difficulties were collected the screen is empty and unreachable because its link row is disabled.)
+**Row and card states.**
 
-**Instrument** (home while Picking, or pushed from Main/Sitting Out): pickable instruments in B3 order. Non-vocal rows: display name with suffix and tier second line (A7), height 72, default-marked when it is the current instrument and this is not the home screen. Party Vocals is replaced in place by Solo then Harmony chart rows per A7/A9, height 72, default-marked for the current choice when not home. If nothing is pickable: a wrapped label (height 72) with the no-playable-instruments text; when this Instrument screen is the home screen, the band rows follow it (Microphones row if applicable, Settings, Drop Out — as on Main, with no blocker). Picking success → card becomes Playing at home (Main) rebuilt fresh; failure → rebuild in place keeping selection. Back: home → drop out; pushed → pop to the opener row.
-
-**Adjustments** (pushed): Modifiers link row (header "Modifiers", body = modifier summary B6); Accessibility link row only when the profile has accessibility options (B6) (header "Accessibility", body = accessibility summary); Done. All rows enabled (the parent row's ready-disable applies at the parent).
-
-**Modifiers** (pushed): toggle rows for every collected modifier that is not an accessibility modifier, in collected (enum) order, label = modifier name, state = currently active; then, for Pro Keys only, the Open Note Lane link row (header "Open Note Lane", body = current open-lane display type name); then Done. Toggling applies immediately and saves (B6); Back/Done pops.
-
-**Accessibility** (pushed): when the mode supports range shifts (5-Fret Guitar or Pro Keys), a "No Range Shifts" toggle first (on = shifts off by either mechanism, B6); then toggles for every collected generic accessibility modifier (accessibility modifiers except Range Compress), in collected order; then Done.
-
-**Open Lane** (pushed, Pro Keys): option rows for Never, IfChartContainsOpens, Always (localized names), current marked Current. Picking saves and pops back to Modifiers focusing the Open Note Lane row.
-
-**Sitting Out** (home while Sitting Out phase): one button, body "Skipping This Song", enabled unless locked (career bot). Picking or Back opens the instrument picker as a pushed screen (no-op when locked). Header shows the profile name/avatar normally.
-
-**Position** (pushed from Settings): Move Left button (enabled iff can move left), Move Right button (enabled iff can move right), Done. See A5 for post-move focus.
-
-**Settings** (pushed from Main): rows in order —
-1. Input Mode link row (two-line, wrapping body): header = setting title "Input Mode", body = current game-mode name.
-2. Highway link row (only when the profile's mode is not Vocals): header "Highway", body wrapped summary: "{speed} speed" (speed formatted `0.0###`, current culture), plus ", {note theme preset name}" when a note-theme setting is available for this profile.
-3. Engine Preset link row (only when available, B6): header "Engine Preset", body = current preset name or empty when the preset id is unknown.
-4. Border Color stepper row: header "Color", value = current palette color's localized name, shown as `<  {name}  >`. Steps cycle the palette with wraparound, saved immediately.
-5. Menu Control toggle row (only when available): label "Menu Control", state = can-control-menus.
-6. Position button: body "Position" (single-line), pushes Position screen.
-7. Done.
-All link rows push their screens and regain focus on return. Availability: the union of setting keys offered by Vocals mode and by the profile's current mode, minus bot-irrelevant settings for bots (B6).
-
-**Highway** (pushed from Settings): Note Speed stepper (header "Note Speed", value formatted `0.0###`; range 0–100, step 0.5), Track Length stepper (header "Track Length"; range 0.1–10, step 0.1), Highway Preset link row when available, Note Theme link row when available, Lefty Flip toggle when the mode supports it (5-Fret/6-Fret Guitar, 4-Lane/5-Lane Drums, Elite Drums) with direct label "Lefty Flip", Done. Stepper changes round to 3 decimals, clamp, and save per step.
-
-**Input Mode / Engine Preset / Note Theme / Highway Preset** (pushed option screens): a wrapped title label with the setting's title ("Input Mode", "Engine Preset", "Note Theme", "Highway Preset"), then option rows per A7/B3 (mode rows are plain buttons with the current mode Current; preset rows list defaults then customs, disallowed engine presets skipped, current preset Current). Picking saves (mode pick per A7) and pops to the parent screen focusing the opener row. Note: the Highway Preset and Note Theme screens show the preset *name* as the row body.
-
-**Microphones** (pushed; header = profile name): optional prompt label first (A10 priority, wrapped), then held-microphone meter rows (B4) in bound order, then missing-microphone rows (header "Missing", body = formatted name, wrapping button) in saved order, then Done (default when the player has any bound microphone). Row picks run the two-step removal (A10). Back cancels removal else leaves; Done leaves. Leaving runs setup finishing and pops to Main focusing the Microphones row.
-
-**Join slot** (empty seat): prompt text centered — "Press to Join", or "Full (32 of 32)" when full; spare seat shows only the add-tab mark. Clicking joins at that seat if allowed (A3).
-
-## B6 Algorithms and exact rules
-
-**Seat settling.** After every seating change: seat count := max(4, occupied + (anyJoining ? 0 : 1)); shrink by removing last empties, grow by appending empties, then move all empties to the end preserving occupied order; remember each occupied player's index. Spare-seat display predicate: seatCount > 4 and seat empty. Player order for the game := occupied players in seat order, re-set on every seating sync; only then are cards settled and the seating change broadcast.
-
-**Saved-seat restore.** On seat-all: size := max(4, playerCount + 1); for each card in input order, if its player's remembered seat exists and is empty, place there; then place remaining cards into the first empty seat in order. Focus := first occupied seat.
-
-**Focus moves.** Focus-to-card: only if seated and different. Directional: nearest occupied from focus+direction stepping by direction. Remove: if the removed card had focus, nearest occupied to the right from its index, else nearest to the left, else none.
-
-**Starting rules per card** are A6. Auto-select tries preferred instrument first, then current; a candidate must be in the song instrument list and pickable (mic help allowed). Collecting options = collect possible modifiers (returns excusable set; active modifiers not in the possible set are removed unless excusable) and collect possible difficulties (below), in that order.
-
-**Difficulty collection and fallback.** Possible := difficulties where every song has a playable difficulty for the instrument (vocals instruments: every difficulty except Expert+; ProKeys instrument: no Beginner; otherwise the song's chart for the instrument or its drum-conversion source: FourLaneDrums/ProDrums may use FiveLaneDrums charts and vice versa). Fallback: start at the saved fallback difficulty and walk down to Beginner for the first possible one; if none, walk up from fallback+1 to Expert+ for the first possible one; if the possible list is empty this walk ends past Expert+ (an undefined difficulty value) — unreachable in the UI because the Difficulty row is disabled with zero options, but a recreation following this algorithm literally reproduces it.
-
-**Modifier summaries.** Listed-modifier gate for the main summary: currentModifiers minus excusable minus accessibility set is non-None. Modifier lines (in collected order): every collected non-accessibility modifier currently active (the gate only decides whether any lines appear; excusable modifiers are not filtered per-line). Pro Keys open-lane lines: Always → "Open Lane Always", IfChartContainsOpens → "Open Lane When Charted", Never → no line. Accessibility lines: "No Range Shifts" when the mode supports range shifts and shifts are off (`!rangeEnabled || RangeCompress active`); then every collected accessibility modifier except RangeCompress that is active. Summary text = lines joined by "\n", or "None" when empty. The Adjustments screen's Modifiers row uses modifier lines only; its Accessibility row uses accessibility lines only. The Main screen's Adjustments row uses both, and its height counts total lines.
-
-**No-range-shifts toggle.** On = `!rangeEnabled || (RangeCompress is possible and active)`. Turning on: rangeEnabled := false, and add RangeCompress if possible. Turning off: rangeEnabled := true, and remove RangeCompress if possible. Saves.
-
-**Setting availability (Settings/Highway rows).** Available := union of setting keys from the Vocals mode's possible profile settings and the current mode's, minus the bot-irrelevant set for bots: Controllers, Microphones, Input Calibration, Menu Control, Overshell Control. Rows gated by availability: Highway link (mode ≠ Vocals, plus the theme suffix needs the theme setting), Engine Preset link, Menu Control toggle, Highway Preset link, Note Theme link. Input Mode, Border Color, Position, and the two highway steppers are unconditional (steppers/toggles still respect their own mode gates: Lefty Flip by mode list in B5).
-
-**Stepper math.** New value := clamp(round(current + direction × step, 3 decimals), min, max); saved immediately per step. Note Speed: step 0.5, min 0, max 100. Track Length: step 0.1, min 0.1 (the Overshell's stepper minimum; the profile editor's absolute clamp is 0.001), max 10. Display format `0.0###` in the current culture. Border Color: index := wrap(current ± 1 mod 8), saved to `border_colors.json` by profile id.
-
-**Vocal-chart resolution.** A preference (Solo/Harmony) resolves per song through the shared vocal-chart selector; a chart is *playable for the band* when it resolves on every song in the set. The Instrument row for a Party Vocals player shows the leader's preference resolved against the *current* song: resolved chart's localized name ("Solo"/"Harmonies" family names via the chart's source instrument), plus " (fallback)" when resolution changed the chart, plus " (following {leader profile name})" when the card is not the leader. Ring display swaps the Party Vocals ring for the effective chart's source instrument.
-
-**Mic metering numbers.** Silent threshold −160 dB. Meter level: target = clamp01((peakDb − noiseFloor) / 40); level = max(target, level − 1.5 × dt) when peak > −160, else level decays at 1.5/s toward 0. Noise floor: first sample sets it; then floor = min(peak, floor + 3 × dt). Recent peak decays at 60 dB/s. Loud: peak > −160, peak ≥ sensitivity setting, and peak − floor ≥ 15. Tap draining happens before the new peak is read each update. Double-tap window: second loud tap 0.1–1.0 s after the previous loud tap (both bounds inclusive). Sibling pending-claim delay 0.05 s. Claim loudness: candidate peak ≥ loudest loud peak − 15 (loudest defaults to −160 when nothing is loud). Same-mic: same device (endpoint id if present else base name) and (either peak ≤ −160 or |recentPeak difference| ≤ 15). Limit: microphone-count (bound + unresolved) ≥ 7 and the id is not already saved, for independent-microphone profiles. Free-input metering excludes sound-server inputs when any other free input exists. Monitoring: listening → held and free both 0; ambient/closed → held at the global vocal-monitoring setting, free devices disposed. A meter's device is closed (recording off, queue cleared, monitoring restored) when it leaves the wanted set; wanted set recomputes on sync: listening → all non-replay players' held mics + free inputs; ambient → seated (non-replay, device-info present) players' held mics; neither → empty. Staleness check each tick: any wanted held mic unmetered or any metered held mic unwanted forces a resync before level updates.
-
-**Ready-blocker clearing.** After a seating sync (except Opened), after an instrument pick, after an input-mode switch, and after microphone setup finishes (the last three without the song-mode gate on instrument pick, with it on switch/setup), every other ready Vocals-mode card in song mode (instrument pick: any mode, but blockers are null outside song mode so it is a no-op there) whose blocker is now non-null loses ready. Microphone refreshes (connect change, removal, claim) do the same for ready vocalists missing a microphone only.
-
-**Seat-shift timing** is B4's animation table (delays 0 / 0.3 / 0.6 s). Join-slot assignment: slots whose seat is now occupied or out of range are displaced; on Moved changes, displaced slots are reused for the new empty seats in order (keeping their views, only the seat index changes); on other changes displaced slots slide off and destroy, and new slots are created at their frames. A newly arrived card inheriting a seat takes the replaced slot's exact position/size and the slot is destroyed immediately.
-
-**Sorting order update.** In menu-strip mode only: strip canvas order := 107 when any card is expanded or collapsing (or a dismissing view remains), else the base order captured at startup. Song mode never changes it.
-
-## B7 Localization strings
-
-Every user-visible English string the Overshell shows (keys resolved in `Assets/StreamingAssets/lang/en-US.json`; placeholders are {0}, {1}, … in order). Strings produced by shared enum localization are listed with their enum section.
-
-Band/Main (Menu.DifficultySelect.Band.* unless noted): Title "Select Difficulty" (the difficulty screen header, shown by the host screen); JoinPrompt "Press to Join"; Full "Full ({0} of {0})" ({0} = max players, passed once, so both slots render 32); ChooseProfile "Choose Profile"; BotsAvailable "{0} available" ({0} = choosable bot count, Menu.ProfileList.Bots "Bots" is the header); IgnoreDevice "Ignore This Device"; DeviceIgnored "Device ignored. You can see and restore ignored devices in Settings" (toast); NoPlayableInstruments "No playable instruments" (unused fallback key present in the file); NoMicrophone "No microphone assigned"; NoVocalsPart "No vocals part"; Microphones "Microphones"; MicrophoneCount "{0} connected" ({0} = bound microphone count); NoMicrophones "No microphones"; MissingMicrophone "Missing"; TapMicrophone "Tap the top of your mic to add it"; OtherPlayerAddingMicrophones "Another player is adding mics"; ConfirmRemoveMicrophone "Remove {0}?" ({0} = microphone display name); NoMicrophonesConnected "No microphones connected"; NoController "No controller assigned"; NoBindingsForMode "No bindings for {0}" ({0} = game-mode name); NoModeParts "No {0} parts" ({0} = game-mode name); Ready "Ready"; Unready "Unready"; SittingOut "Skipping This Song"; DropOut "Drop Out"; Position "Position"; Settings "Settings"; MoveLeft "Move Left"; MoveRight "Move Right"; Highway "Highway"; NoteSpeedSummary "{0} speed" ({0} = formatted note speed); HighwaySummary "{0}, {1}" ({0} = note-speed summary, {1} = note-theme preset name).
-
-DifficultySelect root: WarningMissingBoundMicrophones "{0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup." ({0} bound, {1} bound+unresolved, {2} comma-joined saved names); ChartFallback "(fallback)"; ChartFollowing "(following {0})" ({0} = leader profile name); PartyMicLimit "Vocals supports up to seven microphones per profile."; ChartUnavailable "Selected vocal chart unavailable"; Instrument "Instrument"; Difficulty "Difficulty"; Adjustments "Adjustments"; Modifiers "Modifiers"; Accessibility "Accessibility"; LeftyFlip "Lefty Flip"; NoRangeShifts "No Range Shifts"; DedicatedOpenLane "Open Note Lane"; OpenLaneAlways "Open Lane Always"; OpenLaneWhenCharted "Open Lane When Charted"; Done "Done"; Menu.Common.Cancel "Cancel"; Menu.Common.Up/Down/Confirm/Back/Left/Right "Up"/"Down"/"Confirm"/"Back"/"Left"/"Right" (help-bar action labels for the song-mode scheme; Left/Right are hidden there).
-
-Setting titles (Menu.ProfileList.Tooltip.Profiles.Settings.{Setting}.Title): InputMode "Input Mode"; NoteSpeed "Note Speed"; HighwayLength "Track Length"; BorderColor "Color"; MenuControl "Menu Control"; LeftyFlip "Lefty Flip" (title exists but the Overshell Lefty Flip toggle uses the direct DifficultySelect string above); EnginePreset "Engine Preset"; NoteTheme "Note Theme"; HighwayPreset "Highway Preset".
-
-Enum names (Enum.*): Difficulty — Beginner "Beginner", Easy "Easy", Medium "Medium", Hard "Hard", Expert "Expert", ExpertPlus "Expert+". GameMode — FiveFretGuitar "Guitar (5-Fret)", SixFretGuitar "Guitar (6-Fret)", EliteDrums "MIDI Drumkit", FourLaneDrums "Drumkit (4-Lane, Pro)", FiveLaneDrums "Drumkit (5-Lane)", ProGuitar "Pro Guitar (17-Fret, 22-Fret)", ProKeys "Keys (5-Lane, Pro)", Vocals "Vocals", PartyVocals "Party Vocals", Menu "Menu Navigation". Instrument — FiveFretGuitar "Guitar", FiveFretBass "Bass", FiveFretRhythm "Rhythm", FiveFretCoopGuitar "Co-op", Keys "Keys", SixFretGuitar "Guitar (6-Fret)", SixFretBass "Bass (6-Fret)", SixFretRhythm "Rhythm (6-Fret)", SixFretCoopGuitar "Co-op (6-Fret)", SixLaneKeys "Keys (6-Lane)", FourLaneDrums "4-Lane Drums", ProDrums "Pro Drums", FiveLaneDrums "5-Lane Drums", ProGuitar_17Fret "Pro Guitar (17-Fret)", ProGuitar_22Fret "Pro Guitar (22-Fret)", ProBass_17Fret "Pro Bass (17-Fret)", ProBass_22Fret "Pro Bass (22-Fret)", ProKeys "Pro Keys", Vocals "Vocals", Harmony "Harmony", PartyVocals "Party Vocals", Band "Band" (there is no EliteDrums instrument value; the localization file's unused "Elite Drums" instrument name has no corresponding instrument — Elite Drums is a game mode, §B3). Modifier — None "None", AllStrums "All Strums", AllHopos "All HOPOs", AllTaps "All Taps", HoposToTaps "HOPOs To Taps", NoteShuffle "Note Shuffle", NoKicks "No Kicks", TapsToHopos "Taps to HOPOs", UnpitchedOnly "Unpitched Only", NoDynamics "No Dynamics", NoVocalPercussion "No Percussion", RangeCompress "No Range Shifts", OpensToGreens "Opens To Greens". OpenLaneDisplayType — Never "Never", Always "Always", IfChartContainsOpens "If chart contains open notes". BorderColors — Blue/Orange/Magenta/Lime/Violet/Yellow/Red/Mint (each its own name). Vocal charts — "Harmonies" (Menu.DifficultySelect.ChartHarmonies) and "Solo" (Menu.DifficultySelect.ChartSolo); other chart names come from the resolved chart's source-instrument localization above. Tier names inside instrument labels come from the shared intensity labels ("{intensity} - {tier}", "? - Unknown" for uncharted; the Unknown word is Menu.Filters.Intensities.Unknown, exact text external to the Overshell).
-
-Hard-coded (not localized): the 6-fret suffixes "(5-Fret)" / "(5-Lane)" (A7); the stepper arrows rendered as `<  value  >` with rich-text parsed-off angle brackets; the join slot's add-tab mark is prefab-authored text (B9).
-
-## B8 Numeric constants
-
-| Constant | Value |
+| State | Appearance |
 |---|---|
-| Max players (band cap) | 32 |
-| Minimum seats | 4 |
-| Footer/strip height | 54 |
-| Card max width / spacing / add-tab width | 460 / 8 / 72 |
-| Card padding (L/R/T/B expanded) | 2 / 2 / 54 / 121 |
-| Collapsed bottom trim / collapsed height | 18 / 157 |
-| Row heights: base / two-line / wrapped extra | 52 / 72 / +20 |
-| Profile row height / stepper height | 64 / 72 |
-| Adjustment summary extra line height | 34 per extra line |
-| Ring size / ring row padding / vertical ring spacing / max rings per row | 40 / 8 / 6 / 6 |
-| Avatar: edge total / margin / width share | 12 (6 per side) / 6 / 0.25 of card width |
-| Header icon size / min card width to show / header spacing / header margin | 38 / 110 / 10 / 40 |
-| Label compact font / two-line header / two-line body / tier line font | 20 / 18 / 28 / 18 |
-| Scrollbar width cap / width share | 15 / 0.08 of card width |
-| Viewport mask softness (Y) / scroll edge tolerance | 28 / 0.5 |
-| Divider thickness | 1 canvas-scale unit (one screen pixel) |
-| Seat-shift settle tolerance | 0.5 |
-| Slide distance / slide seconds | 900 / 0.3 |
-| Sorting orders: strip open / footer | 107 / 102 |
-| Disabled row alpha | 0.3 |
-| Border brightness focused / unfocused | 0.75 / 0.5 |
-| Activity: axis threshold / vector threshold | 0.2 / 0.25 |
-| Punch scale / out / back / hold delay / lit fade | 1.05 / 0.08 s / 0.14 s / 0.1 s / 0.08 s |
-| Mic lit threshold / full-scale level / max mic punch share / name tint | 0.25 / 0.9 / 0.5 / 0.6 |
-| Mic meter range / fall / noise rise / recent-peak fall | 40 dB / 1.5 per s / 3 dB per s / 60 dB per s |
-| Mic loud above noise / silent dB | 15 dB / −160 dB |
-| Double-tap window | 0.1–1.0 s |
-| Sibling confirm delay / same-mic / bleed tolerance | 0.05 s / 15 dB / 15 dB |
-| Max microphones per profile | 7 |
-| Note speed stepper | min 0, max 100, step 0.5 |
-| Highway length stepper | min 0.1, max 10, step 0.1 |
-| Stepper rounding decimals / number format | 3 / `0.0###` |
-| Tiny-text minimum font | 4 |
+| Normal row | White text (header at 50 % white), transparent background in overshell variants; selected background hidden |
+| Selected row | Selected background sprite shown (shared SelectedItem sprite; green rows use the green sprite with dark-green `#014829` text; small-red rows use the red sprite with white text — or the caller's selected accent color when the row supplies one, e.g. Ignore Device selects to white). Adjacent dividers hidden |
+| Disabled row | Whole row at 30 % opacity, non-interactable, excluded from navigation |
+| Label (non-interactable) | Title text only, pointer passes through, full opacity |
+| Current row (difficulty, input mode, presets, open lane) | Header + body text both ready-cyan `#00D3FF` |
+| Editing stepper | Body text ready-cyan `#00D3FF`; restored when editing stops |
+| Ready card header | Profile name ready-cyan `#00D3FF` |
+| Ready button (green row) | Unselected text `#17E289` (header at 75 % of that alpha); selected text `#014829` over the green selected sprite |
+| Small button (red row) | Unselected text `#F32B37`; selected white over the red selected sprite (unless it carries caller accent colors) |
+| Ignore Device (small) | Unselected text `#FF8C1A`; selected text white |
+| Warning body text | `#FB443F` (top blocker label, missing-mic warning, blocker-in-row bodies, armed mic-removal rows) |
+| Card border, focused, at rest | Player color × 0.75 brightness (alpha preserved) |
+| Card border, unfocused, at rest | Player color × 0.5 brightness |
+| Card border while activity-lit | Full player color; name tinted 60 % toward the player color |
+| Joining card border | Default blue `#007AB8` scaled as above |
+| Mic meter fill | Cyan `#2DD9FE` at ~35 % alpha filling from the left edge; fill width fraction = clamped level 0–1 |
+| Keyboard profile connected | No card gets the focused border brightness (all use the unfocused rest color) — except menu-strip mode, where every card uses focused brightness |
 
-## B9 Visual assets
+**Animations and live feedback.** All tweens run on unscaled time and are killed when their card starts a new tween or leaves.
 
-Pixel-exact recreation needs these assets (paths in-repo):
+- *Card rise/fall:* 0.3 s, Ease.OutCubic. Rise starts the card below its rest position by the needed offset and animates to 0. Fall (when new content is shorter than the previous top edge) temporarily extends the viewport height by the offset and tweens it back, rebuilding layout each step, then scrolls the selection into view.
+- *Collapse:* 0.3 s OutCubic to `collapsedHeight − cardHeight`, then the collapsed screen shows.
+- *Slide off screen:* 0.3 s Ease.InCubic to y = −900 (used for leaving cards and the song-start slide-out).
+- *Seat shifts:* move + resize in parallel over 0.3 s OutCubic after the seat-change delay (§B6); movements under 0.5 units in both position and width snap instantly. New join slots rise from y=−900 to 0 over 0.3 s OutCubic after their rise delay.
+- *Arrivals:* a card joining by device starts from the join slot's height via the top-edge animation; other arrivals rise from below the screen (y=−900) in song mode or on external add, and simply appear in menu-strip mode.
+- *Song start:* 0.3 s wait, then every card and join-slot card slides off screen (above); the start action fires when the sequence completes (0.6 s total).
+- *Control activity (per card):* a button press punches the header: scale to 1.05 over 0.08 s OutCubic, back over 0.14 s OutCubic once the control is released (a press also holds the lit state for 0.1 s). While any button is held, or within that 0.1 s hold, the border snaps to full player color and the name snaps 60 % toward it; when lit ends, both fade back over 0.08 s OutCubic. Header scale is `max(punch, micAmount)` mapped 1 → 1.05.
+- *Microphone activity:* mic level ≥ 0.25 lights the card the same way (border/name); header scale adds up to half a punch: amount = inverseLerp(0.25, 0.9, level) × 0.5, so a full punch needs level ≥ 0.9 from the mic alone. Level changes only re-light on crossing the 0.25 threshold.
+- *Meter fills:* the fill's right anchor is set directly to the clamped level each frame (no smoothing in the fill itself; smoothing is in the level source, §B6); unchanged values are not rewritten.
 
-- Card/strip background & join-slot art: `Assets/Art/Menu/Common/RoundedSquare.png` (sliced rounded rect; tinted `#13253D` on cards, black alpha 0.98 on join slots).
-- Avatar circle mask: `Assets/Art/Menu/Common/Circle.png`.
-- Row backgrounds: shared item art `Assets/Art/Menu/DifficultySelect/DifficultyItem.png` (normal background), `Assets/Art/Menu/Common/SelectedItem.png` (selected background); toggle check art `Assets/Art/Menu/Common/Toggle.png` (checked/unchecked sub-images). Ready/small-red rows clear the sprite and rely on their variant tints (B4).
-- Fallback avatars: `Assets/Art/Menu/Common/ProfileGeneric.png`, `Assets/Art/Menu/Common/ProfileBot.png`.
-- Font: Red Hat Display Bold text-mesh asset (`Assets/Art/Fonts/RedHatDisplay/RedHatDisplay-Bold.asset`) — all strip text.
-- Scrollbar: shared `Assets/Prefabs/Menu/Common/Scrollbar.prefab` instance on each card.
-- Card base prefab: `Assets/Prefabs/Menu/Common/PlayerCard.prefab` instanced as the card inside `OvershellColumn.prefab`, with the variant overrides in B4 (name "Card", bottom-anchored, background `#13253D`, heading font 26 max / 6 min, header bottom padding 6).
-- Row prefabs (all under `Assets/Prefabs/Menu/Overshell/`): `OvershellItem.prefab` (normal; variant of shared DifficultyItem, fonts 26/26/13 autosize, preferred height 52), `OvershellItemGreen.prefab` (ready; variant of shared DifficultyItemGreen), `OvershellItemSmallRed.prefab` (small; variant of shared DifficultyItemSmallRed), `OvershellInstrumentItem.prefab` (variant of OvershellItem with the shared ring-row component; authored rect 483 × 96.9), `OvershellProfileItem.prefab` (preferred height 64, avatar picture with aspect-ratio fit and circle mask), `OvershellStepperItem.prefab` (preferred height 72, click relay), `OvershellMeterItem.prefab` (level-fill child), `OvershellModifierItem.prefab` (variant of shared ModifierItem; transparent background image, divider present).
-- Strip prefabs: `Overshell.prefab` (footer, strip canvas order 107, one authored join slot used as the slot template with prompt 18 / add-tab 36 texts, border default blue, background black alpha 0.98) and `OvershellColumn.prefab` (the card: header layout, heading, icon, avatar mask + avatar, scroll rect + viewport mask softness Y 28 + scrollbar instance, rows layout spacing 2, activity component on the header/border/name).
-- Runtime-only art (not in-repo files to copy, must be reproduced or supplied by the same external systems): per-profile avatar textures (square-cropped at runtime), per-mode instrument icons from the `InstrumentIcons[…]` resource set, the difficulty-ring template supplied by the difficulty screen (song mode only; menu-strip mode has none, so instrument rows there show no rings), and the shared navigatable-button highlight visuals.
+**Scrolling and fitting.** Content that exceeds the max height scrolls vertically (elastic, sensitivity 30). Keyboard selection scrolls the minimal amount needed to bring the selected row fully into view, clamped to the scrollable range; mouse selection does not force scrolling. The viewport mask fades: softness 28; when scrolled to within 0.5 units of the very top (or bottom), the top (or bottom) mask padding becomes −28 (fading that edge), and mid-scroll both edges are unfaded. New screens reset scroll to the top; same-screen rebuilds keep the scroll position subject to the selection-scroll rule.
 
-## B10 Invariants and acceptance scenarios
+**Rebuild vs refresh.** Every screen show is a full rebuild: all row views return to pools (or are destroyed), navigation clears, then rows are re-created from the screen data. Selection and stepper-editing are restored by row key (§B5 priority) so a same-screen rebuild (e.g. after a toggle) keeps the user's place; a new screen starts at its default. External band changes rebuild only the cards §B6 says react. Avatar textures created for rows are destroyed at each rebuild.
 
-Invariants (must hold under all permutations):
+**Pooling.** Row views are pooled per row kind under a runtime pool root, with caps: Button 192, ReadyButton 32, Meter 224, all other pooled kinds 256. Instrument and SmallButton rows are **never pooled** (always created, destroyed on return). Returning a row kills its tweens, restores its original body color, resets its preferred height to automatic, deactivates it, and reparents it to the pool; overflow beyond the cap destroys it.
 
-1. Seats: count ≥ 4; count = max(4, occupied + (anyJoining ? 0 : 1)) after every settle; empties trail occupied seats; no player seated twice; no card for a player not in the game (except joining cards, whose players are in the game provisionally).
-2. Joining cards have occupation but no instrument choice, no microphones, and never count as ready or sitting out; they are disposed (not merely hidden) on close/hide.
-3. Readiness exists only in Playing phase; Collapsed and Ready are the only collapsed readings, and both imply the Main screen.
-4. Everywhere-mode cards are never ready in the band-status sense that matters (no start exists there), and their Main screen never shows song rows or blockers.
-5. A ready card shows no blocker; a blocked card shows no Ready row; clearing rules only ever unset ready, never set it.
-6. The vocal leader is unique, is the first eligible singer in seat order, and followers never overwrite their saved chart preference.
-7. At most one card is the microphone tap owner: the first card in seat order showing the Microphones screen. Held microphones are muted exactly while listening metering runs.
-8. Focus is always either none (empty band) or a seated card; removing the focused card refocuses by the right-then-left rule.
-9. Profile picks never leave two controller-assigned seated cards holding the same profile (the choosable rule), and a bot/replay holder is the only holder that leaves rather than swaps.
-10. Seat memory is written on every settle and forgotten only on external player removal.
+**Sorting.** In menu-strip mode the strip canvas order is the open-card order **107** while any card is expanded, collapsing, or dismissing, and the base order (107 as authored on the strip canvas — the footer canvas is 102) otherwise; effectively the strip sits above most content with cards above the footer. In song mode the order never changes.
 
-Acceptance scenarios (check each):
+### B5. Screen-by-screen spec
 
-1. Menu-strip open over Main Menu with 0 players: 4 join slots with "Press to Join"; click one → controllerless joining card on Choose Profile; pick a profile → card forced to Vocals mode, collapsed on Main with Microphones/Settings/Drop Out only.
-2. Same, but press a controller: joining card shows the device name label; pick the device's own profile → normal start (collapsed), device assigned; band full at 32 shows "Full (32 of 32)" and presses queue nothing.
-3. Hide via Settings with a joining card open and another card expanded: joining card gone, expanded card collapsed, seats of others unchanged; unhide shows collapsed strip.
-4. Steal: card A (controller) picks profile held by seated card B (controllerless): B receives A's old profile and both reset. Repeat with B a bot: B leaves the strip.
-5. Song mode, one player whose saved instrument is charted: card starts Playing on Main, Ready row focused; readying collapses the card and starts the song (slide-out, then load). A second undecided player prevents the start; Confirm stays enabled.
-6. Song mode, player with no controller and guitar mode: Main shows "No controller assigned" top label, no Ready row; band status with only that card: Confirm disabled.
-7. Career bot in song mode: Sitting Out screen, row disabled, Confirm disabled when it is the only card; with a ready human beside it, the song still starts.
-8. Two singers: leader picks Harmony chart; follower's Instrument row shows the Harmony chart with "(following {leader})", their picker offers only that chart, and their saved preference is unchanged after close/reopen. Readying the follower while the leader's chart is unplayable on the set is blocked with the chart-unavailable blocker on the Instrument row.
-9. Microphones: singer opens Microphones with no mics connected → "No microphones connected" prompt; connect one → tap it → it claims to the first-listening card, appears as a meter row, bindings saved; select it once → "Remove {name}?" in red; move selection away → name restored; select twice → removed. A second singer's Microphones screen meanwhile shows "Another player is adding mics" and cannot claim.
-10. Double-tap a mic held by a ready singer: nothing transfers. Double-tap the same mic held by a non-ready singer: it transfers to the tap owner.
-11. seat limits: with 4 players seated, a 5th seat appears as the narrow add-tab; Move Right on the 4th card is disabled (spare target), Move Left enabled; moving swaps and persists after close/reopen (saved seats restore).
-12. Difficulty fallback: fallback Expert with only Easy/Hard charted → current becomes Hard; with only Expert+ charted → Expert+.
-13. Stepper edits: Note Speed steps by 0.5 clamped 0–100, formatted with one decimal; Border Color cycles 8 names with wraparound and recolors the card border live.
-14. Activity: pressing a seated player's button pulses only their card's header/border; releasing all buttons relaxes it; speaking into their bound mic lights it at ≥ 0.25 level and grows the header.
-15. Reopen memory: close the strip mid-join (joining card disposed), reopen — original players return to remembered seats, joining player absent, all cards back at their A6 starting screens.
+**Conventions for every screen.** Header: Profile Picker shows the heading "Choose Profile", Bot Picker shows "Bots"; every other screen shows the player's profile header (avatar or game-mode icon + name; the name turns ready-cyan while the card is ready). Rows are listed top-to-bottom in the order given. "Default" below means the row is the screen's default selection candidate; the *first* row marked current-or-default in list order is the default (current marks are described per screen). Selection restore priority on every rebuild: the selection the card had (for a same-screen rebuild) or the opener row (for a popped-to screen) wins; if that row is gone next, the default row; if there is no default, the first navigatable row. A newly opened screen always scrolls to the top; a same-screen rebuild keeps scroll position only insofar as the selection scrolls into view. Disabled rows are dimmed to 30 % opacity and are not navigatable. Labels are never navigatable. Back/Start/Confirm/mouse semantics per screen are in the header-click and key rules after the table; where a screen has its own Back rule it is stated in its row.
 
-# Part C — Draft Architecture (clean-room, derived only from Parts A/B)
+| Screen | Rows in order (label — notes) |
+|---|---|
+| **Profile Picker** (home while Joining) | 1. Join device's display name (label, only when a device joined). 2. One profile row per choosable non-bot profile — most recently used first, then name A–Z (case-insensitive); the card's current profile is the default. 3. "N available" bots link (header "Bots", two-line; only if at least one bot is choosable; default when the current profile is a bot) → Bot Picker. 4. "Ignore This Device" small button (only with a join device; rest-state text orange `#FF8C1A`, selected text white). 5. "Drop Out" small button. Picking a profile runs §B6 profile-pick. Back drops out. |
+| **Bot Picker** | 1. One profile row per choosable bot, name A–Z; current profile is default. 2. "Cancel" small button. Picking runs the same profile-pick as above. Done/Cancel pops. |
+| **Main** (home while Playing; no rows at all while collapsed) | Song mode only, in order: 1. Blocker label (only when the card cannot ready *and* the blocker belongs on top: red `#FB443F`, wrapped) — replaces the ready row. 2. Otherwise (no blocker): missing-mic warning label if applicable (red, not wrapped), then Ready/Unready button ("Ready" when open, "Unready" when ready). 3. Instrument link (only if any instrument is pickable): header "Instrument", body = instrument display name (or effective vocal chart + suffixes, §B6), disabled while ready; in song mode this row also stretches to show difficulty rings (§B4). 4. Difficulty link (only inside the same pickable condition): header "Difficulty", body = current difficulty name, disabled while ready or when the difficulty list is empty. 5. Adjustments link: header "Adjustments", body = multi-line summary (§B6), disabled while ready; row grows 34 units per extra summary line beyond the first. Both modes: 6. Microphones link (vocals-and-not-bot-and-not-replay profiles only): header "Microphones", body = "No microphones" or "N connected" — or the blocker text in red when the blocker belongs here; disabled while ready; default when a microphone is missing. 7. Settings link: body "Settings", disabled while ready. 8. "Drop Out" small button. Menu-strip mode shows only rows 6–8 and never a blocker. |
+| **Difficulty** | One two-line row per charted difficulty (§B3 order), current difficulty marked *current* (cyan text, and the default). Picking writes both difficulty fields, saves, and returns home focusing Ready. No Done row. |
+| **Instrument** (home while Picking; pushed otherwise) | One two-line row per pickable instrument (native-mode instruments first, §B6), each with a dimmed second tier line ("intensity − tier name"; "?" tier when uncharted; white at 80 % alpha, 18 units; intensity ≥6 in `#FB443F`, =5 in `#FF8400`). Party Vocals becomes chart rows instead: "Solo" then "Harmonies", each with its tier line or "Selected vocal chart unavailable" (18 units, dimmed) and disabled when that chart cannot be played on every song; a follower sees only the leader's chart row. Current instrument/chart row is default (only when this screen was pushed, not when it is the home screen). If nothing is pickable: one wrapped label with the no-playable-instruments text (§B6), and — only when this is the home screen — the band rows (Microphones if any, Settings, Drop Out) appended below it. Picking a chart/instrument that succeeds resets the card to a playing Main; a failed pick just refreshes in place. |
+| **Sitting Out** (home while SittingOut) | One button "Skipping This Song", disabled when locked (career bot); pressing it opens the instrument picker (refused when locked). |
+| **Adjustments** | 1. Modifiers link: header "Modifiers", body = modifier summary (§B6). 2. Accessibility link (only if the mode supports range shifts or any possible modifier is an accessibility modifier): header "Accessibility", body = accessibility summary. 3. "Done". |
+| **Modifiers** | One toggle row per possible non-accessibility modifier (in modifier-enum order), showing its on state; then, for Pro Keys only, the Open Note Lane link (header "Open Note Lane", body = current open-lane display name); then "Done". Toggling applies and saves immediately and refreshes in place. |
+| **Accessibility** | 1. "No Range Shifts" toggle (only for 5-Fret Guitar / Pro Keys), on when range shifts are off by either mechanism (§B6). 2. One toggle per possible accessibility modifier except RangeCompress. 3. "Done". |
+| **Open Lane** | One button per display type (§B3 order), current marked *current*. Picking saves and pops. No Done/title row. |
+| **Position** | "Move Left", "Move Right" (each disabled when that move is impossible), "Done". After a successful move the same-direction row keeps focus if still movable, else the other direction's row. |
+| **Settings** | 1. Input Mode link (header "Input Mode", body = current mode name). 2. Highway link (header "Highway", body = wrapped "N speed" or "N speed, \<theme\>" summary; only for non-Vocals modes). 3. Engine Preset link (only if the mode offers engine presets). 4. Border-color stepper (header "Color", value shown in stepper format `\< color name \>`). 5. Menu Control toggle (only if the mode offers it and the profile is not a bot). 6. "Position" link. 7. "Done". |
+| **Highway** | 1. Note Speed stepper. 2. Track Length stepper. 3. Highway Preset link (if offered). 4. Note Theme link (if offered). 5. "Lefty Flip" toggle (only for FiveFretGuitar, SixFretGuitar, FourLaneDrums, FiveLaneDrums, EliteDrums). 6. "Done". |
+| **Input Mode** | Title label ("Input Mode"), then one button per offered mode (§B3; current marked *current*). Picking switches mode (§B6) and pops one screen (or lands on the instrument picker if the switch left the card needing one). |
+| **Engine Preset / Note Theme / Highway Preset** | Title label (setting name), then one button per allowed preset — built-in presets first, then custom presets, in container order; current marked *current*. Engine presets are filtered by game mode (§B6); themes/highways are unfiltered. Picking saves and pops. No Done row. |
+| **Microphones** | 1. Optional prompt label (wrapped) chosen by priority in §B6. 2. One meter row per held microphone (live level fill, §B4), in held order. 3. One row per missing (saved, unconnected) microphone, header "Missing". A mic row in its asking state shows "Remove \<name\>?" in red and counts as a warning; first pick arms it, second pick removes it (§B6). 4. "Done" (default when any microphone is assigned). Done/Back without an armed removal finishes mic setup (§B6) and pops. |
 
-One sentence: a single MonoBehaviour host composes a plain session that owns seats and cards, calls pure rule modules over fresh info, drives per-card controllers/builders, and renders through seat/card presenters fed by two live-signal services (§B1–B6). Thirteen core types follow; outside-system and presenter contracts are external leaves pinned in C4. Names below are invented for this recreation.
+**Keys on a card (after routing delivers them).** Up/Down move selection (wrapping only when the wrap-around navigation setting is on and the press is not a held repeat; a deselected card selects first/last). Left/Right: on a selected stepper row, step the value (Left = −1 step, Right = +1) and are consumed; elsewhere they do nothing. Confirm: first, a collapsed card (on Main, collapsed readiness) expands and consumes the press; otherwise a selected stepper toggles in-place editing (and a non-stepper confirms the selected row's action). While editing a stepper: Up steps +1, Down −1 (in the stepper's own step units), Left/Right step −1/+1, Confirm exits editing, Back exits editing (nothing else happens). Back (not editing): Profile Picker or home-Instrument → drop out; Main → if ready, unready; else collapse (menu-strip mode only; in song mode a top-level Back normally exits before reaching the card); Sitting Out → open instrument picker; Microphones → cancel armed removal, else finish mic setup and pop; any other screen → pop, refocusing the opener row. Start: joining cards ignore it; expanded cards take the Back path; collapsed cards expand.
 
-## C1 Boundaries and responsibilities
+**Mouse.** Hovering selects a row (and focuses its card). Clicking a row activates it (stepper rows: click left half steps −1, right half +1; toggle rows flip on pointer-down). Clicking a card's header/body outside its rows: on Main — ready card un-readies; collapsed card expands; expanded card in menu-strip mode collapses (via the Back path, but only from the header area). On a sub-screen — header click drops out from the Profile Picker, otherwise collapses (menu-strip mode; no-op in song mode); clicks on rows themselves don't trigger this. Clicking an empty seat's join slot joins (§B6). Mouse Left/Right with no player moves card focus (menu-strip mode), and a null-player key in song mode goes to the focused card (or null in menu-strip mode).
 
-Outside the feature, named only as Parts A/B name them: the menu system that hosts one strip for the whole menu scene and the difficulty screen that opens song mode (§B1); the game state holding the player/profile lists, controllers, and per-player bindings (§B2); song/setlist chart and tier data and the vocal-chart selector (§B2, §B6); connected microphone/input devices and global settings (§B2); dialog visibility, help-bar/footer insets, keyboard-profile presence, localisation, and preset/modifier catalogs (§B1–B3, §B6–B7). Inside:
+### B6. Algorithms and exact rules
 
-- **Hosts/lifecycle — `StripHost`**: the one framework-native entry point; composes the graph, forwards external open/hide/close calls and per-frame ticks, wires events, and tears down in reverse (§B1, §A14).
-- **Session/state — `StripSession`, `CardState`**: `StripSession` owns mode, seats, focus, join queue, song-start freeze, and cross-card effects (§A5, §A14). `CardState` owns one card's phase, screen stack, selection, ready/collapsed readings, stepper edit, pending mic removal, and collected options (§A6, §A12, §B10).
-- **Rules/transitions — `Seating`, `InstrumentRules`, `ReadyRules`, `ProfileRules`**: stateless calculations over the pinned info leaves — seat settling/focus/timing (§A5, §B6), song instruments/start/pickable/difficulties/vocal leader (§A6–A9, §B6), ready blockers, ready statuses, and unreadying blocked singers (§A8, §B6), choosable profiles and profile picks and swaps (§A3–A4).
-- **Card actions and screen building — `CardHandler`, `ScreenBuilder`**: `CardHandler` turns one card's key/row actions into intent calls on its `CardState` and cross-card effects via session methods (§A12). `ScreenBuilder` builds the current screen's row info and defaults from bound card info, with no writes (§B5).
-- **Presenters — `StripPresenter`, `CardPresenter`**: seat/slot/card views, layout, fitting, scrolling, row binding/pooling, and all slide/shift/punch motion (§B4, §B6); they raise input, they never decide rules (§A12).
-- **Live-signal services — `MicMeterService`, `InputRouter`**: microphone metering/tap candidates under metering instructions supplied per tick (§A10, §B6); raw-device routing, join-press capture, and activity levels (§A3, §A12–A13).
-- **External outside systems (leaves in C4, implementations supplied by hosts)**: profile/player info and saves (§B2), song catalog/vocal resolution/song start (§A7, §B6), microphone devices/monitoring/bindings (§A10), raw input frames (§A12).
+**Seating.** At least 4 seats. After every seating change the row settles to `max(4, occupied + (0 if anyone is joining else 1))` seats, with all empty seats moved to the end; every occupied player's current seat index is remembered (process-lifetime memory, no disk). At open, each player is first placed in their remembered seat if it is still free (in player order), then the rest fill the earliest empty seats in order; focus goes to the first occupied seat. Removing the focused card moves focus to the next occupied seat to the right, else the nearest to the left. Seat focus movement skips empty seats and stops at the ends (no wrap). Moving a card swaps it with the adjacent seat; the destination must be inside the row and must not be a *spare* seat (an empty seat beyond the minimum count while the row exceeds 4 and nobody is joining — spare seats are exactly the trailing empty seats when seat count > 4). Player order everywhere (gameplay order, vocal leader, tap owner, seat-change saves) is seat order.
 
+**Seat-change animation timing** (drives slot/card slides; slide duration 0.3 s): existing seats wait before shifting — 0.3 s after a removal or a leave, else 0 s. New join slots rise from below after — 0.6 s on Join, 0.3 s on Leave or Profile-changed or any removal, otherwise they appear in place. A Move reuses displaced join slots instead of destroying/creating (when a seat empties and another appears empty), otherwise displaced slots slide off and are destroyed.
+
+**Initial card setup** (at open, on external player add, and after a profile pick). Decision order, given song mode or menu-strip mode:
+1. Menu-strip mode → Playing, Collapsed, no instrument forced, no options collected.
+2. Song mode, career run and bot profile → SittingOut phase, locked sitting out.
+3. Song mode, an auto-selectable instrument exists → Playing/Open with that instrument and options collected. Auto-select tries the profile's **preferred** instrument first, then its **current** instrument; a candidate must be in the song's instrument list and pickable; the first match also becomes the current instrument.
+4. Song mode, any instrument is pickable → PickingInstrument phase (home = instrument picker).
+5. Otherwise → Playing/Open with the profile's current instrument and options collected for it.
+Before any of this (song mode only) the profile's saved modifiers are restored (session-copied modifiers never leak). A profile pick additionally first syncs the profile's game mode to its controller (§B6 mode-from-controller), and a controllerless click-join (joining phase, no join device, not a bot, no assigned controller) is forced to Vocals instead: in menu-strip mode it then initializes as in (1); in song mode it restores saved modifiers, collects options, and plays (never the picker). Forced-vocals starts are the only picks that report "started with chosen profile" back to the caller.
+
+**Collecting a card's options** (song mode, for its current instrument). Step 1: restore saved modifiers already happened at start; possible modifiers for (game mode, instrument) become the card's modifier list in modifier-enum order; the *excusable* subset (modifiers impossible for this instrument on Pro Keys: RangeCompress, OpensToGreens) is remembered separately; any other active modifier that is neither possible nor excusable is silently removed from the profile. Step 2: the card's difficulty list = every difficulty (enum order) charted for the instrument in **every** song of the set — vocals instruments chart every difficulty except Expert+; Pro Keys never charts Beginner; drum conversions count (4-lane/Pro can use a 5-lane chart and vice versa: FourLaneDrums/ProDrums ← FiveLaneDrums, FiveLaneDrums ← ProDrums). Step 3: current difficulty is resolved from the saved fallback (§B6 difficulty fallback) and written to the profile's current difficulty. Options carry a version that increments on every replacement (a stale version means the data changed under a reader).
+
+**Difficulty fallback.** From a desired difficulty, walk downward (toward Beginner) to the first difficulty in the possible list; if none exists below, walk upward from the desired difficulty (exclusive, step +1 while < Expert+) to the first in the list; if the upward walk runs off the top, the result is Expert+ whether or not it is in the list. (The same fallback algorithm is used by both the options collector and the difficulty-list collector.)
+
+**Pickability.** An instrument is pickable for a card when: (a) vocals instruments — the card's mode is Vocals, the instrument is Party Vocals, and (bot, or a microphone is assigned, or a microphone *could* still be obtained: not bot, not replay, at least one microphone connected anywhere); (b) other instruments — the instrument is among the mode's possible instruments for the current song (Elite Drums: only 5-Lane when the song charts it, else 4-Lane+Pro; 6-Fret: its ten), and (bot, or the player has a controller assigned **and** gameplay bindings for the mode). *Playable* is the same test with "could obtain a microphone" forced false. Picker order: pickable song instruments with native-mode instruments first (stable within each group).
+
+**Song instrument collection** (once, at song open): union over all game modes except Menu and Pro Guitar of the instruments those modes offer on the current song, excluding solo Vocals and Harmony; then keep, in instrument-enum order, only instruments charted (counting drum conversions and vocal-chart resolution) by **every** song in the set.
+
+**No-playable-instruments text** (used as the picker label and as a top-label blocker): bot → "No \<mode\> parts"; Vocals → "No \<mode\> parts" if a mic is assigned else "No microphone assigned"; no controller → "No controller assigned"; no bindings for the mode → "No bindings for \<mode\>"; otherwise "No \<mode\> parts".
+
+**Readiness classification** (per card, song mode; in menu-strip mode blockers never apply):
+- On the Sitting Out screen → LockedSittingOut if career-locked, else SittingOut.
+- On the Instrument screen with nothing *playable* → SittingOut if that screen is the card's home, else Stuck.
+- (Song mode) On Main with nothing *pickable* → SittingOut.
+- On Main, ready, and no blocker → Ready. Otherwise → Undecided.
+*Counts-as-sitting-out* (for leader/controller-open checks) is the same idea without the ready test: Sitting Out screen, instrument screen with nothing playable, or (song mode) Main with nothing pickable.
+
+**Ready blockers** (first match wins; song mode and non-replay only): non-vocals with no playable-without-mic instrument → no-playable text, TopLabel. Vocals (mode Vocals) with no PartyVocals instrument in the song set → "No vocals part", TopLabel. Vocals missing a microphone → "No microphone assigned", MicrophonesRow. Vocals with held+missing mics over the limit of 7 → "Vocals supports up to seven microphones per profile.", MicrophonesRow. Vocals whose leader's chart preference cannot be played on every song → "Selected vocal chart unavailable", InstrumentRow. A card may toggle ready only when already ready or blocker-free. Whenever a band change can affect vocalists (instrument pick, input-mode change, mic setup finish, profile pick/swap for the holder or picker, seating change except open, mic-device changes), every *other* ready vocalist who is now blocked is automatically un-readied (song mode only for the pick/mode/mic-finish/profile triggers; seating and mic-refresh triggers un-ready regardless — both go through the same blocked test). A ready card that loses its microphone (device change) is likewise un-readied.
+
+**Band start / confirm.** CanStart = at least one occupied card exists, no occupied card is Undecided, and at least one is Ready (Ready/SittingOut/LockedSittingOut/Stuck all count as decided). ConfirmEnabled = at least one occupied card is not Stuck and not LockedSittingOut. Empty band: both false. On start completion, each player's sitting-out flag is set from its classification, and the vocal leader's current modifiers are copied (session-only, saved selection untouched) onto every other non-sitting-out Vocals/PartyVocals player.
+
+**Vocal leader and charts.** The leader for a card is the first card in seat order, up to and including itself, that has chosen an instrument, is not a replay, is in Vocals mode, and does not count as sitting out; if none precedes it, the card itself is its leader. A follower's effective chart is the leader's chart preference resolved for the current song: Solo → solo chart; Harmony → harmony chart if present, else solo chart if present (that is the *fallback* case), else unresolved (effective = requested). The instrument row shows the effective chart's instrument name, plus " (fallback)" when resolution changed the chart, plus " (following \<leader name\>)" for followers. Picking Party Vocals requires: pickable; a chart preference supplied; that chart playable on every song; and — for followers — equal to the leader's preference. Only the leader's pick writes their saved chart preference; every party-vocals pick then applies the instrument (updating preferred-instrument only if the old preference was available on this song, §B6 instrument pick) and, if the profile's engine preset is not allowed for the new mode, resets it to the default engine preset. A non-vocals instrument pick applies the same instrument/engine rules.
+
+**Instrument pick (general).** Sets current instrument; updates the preferred instrument only when the picked instrument differs from the preferred *and* the old preferred was in the song's collected instruments. Then options are collected and the card resets to Playing/Main. A failed pick (not pickable, or vocal-chart rules above) changes nothing and refreshes the picker.
+
+**Modes and settings availability.** A mode is playable for a human when: not Menu/ProGuitar; Vocals → mic assigned or obtainable; otherwise → controller assigned and bindings exist for that mode. Bots: only their own mode counts as playable (but the Input Mode screen still lists every mode for bots). Switching mode applies that mode's defaults: Vocals → vocal profile migration (unified party-vocals instrument + chart preference from legacy bindings); any other mode → set mode, current instrument = that mode's first instrument (5-Fret: Guitar; 6-Fret: SixFretGuitar; Elite: FourLaneDrums; 4-Lane: FourLaneDrums; 5-Lane: FiveLaneDrums; ProKeys: ProKeys); then reset the engine preset to default if the new mode disallows it. Engine allowance: SoloTaps preset only for 5-Fret Guitar; Casual only for 5-Fret/6-Fret/Vocals; Precision forbidden for Pro Keys; all other pairings allowed. After a mode switch in song mode: try auto-select (collect options, stay), else if the card had chosen an instrument, re-decide picker-vs-playing (pickable → PickingInstrument home; else collect options and play), else do nothing more.
+*Mode-from-controller sync* (on profile pick): if the profile is not a bot, has a controller, has no gameplay bindings for its current mode, and is not (Vocals with a mic), switch to the first mode in the offered-mode order (§B3) that is not Vocals and *does* have bindings.
+
+**Available settings for a card** = settings offered by Vocals mode ∪ settings offered by the card's current mode; if the profile is a bot, remove Controllers, Microphones, Input Calibration, Menu Control, and Overshell Control from the set. The Settings/Highway screens show rows conditionally from this set, plus the Highway row only for non-Vocals modes and the Lefty Flip toggle only for FiveFretGuitar/SixFretGuitar/FourLaneDrums/FiveLaneDrums/EliteDrums.
+
+**Profile pick.** *Choosable* profiles = all profiles not held by another seated, non-joining card whose player has a controller assigned (a joining holder or a controllerless holder does not block). Bots list = choosable bots. Outcomes for picking target profile T by picker P:
+1. T is P's current profile → SameProfile (still succeeds as a no-op swap path; holder logic below applies only with a different holder).
+2. T not choosable, or T not takeable (not in the profile list, or taken by a player other than its current holder) → Failed: refresh joining cards, change nothing.
+3. T held by nobody → Free.
+4. T held by a bot or replay player → HolderLeaves.
+5. Otherwise → Swap.
+Execution: a placed (non-joining) holder is displaced first. Swap/steal procedure: capture both players' *live* devices (the currently assigned controller identical to the join device; if the card joined without a device, its first assigned controller; if the join device no longer matches any assigned controller, live = none) and effective join devices (live device, else the original join device). Dispose both players, then attach the picker to T with the picker's live device, then (holder stays) attach the holder to the picker's old profile with the holder's live device. Attaching with no live device remembers the effective join device as a dropped session controller (never saved). If the holder leaves (bot/replay), their card is removed from its seat. After a swap the displaced holder is re-initialized like a fresh pick (mode-from-controller sync; forced-vocals rule) and reset on screen. A successful pick claims the profile (updates last-used, non-bots only), re-initializes the picker card, **saves profiles**, and refreshes joining cards. Picking is driven from the picker card; bot picks are identical except the bot rows are in the Bot Picker.
+
+**Joining.** A device-join press on an unclaimed device (including MIDI ports that resolve to a joinable device) enqueues it (ignored devices and duplicates are dropped at enqueue). Once per frame the queue drains in order while input is clickable and the band is below 32 players: taken controllers are skipped (and dropped from the queue); each joined device becomes a card with the device's associated profile, else the most-recently-used untaken non-bot profile; no profile → no card. Attaching a device that matches the profile's saved controller makes it a saved controller; otherwise a session controller; microphones are then resolved. Joining is blocked entirely while input is blocked, hidden, or the band is full (32). Clicking a seat uses the first untaken profile ordered by (non-bot before bot, then most recently used); no profile → nothing happens. Drop-out disposes the joining player and frees the seat. Ignoring a device ignores it computer-wide (saved immediately) and drops the card out. External player add/remove (outside the overshell's own suppressed operations) adds/removes the matching card immediately; external removal also forgets the saved seat.
+
+**Steppers.** Border color: palette index ±1 wrapping modulo 8, saved immediately to the sidecar file. Note speed: ±0.5, clamped 0–100. Track length: ±0.1, clamped 0.1–10 (stepper range; the typed-input clamp allows 0.001 minimum but the overshell stepper never goes below 0.1). Every numeric step rounds to 3 decimals before clamping. Left-click on a stepper's left/right half steps −1/+1; a pick supplies direction only when a stepper click steps it, otherwise the row's built direction is used (this matters for the Move Seat rows: their built −1/+1 is what runs).
+
+**Modifiers and summaries.** Toggling a modifier adds it as a *single* modifier (removing its conflict group: All Strums / All HOPOs / All Taps / HOPOs To Taps / Taps to HOPOs conflict with each other) or removes it; saves immediately. No Range Shifts toggles both mechanisms: on → range enabled = false and RangeCompress added (if possible); off → range enabled = true and RangeCompress removed. It reads as on when range is disabled in the profile **or** RangeCompress is active-and-possible. Adjustments summary lines, in order: active non-accessibility possible modifiers (enum order); for Pro Keys, "Open Lane Always"/"Open Lane When Charted" when the display type is Always/IfChartContainsOpens (Never lists nothing); then accessibility lines: "No Range Shifts" when the mode supports range shifts and they are off, then active accessibility modifiers except RangeCompress. No lines → "None". The Modifiers-screen summary omits accessibility lines; the Accessibility-screen summary contains only accessibility lines.
+
+**Microphone metering.** Three metering modes. *Listening* (some card is on its Microphones screen; the first such card in seat order is the tap owner): meter every held mic of every non-replay player plus every free connected mic (sound-server inputs are held back unless they are the only free inputs), with held mics muted (monitoring 0) and taps tracked; only the tap owner's taps resolve. *Ambient* (strip visible, nobody listening): meter only seated players' held mics, taps untracked, normal monitoring level. *Closed* (otherwise): nothing metered. A card leaving/entering the Microphones screen (or any seating change) re-syncs metering; the set of listening cards is tracked so re-syncs happen only on change.
+Per-mic level: smoothed meter level rises instantly to peak but falls at 1.5/s (in meter units); silent input (−160 dB or below) only decays. Meter target = clamp01((dB − noise floor)/40). Noise floor tracks the minimum dB seen, rising at most 3 dB/s. A mic is *loud* when dB > −160, dB ≥ sensitivity setting, and dB is at least 15 dB above its noise floor. Recent peak falls at 60 dB/s. Tap detection drains the device's hit frames each update *before* reading the new peak; a loud tap becomes a DoubleTap when the previous loud tap was 0.1–1.0 s earlier, else a Tap.
+
+**Tap claiming.** A tap may be claimed when its level has a tap (not None) and its dB ≥ (loudest loud mic's dB − 15). Two mics are the same physical device when their endpoint/base-name match; sibling channels of one device count as the same mic when either is silent (≤ −160 dB) or their recent peaks are within 15 dB. A free mic with a sibling on the same device waits 0.05 s (pending); if a sibling then outranks it, the tap is suppressed (a sibling outranks when it is a loud lower channel, or the tapped mic is free, or the listener holds the sibling). A free mic is claimed for the tap owner unless the owner is at the limit (held+missing count ≥ 7 on an independent-microphones profile — Vocals/PartyVocals mode — and the mic has no saved binding on that profile); claiming with a unique connected input also matches a saved binding. A held mic is *taken* only on a DoubleTap, not suppressed by a sibling, not held by a ready player, and the taker under the limit; taking transfers the mic (unique-device transfers also fix up saved bindings). Successful claims save bindings immediately and refresh mic cards; a ready vocalist who ends up missing a microphone is un-readied. Removing a mic by row: held-mic removal also stops its metering level and re-syncs. A player's shown mic level is the max level over their held mics (0 while joining or while the strip is not showing cards).
+
+**Mic screen prompt priority:** at/over 7 mics held → "Vocals supports up to seven microphones per profile."; else no mics connected anywhere → "No microphones connected"; else tap owner with free mics available → "Tap the top of your mic to add it"; else if this player has any held/missing mics or this card is the tap owner → no prompt; else → "Another player is adding mics". Mic display name: the device's display name if any sibling channel is held or missing, else its base name, passed through the global mic display-name rules.
+
+**Band-change reactions** (which other cards rebuild when something changes; the source card never rebuilds from its own change): Microphones changed → vocals-mode cards and cards on the Microphones screen. Microphone-listeners changed → cards on the Microphones screen. Vocals changed → vocalist cards (chosen vocals, not replay excluded by mode test) and cards on the Instrument screen. Profiles changed → joining cards. Seats moved → cards on the Position screen. Mic-lost ready vocalists are un-readied as part of a microphone refresh.
+
+**Input activity feedback (not navigation).** Raw device events for seated players' controllers: a button press reports activity (a punch on that card); releases never report activity, but ending a hold (last held button released, or device removed/disconnected) clears the held state. Axis/vector movement reports activity only after moving ≥ 0.2 (single-axis) or ≥ 0.25 (vector) from the last reported value for that control; the first sighting of a control only records its value. Noisy controls are ignored. Listening for activity is on only while cards are showing.
+
+**Song start.** When the band can start (§B6) in song mode: input blocks, the strip (cards and join slots) slides down 900 units over 0.3 s (InCubic) after a 0.3 s wait — the whole start takes 0.6 s — then per-player sitting-out flags and shared vocal modifiers are finalized and the host's start action runs. Cancelling (host closes mid-start) restores the Song state and kills the slide.
+
+### B7. Localization strings
+
+All user-visible text comes from the localization table (Gregorian key paths below) or from data names (profile names, preset names, device display names, difficulty/instrument/mode/modifier/open-lane enum names via the `Enum.*` tables). There are no hard-coded English sentences in the feature.
+
+| Key | English | Placeholders / notes |
+|---|---|---|
+| `Menu.DifficultySelect.Band.JoinPrompt` | Press to Join | |
+| `Menu.DifficultySelect.Band.Full` | Full ({0} of {0}) | {0} = max players (32), used twice |
+| `Menu.DifficultySelect.Band.ChooseProfile` | Choose Profile | Profile Picker header |
+| `Menu.ProfileList.Bots` | Bots | Bot Picker header and bots-link header |
+| `Menu.DifficultySelect.Band.BotsAvailable` | {0} available | {0} = choosable bot count |
+| `Menu.DifficultySelect.Band.IgnoreDevice` | Ignore This Device | |
+| `Menu.DifficultySelect.Band.DeviceIgnored` | Device ignored. You can see and restore ignored devices in Settings | Toast after ignoring |
+| `Menu.DifficultySelect.Band.DropOut` | Drop Out | |
+| `Menu.DifficultySelect.Band.SittingOut` | Skipping This Song | Sitting Out screen row |
+| `Menu.DifficultySelect.Done` | Done | |
+| `Menu.Common.Cancel` | Cancel | Bot Picker row |
+| `Menu.DifficultySelect.Band.Difficulty`/`Difficulty` | Difficulty | Main-screen header ("Difficulty") |
+| `Menu.DifficultySelect.Adjustments` | Adjustments | |
+| `Menu.DifficultySelect.Band.Settings` | Settings | |
+| `Menu.DifficultySelect.Band.Position` | Position | |
+| `Menu.DifficultySelect.Band.MoveLeft` / `MoveRight` | Move Left / Move Right | Position screen |
+| `Menu.DifficultySelect.Band.Microphones` | Microphones | Main header + row |
+| `Menu.DifficultySelect.Band.MicrophoneCount` | {0} connected | {0} = bound mic count |
+| `Menu.DifficultySelect.Band.NoMicrophones` | No microphones | Mic row body when none bound |
+| `Menu.DifficultySelect.WarningMissingBoundMicrophones` | {0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup. | {0} bound, {1} total, {2} comma-joined missing names |
+| `Menu.DifficultySelect.Band.NoMicrophone` | No microphone assigned | Blocker and no-playable text |
+| `Menu.DifficultySelect.Band.NoController` | No controller assigned | No-playable text |
+| `Menu.DifficultySelect.Band.NoBindingsForMode` | No bindings for {0} | {0} = mode name |
+| `Menu.DifficultySelect.Band.NoModeParts` | No {0} parts | {0} = mode name |
+| `Menu.DifficultySelect.Band.NoVocalsPart` | No vocals part | Blocker |
+| `Menu.DifficultySelect.PartyMicLimit` | Vocals supports up to seven microphones per profile. | Blocker + mic prompt |
+| `Menu.DifficultySelect.ChartUnavailable` | Selected vocal chart unavailable | Blocker + unavailable chart row tier line |
+| `Menu.DifficultySelect.Band.Ready` / `Unready` | Ready / Unready | Ready button label by state |
+| `Menu.DifficultySelect.Instrument` | Instrument | Main header |
+| `Menu.DifficultySelect.ChartFallback` | (fallback) | Appended to vocal chart name |
+| `Menu.DifficultySelect.ChartFollowing` | (following {0}) | {0} = leader's profile name |
+| `Menu.DifficultySelect.ChartSolo` / `ChartHarmonies` | Solo / Harmonies | Vocal chart row names |
+| `Menu.DifficultySelect.Band.TapMicrophone` | Tap the top of your mic to add it | Mic prompt while listening |
+| `Menu.DifficultySelect.Band.NoMicrophonesConnected` | No microphones connected | Mic prompt |
+| `Menu.DifficultySelect.Band.OtherPlayerAddingMicrophones` | Another player is adding mics | Mic prompt |
+| `Menu.DifficultySelect.Band.ConfirmRemoveMicrophone` | Remove {0}? | {0} = mic display name; armed-removal row |
+| `Menu.DifficultySelect.Band.MissingMicrophone` | Missing | Missing-mic row header |
+| `Menu.DifficultySelect.Modifiers` | Modifiers | Adjustments/Modifiers headers |
+| `Menu.DifficultySelect.Accessibility` | Accessibility | |
+| `Menu.DifficultySelect.DedicatedOpenLane` | Open Note Lane | Pro Keys modifiers-screen link header |
+| `Menu.DifficultySelect.OpenLaneAlways` / `OpenLaneWhenCharted` | Open Lane Always / Open Lane When Charted | Summary lines only |
+| `Menu.DifficultySelect.NoRangeShifts` | No Range Shifts | Toggle + summary |
+| `Menu.DifficultySelect.LeftyFlip` | Lefty Flip | Toggle |
+| `Menu.DifficultySelect.Band.Highway` | Highway | Settings link header |
+| `Menu.DifficultySelect.Band.NoteSpeedSummary` | {0} speed | {0} = formatted note speed |
+| `Menu.DifficultySelect.Band.HighwaySummary` | {0}, {1} | {1} = note theme preset name |
+| Setting titles `Menu.ProfileList.Tooltip.Profiles.Settings.\<Key\>.Title` | Input Mode · Engine Preset · Note Theme · Highway Preset · Color · Menu Control · Note Speed · Track Length | Keys: InputMode, EnginePreset, NoteTheme, HighwayPreset, BorderColor, MenuControl, NoteSpeed(=HighwayLength title), HighwayLength. Only the Title is read. |
+| `Menu.ProfileList.BorderColors.\<Color\>` | Blue, Orange, Magenta, Lime, Violet, Yellow, Red, Mint | Border-stepper value labels |
+| `Menu.Common.Up`/`Down`/`Confirm`/`Back`/`Left`/`Right` | Up / Down / Confirm / Back / Left / Right | Song-mode help-bar scheme labels |
+| Enum tables `Enum.Difficulty`, `Enum.GameMode`, `Enum.Instrument`, `Enum.Modifier`, `Enum.OpenLaneDisplayType` | See §B3 names | Localized via the enum-name lookup; party vocals names remap to the Vocals names in some lookups (display name for the instrument is taken from the effective chart) |
+
+Notes: `Menu.DifficultySelect.Band.SitOut` ("Skip This Song"), `NoPlayableInstruments`, `TrackSettingsHint`, and `Part` exist in the same table but are not used by the current screens (the Sitting Out row uses `SittingOut`). The stepper's angle brackets and the comma joining missing-mic names are formatting literals, not localized.
+
+### B8. Numeric constants
+
+| Constant | Value | Where it governs |
+|---|---|---|
+| Min seats | 4 | Seat row minimum (§B6) |
+| Max players | 32 | Join limit; "Full (32 of 32)" |
+| Max party mics per profile | 7 | Mic limit blocker/prompt/claim |
+| Footer height | 54 | Strip footer; help-bar offset |
+| Join-strip height constant | 54 | Music Library spacer adds the same 54 |
+| Slide distance / seconds | 900 units / 0.3 s | All card & slot slides |
+| Song-start wait | 0.3 s (one slide length) | Delay before slide-out; 0.6 s total |
+| Seat shift delay | 0.3 s on removal/Leave, else 0 | §B6 timing |
+| Join-slot rise delay | 0.6 s Join · 0.3 s Leave/Profile-changed/removal · none otherwise | §B6 timing |
+| Settle/snap tolerance | 0.5 units | Seat snap vs tween |
+| Max card width | 460 | Seat layout |
+| Spare (add-tab) width | 72 | Seat layout |
+| Seat spacing | 8 | Seat layout |
+| Card width (join slot too) | height 157 collapsed | §B4 |
+| Card layout padding | L2 R2 T54 B121 expanded; B103 collapsed | Card fitting |
+| Header gradient height | 93 | Card anatomy |
+| Open-card sorting order | 107 | Strip canvas |
+| Footer canvas sorting | 102 | Strip anatomy |
+| Row heights | plain 52 · two-line 72 · stepper 72 · profile 64 · toggle 60 · wrapped extra +20 · adjustments extra lines +34 each | §B4/B5 |
+| Label/value font sizes | header 18 (min 9) · body 28 (min 14) · label rows 20 (min 10) · tiny min 4 · toggle min 4, max 25 · tier line 18 · heading max 26 min 6 | §B4 |
+| Avatar share / edge / gap | width share 0.25 of card width · edge 6×scale · gap 6×scale | Profile rows + header icon |
+| Header icon | 38 full size · hidden below card width 110 · spacing 10×scale² · margin 40×scale² | §B4 |
+| Scrollbar | width min(15, 8 % of card width) · handle inset 6 | §B4 |
+| Scroll fade | softness 28 · edge tolerance 0.5 | §B4 |
+| Divider thickness | 1/canvas scale factor | §B4 |
+| Activity punch | scale 1.05 · out 0.08 s · back 0.14 s · hold lit 0.1 s · fade 0.08 s · name tint 0.6 | §B4 |
+| Mic glow | lights at level 0.25 · full half-punch at 0.9 | §B4 |
+| Mic meter | range 40 dB · fall 1.5/s · noise-floor rise 3 dB/s · recent-peak fall 60 dB/s · loud = ≥15 dB over floor and ≥ sensitivity · silent −160 dB | §B6 |
+| Tap claim | loud enough ≥ loudest − 15 dB · same-device siblings: either silent or peaks within 15 dB · sibling confirm wait 0.05 s | §B6 |
+| Double tap | second loud tap 0.1–1.0 s after the first | §B6 |
+| Axis activity | single-axis ≥ 0.2 · vector ≥ 0.25 from last reported | §B6 |
+| Note speed stepper | step 0.5 · range 0–100 | Highway screen |
+| Track length stepper | step 0.1 · range 0.1–10 (stepper) | Highway screen |
+| Number format | `0.0###` (current culture) | Stepper/summary values |
+| Step rounding | 3 decimal places before clamping | Steppers |
+| Microphone sensitivity setting | default 2 dB, range −50…50 | Global setting read by metering |
+| Vocal monitoring setting | default 0.7, range 0–1 | Global setting read by metering |
+| Border palette | 8 colors (§B3) | Stepper wrap |
+| Pool caps | Button 192 · Ready 32 · Meter 224 · others 256 · Instrument/SmallButton unpooled | §B4 |
+| Difficulty fallback cap | ExpertPlus (5) | §B6 |
+
+### B9. Visual assets
+
+Pixel-exact recreation needs these in-repo assets (paths relative to the project root):
+
+- **Prefabs:** `Assets/Prefabs/Menu/Overshell/Overshell.prefab` (strip root, footer, join-slot template), `OvershellColumn.prefab` (card), `OvershellItem.prefab`, `OvershellItemGreen.prefab`, `OvershellItemSmallRed.prefab`, `OvershellProfileItem.prefab`, `OvershellInstrumentItem.prefab`, `OvershellMeterItem.prefab`, `OvershellStepperItem.prefab`, `OvershellModifierItem.prefab`. The item prefabs are variants: plain/instrument/meter/stepper/profile derive from one shared difficulty-item prefab (`Assets/Prefabs/Menu/DifficultySelect/DifficultyItem.prefab` via `OvershellItem`); the green ready row derives from `DifficultyItemGreen.prefab`; the small-red row from `DifficultyItemSmallRed.prefab`; toggles from `ModifierItem.prefab`. The card derives from `Assets/Prefabs/Menu/Common/PlayerCard.prefab` plus the shared `Scrollbar.prefab`.
+- **Sprites:** `Assets/Art/Menu/Common/RoundedSquare.png` (card/join-slot border+background), `Circle.png` (avatar masks), `SelectedItem.png` (selected row background), `Assets/Art/Menu/DifficultySelect/DifficultyItem.png` and `DifficultyItemGreen.png` / `DifficultyItemRed.png` (row backgrounds in the shared designs), `Assets/Art/Menu/Common/MenuHeader.png` (header gradient), `Toggle.png` (switch on/off), `InstrumentIcons.png` (per-mode header icons), `ProfileGeneric.png` and `ProfileBot.png` (fallback avatars), `Assets/Art/UI/Settings/ScrollBarDots.png` + `Input_Button.png` + `Assets/Art/Menu/Common/ScrollbarBackground.png` (scrollbar).
+- **Font:** `Assets/Art/Fonts/RedHatDisplay/RedHatDisplay-Bold.asset` (with its shared material) for every text.
+- **Difficulty ring template:** supplied by the song-setup host in song mode only (the difficulty-select screen's ring); used to render instrument tiers on the Main instrument row. Menu-strip mode has no ring template and shows no rings.
+- **Data files:** `border_colors.json` beside the profiles file (per-profile border-color picks); the profiles file itself (`profiles.json`) and the bindings file hold everything in §B2. No other external assets are required.
+
+### B10. Invariants and acceptance scenarios
+
+**Invariants (must hold in every mode × toggle combination):**
+
+1. Exactly one card per seated player; seat order is the one canonical player order (gameplay order, leader, tap owner all agree with it).
+2. Seat count = max(4, occupied + (0 while anyone is joining else 1)); empty seats trail at the end; a player's remembered seat survives strip rebuilds within the process but isn't persisted.
+3. A card is collapsed/ready only when Playing and on Main; Joining/Picking/SittingOut cards always read expanded with readiness Open.
+4. A ready card is never editable (instrument/difficulty/adjustments/settings/microphones disabled) and its readiness is silently withdrawn whenever a blocker appears for it (vocalists on band changes; mic loss on device changes).
+5. The band starts iff every occupied card is decided and at least one is Ready; Confirm is enabled iff some card is neither Stuck nor LockedSittingOut. Empty band never starts and never enables Confirm.
+6. Only the vocal leader's chart preference is ever written; followers' saved preferences are untouched, and their effective chart always equals the leader's resolved chart.
+7. Profile picks never leave a profile held by two seated non-joining controller cards; controllerless/bot/replay holders are displaced (swap) or leave, never duplicated.
+8. A profile's saved modifiers are restored at card (re)start; session-only modifier sharing (at song start) never alters the saved selection.
+9. At most 7 microphones count against a profile (held + missing) for readiness; tap claims respect that same limit for the claimant (with the saved-binding exception in §B6).
+10. While anyone listens for mic taps, held mics are muted and only the first listening card in seat order can claim; ambient metering never claims.
+11. Input permissions: a player with overshell control off never drives their card by gamepad (mouse still can); a player with menu control off never drives menus or exits song setup, and Green opens their own card instead (menu-strip mode).
+12. Hidden/closed/dialog-showing/song-starting states swallow card input, joins, and seat clicks.
+13. Difficulty fallback never invents a difficulty outside Beginner…Expert+; the saved fallback difficulty is only overwritten by an explicit pick.
+14. Every number, string, and color on screen traces to §B3–B9 — no other visible text or colors exist.
+
+**Acceptance scenarios:**
+
+1. *Open menu-strip at Main Menu with 2 players, one remembered in seat 3:* strip shows 4 seats, players in seats 1(collapsed) and 3, two join slots, footer raised by 54. Moving to Music Library changes nothing on the strip.
+2. *Press a button on a new controller:* joining card appears at the first empty seat on the profile picker (device name label on top), focus on first profile row; picking a free profile lands collapsed on Main (menu-strip) — in song mode lands per initial-setup rules.
+3. *Pick a profile held by a seated controllerless player:* the two swap profiles, each keeps their live controller, both cards reset; profiles saved.
+4. *Pick a bot's profile:* bot card leaves its seat; picker takes the profile.
+5. *Song mode, 1 human ready + 1 undecided:* no start; ready card collapsed and locked; unreadying the ready card expands it; when the second card readies, the strip slides out (0.3 s wait + 0.3 s slide) and gameplay loads.
+6. *Song mode, vocals card with no vocals part in song:* top blocker label "No vocals part" replaces Ready; card counts SittingOut; band can start with the other ready card.
+7. *Two singers:* first singer picks Harmony; second singer's picker shows only the Harmony chart row, instrument row reads "Harmonies (following \<name\>)"; starting applies the leader's modifiers session-only to the follower.
+8. *Harmony pick on a solo-only song:* instrument row shows the solo chart name with "(fallback)".
+9. *Mic tap claim:* singer A opens Microphones; tap free mic → claimed for A (bindings saved, meter row appears with live fill); double-tap B's held mic while B ready → rejected; unready B, double-tap → taken.
+10. *Mic removal:* first pick on a held mic row arms red "Remove \<name\>?"; moving selection away disarms; second pick removes and saves bindings.
+11. *Career bot in a career song:* card starts locked "Skipping This Song" (disabled), picker refuses to open, Confirm disabled if it's the only card; with a ready human, song starts and the bot sits out.
+12. *Seat move:* Position → Move Right swaps with neighbor, order saved, focus stays on Move Right if still movable; cannot move into the spare seat or past the ends.
+13. *Stepper editing:* Confirm on Note Speed starts editing (cyan value); Up increases by 0.5 (clamped 100, rounded to 3 dp); Back exits editing without leaving Highway; Left/Right step while selected even without editing.
+14. *Border color:* stepper wraps Magenta→…→Blue→Orange; card border recolors immediately in all modes; reopening shows the saved pick (sidecar file).
+15. *Hide:* open Settings from a menu → strip hides, joining cards cancelled, open cards collapse; close Settings → strip returns with the same seats.
+16. *Permissions:* profile with Menu Control off — Green in a menu opens their card instead of activating the menu item; their Back in song mode does not exit setup. Overshell Control off — their gamepad presses do nothing to their card; mouse clicks still work.
+17. *Join limits:* with 32 players seated, join slots read "Full (32 of 32)" and device presses join nothing; with 7 mics (held+missing) the mic prompt/blocker shows the limit text.
+18. *Difficulty fallback:* saved fallback Expert on a song charting only up to Hard → current difficulty resolves to Hard; explicit pick of Medium writes both fields and persists.
+19. *Controllerless click-join (song mode):* clicking "Press to Join" seats a joining card on the profile picker (no device label); picking a profile switches it to Vocals and plays immediately (no instrument picker after the pick); in menu-strip mode a pick initializes it collapsed.
+20. *Empty band / dialog:* with no players, Confirm stays disabled and nothing starts; while a dialog shows, card keys and seat clicks do nothing.
+21. *Stuck picker:* a card pushed onto the Instrument screen with nothing playable counts as sitting out but disables Confirm (Stuck), while the same card on its home instrument screen does not disable Confirm.
+22. *Missing mic:* vocals card with a saved-but-unconnected mic shows the red "N of M bound microphones…" warning on Main and "Missing" row on the Microphones screen; readying is blocked at the microphones row.
+23. *Activity feedback:* pressing any button on a seated player's controller punches their header and lights the border full color while held; mic sound ≥ 0.25 does the same with half-punch scaling; axis wiggle under threshold does nothing.
+24. *External player changes:* a player joining outside the overshell gets a card initialized per §B6; removing them externally frees the seat and forgets their remembered seat.
+
+---
+
+## Part C — Draft Architecture
+
+Clean-room draft derived only from Parts A/B, then refined against hard external integration constraints (serialized host construction, framework routing contracts, live-object persistence, existing caller surface, standing rules). All type/member names below are proposed fresh names from that spec's vocabulary; only external provider types/operations are real. Refinements are recorded in the table at the head of C2; every Stage-1 open choice was resolved there by a cited constraint, so nothing remains provisional.
+
+### C1 Boundaries and responsibilities
+
+**Outside the feature** (named only as Parts A/B name them functionally):
+
+- Menu host: opens/closes/re-evaluates menu-strip mode from the top-most menu, settings/filters panels, and scene disable (§B1, §A1).
+- Song-setup host: opens song mode with the song choice, difficulty-ring template, start action and exit action (§B1).
+- Menu input: song-mode navigation scheme, menu-strip input interceptor ahead of the menus, song-start input blocker (§B1, §A5).
+- Player/profile/device store: live players, persisted profiles, controllers, bindings, microphones, ignored devices, preset containers, machine settings, dialog state, keyboard-player state, help bar and bottom-inset surfaces, avatar files (§B2, §B1).
+- Song charts: instruments/difficulties charted per song, vocal-chart availability and tier intensity (§B2, §B6).
+- Localization and toasts: every visible string (§B7); the ignore-device toast (§B7).
+
+**Inside, grouped by role** (group labels are prose filing labels only, never type-name suffixes). One responsibility line per group:
+
+| Group | Types (C3) | Responsibility |
+|---|---|---|
+| Hosts and lifecycle | OvershellStrip | Owns strip mode and open/hide/close/song-start lifecycle, is the Unity composition root in `Awake`, routes keys, and drives the strip-level view (§A1, §A3, §B1) |
+| Band session and seats | Band, SeatMemory, JoinQueue | Owns seats/focus/cards, remembered seats, and the once-per-frame device-join queue (§B6 seating, §B6 joining) |
+| Card rules and transitions | Card, OptionRules | Card owns one player's phase/screen/selection state and its key/row actions; OptionRules holds the pure pickability, options-collection and difficulty-fallback rules (§B6, §B5) |
+| Screen builders | ScreenRows | Builds the shown screen (rows, texts, defaults) for a card from band/outside/options facts (§B5) |
+| Views | StripView, CardView, RowView, JoinSlotView, RowPools | Render strip/cards/rows/join slots, fitting, scrolling, pooling and all motion (§B4, §B6 timings) |
+| Live signals | MicMetering, DeviceActivity | Meter microphones and detect taps; report raw controller activity for header punches (§B6 metering, §B6 activity) |
+| Outside calls | BandOutside | The single bound object through which the feature reads live outside facts and writes saves/player operations/start/exit (§B2) |
+
+Boundary sketch (ownership is not obvious for swaps and taps):
+
+```text
+menu host / song-setup host ──► OvershellStrip ──► Band ──► Card ──► BandOutside (reads+saves)
+                                     │              ▲        ▲
+mic taps (MicMetering) ──► Band.ClaimTappedMic ─────┘        │
+CardView ◄── Card.Changed        RowView ──► Card.HandleRowPick/HandleRowHover
 ```
-outside: menu/difficulty hosts · game state · song data · mic/input devices (§B1–B2)
-StripHost -> StripSession -> CardHandler -> ScreenBuilder -> presenters
-StripSession -> Seat/Instrument/Ready/Profile rules (pure, on card info)
-StripSession <-> MicMeterService (tick + events, one hop); StripHost -> InputRouter (tick, events wired to session)
-```
 
-## C2 Wiring and ownership edges
+### C2 Wiring and ownership edges
 
-Principles: one native entry point (`StripHost.Awake/Update/OnDestroy`) (§B1); direct calls/events, no mediator round-trip back to a sender (§A12); repeated reads bound once per frame/settle into one `SongChoice` and one `CardInfo` per card rather than per row (§B2, §B6).
+**Stage-2 refinement table** (item → disposition → hard-constraint citation; annex = integration-constraints record):
 
-State-ownership table (exactly one owner per mutable item; all others read through the owner or its events):
+| Item | Disposition | Constraint |
+|---|---|---|
+| `BandOutside()` parameterless (O1) | keeps, † removed | All providers are static/singleton surfaces (player container, settings, navigator, help bar, dialog, mic watcher, preset containers) — annex "live external services" |
+| Id-string parameters/properties (`playerId`, `profileId`, `deviceId`, `micId`) | refined to live external objects (`YargPlayer`, `YargProfile`, `InputDevice`, `MicDevice`) | Identity model: profiles/players/devices are live references, mutated then saved; copies cannot write back — annex "identity & persistence" |
+| `ProfileFacts`/`PlayerFacts` leaves | refined away: rules read the live profile/player objects | Same identity constraint; also standing rule (no hand-synced copies) |
+| `MicFacts`, `RawDeviceFact`, `DrainRawDeviceEvents`, `PollDevices` | refined away: metering holds live mic devices; activity subscribes to the global raw-input event hooks | Bass device API + InputSystem global hooks are the only real sources — annex |
+| `SeatMemory` as strip instance field (O2), keyed by player id (O7) | refined: static, keyed by the live player object (Phase-4 decision D3, superseding an initial profile-id refinement: existing tests construct null-profile players, and settle re-saves under recreated players after swaps) | §B6 process-lifetime seat memory must survive strip rebuilds in a new menu scene (static); key identity recorded in `docs/overshell-refactor.md` |
+| `OvershellStrip` merged host+view | refined: split into `OvershellStrip` (host) + serialized `StripView` component on the strip root | Serialized construction: the real strip prefab root carries host and presenter as separate components with serialized templates |
+| `OpenSong(SongChoice)`; percent on the leaf (O3) | refined: `OpenSong(choice, ringTemplate, startSong, exitMenu)`; leaf keeps songs/current/career only | Existing caller surface: the song-setup host clamps its own typed percent inside its start action |
+| `HandleSongKey` returning bool | refined to void | Navigator scheme handlers are void; only the menu-strip interceptor returns bool — annex routing contracts |
+| `StripKey.PlayerId` (O4) | refined to nullable live player | Navigation contexts carry the player (or none for keyboard/mouse) |
+| Ring template cloned per row (O5) | refined: pass the held template to the rings component at each render | The rings component's show-tiers operation is the named provider; template lifetime is the host's |
+| Per-view `Update` tweens (O6) | refined to the project's tween library on unscaled time | DOTween is the available tween provider — annex |
+| `RowView : MonoBehaviour` | refined to a plain holder over the shared row components | Row prefabs are variants carrying shared item/toggle scripts; recreation must compose over them, not replace them |
+| `RowPools(templatesByKind)` | refined: pools created by `StripView` in `Awake`; templates supplied per borrow from the card prefab's serialized refs | Serialized construction constraint |
+| `OptionRules` static with `BandOutside` re-passed; `ScreenRows()` parameterless | refined: both constructed once with `BandOutside` (`ScreenRows` also `Band`) | Stage-1 coherence: bound-once reads; the builder must reach the data it renders |
+| `ShownRow` payload | refined: add `PickKind` + payload fields (C4) | Stage-1 coherence: a pick must carry what its handler needs (§B5) |
+| Caller surface `Hide/Unhide`, strip pixel height, join-strip height 54 | refined: added/renamed members | Existing callers (menu manager, music library spacer, inset) require exactly this surface — annex |
+| `Band.MoveSeat` void; `MoveFocusTo`; `HandleSeatClicked`/`FocusSeat` with no edge | refined: `MoveSeat` returns bool; `FocusCard(Card)`; orphan members removed | Stage-1 coherence audit |
+
+#### (a) State ownership — exactly one sole owner per item
 
 | Mutable state | Sole owner | Everyone else |
 |---|---|---|
-| Mode (menu-strip/song), open/hidden/closed, song-starting, join queue, cross-card clears | `StripSession` | Host requests transitions; router reads `IsInputBlocked()` (§A1, §A14) |
-| `SongChoice` (song set, career flag, ring-template presence) | `StripSession`, set once at song open | Rules/builder read via `CardInfo` (§B1, §A7) |
-| Seat assignments, seat count, player order, focus card | `StripSession` applying a `SeatArrangement` | `Seating` computes only; presenter receives the arrangement (§A5, §B6) |
-| Seat memory across closes/scenes | Run-scoped store behind `ProfileStore` (external) | Session reads/writes through the outside system at every settle; no copy (§A5) |
-| Per-card phase, screen stack, selection, ready, collapsed, stepper edit, pending mic removal | `CardState` | `CardHandler` mutates via intent methods; builder reads (§A12, §B10) |
-| Collected difficulties/modifiers per card | `CardState.Options` info | `InstrumentRules` returns replacements; builder reads the version (§A7, §B6) |
-| Profile fields, border pick, permissions, presets | External profile store via `ProfileStore` | Session/controller request writes; each read fetches fresh info (§B2) |
-| Player list, temporary joining players, controller assignment, sitting-out stamp | Outside game state via `ProfileStore` | Session applies seat arrangements through `ProfileStore` (§A2–A4) |
-| Persisted vocal-chart preference | External profile of the leader only | `InstrumentRules` reads; followers never written (§A9) |
-| Session-only shared vocal modifiers | `StripSession` frozen copy | Applied via `SongCatalog` only at song-start completion (§A9, §A14) |
-| Mic bindings (bound/unresolved) | Outside game state via `MicrophoneDevices` | Session applies claims/removals; counts read into card info (§A10–A11) |
-| Meter levels, noise floors, tap history, pending sibling claim, tap owner (last received metering instructions) | `MicMeterService` | Session consumes `TapResolved`/`LevelsChanged`; owner itself is derived per tick (§A10, §B6) |
-| Raw button holds, axis last-values, activity lit state | `InputRouter` | Presenter receives `CardActivity` values (§A13) |
-| Row views, scroll, hover, animation offsets, header punch | Presenters (local) | Session/builder request via `IStripView` methods (§B4) |
-| Footer height, help-bar offset effect, canvas ordering | `StripPresenter` (visual), driven by host open/hide/close | No other type writes layout (§B1) |
+| Strip mode (Closed/MenuStrip/MenuStripHidden/Song/SongStarting, §B3), visibility, song-starting flag | OvershellStrip | reads `Mode` (§A1, §B1) |
+| Current song choice, ring template, start/exit actions | OvershellStrip (holds the SongChoice leaf, §B1) | cards read `Card.Songs` |
+| Seat list, seat count, trailing empties, focused seat (§B6) | Band | reads `Seats`/`FocusSeatIndex`, acts via Band verbs |
+| Remembered seat per player, process lifetime (§B6) | SeatMemory | Band reads/writes through it |
+| Join queue of pending devices (§B6) | JoinQueue | OvershellStrip drains it once per frame |
+| Per-card phase, readiness, locked-sitting-out (§B3, §B6) | Card | reads properties; Band recomputes classification from them |
+| Per-card screen stack top, opener row for pop-refocus (§B5) | Card | CardView reads `Screen`/`OpenerRow` |
+| Per-card selected row key, editing stepper key (§B5, §A4) | Card | CardView mirrors it into row visuals |
+| Per-card pending mic removal mic id (§B5, §B6) | Card | ScreenRows reads it to arm the row |
+| Per-card profile id, join device, click-joined flag, live/dropped controller binding (§B6 profile pick) | Card (applied only by Band during a pick) | reads properties |
+| Collected options (possible modifiers, difficulties, pickables) + version (§B6) | CardOptions instance, replaced whole by Card | read-only |
+| Live profile/player/device/mic objects, persisted profile fields (§B2) | the outside store (live references); BandOutside is the access surface, never a copy owner | cards/band read the live objects each use and mutate them before saving through BandOutside |
+| Mic levels, noise floors, recent peaks, tap history, listening set (§B6) | MicMetering | reads `Levels`/`LevelForPlayer` |
+| Raw device last-reported values, held-button state (§B6) | DeviceActivity | receives press/cleared events |
+| Card fit/scroll/truncation state, punch/lit visual timers (§B4) | CardView | StripView calls `FitCard`/`SetActivityLit` |
+| Seat rects, join-slot/card slide tweens, strip slide-out tween (§B4, §B6) | StripView | — |
+| Pooled row views per kind (§B4) | RowPools | CardView borrows/returns |
+| Avatar texture bound to a row (§B4) | RowView while bound; destroyed at rebuild | — |
+| Confirm-enabled value, footer-lift pixel value (§B1) | OvershellStrip computes; BandOutside applies to outside surfaces | reads `Band.ConfirmEnabled` |
 
-Assembly/lifetime sequence (§B1): (1) `StripHost.Awake` creates stateless rules and `ScreenBuilder`, then `MicMeterService(MicrophoneDevices)`, `InputRouter`, then `StripSession` with every outside system/rule/service and the serialized `StripPresenter` as its `IStripView`; the session subscribes to `MicMeterService.TapResolved` in its constructor. (2) Host binds presenter events and router events to session methods, `MicMeterService.LevelsChanged` to the presenter's meter-level method, and outside system change notifications to session methods; all subscriptions are host/session-owned. (3) An open first closes any current session (§B1). (4) Per frame `StripHost.Update` pulls a `RawInputFrame`, calls `StripSession.ProcessJoinQueue()` (presses queued last frame, §A3), then `StripSession.Tick(dt)` (microphone metering and tap application), then `InputRouter.Tick(frame, session.GetInputInfo())`; presenter `Update`s advance only animations already started (§B4). (5) Disposal is reverse: host unsubscribes, session `Dispose`/`Close` cancels joins and any song slide, `MicMeterService.StopMetering`, `InputRouter.ClearHeldInput`, `StripPresenter.ShutdownViews` (§A14).
+#### (b) Assembly and lifetime (Unity-native, one composition root)
 
-- `StripHost`: composes the whole graph in `Configure` (§B1) and wires presenter events directly to session methods there: `JoinSlotClicked` → `ClickSeatJoin` (§A3), `SlideOutFinished` → `CompleteSongStart` (§A8, §A14), row actions → `HandleRowAction` (§A12).
-- `StripSession`: creates one `CardState`+`CardHandler` per seat and applies `SeatArrangement` writes in the §B6 order — player order, seat memory, card states, then broadcast (§B6); dispatches presenter row actions and router key actions to the owning card handler via `GetHandler` (§A12); applies profile/mic/ready outcomes sent directly by card handlers (as `StripSession`) and `MicMeterService` (§A4, §A8, §A10); publishes `SeatingChanged`/`CardContentChanged` to the view (§B5).
-- `CardState`/`CardHandler`: controller writes only its own card through intent methods (§A12); cross-card work (swap, dropout, seat move, unreadying blocked singers, mic-setup finish) goes straight to the `StripSession` session methods (§A4–A5, §A8, §A10) (§A4, §A5).
-- `Seating`: pure seat/focus/move/timing calculations from seat inputs and remembered seats (§A5, §B4, §B6).
-- `InstrumentRules`: song instrument list computed once at song open (§A7); start decision, pickable/playable, options/difficulty fallback, vocal leader and chart choices (§A6–A9, §B6).
-- `ReadyRules`: blocker in check order, ready status, can-start and Confirm-enabled calculations, and the ready-vocalist clearing predicate (§A8, §B6).
-- `ProfileRules`: choosable sets, device/seat join profile choice, and free/swap/holder-leaves/same/failed profile picks (§A3–A4).
-- `ScreenBuilder`: `Build(CardInfo)` returns the top screen's `ScreenContent` — rows, targets, defaults/current marks (§B3–B5); it performs no writes (§B2).
-- Presenters: `StripPresenter` applies seat arrangements, creates/destroys card and slot views, raises row/header/join events one hop to the host (§A12, §B6); `CardPresenter` binds one `ScreenContent`, local-meter/activity refresh, hover/wheel/stepper-half input (§A10–A13, §B4).
-- `MicMeterService`: ticks under a per-tick `MicMetering`, resolves tap candidates, emits `TapResolved` to `StripSession.ApplyMicTap` and `LevelsChanged` to the view (§A10, §B6).
-- `InputRouter`: routes raw actions to cards or menu passthrough per mode (§A12), raises device presses for next-frame joins (§A3), and emits activity readings (§A13). No rules or presenters call outside systems directly (§B2).
+1. `OvershellStrip.Awake` (serialized host refs on the strip prefab: the `StripView` component and footer rect): construct `BandOutside` first (parameterless — every provider behind it is static), then `Band`, `JoinQueue`, `OptionRules`, `ScreenRows`, `MicMetering`, `DeviceActivity`, in that dependency order; `SeatMemory` is static and needs no construction (§B1, §B2). `StripView.Awake` creates the row-pool root and `RowPools`; `StripView.Bind(...)` is then called by the host with the constructed objects.
+2. Subscribe: `StripView` subscribes `Band.CardAdded` (instantiate a `CardView` from the serialized card template, inheriting a replaced join slot's rect, bind it, subscribe `Card.Changed` → rebuild), `Band.CardRemoved` (dismiss the view), `Band.SeatingChanged` (settle/shift seats, assign join slots, sorting), `Band.FocusChanged` (border focus colours), `Band.CardsChanged` (sorting order); host subscribes `MicMetering.TapHeard` → `Band.ClaimTappedMic` and `DeviceActivity.ButtonPressed/HeldCleared` → that card's `CardView.Punch/SetActivityLit` (through `StripView`'s card lookup); seating changes also drive `MicMetering.SyncListening` and confirm recompute (§B4, §B6).
+3. Per frame: `OvershellStrip.Update` routes queued raw song-mode key events, drains `JoinQueue` while joins are clickable, then `MicMetering.UpdateMetering`; `StripView.Update` refits on resize; `DeviceActivity` is event-driven off the global raw-input hooks (subscribed only while listening, §B6); each `CardView` pulls its mic level from `MicMetering.LevelForPlayer` in its own `Update` (§B6, §B4).
+4. Open paths install exactly one outside contract (song navigation scheme, menu interceptor, or none) and remove it on close; song start pushes the start blocker (§B1).
+5. `OnDestroy` reverse order: remove navigation/blocker → unsubscribe every event above (including `StripView`'s) → `Band.DisposeAllCards` → `StripView.ShutdownViews` → `RowPools.DisposeAllPools` → `JoinQueue.Clear`. Close (not destroy) discards cards/views but keeps `RowPools` and the static `SeatMemory` alive on the shared strip instance (§A3, §B1).
 
-Open choices (genuinely underdetermined by Parts A/B; signatures below are provisional only where marked, otherwise the stated rationale is the decision):
+#### Edges per type
 
-- O1 Concrete outside system implementations and who constructs them: A/B name the external systems functionally (menu system, difficulty screen, game state) but never their construction. Tension: a composition root needs instances, but naming providers would peek outside A/B. Provisional decision: `StripHost.Configure` receives `ProfileStore`/`SongCatalog`/`MicrophoneDevices`/`IInputSource` implementations from the hosting scene; only the contracts in C4 are fixed here (§B1–B2).
-- O2 Seat-memory storage: A/B require memory for the rest of the run across closes and scene rebuilds, but name no store (§A5). Tension: survival vs. no named owner. Provisional: write-through via `ProfileStore` run-scoped memory; the external store is the sole owner (C2 table).
-- O3 Temporary joining-player creation/removal mechanics: A/B require a provisional player replaced on pick and disposed on close, but not the creating call (§A3–A4, §A14). Provisional outside system methods in C4 are marked †; their implementations are outside this design.
-- O4 Raw input event source and axis "last reported" semantics: A/B define actions, thresholds, and intercept rules, not an event API (§A12–A13, §B6). Provisional: host-injected `IInputSource` delivering one `RawInputFrame` per `Update`; router owns last-axis values within a frame stream.
-- O5 Join-profile tie-breaks and catalog shapes: A/B order join choice by bot/category and recency but not equal-recency ties, and describe modifier/preset/setting catalogs only as external (§A3–A4, §B2–B3, §B6). Provisional: storage order breaks ties (profile order is storage order, §B2); catalogs arrive inside the info objects.
-- O6 Vocal-chart resolution mechanism: A/B name a shared selector and its observable results, not its inputs beyond song and preference (§A9, §B6). Provisional: `SongCatalog.ResolveVocalChart` returns the pinned `VocalResolution` leaf (C4).
+- **OvershellStrip**: menu host calls `OpenMenuStrip/Hide/Unhide/CloseStrip`; song-setup host calls `OpenSong(choice, ringTemplate, startSong, exitMenu)/CloseStrip`; outside navigation scheme calls `HandleSongKey`; menu interceptor calls `HandleMenuKey`; join-slot click (via `StripView.JoinClicked`) calls `HandleJoinSlotClicked`; any card-affecting change ends at `CheckSongStart` + `BandOutside.SetConfirmEnabled` (§A5, §B1).
+- **StripView**: created by Unity from its serialized component; `Bind` subscribes every `Band` event above; instantiates `CardView`s and `JoinSlotView`s from serialized templates, owns seat rects/slides/sorting/refit and the `RowPools`; exposes card lookup to the host (§B4).
+- **Band**: cards call `Band.PickProfile/MoveSeat/RemoveCard` directly (owned back-ref from card to its band, created by Band — the one permitted cycle); Strip calls `Band.JoinDevice/ClickJoinSeat/Initialize/SettleSeats` (§B6).
+- **Card**: `CardView` calls `HandleRowPick/HandleRowHover/HandleHeaderClicked`; Strip calls `HandleKey` after permission routing; Card calls `BandOutside.SaveProfiles/SaveMicBindings` only where §B2 mandates immediate saves (§B5, §B2).
+- **OptionRules**: constructed once with `BandOutside`; called by Band/Card; returns a whole `CardOptions` (§B6).
+- **ScreenRows**: constructed with `BandOutside` + `Band`; `CardView.Rebuild` calls `ScreenRows.For(card)`; builder reads leader/blocker/classification through Band, never writes (§B5, §B6).
+- **BandOutside**: constructed once in `Awake` with no arguments (all providers static); sole outside read/write surface for profiles, players, mics, presets, songs, settings, dialog, help bar, navigation contracts, joins (§B2).
+- **MicMetering**: reads live mic devices (held devices from players, free devices opened through `BandOutside.OpenFreeMic`) per frame in metered modes only; publishes `TapHeard`; Strip drives `SyncListening/SetStripShowingCards` on screen/seat/mode changes (§B6).
+- **DeviceActivity**: subscribes the global raw-input hooks while listening; publishes per-card press/cleared (below).
+- **CardView**: subscribes its Card's `Changed` → `Rebuild`; borrows rows from `RowPools`; calls Card pick/hover/header verbs (§B4, §B5).
+- **RowView**: plain holder over a shared row component; component selection/click events → CardView → Card verbs; stepper left/right half supplies −1/+1 (§B5).
+- **JoinSlotView**: click → `StripView.JoinClicked` → host (subscribed at creation, removed at disposal) (§A5).
+- **RowPools**: created by `StripView`; CardView borrows/returns with templates from the card prefab; caps and destroy-overflow per §B4.
+- **JoinQueue**: Strip enqueues raw devices from the unclaimed-device hook; drain calls `Band.JoinDevice` in order (§B6).
+- **SeatMemory**: static; Band reads at open, writes on every seating change, forgets only on external player removal (§B6, §A3).
 
-## C3 Proposed core types/signatures
+#### Open choices — all resolved in Stage-2 refinement (see table at head of C2)
 
-Thirteen core types. One block per type, declarations only. Traceability is in each heading. `StripHost.Configure` is the composition entry for MonoBehaviours created by the hosting scene (§B1); `StripSession`'s constructor accounts for every plain dependency (§B2).
+O1 parameterless `BandOutside` (static providers) · O2 static `SeatMemory` surviving strip rebuilds · O3 song-speed percent stays inside the host's start action (leaf trimmed) · O4 nullable live player on `StripKey` from the navigation contexts · O5 template passed to the rings component per render, never cloned by cards · O6 project tween library on unscaled time · O7 seat memory keyed by live player object (Phase-4 decision D3). No design point remains underdetermined by the rules plus constraints; anything not pinned above is an implementation detail below the signature level.
 
-### `StripHost` — hosts/lifecycle (§B1, §A1, §A14)
+**Phase-4 completions folded into this draft** (recorded in `docs/overshell-refactor.md` D5): `Band.Open/Songs/ChangeInputMode/VocalChartFor/CardFor` seams; Card computed state properties; the `CardDisplay` view-operations interface a Card drives (Phase-4 decision D1: Card merges state+actions and reaches its view only through this interface, registered at bind); `Card.Changed(card, newScreen)` carrying rebuild mode; `SeatingChanged(SeatChange)` payload; `ScreenRows` bound into `StripView.Bind`/`CardView.BindCard`; `OvershellStrip.CanvasScaleFactor`; the `InitialSetup` leaf; `BandOutside` wrappers for the shared selection-rule helpers. `StripView.TickMicrophones` was removed: each `CardView` polls its mic level in its own `Update` (§B4).
 
-```csharp
-public sealed class StripHost : MonoBehaviour
-    public StripSession Session { get; }
-    public StripPresenter Presenter { get; }
-    public void Configure(ProfileStore profiles, SongCatalog songs, MicrophoneDevices mics, IInputSource input, StripPresenter presenter);
-    public void Awake();
-    public void Update();
-    public void OnDestroy();
-    public void OpenMenuStrip();
-    public void OpenSong(SongChoice song);
-    public void Hide();
-    public void Unhide();
-    public void Close();
-```
+### C3 Proposed core types/signatures
 
-### `StripSession` — session/state, coordinator (§A2–A14, §B6)
+Traceability citation sits in each heading. MonoBehaviour presenters list serialized refs by role in prose here and in C6, not as public fields: **OvershellStrip** — strip-view component, footer rect (§B1). **StripView** — card template, join-slot template, strip canvas, seat-row rect (§B4). **CardView** — border image, background image, header gradient, header icon, heading text, viewport/scroll rect, options content rect, scrollbar track/handle, eight row templates by kind (§B4). **RowView** — plain holder over a row's shared components (item or toggle, divider, avatar image, meter fill, rings root) (§B4). **JoinSlotView** — border, background, centre text, add-tab text, button (§B4). External types named below (`YargPlayer`, `YargProfile`, `InputDevice`, `MicDevice`, `SongEntry`, `Instrument`, `Difficulty`, `GameMode`, `Modifier`, `DifficultyRing`) are the shared-core/host types from §B2/§B3.
+
+#### OvershellStrip — host and composition root (§B1, §A3, §B4)
 
 ```csharp
-public sealed class StripSession : IDisposable
-    public StripSession(ProfileStore profiles, SongCatalog songs, MicrophoneDevices mics, Seating seats, InstrumentRules instruments, ReadyRules ready, ProfileRules profileRules, ScreenBuilder builder, MicMeterService micMeter, InputRouter inputRouter, IStripView view);
-    public event Action<SeatArrangement> SeatingChanged;
-    public event Action<CardId> CardContentChanged;
+public sealed class OvershellStrip : MonoBehaviour {
+    public const float JOIN_STRIP_HEIGHT = 54f;
+    public static float CanvasScaleFactor(UnityEngine.Canvas canvas);
     public StripMode Mode { get; }
-    public bool IsOpen { get; }
-    public bool IsHidden { get; }
-    public bool IsSongStarting { get; }
-    public SongChoice Song { get; }
-    public IReadOnlyList<CardState> Cards { get; }
-    public CardId? FocusCardId { get; }
-    public bool BandCanStart { get; }
-    public bool ConfirmEnabled { get; }
+    public Band Band { get; }
+    public SongChoice Songs { get; }
+    public bool IsStripVisible { get; }
+    public float StripHeightPixels { get; }
     public void OpenMenuStrip();
-    public void OpenSong(SongChoice song);
+    public void OpenSong(SongChoice songs, DifficultyRing ringTemplate, Action startSong, Action exitMenu);
     public void Hide();
     public void Unhide();
-    public void Close();
-    public void Tick(float deltaSeconds);
-    public void ProcessJoinQueue();
-    public void EnqueueDeviceJoin(DeviceKey device);
-    public void ClickSeatJoin(int seatIndex);
-    public void HandleRowAction(RowAction action);
-    public void DispatchKey(CardId card, KeyAction key);
-    public void HoverRow(CardId card, int rowId);
-    public void ApplyMicTap(TapEvent tap);
-    public void HandlePlayersChanged();
-    public void HandleMicDevicesChanged();
-    public InputInfo GetInputInfo();
-    public CardInfo InfoFor(CardState card);
-    public CardHandler GetHandler(CardId card);
-    public PickOutcome ApplyProfilePick(CardId card, ProfileKey profile);
-    public bool ApplyInstrumentPick(CardId card, Instrument instrument, VocalChart? chart);
-    public void DropOut(CardId card);
-    public bool MoveSeat(CardId card, int direction);
-    public void SaveCardProfile(ProfileInfo profile);
-    public void AnnouncePartChange(CardId card);
-    public void FinishMicSetup(CardId card);
-    public void UnreadyBlockedVocalists(CardId exceptCard);
-    public void CompleteSongStart();
+    public void CloseStrip();
+    public void HandleSongKey(StripKey key);
+    public bool HandleMenuKey(StripKey key);
+    public void HandleJoinSlotClicked(int seatIndex);
+    public void CheckSongStart();
     public void CancelSongStart();
-    public bool IsInputBlocked();
-    public void Dispose();
+    private void Awake();
+    private void Update();
+    private void OnDestroy();
+}
 ```
 
-### `CardState` — session/state (§A6, §A12, §B10)
+#### StripView — strip-level view: seats, card views, join slots, slides (§B4, §B6)
 
 ```csharp
-public sealed class CardState
-    public CardState(CardId id, PlayerKey player, JoinOrigin origin, DeviceKey? joinDevice);
-    public CardId Id { get; }
-    public PlayerKey Player { get; }
-    public JoinOrigin Origin { get; }
-    public DeviceKey? JoinDevice { get; }
-    public Phase Phase { get; }
-    public IReadOnlyList<ScreenFrame> ScreenStack { get; }
-    public Screen TopScreen { get; }
-    public bool IsReady { get; }
-    public bool IsCollapsed { get; }
-    public int SelectionRowId { get; }
-    public int? EditingStepperRowId { get; }
-    public MicKey? PendingMicRemoval { get; }
-    public CollectedOptions Options { get; }
-    public int OptionsVersion { get; }
-    public void SetPlayer(PlayerKey player);
-    public void EnterPhase(Phase phase);
-    public void PushScreen(Screen screen, int openerRowId);
-    public void PopScreen(int focusRowId);
-    public void GoHome(int focusRowId);
-    public void SetReady(bool ready);
-    public void SetCollapsed(bool collapsed);
-    public void SetSelection(int rowId);
-    public void BeginStepperEdit(int rowId);
-    public void EndStepperEdit();
-    public void RequestMicRemoval(MicKey mic);
-    public void ClearMicRemoval();
-    public void ReplaceOptions(CollectedOptions options);
-```
-
-### `Seating` — rules/transitions (§A5, §B4, §B6)
-
-```csharp
-public sealed class Seating
-    public Seating();
-    public SeatArrangement ArrangeSeats(SeatArrangementInput input);
-    public CardId? NearestOccupiedSeat(SeatArrangement seats, int fromSeatIndex, int direction);
-    public bool CanMoveSeat(SeatArrangement seats, int seatIndex, int direction);
-    public SeatTiming ComputeTiming(SeatChange change, bool hadRemoval, int direction);
-```
-
-### `InstrumentRules` — rules/transitions (§A6–A9, §B6)
-
-```csharp
-public sealed class InstrumentRules
-    public InstrumentRules();
-    public Instrument[] SongInstruments(SongChoice song, SongCatalogInfo catalog);
-    public InitialSetup ChooseInitialSetup(CardInfo card);
-    public bool IsPickable(CardInfo card, Instrument instrument);
-    public bool IsPlayable(CardInfo card, Instrument instrument);
-    public InstrumentOption[] PickerOptions(CardInfo card);
-    public CollectedOptions CollectOptions(CardInfo card, Instrument? instrument);
-    public Difficulty ResolveDifficulty(Difficulty fallback, Difficulty[] possible);
-    public CardId? VocalLeader(IReadOnlyList<CardInfo> cards);
-    public VocalChartInfo VocalChartInfoFor(CardInfo card, IReadOnlyList<CardInfo> cards);
-    public Instrument? AutoSelectedInstrument(CardInfo card);
-```
-
-### `ReadyRules` — rules/transitions (§A8, §B6, §B10)
-
-```csharp
-public sealed class ReadyRules
-    public ReadyRules();
-    public ReadyBlocker ReadyBlockerFor(CardInfo card);
-    public ReadyStatus GetReadyStatus(CardInfo card);
-    public bool CanStart(IReadOnlyList<CardInfo> cards);
-    public bool ConfirmEnabled(IReadOnlyList<CardInfo> cards);
-    public bool ReadyIsBlocked(CardInfo card);
-    public bool CanToggleReady(CardInfo card);
-```
-
-### `ProfileRules` — rules/transitions (§A3–A4, §B5)
-
-```csharp
-public sealed class ProfileRules
-    public ProfileRules();
-    public ProfileInfo[] ChoosableProfiles(CardInfo card);
-    public ProfileInfo[] ChoosableBots(CardInfo card);
-    public ProfileKey? DeviceJoinProfile(DeviceInfo device, ProfileInfo[] profiles, PlayerInfo[] players);
-    public ProfileKey? SeatJoinProfile(ProfileInfo[] profiles, PlayerInfo[] holdingPlayers);
-    public ProfilePick ProfilePickFor(CardInfo picker, IReadOnlyList<CardInfo> cards, ProfileKey target);
-```
-
-### `CardHandler` — card actions (§A4, §A7–A12)
-
-```csharp
-public sealed class CardHandler
-    public CardHandler(CardState card, InstrumentRules instruments, ReadyRules ready, ProfileRules profileRules, ScreenBuilder builder, StripSession session);
-    public CardState Card { get; }
-    public bool HandleKey(KeyAction key);
-    public bool HandleRowAction(RowAction action);
-    public ScreenContent RebuildScreen();
-    public void RefreshAfterExternalChange();
-```
-
-### `ScreenBuilder` — builders (§B3–B5)
-
-```csharp
-public sealed class ScreenBuilder
-    public ScreenBuilder(Seating seats, InstrumentRules instruments, ReadyRules ready, ProfileRules profileRules);
-    public ScreenContent Build(CardInfo card);
-```
-
-### `StripPresenter` — presenters (§B1, §B4, §B6)
-
-```csharp
-public sealed class StripPresenter : MonoBehaviour, IStripView
-    public event Action<RowAction> RowActionRequested;
-    public event Action<int> JoinSlotClicked;
+public sealed class StripView : MonoBehaviour {
     public event Action SlideOutFinished;
-    public void Bind(StripSession session);
-    public void Update();
-    public void ShowSeats(SeatArrangement seats);
-    public void RebuildCard(CardId card, ScreenContent content);
-    public void RemoveCard(CardId card);
-    public void SetFocus(CardId? card);
+    public event Action<int> JoinClicked;
+    public DifficultyRing RingTemplate { get; }
+    public bool HasCards { get; }
+    public void Bind(Band band, BandOutside outside, MicMetering metering, DeviceActivity activity, ScreenRows rows);
+    public void Show(DifficultyRing ringTemplate);
+    public void SetVisible(bool visible);
     public void SetFooterVisible(bool visible);
-    public void SetActivity(CardActivity reading);
-    public void SetMeterLevels(MeterLevel[] readings);
+    public CardView CardViewOf(Card card);
     public void BeginSongSlideOut();
     public void CancelSongSlideOut();
     public void ShutdownViews();
-    public CardPresenter CreateCardPresenter(CardId card);
-    public GameObject RentRowView(RowKind kind);
-    public void ReturnRowView(GameObject view, RowKind kind);
+    private void Awake();
+    private void Update();
+    private void OnDestroy();
+}
 ```
 
-### `CardPresenter` — presenters (§B4, §A10–A13)
+#### Band — seats, focus, cards, band rules (§B6, §A4, §A2)
 
 ```csharp
-public sealed class CardPresenter : MonoBehaviour
-    public event Action<RowAction> RowActionRequested;
-    public event Action<CardId, int> HoverRequested;
-    public event Action<CardId> HeaderAreaClicked;
-    public CardId Card { get; }
-    public Transform RowsRoot { get; }
-    public void Bind(CardId card, StripPresenter stripPresenter);
-    public void Update();
-    public void ShowContent(ScreenContent content);
-    public void ShowHeader(HeaderInfo header);
-    public void BindRowView(GameObject view, RowInfo row);
-    public void SetActivity(CardActivity reading);
-    public void SetMeterLevels(MeterLevel[] readings);
-    public void ScrollToRow(int rowId);
-    public void FitCard(float stripHeight, bool collapsed);
-    public void PlayArrival(SeatFrame frame, SeatTiming timing);
-    public void PlaySeatShift(SeatFrame frame, SeatTiming timing);
-    public void PlayCollapse(bool collapsing);
-    public void PlaySongSlideOut();
-    public void ResetForPool();
+public sealed class Band {
+    public Band(BandOutside outside, OptionRules rules);
+    public SongChoice Songs { get; }
+    public void Open(SongChoice songs);
+    public void ChangeInputMode(Card card, GameMode mode);
+    public VocalChartInfo VocalChartFor(Card card);
+    public Card CardFor(YargPlayer player);
+    public bool IsShowingCards { get; }
+    public IReadOnlyList<Card> CardsInSeatOrder { get; }
+    public IReadOnlyList<Seat> Seats { get; }
+    public int OccupiedCount { get; }
+    public int FocusSeatIndex { get; }
+    public Card FocusedCard { get; }
+    public bool AnyoneJoining { get; }
+    public bool CanAcceptJoins { get; }
+    public bool CanStart { get; }
+    public bool ConfirmEnabled { get; }
+    public Card TapOwner { get; }
+    public event Action<SeatChange, bool> SeatingChanged;
+    public event Action CardsChanged;
+    public event Action FocusChanged;
+    public event Action<Card> CardAdded;
+    public event Action<Card> CardRemoved;
+    public Card AddPlayerCard(YargPlayer player, InputDevice joinDevice);
+    public bool RemoveCard(Card card, bool forgetRememberedSeat);
+    public void Initialize(Card card);
+    public ProfilePickResult PickProfile(Card picker, YargProfile target);
+    public bool JoinDevice(InputDevice device);
+    public bool ClickJoinSeat(int seatIndex);
+    public bool MoveSeat(Card card, int direction);
+    public void SettleSeats();
+    public bool FocusCard(Card card);
+    public bool MoveFocusBy(int delta);
+    public Card LeaderFor(Card card);
+    public bool IsFollowingLeader(Card card);
+    public ReadyBlocker BlockerFor(Card card);
+    public CardClassification ClassificationOf(Card card);
+    public bool CountsAsSittingOut(Card card);
+    public void UnreadyBlockedVocalists();
+    public void ClaimTappedMic(MicDevice mic, bool isDoubleTap);
+    public void NotifyCardChanged(Card card);
+    public void FinalizeSongStart();
+    public void DisposeAllCards();
+}
 ```
 
-### `MicMeterService` — live-signal services (§A10, §B6)
+#### Card — one player's state and card-local actions (§B3, §B5, §B6)
 
 ```csharp
-public sealed class MicMeterService
-    public MicMeterService(MicrophoneDevices mics);
-    public event Action<TapEvent> TapResolved;
-    public event Action<MeterLevel[]> LevelsChanged;
-    public bool IsListening { get; }
-    public CardId? TapOwnerCardId { get; }
-    public void Tick(float deltaSeconds, MicMetering metering);
-    public void Resync(MicMetering metering);
-    public void StopMetering();
+public sealed class Card {
+    public Card(Band band, SongChoice songs, YargPlayer player, InputDevice joinDevice);
+    public Band Band { get; }
+    public SongChoice Songs { get; }
+    public YargPlayer Player { get; }
+    public InputDevice JoinDevice { get; }
+    public bool IsControllerlessClickJoin { get; }
+    public CardPhase Phase { get; }
+    public CardReadiness Readiness { get; }
+    public ScreenId Screen { get; }
+    public ScreenId HomeScreen { get; }
+    public bool IsLockedSittingOut { get; }
+    public bool IsJoining { get; }
+    public bool IsReady { get; }
+    public bool IsCollapsed { get; }
+    public bool IsExpanded { get; }
+    public bool IsAtHome { get; }
+    public bool IsAtTopLevel { get; }
+    public bool HasChosenInstrument { get; }
+    public bool IsOnMicrophonesScreen { get; }
+    public bool UsesMicrophones { get; }
+    public CardOptions Options { get; }
+    public RowKey? Selection { get; }
+    public RowKey? OpenerRow { get; }
+    public RowKey? EditingStepper { get; }
+    public object PendingMicRemoval { get; }
+    public CardDisplay Display { get; }
+    public event Action<Card, bool> Changed;
+    public void AttachDisplay(CardDisplay display);
+    public void ClearPendingMicRemoval();
+    public bool HandleKey(StripKey key);
+    public void HandleRowPick(ShownRow row, int stepDirection, bool toggleOn = false);
+    public void HandleRowHover(ShownRow row, bool fromMouse);
+    public void HandleHeaderClicked(bool clickedHeader);
+    public void ShowScreen(ScreenId screen, RowKey? openerRow);
+    public void PopScreen();
+    public void FinishMicSetupAndPop();
+    public void ResetToHome();
+    public void ToggleReady();
+    public void Unready();
+    public void Expand();
+    public void Collapse();
+    public void DropOut();
+    public ProfilePickResult PickProfile(YargProfile target);
+    public void AttachToProfile(YargPlayer player, InputDevice joinDevice);
+    public void ApplyStart(CardPhase phase, CardReadiness readiness, CardOptions options, bool lockedSittingOut);
+    public void ReplaceOptions(CardOptions options);
+    public void Refresh();
+}
 ```
 
-### `InputRouter` — live-signal services (§A3, §A12–A13, §B8)
+#### CardDisplay — the view operations a Card drives (§B4, §B5; registered at bind, implemented by CardView)
 
 ```csharp
-public sealed class InputRouter
-    public InputRouter();
-    public event Action<DeviceKey> DeviceJoinPressed;
-    public event Action<CardId, KeyAction> CardKeyRequested;
-    public event Action<KeyAction> MenuKeyRequested;
-    public event Action<CardActivity> ActivityChanged;
-    public void Tick(RawInputFrame frame, InputInfo info);
-    public void ClearHeldInput();
+public interface CardDisplay {
+    RowKey? SelectedRowKey { get; }
+    RowKey? EditingRowKey { get; }
+    bool SelectedIsStepper { get; }
+    float TopEdge { get; }
+    void SelectNext(bool isRepeat);
+    void SelectPrevious(bool isRepeat);
+    void ConfirmSelected();
+    void SelectRow(RowKey? key);
+    void StepSelectedStepper(int direction);
+    bool StopEditing();
+    void BeginEditingSelected();
+    void Fit(bool collapsed);
+    void AnimateFromTopEdge(float topEdge);
+    void SlideDownAndCollapse(Action onComplete);
+}
 ```
 
-## C4 Leaf contracts and lifecycle
+#### SeatMemory — remembered seats, memory only (§B6, §A3)
 
-Vocabularies, in display/check order where A/B fix one: `StripMode` = MenuStrip, Song (§B1); `Phase` = Joining, PickingInstrument, SittingOut, Playing (§A6, §A12); `Screen` = ProfilePicker, BotPicker, Main, Difficulty, Instrument, Adjustments, Modifiers, Accessibility, OpenLane, SittingOut, Position, Settings, Highway, InputMode, EnginePreset, NoteTheme, HighwayPreset, Microphones (§B3); `GameMode` enum order = FiveFretGuitar, SixFretGuitar, EliteDrums, FourLaneDrums, FiveLaneDrums, ProGuitar, ProKeys, Vocals, PartyVocals, Menu, while the Input Mode screen displays FiveFretGuitar, SixFretGuitar, EliteDrums, FourLaneDrums, FiveLaneDrums, Vocals, ProKeys (§B7, §B5); `Instrument` = FiveFretGuitar, FiveFretBass, FiveFretRhythm, FiveFretCoopGuitar, Keys, SixFretGuitar, SixFretBass, SixFretRhythm, SixFretCoopGuitar, SixLaneKeys, FourLaneDrums, ProDrums, FiveLaneDrums, ProGuitar17, ProGuitar22, ProBass17, ProBass22, ProKeys, Vocals, Harmony, PartyVocals, Band (§B7, §B3); `Difficulty` = Beginner, Easy, Medium, Hard, Expert, ExpertPlus, Undefined (§B7, §B6); `VocalChart` = Solo, Harmony (§B7); `BorderHue` = Blue, Orange, Magenta, Lime, Violet, Yellow, Red, Mint (§B3); `OpenLane` = Never, IfChartContainsOpens, Always (§B3, §B6); `Modifier` = None, AllStrums, AllHopos, AllTaps, HoposToTaps, NoteShuffle, NoKicks, TapsToHopos, UnpitchedOnly, NoDynamics, NoVocalPercussion, RangeCompress, OpensToGreens (§B7); accessibility modifiers are exactly OpensToGreens, NoKicks, UnpitchedOnly, RangeCompress (§B3); `RowKind` = Button, TwoLine, ReadyButton, SmallButton, Instrument, Profile, Stepper, Meter, Toggle, Label (§B4); `SeatChange` = Opened, Added, Joined, Left, Moved, ProfileChanged (§B6); `ReadyStatus` = Ready, SittingOut, LockedSittingOut, Stuck, Undecided (§A8, §B10); `BlockerKind` check order = TopNoPlayable, NoVocalsPart, MissingMic, MicLimit, ChartUnavailable, each for non-replay song cards only (§A8); `BlockerReason` for the top label = NoParts, NoMicAssigned, NoController, NoBindings (§A8); `JoinOrigin` = Device, Seat (§A3–A4); `PickOutcome` = Free, Swap, HolderLeaves, SameProfile, Failed (§A4); `MicClaim` = FreeClaimed, HeldTaken, Suppressed, Deferred, Rejected (§A10); `KeyAction` = Up, Down, Left, Right, Confirm, Back, Start (§A12); `StepperKind` = BorderHue, NoteSpeed, TrackLength (§B5–B6); `RowActionKind` = None, PickProfile, PickBot, IgnoreDevice, DropOut, PushScreen, PopDone, Back, ToggleReady, ExpandCard, PickInstrument, PickVocalChart, PickDifficulty, ToggleModifier, PickOpenLane, MoveSeat, PickMode, PickPreset, StepperStep, ToggleSetting, RemoveMic, CancelRow (§B5); `MicMode` = Listening, Ambient, Closed (§A10).
+```csharp
+public static class SeatMemory {
+    public static bool TryRememberedSeat(YargPlayer player, out int seatIndex);
+    public static void Remember(YargPlayer player, int seatIndex);
+    public static void Forget(YargPlayer player);
+}
+```
 
-Info leaves (fields pinned; keys are opaque): `SongChoice`{Mode, SongKeys[], CurrentSongKey, IsCareerRun, HasRingTemplate} (§B1–B2, §B9); `ProfileInfo`{Key, Name, IsBot, Mode, CurrentInstrument, PreferredInstrument, CurrentDifficulty, FallbackDifficulty, VocalChartPref, ActiveModifiers, RangeEnabled, OpenLane, NoteSpeed, TrackLength, LeftyFlip, CanControlMenus, CanControlOvershell, BorderHue, LastUsedTicks, AvatarToken} (§B2); `PlayerInfo`{Key, ProfileKey, ControllerKeys[], BindingModes[], IsReplay, IsSittingOutStamped, DroppedDeviceKey} (§B2); `MicrophoneInfo`{Bound[], Unresolved[]} (§A10, §B2); `DeviceInfo`{Key, DisplayName, AssociatedProfileKey, IsIgnored, IsConnected} (§A3); `MicrophoneDeviceInfo`{Key, DisplayName, BaseName, EndpointId, IsSoundServerInput, IsConnected} (§A10, §B6); `CardInfo`{Card, Player, Profile, Mics, Song, SongInstruments[], Catalog, DataVersion, CanMoveLeft, CanMoveRight, IsMicUser} — the single bound info object builders and rules read (§A7–A10, §B6); `CollectedOptions`{Difficulties[], Modifiers[], Excusable[], Version} (§B6); `InstrumentOption`{Instrument, Chart, SuffixKind (None/FiveFret/FiveLane), TierIntensity, TierName, ChartedEverySong, RingInstrument} (§A7, §B4); `InitialSetup`{Phase, Instrument?, VocalChart?, Options, IsLockedSittingOut, ForceVocals} (§A6, §A4); `VocalChartInfo`{LeaderCardId?, IsLeader, EffectiveChart, IsFallback, FollowingName, PlayableEverySong} (§A9, §B6); `ReadyBlocker`{Kind, Reason, TextArgs[]} (§A8); `ProfilePick`{Outcome, PickerOldProfile, HolderCardId?, HolderNewProfile} (§A4); `SeatArrangementInput`{Entries[] (CardId, PlayerKey, RememberedSeat?), ChangeKind, FocusCardId?, RemovedSeatIndex?} (§A5, §B6); `SeatArrangement`{Assignments[] (CardId, SeatIndex), EmptySeats[], SpareSeats[], SeatCount, FocusCardId?, Timing} (§B6); `SeatTiming`{ShiftDelay, SlotRiseDelay, MovedReusesSlots} (§B4, §B6); `SeatFrame`{CenterX, Width, Height} (§B4); `ScreenFrame`{Kind, OpenerRowId} (§A12); `ScreenContent`{Screen, Header, HeaderInfo, Rows[], DefaultRowId, ScrollToTop, IsCollapsed} (§B5); `HeaderInfo`{Heading, ShowAvatar, AvatarToken, IconMode, BorderHue, BorderBrightness, HeadingReadyCyan} (§B4); `RowInfo`{Id, Kind, Action, Header, Body, SecondLine, Accent, IsEnabled, IsSelectable, IsDefault, IsCurrent, IsWarning, WrapIfLong, BaseHeight, TargetProfile?, TargetInstrument?, TargetChart?, TargetDifficulty?, TargetMode?, TargetPreset?, TargetMic?, TargetModifier?, TargetScreen?, SeatDirection, StepperKind?, StepperValue, StepperMin, StepperMax, StepperStep, ToggleOn, MeterMic?} (§B4–B5); `RowAction`{CardId, RowId, Kind, Direction, TargetProfile?, TargetInstrument?, TargetChart?, TargetDifficulty?, TargetMode?, TargetPreset?, TargetMic?, TargetModifier?, TargetScreen?} (§A12, §B5); `MicMetering`{Mode, TapOwnerCardId?, WantedHeld[] (PlayerKey, MicKey), WantedFree[], SensitivityDb, MonitoringLevel} (§A10, §B6); `MeterLevel`{MicKey, HolderPlayerKey?, Level, PeakDb, NoiseFloorDb, RecentPeakDb, IsLoud} (§B6); `TapEvent`{MicKey, Claim, ClaimantCardId, PreviousHolderPlayerKey?, IsDoubleTap} (§A10); `RawInputFrame`{DeltaSeconds, DevicePresses[], ButtonEvents[], AxisEvents[]} with `RawButtonEvent`{PlayerKey?, DeviceKey, Action, IsPressed, IsKeyboard} and `RawAxisEvent`{DeviceKey, AxisId, Value} (§A12–A13, O4); `InputInfo`{Mode, IsBlocked, HasKeyboardProfile, AnyExpandedControllerCard, Entries[] (PlayerKey, CardId, CanControlOvershell, CanControlMenus, IsExpanded, Phase, TopScreen, IsReady)} (§A12); `CardActivity`{CardId, ButtonLit, MicLevel, Punch} (§A13, §B4); opaque keys `CardId`, `PlayerKey`, `ProfileKey`, `MicKey`, `DeviceKey`, `SongKey`, `PresetKey` each carry one `Id` (§B2).
+#### JoinQueue — pending device joins, drained once per frame (§B6 joining)
 
-External/leaf contracts (pinned here, implemented outside; † = provisional per O3/O6): `ProfileStore` — info reads for players/profiles/devices/settings/dialog/keyboard presence; writes: create/remove/replace temporary joining player†, assign controller/session-only/dropped device, set player order, remember/forget seat, claim profile, ignore device, stamp sitting-out, force mode, save profiles/border picks (§A3–A5, §B2). `SongCatalog` — `SongCatalogInfo`{Songs[] (Key, Charts[] (Instrument, Difficulties[], TierIntensity, TierName))}; `ResolveVocalChart(SongKey, VocalChart)`† → `VocalResolution`{ResolvedChart, SourceInstrument, Changed}; `StartLoadedSong()`; `ApplySessionVocalModifiers(PlayerKey, Modifier[])` (§A7–A9, §B6). `MicrophoneDevices` — connected devices, per-player `MicrophoneInfo`, `SensitivityDb`, `VocalMonitoring`, bind/unbind/save bindings, start/stop meter, set monitoring, read peak, display name (full/base) (§A10–A11, §B6). `IInputSource` — `GetFrame()` (§A12, O4). `IStripView` — exactly `StripPresenter`'s `ShowSeats/RebuildCard/RemoveCard/SetFocus/SetFooterVisible/SetActivity/SetMeterLevels/BeginSongSlideOut/CancelSongSlideOut/ShutdownViews` surface (§B4). `StripSession` — exactly `StripSession`'s `InfoFor/ApplyProfilePick/ApplyInstrumentPick/DropOut/MoveSeat/SaveCardProfile/AnnouncePartChange/FinishMicSetup/UnreadyBlockedVocalists` surface, returning outcomes directly to the calling card handler (§A4–A12). Profile field edits other than instrument picks (difficulty, modifiers, toggles, steppers, presets, border pick) go through `InfoFor` → edit the copy → `SaveCardProfile(copy)`, which writes and saves (§B2, §B6).
+```csharp
+public sealed class JoinQueue {
+    public JoinQueue(BandOutside outside, Band band);
+    public int Count { get; }
+    public void EnqueueDevice(InputDevice device);
+    public void Drain(Func<bool> canJoinNow);
+    public void Clear();
+}
+```
 
-Card lifecycle (phase × event → next; side effects in the same step) (§A6, §A12, §B10):
+#### OptionRules — pure per-card/song rules (§B6)
 
-| Current | Event | Next / effects |
-|---|---|---|
-| (none) | External player appears / seat restore | New `CardState`; `InstrumentRules.ChooseInitialSetup` sets phase (§A2, §A6) |
-| (none) | Device join or seat click-join | Joining on Profile Picker; temp player created; no instrument/mics/ready (§A3) |
-| Joining | Pick free / same profile | Player replaced (live controller kept if matching, else session-only or dropped remembered); `ChooseInitialSetup` re-runs; non-bot claim + profile save (§A4) |
-| Joining | Pick held by staying holder | Swap: holder takes picker's old profile with its controller; both cards `ChooseInitialSetup` (§A4) |
-| Joining | Pick held by bot/replay | Holder card/player removed; picker takes profile, then `ChooseInitialSetup` (§A4, §B10) |
-| Joining | Pick failed | Stays Joining; Profile Picker rebuilt current (§A4) |
-| Joining | `Ignore This Device` | Device ignored, card dropped, toast (§A4) |
-| Any | Drop Out, or Back at home (Profile Picker / Instrument-as-home) | Card and player removed; seat freed; focus right-then-left (§A4, §A5, §A12) |
-| PickingInstrument | Auto-select succeeds, or instrument/chart pick succeeds | Playing on Main; options (re)collected; part change announced (§A6–A7) |
-| PickingInstrument | Instrument pick fails | Stays Picking (or stays pushed); picker rebuilt keeping selection (§A7, §B5) |
-| Playing (pushed Instrument) | Instrument pick succeeds / fails | Playing home rebuilt fresh / stays pushed rebuilt in place (§B5) |
-| SittingOut | Row pick or Back (unlocked) | Instrument pushed over Sitting Out; success → Playing; locked career bot: no-op (§A8, §B5) |
-| Playing/Picking | Input Mode pick, same mode | Screen closes, nothing changes (§A7) |
-| Playing/Picking | Input Mode pick, real switch | Profile defaults applied, preset reset if disallowed, announced; song mode: auto-select success → Playing recollected, else had-instrument → Picking home; menu-strip: no instrument logic (§A7) |
-| Playing | Ready toggle allowed | `IsReady=true`; song Main shows header-only reading; band rechecked (§A8, §B5) |
-| Playing | Ready toggle blocked | Stays unready; card rebuilt so blocker shows (§A8) |
-| Playing ready | Back on Main / card click | `IsReady=false` (§A12) |
-| Playing ready (vocal) | Any §B6 clearing trigger makes blocker non-null, or mic lost | `IsReady=false` silently; never set ready by clearing (§A8, §B6) |
-| Any | Player removed externally | Card removed; seat memory forgotten (§A2, §A5) |
+```csharp
+public sealed class OptionRules {
+    public OptionRules(BandOutside outside);
+    public IReadOnlyList<Instrument> SongInstruments(SongChoice songs);
+    public CardOptions Collect(Card card);
+    public Difficulty DifficultyFallback(Difficulty desired, IReadOnlyList<Difficulty> possible);
+    public bool IsPickable(Card card, Instrument instrument, bool playableOnly);
+    public bool CanPlayChartEverySong(PartyVocalsChartPreference preference, SongChoice songs);
+    public VocalChartSelection ResolveChart(PartyVocalsChartPreference preference, SongFacts song);
+    public IReadOnlyList<Modifier> PossibleModifiers(GameMode mode, Instrument instrument);
+    public bool EnginePresetAllowed(Guid presetId, GameMode mode);
+    public bool IsModePlayable(YargPlayer player, GameMode mode, bool canGetMicrophone);
+    public bool CanGetMicrophone(Card card);
+}
+```
 
-Screen-stack/selection rules: home screen is derived from phase, never stored (§A12); push stores the opener row id, pop/`GoHome` restores it (or the named row: Ready after difficulty, Microphones row after mic setup, opener after option screens) (§A12, §B5). Confirming a stepper enters edit (cyan body); steps apply immediately with rounding/clamp/save per step; Confirm/Back/moving away exits edit without leaving (§A12, §B6). Mic removal: first pick sets `PendingMicRemoval` and warning body; selection move, Back, or rebuild clears it; second pick removes and saves (§A10, §B5). Rebuild of the same screen keeps selection and stepper edit if the row exists, else default/first rule (§A12).
+#### ScreenRows — builds one shown screen (§B5)
 
-Session/host lifecycle (§A1, §A14, §B1):
+```csharp
+public sealed class ScreenRows {
+    public ScreenRows(BandOutside outside, Band band);
+    public ShownScreen For(Card card);
+}
+```
 
-| State | Event | Transition / effects |
-|---|---|---|
-| Closed | Menu-strip open (supporting top menu active) | Close current first; seat restore; focus first occupied; footer 54 (§B1, §B6) |
-| Closed | Song open (difficulty screen enables) | Close current first; song instruments computed once; no seat-shift animation (§A7, §B4) |
-| Menu-open | Settings/Filters panel opens | Hidden: joining disposed, expanded collapse, seats/players kept, mic mode Closed (§A1, §A14) |
-| Hidden | Panel closes | Menu-open collapsed, same seats; cancelled joiners do not return (§A14) |
-| Menu-open/Hidden/Song | Support lost, scene disabled, host close | Closed: joining disposed, focus/queue/listening forgotten, metering stopped, subscriptions off after presenters clear; seat memory survives (§A1, §A14) |
-| Song-open | Band can start | SongStarting: ready frozen as a copy, input blocked, slide-out begins; outside system stamps/sharing deferred to completion (§A8, §A14) |
-| SongStarting | Slide finishes | `CompleteSongStart`: stamps + session vocal sharing applied, song load invoked, then Closed (§A14) |
-| SongStarting | Any close route | Slide and pending start cancelled; frozen copy discarded; no load (§A14) |
-| Any | Host destroyed | Reverse unsubscribe/dispose; session not reusable (§A14, §B1) |
+#### BandOutside — single bound outside read/write object (§B2)
 
-Freshness/write-order/re-entrancy: (1) Info is fetched at open, whenever the outside data changes, and again before every decision that reads external state — profile choosability at pick moment, pickable/playable at pick and at blocker computation, mic counts at claim (§A4, §A7–A10). (2) `CardInfo.DataVersion` increments on any outside system-visible change affecting that card; a builder or rule receiving a stale version discards its result and rebuilds from fresh card info (§B2, §B6). (3) Join presses captured in frame N are processed at frame N+1 start in press order, each fully revalidated (§A3). (4) Seating write order is fixed by §B6: compute arrangement → set player order → write seat memory → mutate card states → broadcast (§B6). (5) Profile-pick write order: validate fresh → apply swap/take/removal in `ProfileStore` → claim+save (non-bot success) → reset both cards via `ChooseInitialSetup` → rebuild (§A4). (6) Mic write order: validate limit/ready/sibling → bind/unbind through `MicrophoneDevices` → save bindings → refresh cards → unready if now missing a microphone (§A10). (7) Events raised while a session apply/broadcast is in progress are queued and dispatched only after it completes; presenters never call back into the session mid-rebuild (§A12). (8) Unreadying only ever unsets ready, and only for the §B6 triggers (§A8, §B10). (9) Collecting options writes the fallback-resolved current difficulty back through `ProfileStore` in the same step (§A7, §B6).
+Parameterless: every provider behind it is a static or singleton surface (player container, bindings saver, border-color store, ignored-device store, preset containers, mic watcher, settings, navigator, help bar, dialog, localization, toasts). Player create/dispose through here increment the own-changes suppression counter for the duration of the call, so the band's external add/remove reactions ignore its own operations however deeply nested.
 
-## C5 Sequence flows
+```csharp
+public sealed class BandOutside {
+    public BandOutside();
+    public IReadOnlyList<YargProfile> Profiles { get; }
+    public IReadOnlyList<YargPlayer> Players { get; }
+    public IReadOnlyList<InputDeviceInfo> ConnectedMicrophones { get; }
+    public MachineSettings Machine { get; }
+    public bool DialogShowing { get; }
+    public bool KeyboardPlayerConnected { get; }
+    public bool SuppressingOwnPlayerChanges { get; }
+    public bool IsProfileTaken(YargProfile profile);
+    public YargProfile ProfileForDevice(InputDevice device);
+    public bool IsControllerTaken(InputDevice device);
+    public bool IsIgnored(InputDevice device);
+    public InputDevice JoinableDevice(InputDevice rawDevice);
+    public bool HasBindingsFor(YargPlayer player, GameMode mode);
+    public IReadOnlyList<MicDevice> HeldMicrophones(YargPlayer player);
+    public IReadOnlyList<SerializedMic> MissingMicrophones(YargPlayer player);
+    public bool IsMissingMicrophone(YargPlayer player);
+    public SongFacts SongFactsFor(SongEntry song);
+    public IReadOnlyList<PresetFacts> Presets(PresetKind kind);
+    public UnityEngine.Texture2D AvatarTextureFor(YargProfile profile);
+    public UnityEngine.Sprite ModeIconFor(GameMode mode);
+    public string Text(string key, params object[] args);
+    public string DisplayMicName(string rawName, MicId micId);
+    public bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument, bool canGetMicrophone);
+    public void CollectSongInstruments(SongEntry currentSong, IReadOnlyList<SongEntry> songs, List<Instrument> destination);
+    public Modifier CollectPossibleModifiers(YargProfile profile, List<Modifier> possible);
+    public void CollectPossibleDifficulties(YargProfile profile, IReadOnlyList<SongEntry> songs, List<Difficulty> possible);
+    public void PickInstrumentOnProfile(YargProfile profile, Instrument instrument, IReadOnlyCollection<Instrument> available);
+    public string NoPlayableInstrumentsText(YargPlayer player);
+    public bool ExceedsVocalMicLimit(YargPlayer player);
+    public bool CanPlayVocalChart(IReadOnlyList<SongEntry> songs, VocalChartSelection chart);
+    public bool TryResolveVocalChart(SongEntry song, VocalChartSelection requested, out VocalChartSelection effective);
+    public VocalChartSelection VocalChartForPreference(PartyVocalsChartPreference preference);
+    public string InstrumentDisplayName(Instrument instrument, GameMode mode);
+    public string InstrumentLabelWithTier(SongEntry song, Instrument instrument, GameMode mode);
+    public string VocalChartLabel(SongEntry song, VocalChartSelection chart, bool available);
+    public string AdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possible, Modifier excusable, out int optionCount);
+    public string ModifierSummary(YargProfile profile, IReadOnlyList<Modifier> possible, Modifier excusable);
+    public string AccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possible);
+    public bool HasCardAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possible);
+    public bool SupportsLeftyFlip(GameMode mode);
+    public bool SupportsRangeShifts(GameMode mode);
+    public bool IsAccessibilityModifier(Modifier modifier);
+    public bool HasNoRangeShifts(YargProfile profile, IReadOnlyList<Modifier> possible);
+    public void SetNoRangeShifts(YargProfile profile, IReadOnlyList<Modifier> possible, bool on);
+    public bool IsModePlayable(YargPlayer player, GameMode mode, bool canGetMicrophone);
+    public void ApplyModeDefaults(YargProfile profile, GameMode mode);
+    public void AnnouncePartChanged(YargProfile profile);
+    public void ShareVocalModifiers(YargPlayer leader, IReadOnlyList<YargPlayer> players);
+    public bool IsEnginePresetAllowed(GameMode mode, Guid enginePresetId);
+    public MicDevice OpenFreeMic(InputDeviceInfo input);
+    public bool IsSoundServerInput(InputDeviceInfo input);
+    public bool MicAtLimit(YargPlayer player, MicId micId);
+    public bool TryClaimFreeMic(YargPlayer player, InputDeviceInfo input, bool matchSavedBinding);
+    public bool TransferMic(YargPlayer from, YargPlayer to, MicDevice mic, bool uniqueDevice);
+    public void RemoveMic(YargPlayer player, MicDevice mic);
+    public void RemoveSavedMic(YargPlayer player, SerializedMic mic);
+    public void SaveProfiles();
+    public void SaveMicBindings();
+    public int BorderColorIndexFor(Guid profileId);
+    public void StepBorderColor(Guid profileId, int direction);
+    public void IgnoreDevice(InputDevice device);
+    public YargPlayer CreatePlayer(YargProfile profile, bool resolveDevices);
+    public void AttachJoinDevice(YargPlayer player, InputDevice device);
+    public void ResolveMicrophones(YargPlayer player);
+    public void DisposePlayer(YargPlayer player);
+    public void NotifyProfileChanged(YargProfile profile);
+    public void WriteSeatOrder(IReadOnlyList<YargPlayer> playersInSeatOrder);
+    public void SetConfirmEnabled(bool enabled);
+    public void SetHelpBarLift(float pixels);
+    public void ShowToast(string text);
+    public void InstallSongNavigation(Action<StripKey> onKey);
+    public void InstallMenuKeyInterceptor(Func<StripKey, bool> onKey);
+    public void RemoveNavigationContracts();
+    public System.IDisposable PushStartInputBlocker();
+}
+```
 
-Completions folded back while tracing (no floating fix list): join-queue processing point → C2 step (4) + `ProcessJoinQueue` (§A3); song-slide completion → `SlideOutFinished`/`CompleteSongStart` (C2/C3) (§A14); mic-claim final authority → `StripSession.ApplyMicTap` (C3) (§A10); builder card info → `CardInfo` (C4) (§B5); header-area/wheel/stepper-half presenter events → C3/C6 (§A12). Recorded pins where a rule is observable but its mechanism is not in A/B: O1–O6 (C2).
+#### MicMetering — levels, taps, tap owner sync (§B6 metering/claiming)
 
-**Menu-strip open** (§A1, §B1): 1. Menu system calls `StripHost.OpenMenuStrip()` when the top menu supports the strip and is active. 2. Session closes any current session, sets `Mode=MenuStrip` with an empty `SongChoice`. 3. Session fetches players, calls `Seating.ArrangeSeats` (restore remembered seats first, then fill; `Opened`) and writes order/memory (§B6). 4. For each player a card is created and `ChooseInitialSetup` yields Playing/collapsed/Main — no instrument logic (§A6). 5. `ShowSeats` creates views with no seat shift; menu arrivals that are `Added` rise (§B4). 6. Footer shows; strip order is 107 only while a card is expanded/collapsing (§B1, §B6).
+```csharp
+public sealed class MicMetering {
+    public MicMetering(Band band, BandOutside outside);
+    public IReadOnlyList<MicLevel> Levels { get; }
+    public event Action<MicDevice, bool> TapHeard;
+    public void SetStripShowingCards(bool showingCards);
+    public void SyncListening();
+    public void UpdateMetering(float deltaSeconds);
+    public float LevelForPlayer(YargPlayer player);
+    public void StopMic(MicDevice mic);
+    public void StopAll();
+}
+```
 
-**Song open** (§B1, §A7): 1. Difficulty screen calls `OpenSong(SongChoice)` with its ring template present in the song choice. 2. Session computes the song instrument list once via `InstrumentRules.SongInstruments` (§A7). 3. Seats restore as above (`Opened`, no shift animation); every arrival rises from below in song mode (§B4). 4. Each card runs `ChooseInitialSetup`; focus is the first occupied seat (§A2, §A6, §B6).
+#### DeviceActivity — raw controller activity, thresholds (§B6 activity, §B4 punch)
 
-**Join by device** (§A3): 1. `InputRouter` sees a press from an unowned, non-ignored device and raises `DeviceJoinPressed`; host wiring calls `EnqueueDeviceJoin`. 2. Next frame `ProcessJoinQueue` revalidates free device and room (<32). 3. `ProfileRules.DeviceJoinProfile` chooses the device-associated profile, else most-recent free non-bot; none → nobody joins. 4. ProfileStore creates the temporary player; a Joining card takes the first free/end seat; `SeatArrangement(Joined)` (slot rise delay 0.6s) updates layout (§B4, §B6).
+```csharp
+public sealed class DeviceActivity {
+    public DeviceActivity(Band band);
+    public event Action<Card> ButtonPressed;
+    public event Action<Card> HeldCleared;
+    public void SetListening(bool on);
+}
+```
 
-**Seat click-join** (§A3, §B5): 1. `StripPresenter` raises `JoinSlotClicked(seat)` for a full seat or the spare add-tab. 2. Host calls `ClickSeatJoin(seat)`, which rejects when blocked/full/no profile. 3. `ProfileRules.SeatJoinProfile` prefers free non-bot, then bots, most-recent first. 4. A controllerless Joining card enters exactly that seat (§A3).
+#### CardView — one card's rendering, fit, scroll, activity (§B4, §B5)
 
-**Profile pick, including swap and steal outcomes** (§A4, §B5): 1. `CardHandler.HandleRowAction(PickProfile)` asks `ProfileRules.ProfilePickFor` over fresh card info. 2. Free/same: session `ApplyProfilePick` replaces the temporary player (controller kept if matching, else session-only, else dropped-device remembered), claims+saves for non-bot, and `ChooseInitialSetup` runs — forced Vocals first for a controllerless seat-joined non-bot (§A4). 3. Swap: ProfileStore moves the picker's old profile to the holder (holder keeps its controller), both cards reset via `ChooseInitialSetup` (§A4). 4. Holder-leaves (bot/replay holder only): holder removed, picker takes the profile (§A4, §B10). 5. Failed: picker rebuilt current; Bots row pushes the Bot Picker sorted by name then Cancel (§A4, §B5). 6. `Drop Out` on picker or Main, or Back at home, calls `DropOut` on the session (§A4, §A12).
+```csharp
+public sealed class CardView : MonoBehaviour {
+    public Card Card { get; }
+    public float PreferredHeight { get; }
+    public void BindCard(Card card, MicMetering metering, RowPools pools, ScreenRows rows, DifficultyRing ringTemplate);
+    public void Rebuild();
+    public void FitCard(bool collapsed);
+    public void SetFocused(bool focused, bool keyboardSuppressesFocus);
+    public void SetActivityLit(bool held, float micAmount);
+    public void Punch();
+    public void ScrollSelectionIntoView();
+    public void DisposeView();
+    private void Update();
+    private void OnDestroy();
+}
+```
 
-**Instrument pick** (§A7, §B5): 1. Main Instrument row clears ready and pushes Instrument; home Picking cards start there. 2. `PickerOptions` lists pickable instruments native-mode first (stable), with 5-fret suffix and tier second line; Party Vocals yields chart rows (below). 3. Pick revalidates pickable; failure rebuilds in place keeping selection (§A7). 4. Success via session `ApplyInstrumentPick`: set current instrument, update preferred only if the old preference was also offered, reset a disallowed engine preset, announce part change, (re)collect options via `CollectOptions`, clear blocked ready vocalists except the picker, and land Playing on Main rebuilt fresh (§A7, §B5).
+#### RowView — one row's rendering and local input (§B4, §B5)
 
-**Vocal-chart pick** (§A9, §B6): 1. `VocalLeader` finds the first eligible singer in seat order; each singer's leader is the first eligible singer strictly before them. 2. Only the leader's picker shows Solo then Harmony rows, each enabled only when playable on every song; followers see only the leader's chart row. 3. Leader pick saves the leader's chart preference; follower pick (their row) never overwrites their saved preference. 4. Instrument rows show the resolved chart with `(fallback)` / `(following {name})` suffixes from `VocalChartInfoFor` (§A9, §B6).
+```csharp
+public sealed class RowView {
+    public RowView(UnityEngine.GameObject root);
+    public RowKind Kind { get; }
+    public ShownRow Shown { get; }
+    public RowKey? RowKey { get; }
+    public event Action<RowView, int> PickRequested;
+    public event Action<RowView> HoverEntered;
+    public void BindRow(ShownRow row, float cardWidth);
+    public void SetSelected(bool selected);
+    public void SetEditing(bool editing);
+    public void SetMeterLevel(float level);
+    public void ReturnToPool(RowPools pools);
+    public void KillTweens();
+    public void PointerDown();
+    public void PointerEnter();
+}
+```
 
-**Ready toggle to song start** (§A8): 1. Toggle calls `ReadyRules.CanToggleReady` on fresh card info; blocked → rebuild showing the blocker (top label, mic-row body, or instrument-row body per `BlockerKind`). 2. Allowed → `CardState.SetReady(true)`; a ready card shows no blocker (§A8, §B10). 3. Session recomputes `CanStart` (≥1 ready, none undecided; sitting-out never blocks, stuck/locked only gate Confirm) after every relevant action (§A8). 4. When true: frozen copy, block input, `BeginSongSlideOut` (0.3s hold, then slides) (§B4). 5. `SlideOutFinished` → `CompleteSongStart` stamps sitting-out, shares leader modifiers for the session, invokes the load, then closes (§A9, §A14).
+#### JoinSlotView — empty-seat join slot (§B4, §A2)
 
-**Microphone claim by tap** (§A10, §B6): 1. Only mic-using cards (Vocals mode, non-bot, non-replay) can push Microphones; its prompt follows the §A10 priority. 2. While any card shows it, session puts microphone metering in Listening: held mics of non-replay players plus free inputs are metered (sound-server inputs only if no other free input), held mics muted. 3. Tap owner = first listening card in seat order; a loud tap (≥ sensitivity and ≥15dB above floor) on a free mic, within 15dB of the loudest loud mic and not sibling-suppressed (sibling claims defer 0.05s), within the 7 limit → `TapResolved(FreeClaimed)`; held takes also need a double-tap (0.1–1.0s) and a non-ready holder. 4. `ApplyMicTap` revalidates, binds/saves through `MicrophoneDevices`, refreshes cards, and un-readies a vocalist now missing a mic (§A10, §B6).
+```csharp
+public sealed class JoinSlotView : MonoBehaviour {
+    public int SeatIndex { get; }
+    public bool IsSpare { get; }
+    public event Action<int> JoinClicked;
+    public void BindSlot(int seatIndex, bool isSpare, bool bandFull);
+    public void RiseFromBelow(float delaySeconds);
+    public void SlideOff();
+    public void DisposeSlot();
+}
+```
 
-**Microphone removal, two-step** (§A10, §B5): 1. First pick on a mic row → `RequestMicRemoval`; body becomes `Remove {name}?` in warning color. 2. Moving selection, Back, or rebuild clears the pending step and restores the name. 3. Second pick: bound → stop metering and unbind; saved-missing → remove saved binding; save bindings; refresh all cards. 4. Leaving (Done/second Back) runs `FinishMicSetup` — song-mode auto-select attempt for Vocals cards — and pops to Main focusing the Microphones row (§A10, §A7).
+#### RowPools — per-kind row pools (§B4 pooling)
 
-**Hide** (§A1, §A14): 1. Settings/Filters opens over menu-strip → host `Hide()`. 2. Session disposes joining cards/players, collapses expanded cards, keeps seats/players and seat memory; microphone metering becomes Closed; footer/order effects clear (§A10, §B1). 3. Panel closes → `Unhide()` shows the collapsed strip with the same seats; cancelled joiners stay gone.
+```csharp
+public sealed class RowPools {
+    public RowPools(UnityEngine.GameObject poolRoot);
+    public RowView Borrow(RowKind kind, UnityEngine.GameObject template, UnityEngine.Transform parent);
+    public void Return(RowView row);
+    public int PooledCount(RowKind kind);
+    public void DisposeAllPools();
+}
+```
 
-**Close/reopen** (§A14, §B1): 1. Any close route calls `Close()` (song-start slide, if any, is cancelled first). 2. Joining players disposed, cards/focus/queue/listening forgotten, metering stopped, presenter views cleared (§A14). 3. Seat memory survives in `ProfileStore` (§A5). 4. Reopen rebuilds solely from current players, restores saved seats before filling, and re-runs `ChooseInitialSetup` per card — nothing else survives (§A2, §A6, §B10).
+### C4 Leaf contracts and lifecycle
 
-## C6 Presenter internals
+Enum payloads are the shared-core enum types named in §B3; players, profiles, devices, mics, and songs travel as their live outside objects, never as copied ids or facts. Only `RowKey.Item` holds an opaque payload (a live profile/mic or an enum/guid value).
 
-Completions folded back from presenter needs: `ScreenContent.Header`/`HeaderInfo` and `SeatFrame` (C4) carry everything a view binds (§B4); `CardActivity`/`MeterLevel` (C4) are the only live read surfaces (§A10, §A13); `SongChoice.HasRingTemplate` gates ring rows (§B9); footer/order are presenter-owned methods (C2/C3) (§B1).
+**Leaf fields** (each field traced):
 
-**View anatomy** (§B4): `StripPresenter` owns the footer bar (height 54), the centered seat row, and join slots; `CardPresenter` owns, top to bottom, border image, card background, header layout (avatar/icon + heading), and the rows viewport (mask, scroll rect, rows root, scrollbar). Join slots are presenter-created siblings, not cards: full slot shows the centered prompt, spare slot shows only the add-tab mark, both clickable (§A3, §B4–B5).
+| Leaf | Fields |
+|---|---|
+| SongChoice (§B1, §B2) | `Songs` (each set song as a live song entry; more than one for setlists), `CurrentSong`, `IsCareer`. Nothing else: the ring template and start/exit actions are host arguments to `OpenSong`, held by the strip while open, and the host's start action owns the song-speed percent (clamped 10–5000 there) |
+| CardOptions (§B6) | `Version` (increments on every replacement by Card), `PossibleModifiers`, `ExcusableModifiers`, `Difficulties` (enum order, every-song charted), `SongInstruments` (shared song set), `CurrentDifficulty` kept in sync with the profile's live fields at collect time |
+| ShownScreen (§B5) | `Screen`, header kind (ChooseProfile / Bots / ProfileHeader / none) + header profile, `Rows`, `DefaultRow` (nullable `RowKey`; first current-or-default in list order), `Collapsed` |
+| ShownRow (§B5, §B4) | `Key` (nullable `RowKey`, stable per screen), `Kind`, `Pick` (a `PickKind`, below), `TargetProfile`/`TargetInstrument`/`TargetDifficulty`/`TargetModifier`/`TargetChart`/`TargetMic`/`TargetMode`/`TargetPreset`/`TargetOpenLane`/`TargetScreen` (each nullable; exactly the one its `Pick` needs), `BuiltDirection` (Move Seat rows; a stepper pick may override with −1/+1), `StepperKind` (nullable), `SettingKey` (nullable, MenuControl/LeftyFlip), `HeaderText`, `BodyText`, `BodyColorHex` (nullable), `AccentColorHex`/`SelectedAccentColorHex` (nullable, e.g. Ignore Device), `IsCurrent`, `IsDefault`, `IsDisabled`, `IsWarning`, `ToggleOn` (nullable), `StepperText`/`StepperMin`/`StepperMax`/`StepperStep` (stepper rows), `RingInstruments`/`RingSelected`/`RingSong` (instrument row, song mode), `BaseHeight` (nullable override), `WrapIfLong`, `AllowTinyText` |
+| RowKey (§B5) | `Id` ∈ Ready, Link, MoveLeft, MoveRight, Done, Cancel, DropOut, IgnoreDevice, SittingOut, Profile, Option, Toggle, Stepper, Microphone; `Item` (nullable object: a screen for links, or the live profile/mic/enum/guid the row stands for — object identity for profiles/mics, value equality otherwise, so builders must reuse the same instance) |
+| Seat (§B6) | `Index`, `Card` (nullable); mutated only by Band (profile id is derivable through the card) |
+| ReadyBlocker (§B6 blockers) | `Text` (localized), `Place` ∈ TopLabel/InstrumentRow/MicrophonesRow |
+| StripKey (§A5, §B5) | `Kind` ∈ Up/Down/Left/Right/Confirm/Back/Start, `Player` (nullable live player; null = keyboard/mouse), `IsHeldRepeat` |
+| MicReading (§B6) | `Db`, `RecentPeakDb`, `TapKind` ∈ None/Tap/DoubleTap, `IsSilent` (Db ≤ −160) — one frame's reading of a live mic device, produced inside `MicMetering` |
+| MicLevel (§B6) | `Mic` (live device or free input), `Level` (0–1), `NoiseFloorDb`, `RecentPeakDb`, `LastLoudTapSeconds`, `PendingSinceSeconds` (nullable), `IsFree` |
+| VocalChartInfo (§B6) | `Leader` (card), `IsLeader`, `EffectiveChart` (after resolution/fallback), `IsFallback`, `FollowingName` (nullable), `PlayableEverySong` |
+| InitialSetup (§B6) | `Phase`, `Readiness`, `Instrument` (nullable), `VocalChart` (nullable preference), `Options` (nullable `CardOptions`), `IsLockedSittingOut`, `ForceVocals` — how a card starts, decided by `Band.Initialize` |
+| Live profile/player (§B2) | No leaf: rules read and mutate the live profile/player objects through `BandOutside` queries (identity, name/avatar, bot, game mode, current/preferred instrument, current/fallback difficulty, party chart preference, current modifiers, note speed, highway length, lefty flip, range enabled, open-lane display, engine/theme/highway preset ids, menu/overshell control, last used; per player: controllers, session controllers, held/missing mics, assigned-flags, replay flag) |
+| SongFacts (§B2, §B6) | Built once per song by `BandOutside.SongFactsFor`: `Song`, `ChartedInstruments` (counting drum conversions), `DifficultiesByInstrument`, `HasSoloVocals`, `HasHarmonyVocals`, tier intensity per instrument |
+| PresetFacts (§B2) | `Id` (guid), `Name`, `Kind` ∈ EnginePreset/NoteTheme/HighwayPreset, `IsBuiltIn` (defaults first, then customs, in container order) |
+| MachineSettings (§B2) | `MicSensitivityDb` (default 2, −50…50), `VocalMonitoringLevel` (default 0.7, max 1), `WrapNavigation` (default on) — read fresh from settings on every `Machine` get, never cached |
 
-**Row-kind → template/binding mapping** (§B4–B5): Button→normal template (52, single-line); TwoLine→normal template forced 72 with header/body; ReadyButton→green template (52, green text on plain fill); SmallButton→small-red template (52, red text; `IgnoreDevice` accent override, white when selected); Instrument→instrument template (+ring row only in song mode with a template, height 72 + ring rows of 40/6/8 per §B4); Profile→profile template (64, avatar left, square-cropped/flipped per §B4); Stepper→stepper template (72, `<  value  >`, halves below); Meter→meter template with left-anchored fill `#2DD9FE59`; Toggle→modifier template with check graphic; Label→normal template as title (52, or given/wrapped height). Binding is total per row info: text/second line, enabled (alpha 0.3, non-raycast, unselectable when disabled), warning/current/edit cyan rules, wrap growth +20, divider on every row after the first (hidden above/below the selected row, thickness 1/canvas scale), and the row's action are all (re)set on every bind; no field carries over from a previous row info (§B4).
+**Enum vocabularies, in display/check order** (§B3): screens — Profile Picker, Bot Picker, Main, Difficulty, Instrument, Adjustments, Modifiers, Accessibility, Open Lane, Sitting Out, Position, Settings, Highway, Input Mode, Engine Preset, Note Theme, Highway Preset, Microphones. Input modes offered — Guitar (5-Fret), Guitar (6-Fret), MIDI Drumkit, Drumkit (4-Lane, Pro), Drumkit (5-Lane), Vocals, Pro Keys (Pro Guitar/Menu never). Difficulties — Beginner, Easy, Medium, Hard, Expert, Expert+ (ordinals 0–5). Instruments per mode and party-vocals charts Solo/Harmonies as §B3. Open-lane — Never, IfChartContainsOpens, Always. Modifiers (13) — None, All Strums, All HOPOs, All Taps, HOPOs To Taps, Taps to HOPOs, Note Shuffle, No Kicks, Unpitched Only, No Dynamics, No Percussion, No Range Shifts (RangeCompress), Opens To Greens; accessibility subset = Opens To Greens, No Kicks, Unpitched Only, RangeCompress; conflict group = the five All/HOPO/Tap variants. Border colors (stepper order, default first) — Blue `#007AB8`, Orange `#FF8A1F`, Magenta `#FF3DA5`, Lime `#8FE33B`, Violet `#A070FF`, Yellow `#FFD23F`, Red `#FF4D4D`, Mint `#3DFFB0`. Row kinds — Label, Button, ReadyButton, SmallButton, Instrument, Profile, Stepper, Meter, Toggle (§B4). Pick kinds — PickProfile, PickBot, IgnoreDevice, DropOut, PushScreen, PopDone, ToggleReady, PickInstrument, PickVocalChart, PickDifficulty, ToggleModifier, ToggleSetting, PickOpenLane, MoveSeat, PickMode, PickPreset, StepperStep, RemoveMic (§B5). Stepper kinds — BorderColor, NoteSpeed, TrackLength (§B5/B6). Phases — Joining, PickingInstrument, SittingOut, Playing (§B3). Readiness — Open, Collapsed, Ready (varies only while Playing on Main; else reads Open) (§B3). Classification — Ready, Undecided, SittingOut, LockedSittingOut, Stuck (§B6). Profile-pick results — SameProfile, Failed, Free, HolderLeaves, Swap (§B6). Strip modes — Closed, MenuStrip, MenuStripHidden, Song, SongStarting (§B3). Seat changes — Opened, Joined, Added, Left, Moved, ProfileChanged (§B6).
 
-**Pooling** (§B4, §B6): owner is `StripPresenter` (shared by all cards; `CardPresenter` returns its rows through it). One pool per row kind. Ceiling per kind = 32 seats × the largest same-kind row count on any one §B5 screen (ReadyButton 32, Meter 224 = 32 × 7-microphone cap, plain-Button 192 = 32 × 6 difficulties, every other kind by its largest §B5 per-screen count; catalog-driven kinds — Profile, preset Option, Toggle, Instrument — instead use the current external list count × 32, since Parts A/B bound those lists only by the external catalog). Ceilings bound retention only — pools grow to actual simultaneous rentals. Return discipline: deactivate, detach to the pool root, clear row info/listeners/text/colors/check/fill/avatar/ring children, reset transform. Rent discipline: rebind every field from the new row info before activation. Reconciliation with §B4/§B6 rebuild semantics: row destruction/recreation is observable-logical — every rebuild returns all rows and rebinds fresh ones, so no state survives except the §A12 selection/stepper carry-over held in `CardState`; only inactive Unity objects are reused. Cards and join slots are *not* pooled: displaced slots slide off and are destroyed, new slots are created at their frames, and a card inheriting a seat destroys the replaced slot immediately (§B6).
+**Strip lifecycle** (§A1, §A3, §B1): Closed + menu host qualifies → MenuStrip (build cards collapsed, install interceptor, lift footer). Closed + song host opens → Song (build per initial setup, install song navigation). MenuStrip + settings/filters open or non-hosting top menu → MenuStripHidden (drop pending joins, cancel+dispose joining cards, collapse expanded non-joining, lift restores). MenuStripHidden + panels close → MenuStrip (same seats/cards unhidden). MenuStrip/MenuStripHidden/Song + host stops qualifying, song screen disables, or scene disables → Closed (discard all cards, dispose joining players, forget strip seats but keep SeatMemory, remove contracts, lift 0; external player removal forgets its remembered seat). Song + band can start → SongStarting (block input, 0.3 s wait, 0.3 s slide, finalise, host start action). SongStarting + host closes mid-start → Song (slide killed), then host disable → Closed.
 
-**Rebuild vs refresh** (§A12, §B5): *Rebuild* (screen pushed/popped, options version changed, blocked-toggle or failed-pick rebuild) returns every row to its pool and binds the new `ScreenContent`. Selection restore priority, exactly: (1) the card's current row id if it still exists and is selectable (a stepper edit in progress on that row is likewise preserved); (2) the content's `DefaultRowId` (which already encodes current-value marking and screen defaults, §B4–B5); (3) the first selectable row; (4) none. Scroll: a newly opened screen scrolls to top; a same-screen rebuild keeps scroll except revealing the restored selection (§A12). *Refresh* (activity, meter levels, focus border, seat frame, header info) touches no row bindings. *Seat-arrangement application* keeps the `CardPresenter` for any surviving `CardId`, repositions/resizes it, creates views for new cards, and slides/destroys removed ones per `SeatTiming` (§B4, §B6).
+**Card lifecycle** (phase changes only at initial setup, successful instrument pick, and profile pick; screens are a stack above the phase's home screen) (§B3, §B5, §B6): Joining (home Profile Picker; home Instrument if it joined there) + successful profile pick → Playing/Picking/SittingOut per initial-setup decision, picker saved (see write order). Joining + Back on Profile Picker or home Instrument, or Drop Out, or hide → card removed, player disposed, seat freed. PickingInstrument (home Instrument) + successful pick → Playing/Main reset with options; failed pick → unchanged, picker refreshed. Playing + instrument/difficulty pick in song mode → returns to Main; difficulty pick also focuses Ready. Playing/Main + valid ToggleReady → Ready (collapses, rows disabled); Ready + Unready/Back-at-top-in-menu-strip/header click → Open expanded; Ready vocalist + blocker appears on a band change → Open (auto-unready, song mode for pick/mode/mic-finish/profile triggers, any mode for seating/mic-refresh via the same blocked test). Playing/Main collapsed (menu-strip) + Confirm/Green (own player; also when menu control off) or Start → expanded; expanded + Back/Start → collapsed (menu-strip only). Sub-screen + Back → pop refocusing opener row, except: stepper editing → exit editing only; Sitting Out → open instrument picker (refused when locked); Microphones → cancel armed removal, else finish mic setup then pop; Profile Picker/home Instrument → drop out; Main ready → unready. SittingOut (home) + its row (not locked) → push Instrument. Career bot in career song → SittingOut locked at initial setup, picker refuses, row disabled.
 
-**Presenter-local input** (§A12): hover over a row raises `HoverRequested` (session selects the row and, in the strip, focuses that card); row click raises the row's `RowAction`; header-area click raises `HeaderAreaClicked` and the session interprets it (collapse on pushed screens in menu-strip, drop out on Profile Picker, expand a collapsed card, un-ready a ready card, back on an expanded Main header) (§A12); wheel scrolls only that card's viewport and never changes selection (§A12); a stepper row's left half raises `StepperStep(-1)`, its right half `StepperStep(+1)` (§A12, §B6). Join-slot click raises `JoinSlotClicked(seat)` (§A3).
+**Classification** (§B6): on Sitting Out screen → LockedSittingOut if career-locked else SittingOut; on Instrument with nothing playable → SittingOut if home else Stuck; (song) on Main with nothing pickable → SittingOut; on Main ready and blocker-free → Ready; else Undecided. CanStart = ≥1 occupied, none Undecided, ≥1 Ready. ConfirmEnabled = some occupied card neither Stuck nor LockedSittingOut. Empty band: both false.
 
-**Scrolling/fitting** (§B4): on every rebuild/resize the card presenter re-measures wrapped rows (+20 when wrap triggers), sets viewport preferred height to `min(content, max(52, stripHeight − (175 expanded / 157 collapsed)))`, sizes the scrollbar to `min(15, cardWidth × 0.08)` with matching right padding when content overflows, forces layout, sizes dividers, applies the 28-softness viewport mask pads (top/bottom within 0.5 of the edges), and reveals the selection. Header icon size/spacing, profile-avatar fitting, and seat-row geometry use the §B4 formulas verbatim (460 max width, 8 spacing, 72 spare tab, centered row).
+**Profile pick** (§B6): target = picker's current → SameProfile (succeeds, holder logic skipped). Target not choosable (held by another seated non-joining controller card) or not takeable → Failed, joining cards refresh, nothing changes. Held by nobody → Free. Held by bot/replay → HolderLeaves (holder card removed). Else → Swap. Swap execution order: capture both live devices + effective join devices → dispose both players → attach picker to target with picker's live device → attach holder to picker's old profile with holder's live device (bots/replays leave instead) → re-initialize displaced holder (mode-from-controller sync, forced-vocals rule) → claim profile (last-used, non-bots) → save profiles → refresh joining cards. Attaching with no live device remembers the effective join device as dropped session controller (never saved).
 
-**Motion/feedback ownership** (§B4, §B8): `StripPresenter` owns card rise/fall, collapse slide, seat shift, slot rise/slide-off, and the song-start slide (all 0.3s OutCubic except slide-offs InCubic; song start holds 0.3s before sliding; delays and the <0.5 snap from `SeatTiming`, §B6). `CardPresenter` owns the header punch (to 1.05 over 0.08s, back over 0.14s), combining button-lit state and mic level (0.25–0.9 → up to half punch share) from `CardActivity`, plus the 0.08s lit fade and 0.1s hold-lit delay (§A13, §B8). Meter fill is a direct clamped-level anchor set from `MeterLevel` (level smoothing itself belongs to `MicMeterService`, §B6). No presenter motion changes session state, except that the song slide's finish is the single trigger for `CompleteSongStart` (§A14).
+**Mic tap claim** (§B6, §A4): no tap, or Db below loudest loud −15 → nothing. Free mic tapped → claim for tap owner unless at limit (held+missing ≥7 on independent-mic profile without saved binding); unique-device claim also matches saved binding. Sibling of same device (either silent or peaks within 15 dB): free mic waits 0.05 s; if a sibling then outranks (loud lower channel, tapped mic free, or listener holds sibling) → suppressed. Held mic taken only on DoubleTap, not sibling-suppressed, holder not ready, taker under limit; unique-device transfer fixes saved bindings. Success → save mic bindings immediately, refresh mic cards, unready a ready vocalist left missing a mic. (Evaluation and execution both live in `MicMetering` through `BandOutside` claim operations; `TapHeard` fires only on a claimed tap, and `Band.ClaimTappedMic` then saves bindings and refreshes mic cards.)
 
-*End of Part C draft.*
+**Steppers** (§B6, §B5): BorderColor index ±1 wrapping mod 8, save sidecar immediately. NoteSpeed ±0.5 clamp 0–100. TrackLength ±0.1 clamp 0.1–10. Round to 3 decimals before clamping. Editing: Up +1, Down −1, Left −1, Right +1 (vertical direction negated), Confirm/Back exit editing; changing selection exits editing.
 
+**Freshness, write order, re-entrancy** (§B2, §B6): mutate → save (where §B2 mandates) → publish `Changed`. Immediate saves: difficulty picks, modifier/toggle flips, steppers (except border→sidecar), presets, open-lane, seat moves, profile picks (profiles file); mic changes (bindings file); ignored devices (immediately). Deferred (shutdown/next save, never saved by the card at pick time): instrument picks, input-mode switches, leader chart-preference writes. Options are replaced whole with `Version+1`; readers holding a stale version must re-read. The source card never rebuilds from its own band change; reactions rebuild only: microphones changed → vocals-mode + Microphones-screen cards; mic-listeners changed → Microphones-screen cards; vocals changed → vocalist + Instrument-screen cards; profiles changed → joining cards; seats moved → Position-screen cards. Metering re-syncs only when the listening set changes. Song-start check runs once after each readiness/band change; SongStarting swallows all card/join/seat input. Saved modifiers restore at every card (re)start; session-copied modifiers at song start never touch the saved selection.
 
+### C5 Sequence flows
 
+Completions folded back while tracing: `Card.HandleHeaderClicked` added (mouse header rules §B5 were strip prose with no member); `Band.JoinDevice/ClickJoinSeat` added (queue drain and slot click needed one band verb each, §B6); `Band.ClaimTappedMic` added (tap event needed its band rules, §A4); `Card.OpenerRow` added (pop-refocus state, §B5); `OvershellStrip.CheckSongStart` added (readiness flips from many owners converge on one start check, §B6); `MicMetering.SetStripShowingCards` added (ambient/closed modes need a showing signal, §B6).
+
+1. **Open menu-strip** (§B1, §A1): menu host qualifies → `OpenMenuStrip` → Mode=MenuStrip, install interceptor → `Band` rebuilds from live players (remembered seat if free, else earliest empty, player order) → each card `Initialize` → Playing/Collapsed (§B6 rule 1) → `SettleSeats` → views rise in place, footer lift = visible strip pixels.
+2. **Open song** (§B1, §B6): song-setup host enables → menu strip closes (same instance) → `OpenSong(choice)` → collect `OptionRules.SongInstruments` once → install song navigation → rebuild cards placed as flow 1 → per card `Initialize`: restore saved modifiers, career-bot lock, else auto-select (preferred then current, first pickable), else PickingInstrument home, else Playing/Open with current instrument; options collected in every Playing case.
+3. **Device join** (§B6, §A2): outside press → `JoinQueue.EnqueueDevice` (ignored/duplicate dropped, MIDI resolved via `JoinableDeviceIdFor`) → next `Update` drain while clickable and <32: taken skipped → `Band.JoinDevice` attaches (associated profile else MRU untaken non-bot; none → no card; saved controller if device matches saved, else session) → card Joining on Profile Picker → `SettleSeats`.
+4. **Click join** (§B6, §A4): join slot click (gates: not hidden/dialog/starting) → `HandleJoinSlotClicked` → `Band.ClickJoinSeat`: first untaken profile (non-bot, then MRU); none → nothing. Controllerless card starts Joining on the Profile Picker (no device label); on its profile pick: menu-strip → collapsed Playing; song mode → forced Vocals, options collected, Playing (never the instrument picker).
+5. **Profile pick incl. swap/steal** (§B6, §A4): picker row → `Card.PickProfile` → `Band.PickProfile` outcome table (C4) → Free: attach + initialize picker. Swap: capture live/effective devices → dispose both → attach picker to target → attach holder to picker's old profile (or holder leaves if bot/replay) → re-initialize both (mode-from-controller sync first) → `SaveProfiles` → refresh joining cards → `CheckSongStart`.
+6. **Instrument pick incl. vocal leader/follower** (§B6, §A4): pickable? (OptionRules; vocals needs pickable + chart supplied + chart playable every song + follower equals leader's preference) → fail: refresh picker in place, nothing changes. Success: non-vocals → set current, update preferred only if old preferred was in song set, reset engine preset if disallowed, `Collect`, reset to Playing/Main. Party Vocals: only leader writes saved chart preference; follower applies leader's chart for session (saved preference untouched); instrument row thereafter shows effective chart + "(fallback)"/"(following <leader>)" (§B6). Then `UnreadyBlockedVocalists`, `NotifyCardChanged`, `CheckSongStart`.
+7. **Ready → song start** (§A2, §B6, §B4): Ready tapped (blocker-free or already ready) → `Card.ToggleReady` → Ready/collapsed, rows disabled → band `CardsChanged` → `CheckSongStart`: CanStart? → SongStarting, push input blocker → 0.3 s wait → all cards/join slots slide −900 over 0.3 s InCubic → `FinalizeSongStart` (sitting-out flags; leader modifiers session-copied to other non-sitting-out vocalists) → host start action (the host clamps its own typed percent). Host closes mid-start → `CancelSongStart` (slide killed, Song restored) → close.
+8. **Open sub-screen / pop** (§B5, §A3): row pick on a link → `Card.ShowScreen(screen, openerRowKey)` → full rebuild, scroll top, selection = default priority. Back → `PopScreen` (Mic/stepper/Sitting-Out exceptions per C4) → rebuild popped-to screen restoring opener row. Done elsewhere pops one screen; on Microphones, `FinishMicSetupAndPop` auto-selects an instrument if now pickable, then pops. Start toggles via the Back path (expanded) / expand (collapsed); joining ignores Start.
+9. **Mic tap claim** (§B6, §A4): card shows Microphones → `MicMetering.SyncListening` (first such card in seat order = tap owner; held mics muted via `BandOutside.SetMicMonitoring(mic, 0)`) → per frame `UpdateMetering` drains hit frames before peaks, tracks levels/taps → loud tap → `TapHeard` → `Band.ClaimTappedMic` (claim table C4) → success: `SaveMicBindings`, refresh mic cards, unready blocked ready vocalist. Ambient (nobody listening) never claims.
+10. **Stepper edit** (§B5, §A4): Confirm/click on stepper row → editing (body cyan); Up/Down/Left/Right step per C4 (round 3 dp, clamp) → immediate save (border→sidecar, highway→profiles); Confirm/Back/selection-change exits editing. Left/Right on a selected non-editing stepper also steps and is consumed.
+11. **Hide / close / dispose** (§A3, §B1): Hide (settings/filters/non-hosting menu) → `Hide`: pending joins dropped (`JoinQueue.Clear`), joining cards cancelled+disposed, expanded non-joining collapse, lift 0, metering → Closed mode; `Unhide` unhides same seats. Close (song ends, host disqualified, scene disable) → `CloseStrip`/`OnDestroy`: remove contracts, dispose cards/views in reverse, keep SeatMemory; external player removal → `Band.RemoveCard(forgetRememberedSeat: true)` immediately.
+
+Re-entrancy pins: profile swap disposes both players before either re-attaches; song-start check is idempotent in SongStarting; meter resync only on listening-set change; rebuilds never re-enter key handling (keys route only from Strip/Card entry points).
+
+### C6 Presenter internals
+
+Completions folded back: seat-layout/slide ownership pinned to `StripView` (C2 table); join-slot creation/disposal pinned to `StripView` created slots raising `JoinClicked` to the host; avatar-texture destruction pinned to RowView at rebuild (§B4); ring-template passing pinned to CardView on the instrument row (template held by `StripView`, shown by the rings component per render).
+
+**View anatomy.** OvershellStrip root canvas: Screen Space Overlay, order 1, scaler 1920×1080 MatchWidthOrHeight=Width. Children: footer background (full-width bottom, pivot bottom-centre, height forced 54 at runtime over authored 195, black `#000000`, raycast off, own canvas order 102) and strip rect (canvas order 107, RectMask2D bottom padding 103 no softness, graphic raycaster) holding the seat row. Seat row: seats left-to-right, 8-unit spacing, group centred; width per formula `cardWidth = min(460, (W − 8(S−1) − 72P) / (S−P))`, spare seats 72 wide (§B4). CardView column anchored bottom-centre of its seat: border (rounded-square, player border colour, raycast on) → background inset 3/side `#13253D` masked → header gradient 93 tall → header content (icon 38 scaled `clamp01(cardWidth×0.25/38)`, hidden below width 110; spacing `10×scale²`; heading margin `40×scale²`; heading authored 32.7 auto-sizes 6–26, ready-cyan `#00D3FF` when ready, empty heading hides) → viewport (ScrollRect vertical, elastic 0.1, no inertia deceleration 0.135, sensitivity 30, RectMask2D softness 28) → options content column (spacing 2, right padding = scrollbar width rounded up only while overflowing) + scrollbar (width `min(15, cardWidth×0.08)`, handle inset 6 with dots 5.67×11.33). JoinSlotView: 157 tall anchored bottom, blue border `#007AB8` inset 2/side over black-98% background masked, centre text 18 `#7B7F9A` ("Press to Join" / "Full (32 of 32)" / "+" 36 for spare) (§B4).
+
+**Row-kind → template mapping and binding** (§B4, §B5). Label→plain item title-only; Button→plain; ReadyButton→green; SmallButton→small-red; Instrument→plain + difficulty rings; Profile→profile item; Stepper→plain (preferred height 72); Meter→plain + level fill; Toggle→modifier item. Heights: plain 52, two-line 72, wrapped extra +20, profile 64, toggle 60, small-red 52; Adjustments +34/extra summary line; instrument row 72 + ring-row height for shown instruments (template measures its rings). Text: headered rows restyled 18(min9)/28(min14) ellipsis; body-only 25(min18,max72); labels 20(min10) or wrapped(min4); tier/secondary 18 `#FFFFFF80`; tiny-text rows shrink to 4. Wrap-if-long rows grow +20 only when one-line width exceeds label width. Dividers: 1/canvas-scale thick, `#007AB8` 30%, hidden adjacent to selection. States: selected shows selected sprite (green rows dark-green `#014829` text; small-red white (or row's accent, e.g. Ignore Device rest `#FF8C1A` selected white); ready button rest `#17E289`); disabled 30% opacity, non-navigatable; current rows both texts cyan; editing stepper body cyan; warning bodies `#FB443F`; border focused player colour ×0.75, unfocused ×0.5, activity-lit full + name tinted 60% toward player colour (keyboard profile connected → all unfocused except menu-strip mode all focused); meter fill `#2DD9FE` ~35% from left, anchor = clamped level each frame (read from `MicMetering.Levels` by device), unchanged values not rewritten. Profile rows: avatar left in circle mask (real avatar flipped, else generic/bot sprite unflipped), size `min(rowHeight−12, cardWidth×0.25)`, padding `ceil(edge+size+gap)`. Toggle rows: switch 75×30 scaled `min(1, width×0.3/75)`, right inset 25×scale, title centred only if every toggle on the screen fits centred. Stepper text `<  value  >`. Instrument row rings mirror picker options; Party Vocals ring replaced by effective chart's source instrument.
+
+**Pooling.** Owner RowPools, created by `StripView` in its `Awake` under a runtime pool root on the strip; templates are borrowed per rent from the card prefab's serialized row templates. Caps: Button 192, ReadyButton 32, Meter 224, all other pooled kinds 256; Instrument and SmallButton never pooled (created fresh, destroyed on return). Return discipline: unsubscribe the row component's events, kill tweens, restore original body colour, reset preferred height to automatic, deactivate, reparent to pool; overflow beyond cap destroyed. Avatar textures destroyed at each rebuild (§B4).
+
+**Rebuild vs refresh.** Every screen show is a full rebuild: return all rows to pools (or destroy), clear navigation, re-create from `ShownScreen`. Selection restore priority: same-screen rebuild keeps previous selection; popped-to screen restores opener row; then default row (first current-or-default); then first navigatable. New screens scroll to top; same-screen rebuild keeps scroll only subject to scrolling selection into view (minimal scroll; mouse selection never forces scroll). External band changes rebuild only the cards in the C4 reaction table, never the source card. Card fitting (on resize and rebuild): bottom padding 121 expanded / 103 collapsed (collapsed height 157), wrap long rows, content height = rows preferred, max height `max(52, parent − vertical padding)`, viewport = min(content, max), fit scrollbar, rebuild layout, centre toggles, scroll selection into view, update fade (softness 28; edge within 0.5 of top/bottom sets that mask padding to −28) (§B4, §B5).
+
+**Presenter-local input.** RowView hover → select row + focus its card; click activates (toggles flip on pointer-down; stepper halves −1/+1; header clicks route to `Card.HandleHeaderClicked` — Main: ready un-readies, collapsed expands, expanded collapses only from header area in menu-strip; sub-screen: header drops out on Profile Picker else collapses in menu-strip, no-op in song) (§B5). Mouse Left/Right with no player moves card focus (menu-strip); join-slot click joins (§B5, §A5 modal gates apply first).
+
+**Motion/feedback ownership.** Each view owns its tweens on unscaled time, killed when the card starts a new tween or leaves. Card rise/fall 0.3 s OutCubic; collapse 0.3 s OutCubic to collapsed height then collapsed screen; slide off 0.3 s InCubic to y=−900 (leaving cards, song start after 0.3 s wait, 0.6 s total); seat shifts move+resize 0.3 s OutCubic after delay (0.3 s after removal/Leave, else 0; movements <0.5 units in both axes snap), new join slots rise from y=−900 over 0.3 s OutCubic after delay (0.6 s Join, 0.3 s Leave/Profile-changed/removal, else in place), Move reuses displaced join slots; device arrivals rise via top-edge animation, other arrivals from y=−900 in song/external-add, appear in place in menu-strip (§B4, §B6). Activity: button press punches header to 1.05 over 0.08 s OutCubic, back over 0.14 s on release, lit held 0.1 s, border/name fade 0.08 s OutCubic; mic level ≥0.25 lights the same way with half-punch `inverseLerp(0.25, 0.9, level)×0.5`, re-lighting only on threshold crossing; header scale `max(punch, micAmount)` mapped 1→1.05. External pulses reach views only through `DeviceActivity` events and `MicMetering.LevelForPlayer` polled in `CardView.Update` (§B4, §B6).
+
+**Templates/assets by role** (private serialized fields): OvershellStrip — strip-view component, footer rect. StripView — card template, join-slot template, strip canvas, seat-row rect. CardView — eight row templates (plain, green ready, small-red, profile, instrument, meter, stepper, toggle). CardView — border/background/header-gradient/icon/heading/viewport+options content/scrollbar refs (anatomy above). RowView — background, selected background, header/body/tier texts, divider, avatar image, toggle switch images, meter fill, rings root. Sprites/font/rings per §B9 roles (shared difficulty-item and modifier-item designs, selected-item sprite, rounded-square/circle/menu-header/scrollbar art, RedHatDisplay-Bold, host ring template song-mode only).

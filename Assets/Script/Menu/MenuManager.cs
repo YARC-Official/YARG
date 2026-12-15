@@ -49,7 +49,7 @@ namespace YARG.Menu
         private static Menu _lastOpenMenu = Menu.None;
 
         [SerializeField]
-        private StripHost _overshell;
+        private OvershellStrip _overshell;
 
         private Dictionary<Menu, MenuObject> _menus;
         private bool _isSettingsOpen;
@@ -58,7 +58,7 @@ namespace YARG.Menu
         private readonly Stack<Menu> _openMenus = new();
         private Coroutine _reactivateCoroutine;
 
-        public StripHost Overshell => _overshell;
+        public OvershellStrip Overshell => _overshell;
 
         protected override void SingletonAwake()
         {
@@ -224,7 +224,7 @@ namespace YARG.Menu
             }
             else
             {
-                _overshell.Close();
+                _overshell.CloseStrip();
             }
         }
 

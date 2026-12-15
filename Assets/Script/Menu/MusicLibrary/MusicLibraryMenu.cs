@@ -235,7 +235,7 @@ namespace YARG.Menu.MusicLibrary
             SetNavigationScheme();
 
             float helpBarHeight = ((RectTransform) HelpBar.Instance.transform).rect.height;
-            _helpBarSpacer.preferredHeight = helpBarHeight + StripHost.JOIN_STRIP_HEIGHT;
+            _helpBarSpacer.preferredHeight = helpBarHeight + OvershellStrip.JOIN_STRIP_HEIGHT;
 
             // Restore search
             if (SearchAllowed)

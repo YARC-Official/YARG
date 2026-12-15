@@ -79,7 +79,7 @@ namespace YARG.Menu.DifficultySelect
 
         private void OnDisable()
         {
-            MenuManager.Instance.Overshell.Close();
+            MenuManager.Instance.Overshell.CloseStrip();
         }
 
         private void LoadGameplay()
