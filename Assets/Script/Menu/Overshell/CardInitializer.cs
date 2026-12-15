@@ -14,27 +14,13 @@ namespace YARG.Menu.Overshell
     {
         public static void Initialize(CardState card, InstrumentRules rules)
         {
-            if (rules.IsEverywhere)
+            var setup = rules.ChooseInitialSetup(CardInfo.For(card));
+            if (setup.Options != null)
             {
-                card.Reset(Readiness.Collapsed, Phase.Playing);
-                return;
+                card.ReplaceOptions(setup.Options);
             }
 
-            card.Player.Profile.RestoreSavedModifiers();
-
-            if (rules.IsLocked(CardInfo.For(card)))
-            {
-                card.Reset(Readiness.Open, Phase.SittingOut);
-                return;
-            }
-
-            if (TryAutoSelectInstrument(card, rules))
-            {
-                CollectOptionsAndPlay(card, rules);
-                return;
-            }
-
-            OpenInstrumentChoice(card, rules);
+            card.Reset(setup.Readiness, setup.Phase);
         }
 
         public static bool StartWithChosenProfile(CardState card, InstrumentRules rules)
@@ -81,36 +67,13 @@ namespace YARG.Menu.Overshell
 
         public static void CollectOptions(CardState card, InstrumentRules rules)
         {
-            var profile = card.Player.Profile;
-            var options = new CollectedOptions();
-            options.ExcusableModifiers =
-                PlayerSelectionRules.CollectPossibleModifiers(profile, options.Modifiers);
-            PlayerSelectionRules.CollectPossibleDifficulties(profile, rules.Song.Songs, options.Difficulties);
+            var options = rules.CollectOptions(
+                CardInfo.For(card),
+                card.Player.Profile.CurrentInstrument);
             card.ReplaceOptions(options);
         }
 
-        public static bool TryAutoSelectInstrument(CardState card, InstrumentRules rules)
-        {
-            var profile = card.Player.Profile;
-            var candidates = new[] { profile.PreferredInstrument, profile.CurrentInstrument };
-
-            foreach (var candidate in candidates)
-            {
-                if (!rules.SongInstruments.Contains(candidate))
-                {
-                    continue;
-                }
-
-                if (!rules.IsPickable(CardInfo.For(card), candidate))
-                {
-                    continue;
-                }
-
-                profile.CurrentInstrument = candidate;
-                return true;
-            }
-
-            return false;
-        }
+        public static bool TryAutoSelectInstrument(CardState card, InstrumentRules rules) =>
+            rules.AutoSelectedInstrument(CardInfo.For(card)).HasValue;
     }
 }

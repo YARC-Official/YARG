@@ -195,7 +195,7 @@ namespace YARG.Tests.EditMode
         }
 
         private static object InfoFor(object card) =>
-            Activator.CreateInstance(CardInfoType, card, 0, false, false);
+            CardInfoType.GetMethod("For", BindingFlags.Public | BindingFlags.Static).Invoke(null, new[] { card });
 
         private static object SeatedRules(object card, bool isEverywhere, bool isCareer = false)
         {

@@ -1,17 +1,32 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core;
 using YARG.Core.Game;
+using YARG.Core.Audio;
 using YARG.Localization;
-using YARG.Menu.MusicLibrary;
+using YARG.Input;
+using YARG.Menu.DifficultySelect;
+using YARG.Menu.ProfileList;
+using YARG.Menu.Persistent;
+using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
+    internal enum KeyAction
+    {
+        Up,
+        Down,
+        Left,
+        Right,
+        Confirm,
+        Back,
+        Start,
+    }
+
     /// <summary>
     /// Runs one band card: populates <see cref="CardPresenter"/> for the active screen and handles player actions.
     /// </summary>
-    internal sealed class CardHandler : CardActions
+    internal sealed class CardHandler
     {
         internal static readonly Color WARNING_COLOR = new Color32(0xFB, 0x44, 0x3F, 0xFF);
 
@@ -24,14 +39,14 @@ namespace YARG.Menu.Overshell
         public event Action Rebuilt;
 
         public CardHandler(StripSession session, CardState model, CardPresenter view,
-            DifficultyRing ringTemplate)
+            StripPresenter stripPresenter)
         {
             _session = session;
-            _screenBuilder = new ScreenBuilder(
-                session, model, view, ringTemplate, this, FitRows, LeaveMicrophones);
+            _screenBuilder = new ScreenBuilder(session, model, stripPresenter.RingTemplate);
             Model = model;
             View = view;
 
+            view.Bind(model, stripPresenter);
             view.Clicked += OnClicked;
             view.SelectionChanged += OnSelectionChanged;
         }
@@ -50,48 +65,14 @@ namespace YARG.Menu.Overshell
             Rebuild(RowRestore.NewScreen(focus));
         }
 
-        public bool ReactsTo(BandChange change, CardState source)
-        {
-            if (Model == source)
-            {
-                return false;
-            }
+        public void RefreshAfterExternalChange() => Refresh();
 
-            var profile = Model.Player.Profile;
-            return change switch
-            {
-                BandChange.Microphones          => profile.GameMode == GameMode.Vocals || Model.IsOnMicrophonesScreen,
-                BandChange.MicrophoneListeners  => Model.IsOnMicrophonesScreen,
-                BandChange.Vocals               => IsVocalistOrPicking(profile),
-                BandChange.Profiles             => Model.IsJoining,
-                BandChange.Seats                => Model.Screen == Screen.Position,
-                _                               => throw new ArgumentOutOfRangeException(nameof(change), change, null),
-            };
-        }
-
-        private bool IsVocalistOrPicking(YargProfile profile)
-        {
-            bool vocalist = Model.HasChosenInstrument && profile.GameMode == GameMode.Vocals;
-            return vocalist || Model.Screen == Screen.Instrument;
-        }
+        public ScreenContent RebuildScreen() => _screenBuilder.Build(_session.InfoFor(Model));
 
         private void Rebuild(RowRestore restore)
         {
-            var screen = Model.Screen;
-            string headerText = screen switch
-            {
-                Screen.ProfilePicker => Localize.Key("Menu.DifficultySelect.Band.ChooseProfile"),
-                Screen.BotPicker     => Localize.Key("Menu.ProfileList.Bots"),
-                _                        => null,
-            };
-
-            var headerProfile = headerText == null ? Model.Player.Profile : null;
-            View.BeginContent(
-                headerText: headerText,
-                headerProfile: headerProfile,
-                isHeaderReady: headerProfile != null && Model.IsReady);
-            BuildScreen(screen);
-            View.EndContent(restore);
+            var content = RebuildScreen();
+            View.ShowContent(content, restore);
             Model.SetSelection(View.SelectedRow?.Key);
             Model.SetEditingStepper(View.EditingRow?.Key);
 
@@ -99,19 +80,267 @@ namespace YARG.Menu.Overshell
             Rebuilt?.Invoke();
         }
 
-        public void FitRows() => View.Fit(Model.IsCollapsed);
-
-        public void TickMicrophones()
+        public bool HandleKey(KeyAction key, bool isRepeat = false)
         {
-            if (Model.IsOnMicrophonesScreen)
+            switch (key)
             {
-                _screenBuilder.UpdateMicrophoneMeters();
+                case KeyAction.Up:
+                    NavigateVertical(direction: -1, isRepeat: isRepeat);
+                    return true;
+                case KeyAction.Down:
+                    NavigateVertical(direction: 1, isRepeat: isRepeat);
+                    return true;
+                case KeyAction.Left:
+                    return AdjustSelection(direction: -1);
+                case KeyAction.Right:
+                    return AdjustSelection(direction: 1);
+                case KeyAction.Confirm:
+                    Confirm();
+                    return true;
+                case KeyAction.Back:
+                    Back();
+                    return true;
+                case KeyAction.Start:
+                    ToggleExpanded();
+                    return true;
+                default:
+                    return false;
             }
-
-            UpdateMicrophoneActivity();
         }
 
-        private void UpdateMicrophoneActivity()
+        public void HandleRowAction(RowAction action)
+        {
+            switch (action.Kind)
+            {
+                case RowActionKind.PickProfile:
+                case RowActionKind.PickBot:
+                    ChooseProfile(action.TargetProfile);
+                    break;
+                case RowActionKind.IgnoreDevice:
+                    IgnoreDevice();
+                    break;
+                case RowActionKind.DropOut:
+                    _session.Disconnect(Model);
+                    break;
+                case RowActionKind.PushScreen:
+                    PushScreenAction(action);
+                    break;
+                case RowActionKind.PopDone:
+                case RowActionKind.CancelRow:
+                    CloseScreen();
+                    break;
+                case RowActionKind.Back:
+                    Back();
+                    break;
+                case RowActionKind.ToggleReady:
+                    ToggleReady();
+                    break;
+                case RowActionKind.ExpandCard:
+                    Expand();
+                    break;
+                case RowActionKind.PickInstrument:
+                    ShowPickResult(_session.PickInstrument(Model, action.TargetInstrument.Value));
+                    break;
+                case RowActionKind.PickVocalChart:
+                    ShowPickResult(_session.PickInstrument(
+                        Model, Instrument.PartyVocals, action.TargetChart));
+                    break;
+                case RowActionKind.PickDifficulty:
+                    _session.SetDifficulty(Model, action.TargetDifficulty.Value);
+                    ShowHome(RowId.Ready);
+                    break;
+                case RowActionKind.ToggleModifier:
+                    ToggleModifier(action);
+                    break;
+                case RowActionKind.ToggleSetting:
+                    ToggleSetting(action);
+                    break;
+                case RowActionKind.PickOpenLane:
+                    PickOpenLane(action);
+                    break;
+                case RowActionKind.MoveSeat:
+                    MoveSeat(action.Direction);
+                    break;
+                case RowActionKind.PickMode:
+                    _session.ChangeInputMode(Model, action.TargetMode.Value);
+                    CloseScreen();
+                    break;
+                case RowActionKind.PickPreset:
+                    _session.EditProfile(Model, profile =>
+                        ScreenBuilder.ApplyPreset(Model.Screen, profile, action.TargetPreset.Value));
+                    CloseScreen();
+                    break;
+                case RowActionKind.StepperStep:
+                    StepStepper(action);
+                    break;
+                case RowActionKind.RemoveMic:
+                    PickMicRow(action.TargetMic);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        private void PushScreenAction(RowAction action)
+        {
+            if (action.TargetScreen == Screen.Instrument)
+            {
+                OpenInstrumentPicker();
+                return;
+            }
+
+            PushScreen(action.TargetScreen.Value, action.Row.Value);
+        }
+
+        private void IgnoreDevice()
+        {
+            _session.IgnoreDevice(Model);
+            ToastManager.ToastInformation(
+                Localize.Key("Menu.DifficultySelect.Band.DeviceIgnored"));
+        }
+
+        private void ShowPickResult(bool picked)
+        {
+            if (picked)
+            {
+                ShowResetScreen();
+            }
+            else
+            {
+                Refresh();
+            }
+        }
+
+        private void ToggleModifier(RowAction action)
+        {
+            var modifier = action.TargetModifier.Value;
+            var profile = Model.Player.Profile;
+            if (modifier == Modifier.RangeCompress)
+            {
+                _session.EditProfile(Model, target =>
+                    PlayerSelectionRules.SetNoRangeShifts(target, Model.Modifiers, action.ToggleOn));
+            }
+            else
+            {
+                _session.EditProfile(Model, target => SetModifier(target, modifier, action.ToggleOn));
+            }
+
+            Refresh();
+        }
+
+        private static void SetModifier(YargProfile profile, Modifier modifier, bool on)
+        {
+            if (on)
+            {
+                profile.AddSingleModifier(modifier);
+            }
+            else
+            {
+                profile.RemoveModifiers(modifier);
+            }
+        }
+
+        private void ToggleSetting(RowAction action)
+        {
+            string settingKey = (string) action.Row.Value.Item;
+            _session.EditProfile(Model, profile =>
+            {
+                switch (settingKey)
+                {
+                    case "MenuControl":
+                        profile.CanControlMenus = action.ToggleOn;
+                        break;
+                    case "LeftyFlip":
+                        profile.LeftyFlip = action.ToggleOn;
+                        break;
+                }
+            });
+            Refresh();
+        }
+
+        private void PickOpenLane(RowAction action)
+        {
+            var displayType = (OpenLaneDisplayType) action.Row.Value.Item;
+            _session.EditProfile(Model, target => target.OpenLaneDisplayType = displayType);
+            CloseScreen();
+        }
+
+        private void MoveSeat(int direction)
+        {
+            if (!_session.MoveCard(Model, direction))
+            {
+                return;
+            }
+
+            Refresh();
+            bool movedLeft = direction < 0;
+            var sameWay = movedLeft ? RowId.MoveLeft : RowId.MoveRight;
+            var otherWay = movedLeft ? RowId.MoveRight : RowId.MoveLeft;
+            View.Select(_session.CanMoveCard(Model, direction) ? sameWay : otherWay);
+        }
+
+        private void StepStepper(RowAction action)
+        {
+            var profile = Model.Player.Profile;
+            switch (action.TargetStepper)
+            {
+                case StepperKind.BorderHue:
+                    ProfileBorderColors.StepChoice(
+                        profileId: profile.Id,
+                        direction: action.Direction);
+                    break;
+                case StepperKind.NoteSpeed:
+                    _session.EditProfile(Model, target => target.NoteSpeed = SteppedValue(
+                        current: target.NoteSpeed,
+                        direction: action.Direction,
+                        step: ProfileSettingsCatalog.NOTE_SPEED_STEP,
+                        min: ProfileSettingsCatalog.NOTE_SPEED_MIN,
+                        max: ProfileSettingsCatalog.NOTE_SPEED_MAX));
+                    break;
+                case StepperKind.TrackLength:
+                    _session.EditProfile(Model, target => target.HighwayLength = SteppedValue(
+                        current: target.HighwayLength,
+                        direction: action.Direction,
+                        step: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
+                        min: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN,
+                        max: ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
+                    break;
+            }
+
+            Refresh();
+        }
+
+        private static float SteppedValue(float current, int direction, float step, float min, float max)
+        {
+            float next = (float) Math.Round(current + direction * step, digits: 3);
+            return Math.Clamp(next, min, max);
+        }
+
+        private void PickMicRow(object mic)
+        {
+            if (Model.PendingMicRemoval == mic)
+            {
+                Model.ClearMicRemoval();
+                if (mic is MicDevice device)
+                {
+                    _session.RemoveMicrophone(Model, device);
+                }
+                else if (mic is SerializedMic saved)
+                {
+                    _session.RemoveMissingMicrophone(Model, saved);
+                }
+
+                Refresh();
+                return;
+            }
+
+            Model.RequestMicRemoval(mic);
+            Refresh();
+        }
+
+        public void FitRows() => View.Fit(Model.IsCollapsed);
+
+        public void RefreshMicrophoneActivity()
         {
             float level = 0f;
             if (_session.IsShowingCards && !Model.IsJoining)
@@ -391,9 +620,14 @@ namespace YARG.Menu.Overshell
         private void OnSelectionChanged(CardRow selected, bool fromMouse)
         {
             Model.SetSelection(selected?.Key);
-            if (Model.IsOnMicrophonesScreen)
+            if (Model.IsOnMicrophonesScreen && Model.PendingMicRemoval != null && selected != null)
             {
-                _screenBuilder.OnMicrophoneSelectionChanged(selected);
+                var pendingKey = new RowKey(RowId.Microphone, Model.PendingMicRemoval);
+                if (selected.Key is not RowKey selectedKey || !selectedKey.Equals(pendingKey))
+                {
+                    Model.ClearMicRemoval();
+                    Refresh();
+                }
             }
 
             if (fromMouse)
@@ -402,15 +636,16 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void BuildScreen(Screen screen) => _screenBuilder.BuildScreen(screen);
-
         private void BackFromMicrophones()
         {
-            bool cancelledRemoval = _screenBuilder.CancelMicrophoneRemoval();
-            if (!cancelledRemoval)
+            if (Model.PendingMicRemoval != null)
             {
-                LeaveMicrophones();
+                Model.ClearMicRemoval();
+                Refresh();
+                return;
             }
+
+            LeaveMicrophones();
         }
 
         private void LeaveMicrophones()

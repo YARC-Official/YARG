@@ -58,34 +58,6 @@ namespace YARG.Menu.Overshell
                 .SetUpdate(true);
         }
 
-        public static SeatShiftTiming GetSeatShiftTiming(SeatChange change, bool removedAnyCard)
-        {
-            float shiftDelay =
-                removedAnyCard || change == SeatChange.Left ? StripPresenter.SLIDE_SECONDS : 0f;
-            float? joinSlotRiseDelay = removedAnyCard
-                ? StripPresenter.SLIDE_SECONDS
-                : change switch
-                {
-                    SeatChange.Joined         => StripPresenter.SLIDE_SECONDS * 2f,
-                    SeatChange.Left           => StripPresenter.SLIDE_SECONDS,
-                    SeatChange.ProfileChanged => StripPresenter.SLIDE_SECONDS,
-                    _                            => null,
-                };
-            return new SeatShiftTiming(shiftDelay: shiftDelay, joinSlotRiseDelay: joinSlotRiseDelay);
-        }
-
-        public readonly struct SeatShiftTiming
-        {
-            public readonly float ShiftDelay;
-            public readonly float? JoinSlotRiseDelay;
-
-            public SeatShiftTiming(float shiftDelay, float? joinSlotRiseDelay)
-            {
-                ShiftDelay = shiftDelay;
-                JoinSlotRiseDelay = joinSlotRiseDelay;
-            }
-        }
-
         public static void SlideOffAndDestroy(RectTransform card, Action onComplete)
         {
             SlideOffScreen(card).SetLink(card.gameObject).OnComplete(() =>

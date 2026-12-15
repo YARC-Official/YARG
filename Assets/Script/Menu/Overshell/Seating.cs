@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using YARG.Player;
 
@@ -209,6 +210,99 @@ namespace YARG.Menu.Overshell
 
         public static void Forget(YargPlayer player) => _savedSeats.Remove(player);
 
+        public SeatArrangement ArrangeSeats(SeatArrangementInput input)
+        {
+            bool anyJoining = false;
+            foreach (var entry in input.Entries)
+            {
+                anyJoining |= entry.Card.IsJoining;
+            }
+
+            int seatCount = Math.Max(MIN_SEATS, input.Entries.Length + (anyJoining ? 0 : 1));
+            var seats = new CardState[seatCount];
+            var placed = new bool[input.Entries.Length];
+            for (int i = 0; i < input.Entries.Length; i++)
+            {
+                var entry = input.Entries[i];
+                if (entry.RememberedSeatIndex is int rememberedSeat &&
+                    rememberedSeat >= 0 && rememberedSeat < seatCount && seats[rememberedSeat] == null)
+                {
+                    seats[rememberedSeat] = entry.Card;
+                    placed[i] = true;
+                }
+            }
+
+            var assignments = new List<SeatAssignment>(input.Entries.Length);
+            var emptySeats = new List<int>();
+            int nextEntry = 0;
+            CardState focusCard = null;
+            for (int seatIndex = 0; seatIndex < seatCount; seatIndex++)
+            {
+                while (nextEntry < input.Entries.Length && placed[nextEntry])
+                {
+                    nextEntry++;
+                }
+
+                if (seats[seatIndex] == null && nextEntry < input.Entries.Length)
+                {
+                    seats[seatIndex] = input.Entries[nextEntry].Card;
+                    placed[nextEntry] = true;
+                }
+
+                var card = seats[seatIndex];
+                if (card == null)
+                {
+                    emptySeats.Add(seatIndex);
+                    continue;
+                }
+
+                assignments.Add(new SeatAssignment(card, seatIndex));
+                if (card == input.FocusCard)
+                {
+                    focusCard = card;
+                }
+            }
+
+            var spareSeats = new List<int>();
+            if (seatCount > MIN_SEATS)
+            {
+                spareSeats.AddRange(emptySeats);
+            }
+
+            focusCard ??= assignments.Count > 0 ? assignments[0].Card : null;
+            return new SeatArrangement(
+                assignments: assignments.ToArray(),
+                emptySeats: emptySeats.ToArray(),
+                spareSeats: spareSeats.ToArray(),
+                seatCount: seatCount,
+                focusCard: focusCard,
+                timing: ComputeTiming(
+                    change: input.Change,
+                    hadRemoval: input.HadRemoval,
+                    direction: 0),
+                change: input.Change);
+        }
+
+        public SeatTiming ComputeTiming(SeatChange change, bool hadRemoval, int direction)
+        {
+            float shiftDelay =
+                hadRemoval || change == SeatChange.Left ? StripPresenter.SLIDE_SECONDS : 0f;
+            float? slotRiseDelay = hadRemoval
+                ? StripPresenter.SLIDE_SECONDS
+                : change switch
+                {
+                    SeatChange.Joined         => StripPresenter.SLIDE_SECONDS * 2f,
+                    SeatChange.Left           => StripPresenter.SLIDE_SECONDS,
+                    SeatChange.ProfileChanged => StripPresenter.SLIDE_SECONDS,
+                    _                         => null,
+                };
+            bool movedReusesSlots = change == SeatChange.Moved;
+            return new SeatTiming(
+                shiftDelay: shiftDelay,
+                slotRiseDelay: slotRiseDelay,
+                movedReusesSlots: movedReusesSlots);
+        }
+
         public bool CanMove(CardState card, int direction)
         {
             int currentSeatIndex = _seats.IndexOf(card);
@@ -321,6 +415,92 @@ namespace YARG.Menu.Overshell
             {
                 _seats.Add(null);
             }
+        }
+    }
+
+    /// <summary>
+    /// How a seat change animates: how long seats wait before shifting, how long new join slots wait
+    /// before rising (null when they appear in place), and whether displaced slots are reused.
+    /// </summary>
+    internal readonly struct SeatTiming
+    {
+        public readonly float ShiftDelay;
+        public readonly float? SlotRiseDelay;
+        public readonly bool MovedReusesSlots;
+
+        public SeatTiming(float shiftDelay, float? slotRiseDelay, bool movedReusesSlots)
+        {
+            ShiftDelay = shiftDelay;
+            SlotRiseDelay = slotRiseDelay;
+            MovedReusesSlots = movedReusesSlots;
+        }
+    }
+
+    internal readonly struct SeatEntry
+    {
+        public readonly CardState Card;
+        public readonly int? RememberedSeatIndex;
+
+        public SeatEntry(CardState card, int? rememberedSeatIndex)
+        {
+            Card = card;
+            RememberedSeatIndex = rememberedSeatIndex;
+        }
+    }
+
+    internal readonly struct SeatArrangementInput
+    {
+        public readonly SeatEntry[] Entries;
+        public readonly SeatChange Change;
+        public readonly CardState FocusCard;
+        public readonly bool HadRemoval;
+
+        public SeatArrangementInput(SeatEntry[] entries, SeatChange change, CardState focusCard,
+            bool hadRemoval)
+        {
+            Entries = entries;
+            Change = change;
+            FocusCard = focusCard;
+            HadRemoval = hadRemoval;
+        }
+    }
+
+    internal readonly struct SeatAssignment
+    {
+        public readonly CardState Card;
+        public readonly int SeatIndex;
+
+        public SeatAssignment(CardState card, int seatIndex)
+        {
+            Card = card;
+            SeatIndex = seatIndex;
+        }
+    }
+
+    /// <summary>
+    /// Where every card sits after a seat change: assignments, the empty and spare seats, the seat
+    /// count, focus, and how the change animates.
+    /// </summary>
+    internal readonly struct SeatArrangement
+    {
+        public readonly SeatAssignment[] Assignments;
+        public readonly int[] EmptySeats;
+        public readonly int[] SpareSeats;
+        public readonly int SeatCount;
+        public readonly CardState FocusCard;
+        public readonly SeatTiming Timing;
+        public readonly SeatChange Change;
+
+        public SeatArrangement(SeatAssignment[] assignments, int[] emptySeats, int[] spareSeats,
+            int seatCount, CardState focusCard, SeatTiming timing, SeatChange change)
+        {
+            Assignments = assignments;
+            EmptySeats = emptySeats;
+            SpareSeats = spareSeats;
+            SeatCount = seatCount;
+            FocusCard = focusCard;
+            Timing = timing;
+            Change = change;
         }
     }
 }

@@ -1,5 +1,5 @@
 using System;
-using DG.Tweening;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Input;
@@ -57,6 +57,12 @@ namespace YARG.Menu.Overshell
         private OpenMenu? _open;
         private SongStart _songStart;
 
+        private readonly List<RawButtonEvent> _pendingFrameButtons = new();
+
+        internal StripSession Session => _session;
+
+        internal StripPresenter Presenter => _strip;
+
         public bool IsEverywhere => _session.IsEverywhere;
 
         /// <summary>Whether the strip (and its footer) currently takes space at the bottom of the screen.</summary>
@@ -73,9 +79,18 @@ namespace YARG.Menu.Overshell
             _inputRouter = new InputRouter(_session);
             _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
             _canvas = _footerBackground.GetComponentInParent<Canvas>();
-            _strip.Initialize(_session, _inputRouter);
+            _strip.Initialize(_session, _inputRouter, _footerBackground);
             _session.BandStatusChanged += OnBandStatusChanged;
+            _session.SeatingChanged += _strip.ShowSeats;
+            _session.CardContentChanged += _strip.RebuildCard;
+            _session.CardReset += _strip.ResetCard;
+            _session.FocusChanged += _strip.SetFocus;
+            _session.Microphones.LevelsChanged += _strip.SetMeterLevels;
+            _session.RegisterHandlerLookup(_strip.CardOf);
+            _strip.SlideOutFinished += OnStripSlidOut;
             _inputRouter.DeviceJoinPressed += _session.EnqueueDeviceJoin;
+            _inputRouter.CardKeyRequested += OnCardKeyRequested;
+            _inputRouter.MenuKeyRequested += OnMenuKeyRequested;
         }
 
         private void OnDestroy()
@@ -86,6 +101,14 @@ namespace YARG.Menu.Overshell
                 _inputRouter.DeviceJoinPressed -= _session.EnqueueDeviceJoin;
             }
             _session.BandStatusChanged -= OnBandStatusChanged;
+            _session.SeatingChanged -= _strip.ShowSeats;
+            _session.CardContentChanged -= _strip.RebuildCard;
+            _session.CardReset -= _strip.ResetCard;
+            _session.FocusChanged -= _strip.SetFocus;
+            _session.Microphones.LevelsChanged -= _strip.SetMeterLevels;
+            _strip.SlideOutFinished -= OnStripSlidOut;
+            _inputRouter.CardKeyRequested -= OnCardKeyRequested;
+            _inputRouter.MenuKeyRequested -= OnMenuKeyRequested;
             ClearSongStart();
             Unsubscribe();
             _session.Close();
@@ -93,6 +116,12 @@ namespace YARG.Menu.Overshell
 
         private void Update()
         {
+            var frame = new RawInputFrame(
+                deltaSeconds: Time.unscaledDeltaTime,
+                buttonEvents: _pendingFrameButtons.ToArray());
+            _pendingFrameButtons.Clear();
+            _inputRouter.Tick(frame, _session.GetInputInfo());
+
             if (!_session.IsOpen)
             {
                 return;
@@ -153,7 +182,7 @@ namespace YARG.Menu.Overshell
             Unsubscribe();
 
             _session.Close();
-            _strip.Clear();
+            _strip.ShutdownViews();
             SetHelpBarOffset(false);
 
             if (_open != null)
@@ -166,7 +195,7 @@ namespace YARG.Menu.Overshell
         private void SetHelpBarOffset(bool stripVisible)
         {
             bool visibilityChanged = stripVisible != IsStripVisible;
-            _footerBackground.gameObject.SetActive(stripVisible);
+            _strip.SetFooterVisible(stripVisible);
             if (HelpBar.Instance != null)
             {
                 HelpBar.Instance.SetBottomOffsetPixels(stripVisible ? StripHeightPixels : 0f);
@@ -250,19 +279,28 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var card = ResolveCard(context.Player);
-            if (IsMenuExitInput(context: context, card: card))
+            var key = MapKey(context.Action);
+            if (key.HasValue)
             {
-                ExitMenuIfPlayerAllowed(context);
-                return;
+                _pendingFrameButtons.Add(new RawButtonEvent(
+                    player: context.Player,
+                    action: key.Value,
+                    isPressed: true,
+                    isRepeat: context.IsRepeat));
+            }
+        }
+
+        private void OnCardKeyRequested(CardState card, KeyAction key, bool isRepeat) =>
+            _session.DispatchKey(card, key, isRepeat);
+
+        private void OnMenuKeyRequested(RawButtonEvent buttonEvent)
+        {
+            if (buttonEvent.Action == KeyAction.Back)
+            {
+                ExitMenuIfPlayerAllowed(buttonEvent.Player);
             }
 
-            if (card != null && DispatchCardAction(card, context))
-            {
-                return;
-            }
-
-            MoveFocusForMouseInput(context);
+            MoveFocusForMouseInput(buttonEvent);
         }
 
         private bool InterceptEverywhereInput(NavigationContext context)
@@ -280,7 +318,7 @@ namespace YARG.Menu.Overshell
 
             if (context.Action == MenuAction.Start)
             {
-                card.ToggleExpanded();
+                card.HandleKey(KeyAction.Start);
                 return true;
             }
 
@@ -299,29 +337,35 @@ namespace YARG.Menu.Overshell
             return BlocksMenuExit(context.Action);
         }
 
-        private bool IsMenuExitInput(NavigationContext context, CardHandler card)
+        private void ExitMenuIfPlayerAllowed(YargPlayer player)
         {
-            return context.Action == MenuAction.Red && (card == null || card.Model.IsAtTopLevel);
-        }
-
-        private void ExitMenuIfPlayerAllowed(NavigationContext context)
-        {
-            bool playerCanControlMenus = context.Player == null || context.Player.Profile.CanControlMenus;
+            bool playerCanControlMenus = player == null || player.Profile.CanControlMenus;
             if (playerCanControlMenus)
             {
                 _open?.ExitMenu?.Invoke();
             }
         }
 
-        private void MoveFocusForMouseInput(NavigationContext context)
+        private void MoveFocusForMouseInput(RawButtonEvent buttonEvent)
         {
-            bool mouseMovedFocus = context.Action is MenuAction.Left or MenuAction.Right &&
-                context.Player == null && _strip.HasCards;
+            bool mouseMovedFocus = buttonEvent.Action is KeyAction.Left or KeyAction.Right &&
+                buttonEvent.Player == null && _strip.HasCards;
             if (mouseMovedFocus)
             {
-                _session.MoveFocus(context.Action == MenuAction.Left ? -1 : 1);
+                _session.MoveFocus(buttonEvent.Action == KeyAction.Left ? -1 : 1);
             }
         }
+
+        private static KeyAction? MapKey(MenuAction action) => action switch
+        {
+            MenuAction.Up    => (KeyAction?) KeyAction.Up,
+            MenuAction.Down  => (KeyAction?) KeyAction.Down,
+            MenuAction.Left  => (KeyAction?) KeyAction.Left,
+            MenuAction.Right => (KeyAction?) KeyAction.Right,
+            MenuAction.Green => (KeyAction?) KeyAction.Confirm,
+            MenuAction.Red   => (KeyAction?) KeyAction.Back,
+            _                => null,
+        };
 
         private bool ShouldExpandForRestrictedPlayer(NavigationContext context)
         {
@@ -343,27 +387,8 @@ namespace YARG.Menu.Overshell
 
         private static bool DispatchCardAction(CardHandler card, NavigationContext context)
         {
-            switch (context.Action)
-            {
-                case MenuAction.Up:
-                    card.NavigateVertical(-1, context.IsRepeat);
-                    return true;
-                case MenuAction.Down:
-                    card.NavigateVertical(1, context.IsRepeat);
-                    return true;
-                case MenuAction.Green:
-                    card.Confirm();
-                    return true;
-                case MenuAction.Red:
-                    card.Back();
-                    return true;
-                case MenuAction.Left:
-                    return card.AdjustSelection(-1);
-                case MenuAction.Right:
-                    return card.AdjustSelection(1);
-                default:
-                    return false;
-            }
+            var key = MapKey(context.Action);
+            return key.HasValue && card.HandleKey(key.Value, context.IsRepeat);
         }
 
         private void StartSong()
@@ -375,8 +400,8 @@ namespace YARG.Menu.Overshell
 
             _session.BeginSongStart();
             var inputBlocker = Navigator.Instance.PushInputBlocker();
-            var slide = _strip.SlideOut().OnComplete(OnStripSlidOut);
-            _songStart = new SongStart(inputBlocker, slide);
+            _songStart = new SongStart(inputBlocker);
+            _strip.BeginSongSlideOut();
         }
 
         private void OnStripSlidOut()
@@ -395,7 +420,7 @@ namespace YARG.Menu.Overshell
             }
 
             _session.CancelSongStart();
-            _songStart.Slide.Kill();
+            _strip.CancelSongSlideOut();
             _songStart.InputBlocker.Dispose();
             _songStart = null;
         }
@@ -404,12 +429,10 @@ namespace YARG.Menu.Overshell
         private sealed class SongStart
         {
             public readonly IDisposable InputBlocker;
-            public readonly Tween Slide;
 
-            public SongStart(IDisposable inputBlocker, Tween slide)
+            public SongStart(IDisposable inputBlocker)
             {
                 InputBlocker = inputBlocker;
-                Slide = slide;
             }
         }
     }

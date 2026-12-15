@@ -11,8 +11,9 @@ using Object = UnityEngine.Object;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Creates the rows one card screen is built from: labels, buttons in each prefab style, toggles, steppers and
-    /// profile rows with avatars. Rows are appended to the view's row list in creation order.
+    /// Renders the rows one card screen is built from: labels, buttons in each prefab style, toggles, steppers and
+    /// profile rows with avatars. Rows are appended to the view's row list in creation order. Picking a rendered
+    /// row raises <see cref="RowPicked"/> with the row's action; the factory itself never decides anything.
     /// </summary>
     internal sealed class CardRowFactory
     {
@@ -57,75 +58,104 @@ namespace YARG.Menu.Overshell
             _profileBotSprite = profileBotSprite;
         }
 
-        private float Width => _cardRoot.rect.width;
+        public event Action<RowAction> RowPicked;
 
-        public void AddLabel(string text, Color? textColor = null, bool wrapText = false, float? height = null)
+        internal StripPresenter PoolOwner { get; set; }
+
+        public void ReturnAllRows()
         {
-            var label = Object.Instantiate(_itemPrefab, _rowsParent);
-            label.InitializeAsTitle(text);
-            label.UseCompactText(SMALL_FONT_SIZE);
-            if (textColor.HasValue)
+            foreach (var row in _rows)
             {
-                label.SetTextColor(textColor.Value);
+                if (row is ItemCardRow itemRow && itemRow.IsStepper)
+                {
+                    itemRow.Item.GetComponent<PointerClickRelay>().Clicked -= itemRow.StepFromClick;
+                }
+
+                var root = row.RootTransform.gameObject;
+                if (PoolOwner == null)
+                {
+                    Object.Destroy(root);
+                }
+                else
+                {
+                    PoolOwner.ReturnRowView(root, row.Kind);
+                }
             }
 
-            if (wrapText)
+            _rows.Clear();
+        }
+
+        private float Width => _cardRoot.rect.width;
+
+        public CardRow Render(RowInfo info)
+        {
+            return info.Kind switch
+            {
+                RowKind.Label       => RenderLabel(info),
+                RowKind.Toggle      => RenderToggle(info),
+                RowKind.ReadyButton => RenderButton(_readyPrefab, info),
+                RowKind.SmallButton => RenderSmallButton(info),
+                RowKind.Instrument  => RenderButton(_instrumentPrefab, info),
+                RowKind.Profile     => RenderProfile(info),
+                RowKind.Stepper     => RenderStepper(info),
+                _                   => RenderButton(_itemPrefab, info),
+            };
+        }
+
+        private CardRow RenderLabel(RowInfo info)
+        {
+            var label = RentItem(_itemPrefab, RowKind.Label);
+            label.InitializeAsTitle(info.Body);
+            label.UseCompactText(SMALL_FONT_SIZE);
+            if (info.BodyColor.HasValue)
+            {
+                label.SetTextColor(info.BodyColor.Value);
+            }
+
+            if (info.WrapIfLong)
             {
                 label.UseWrappedText();
             }
 
-            if (height.HasValue)
+            if (info.BaseHeight.HasValue)
             {
-                label.GetComponent<LayoutElement>().preferredHeight = height.Value;
+                label.GetComponent<LayoutElement>().preferredHeight = info.BaseHeight.Value;
             }
 
-            _rows.Add(new ItemCardRow(label, key: null, enabled: false, FindDivider(label.transform)));
+            return Track(new ItemCardRow(label, key: null, enabled: false, FindDivider(label.transform)), info);
         }
 
-        public void AddToggle(RowKey key, string label, Func<bool> isOn, Action<bool> toggled)
+        private CardRow RenderToggle(RowInfo info)
         {
-            var toggle = Object.Instantiate(_modifierPrefab, _rowsParent);
-            toggle.Initialize(label, isOn(), on =>
-            {
-                toggled(on);
-                CardLayout.RefreshToggles(_rows);
-            });
+            var toggle = RentItem(_modifierPrefab, RowKind.Toggle);
+            toggle.Initialize(
+                title: info.Body,
+                active: info.ToggleOn,
+                activeChangedCallback: on => RaisePicked(info, toggleOn: on));
             toggle.CenterTitle();
             _nav.AddNavigatable(toggle);
 
-            _rows.Add(new ToggleCardRow(toggle, key, FindDivider(toggle.transform), isOn));
+            return Track(new ToggleCardRow(toggle, info.Key.Value, FindDivider(toggle.transform),
+                () => info.ToggleOn), info);
         }
 
-        public ItemCardRow AddButton(RowKey key, string body, Action picked, bool enabled = true) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled);
-
-        public ItemCardRow AddTallButton(RowKey key, string body, Action picked, float height, bool enabled = true) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled, height: height);
-
-        public ItemCardRow AddWrappingButton(RowKey key, string body, Action picked, string header = null) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled: true, wrapIfLong: true, header: header);
-
-        public ItemCardRow AddScreenLinkButton(RowKey key, string body, Action picked, bool enabled = true,
-            float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null) =>
-            BuildButton(_itemPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
-
-        public ItemCardRow AddSmallButton(RowKey key, string body, Action picked) =>
-            BuildButton(_smallPrefab, key, body, picked, enabled: true);
-
-        public ItemCardRow AddReadyButton(string body, Action picked) =>
-            BuildButton(_readyPrefab, RowId.Ready, body, picked, enabled: true);
-
-        public ItemCardRow AddInstrumentButton(RowKey key, string body, Action picked, bool enabled, float? height,
-            bool wrapIfLong, string header, Color? bodyColor) =>
-            BuildButton(_instrumentPrefab, key, body, picked, enabled, height, wrapIfLong, header, bodyColor);
-
-        public ItemCardRow AddMeterButton(RowKey key, string body, Action picked) =>
-            BuildButton(_meterPrefab, key, body, picked, enabled: true, wrapIfLong: true);
-
-        public ItemCardRow AddProfileButton(YargProfile profile, Action picked)
+        private ItemCardRow RenderSmallButton(RowInfo info)
         {
-            var key = new RowKey(RowId.Profile, profile);
-            var item = CreateItem(_profilePrefab, header: null, profile.Name, picked);
+            var row = RenderButton(_smallPrefab, info);
+            if (info.AccentColor.HasValue)
+            {
+                row.Item.SetAccentColors(
+                    textColor: info.AccentColor.Value,
+                    selectedTextColor: info.SelectedAccentColor ?? Color.white);
+            }
+
+            return row;
+        }
+
+        private ItemCardRow RenderProfile(RowInfo info)
+        {
+            var profile = info.TargetProfile;
+            var item = CreateItemForInfo(_profilePrefab, info);
             EnableItem(item, enabled: true);
 
             var texture = CardHeaderView.HasValidAvatar(profile) ? profile.Avatar.LoadTexture(false) : null;
@@ -133,11 +163,11 @@ namespace YARG.Menu.Overshell
             var avatarLayout = item.GetComponent<VerticalLayoutGroup>();
             var row = Track(new ItemCardRow(
                 item: item,
-                key: key,
+                key: info.Key.Value,
                 divider: FindDivider(item.transform),
                 avatarLayout: avatarLayout,
                 avatarTexture: texture,
-                avatarSprite: avatarSprite));
+                avatarSprite: avatarSprite), info);
             if (avatarSprite != null)
             {
                 item.SetAvatar(avatarSprite, flipped: true);
@@ -151,37 +181,90 @@ namespace YARG.Menu.Overshell
             return row;
         }
 
-        public void AddStepper(RowKey key, string header, Func<string> value, Action<int> stepped)
+        private ItemCardRow RenderStepper(RowInfo info)
         {
-            var item = CreateItem(_stepperPrefab, header, CardRow.FormatStepper(value()), picked: null);
+            var item = CreateItem(
+                prefab: _stepperPrefab,
+                kind: RowKind.Stepper,
+                header: info.Header,
+                body: CardRow.FormatStepper(info.StepperText),
+                picked: null);
             EnableItem(item, enabled: true);
-            var row = Track(new ItemCardRow(item, key, enabled: true, FindDivider(item.transform),
-                new StepperControl(value, stepped)));
-            row.Item.AllowTinyText();
+            var row = Track(new ItemCardRow(
+                item,
+                info.Key,
+                enabled: true,
+                FindDivider(item.transform),
+                new StepperControl(
+                    value: () => info.StepperText,
+                    stepped: direction => RaisePicked(info, direction: direction))), info);
+            if (info.AllowTinyText)
+            {
+                row.Item.AllowTinyText();
+            }
+
             row.Item.GetComponent<PointerClickRelay>().Clicked += row.StepFromClick;
+            return row;
         }
 
-        private ItemCardRow BuildButton(DifficultyItem prefab, RowKey key, string body, Action picked, bool enabled,
-            float? height = null, bool wrapIfLong = false, string header = null, Color? bodyColor = null)
+        private ItemCardRow RenderButton(DifficultyItem prefab, RowInfo info)
         {
-            var item = CreateItem(prefab, header, body, picked);
-            if (height.HasValue)
+            var item = CreateItemForInfo(prefab, info);
+            if (info.BaseHeight.HasValue)
             {
-                item.GetComponent<LayoutElement>().preferredHeight = height.Value;
+                item.GetComponent<LayoutElement>().preferredHeight = info.BaseHeight.Value;
             }
 
-            EnableItem(item, enabled);
-            if (bodyColor.HasValue)
+            EnableItem(item, info.IsEnabled);
+            if (info.BodyColor.HasValue)
             {
-                item.SetBodyColor(bodyColor.Value);
+                item.SetBodyColor(info.BodyColor.Value);
             }
 
-            return Track(new ItemCardRow(item, key, enabled, FindDivider(item.transform), wrapIfLong: wrapIfLong));
+            if (info.AllowTinyText)
+            {
+                item.AllowTinyText();
+            }
+
+            return Track(new ItemCardRow(
+                item,
+                info.Key,
+                info.IsEnabled,
+                FindDivider(item.transform),
+                wrapIfLong: info.WrapIfLong), info);
         }
 
-        private DifficultyItem CreateItem(DifficultyItem prefab, string header, string body, Action picked)
+        private DifficultyItem CreateItemForInfo(DifficultyItem prefab, RowInfo info)
         {
-            var item = Object.Instantiate(prefab, _rowsParent);
+            return CreateItem(
+                prefab: prefab,
+                kind: info.Kind,
+                header: info.Header,
+                body: info.Body,
+                picked: () => RaisePicked(info));
+        }
+
+        private T RentItem<T>(T prefab, RowKind kind)
+            where T : Component
+        {
+            if (PoolOwner == null)
+            {
+                return Object.Instantiate(prefab, _rowsParent);
+            }
+
+            var view = PoolOwner.RentRowView(kind, prefab.gameObject, _rowsParent);
+            return view.GetComponent<T>();
+        }
+
+        private void RaisePicked(RowInfo info, int direction = 0, bool toggleOn = false)
+        {
+            RowPicked?.Invoke(RowAction.FromInfo(info, direction: direction, toggleOn: toggleOn));
+        }
+
+        private DifficultyItem CreateItem(DifficultyItem prefab, RowKind kind, string header, string body,
+            Action picked)
+        {
+            var item = RentItem(prefab, kind);
             if (header == null)
             {
                 item.Initialize(body, () => picked?.Invoke());
@@ -204,9 +287,10 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private TRow Track<TRow>(TRow row)
+        private TRow Track<TRow>(TRow row, RowInfo info)
             where TRow : CardRow
         {
+            row.Kind = info.Kind;
             _rows.Add(row);
             return row;
         }

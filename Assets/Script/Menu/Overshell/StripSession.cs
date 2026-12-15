@@ -7,6 +7,7 @@ using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Song;
+using YARG.Audio.BASS;
 using YARG.Gameplay.Visuals;
 using YARG.Input;
 using YARG.Input.Bindings;
@@ -14,9 +15,16 @@ using YARG.Menu.DifficultySelect;
 using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
 using YARG.Player;
+using YARG.Settings;
 
 namespace YARG.Menu.Overshell
 {
+    internal enum StripMode
+    {
+        MenuStrip,
+        Song,
+    }
+
     internal enum SeatChange
     {
         Opened,
@@ -46,8 +54,8 @@ namespace YARG.Menu.Overshell
     /// and SongStarting (song mode), or Everywhere and EverywhereHidden (menu-strip mode); <see cref="IsShowingCards"/>
     /// is Song or Everywhere, while <see cref="IsEverywhere"/> also covers hidden. The rule accessors
     /// (<see cref="InstrumentRules"/>, <see cref="ReadyRules"/>, <see cref="ProfileRules"/>) are rebuilt on each
-    /// access over the live seat list. Event contract: the private refresh helpers fire
-    /// <see cref="BandChanged"/> only; whichever caller changed the band then fires
+    /// access over the live seat list. Event contract: the private refresh helpers publish
+    /// <see cref="CardContentChanged"/> per affected card only; whichever caller changed the band then fires
     /// <see cref="BandStatusChanged"/> itself, or it arrives via <see cref="SyncSeating"/>.
     /// </summary>
     internal sealed class StripSession
@@ -69,6 +77,11 @@ namespace YARG.Menu.Overshell
         private readonly Seating _seats = new();
         private SongSetup _songSession = SongSetup.None;
 
+        private readonly List<CardState> _syncedListeningCards = new();
+        private bool _ambientMetering;
+
+        private Func<CardState, CardHandler> _handlerLookup;
+
         private SessionState _state;
 
         private int _dataVersion;
@@ -77,6 +90,184 @@ namespace YARG.Menu.Overshell
         {
             _joiner = new PlayerJoiner(_seats);
             _microphones = new MicMeterService(_seats);
+            _microphones.TapResolved += ApplyMicTap;
+        }
+
+        public void RegisterHandlerLookup(Func<CardState, CardHandler> lookup) => _handlerLookup = lookup;
+
+        public CardHandler GetHandler(CardState card) => _handlerLookup?.Invoke(card);
+
+        public void HandleRowAction(RowAction action) => GetHandler(action.Card)?.HandleRowAction(action);
+
+        public bool DispatchKey(CardState card, KeyAction key, bool isRepeat = false) =>
+            GetHandler(card)?.HandleKey(key, isRepeat) ?? false;
+
+        public StripMode Mode => _state is SessionState.Song or SessionState.SongStarting
+            ? StripMode.Song
+            : StripMode.MenuStrip;
+
+        public bool IsInputBlocked() =>
+            IsStartingSong || IsHidden || DialogManager.Instance.IsDialogShowing;
+
+        public bool BandCanStart => ReadyRules.CanStart();
+
+        public bool ConfirmEnabled => ReadyRules.ConfirmEnabled();
+
+        public InputInfo GetInputInfo()
+        {
+            var entries = new List<InputInfoEntry>();
+            foreach (var card in _seats)
+            {
+                if (card == null)
+                {
+                    continue;
+                }
+
+                var profile = card.Player.Profile;
+                entries.Add(new InputInfoEntry(
+                    player: card.Player,
+                    card: card,
+                    canControlOvershell: profile.CanControlOvershell,
+                    canControlMenus: profile.CanControlMenus,
+                    isExpanded: card.IsExpanded,
+                    phase: card.Phase,
+                    topScreen: card.Screen,
+                    isReady: card.IsReady,
+                    isAtTopLevel: card.IsAtTopLevel,
+                    isFocused: card == _seats.Focused));
+            }
+
+            return new InputInfo(
+                mode: Mode,
+                isBlocked: IsInputBlocked(),
+                hasKeyboardProfile: PlayerContainer.HasConnectedKeyboardProfile(),
+                anyExpandedControllerCard: InstrumentRules.AnyControllerCardOpen(),
+                entries: entries);
+        }
+
+        public void ResyncMicrophones() => _microphones.Resync(BuildMetering());
+
+        public void ApplyMicTap(TapEvent tap)
+        {
+            if (tap.Claim is MicClaim.FreeClaimed or MicClaim.HeldTaken)
+            {
+                SaveMicrophoneChange();
+            }
+        }
+
+        public void SetAmbientMetering(bool active)
+        {
+            if (_ambientMetering == active)
+            {
+                return;
+            }
+
+            _ambientMetering = active;
+            _microphones.Resync(BuildMetering());
+        }
+
+        private MicMetering BuildMetering()
+        {
+            var tapOwner = FirstListeningCard();
+            var mode = tapOwner != null
+                ? MicMode.Listening
+                : _ambientMetering ? MicMode.Ambient : MicMode.Closed;
+            var wantedHeld = new List<BassMicDevice>();
+            if (mode == MicMode.Listening)
+            {
+                foreach (var player in PlayerContainer.Players)
+                {
+                    if (!player.IsReplay)
+                    {
+                        CollectHeldDevices(player, wantedHeld);
+                    }
+                }
+            }
+            else if (mode == MicMode.Ambient)
+            {
+                foreach (var player in _seats.PlayersInSeatOrder())
+                {
+                    if (player.DeviceInfo != null && !player.IsReplay)
+                    {
+                        CollectHeldDevices(player, wantedHeld);
+                    }
+                }
+            }
+
+            var wantedFree = mode == MicMode.Listening
+                ? FindFreeInputs()
+                : new List<InputDeviceInfo>();
+            return new MicMetering(
+                mode: mode,
+                tapOwner: tapOwner,
+                wantedHeld: wantedHeld,
+                wantedFree: wantedFree,
+                sensitivityDb: SettingsManager.Settings.MicrophoneSensitivity.Value,
+                monitoringLevel: SettingsManager.Settings.VocalMonitoring.Value);
+        }
+
+        private CardState FirstListeningCard()
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat.IsOnMicrophonesScreen)
+                {
+                    return seat;
+                }
+            }
+
+            return null;
+        }
+
+        private List<CardState> ListeningCards()
+        {
+            var listeningCards = new List<CardState>();
+            foreach (var seat in _seats)
+            {
+                if (seat != null && seat.IsOnMicrophonesScreen)
+                {
+                    listeningCards.Add(seat);
+                }
+            }
+
+            return listeningCards;
+        }
+
+        private static void CollectHeldDevices(YargPlayer player, List<BassMicDevice> heldDevices)
+        {
+            foreach (var mic in player.DeviceInfo.Microphones.OfType<BassMicDevice>())
+            {
+                if (!ContainsChannel(heldDevices, mic))
+                {
+                    heldDevices.Add(mic);
+                }
+            }
+        }
+
+        private static bool ContainsChannel(List<BassMicDevice> devices, BassMicDevice target)
+        {
+            foreach (var device in devices)
+            {
+                if (device.IsSameChannel(target))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static List<InputDeviceInfo> FindFreeInputs()
+        {
+            var free = MicrophoneWatcher.Connected.Where(IsFreeInput).ToList();
+            var withoutSoundServer = free.Where(info => !BassMicManager.IsSoundServerInput(info)).ToList();
+            return withoutSoundServer.Count > 0 ? withoutSoundServer : free;
+        }
+
+        private static bool IsFreeInput(InputDeviceInfo info)
+        {
+            PlayerContainer.GetMicrophoneUser(info, false, out var live);
+            return live == null;
         }
 
         public IReadOnlyList<CardState> Seats => _seats.All;
@@ -100,10 +291,10 @@ namespace YARG.Menu.Overshell
 
         public ProfileRules ProfileRules => new(_seats);
 
-        public event Action<SeatChange> SeatingChanged;
+        public event Action<SeatArrangement> SeatingChanged;
         public event Action FocusChanged;
         public event Action BandStatusChanged;
-        public event Action<BandChange, CardState> BandChanged;
+        public event Action<CardState> CardContentChanged;
         public event Action<CardState> CardReset;
 
         public void OpenSong(SongChoice song)
@@ -138,7 +329,7 @@ namespace YARG.Menu.Overshell
             }
 
             _seats.Clear();
-            _microphones.CloseAll();
+            _microphones.StopMetering();
         }
 
         public bool Hide() => SetHidden(hidden: true);
@@ -184,8 +375,44 @@ namespace YARG.Menu.Overshell
 
             if (joining.Count > 0)
             {
-                SyncSeating(SeatChange.Left);
+                SyncSeating(SeatChange.Left, hadRemoval: true);
             }
+        }
+
+        private void NotifyBandChange(BandChange change, CardState source)
+        {
+            foreach (var card in _seats)
+            {
+                if (card != null && CardReactsToBandChange(card, change, source))
+                {
+                    CardContentChanged?.Invoke(card);
+                }
+            }
+        }
+
+        private static bool CardReactsToBandChange(CardState card, BandChange change, CardState source)
+        {
+            if (card == source)
+            {
+                return false;
+            }
+
+            var profile = card.Player.Profile;
+            return change switch
+            {
+                BandChange.Microphones         => profile.GameMode == GameMode.Vocals || card.IsOnMicrophonesScreen,
+                BandChange.MicrophoneListeners => card.IsOnMicrophonesScreen,
+                BandChange.Vocals              => IsVocalistOrPicking(card, profile),
+                BandChange.Profiles            => card.IsJoining,
+                BandChange.Seats               => card.Screen == Screen.Position,
+                _                              => throw new ArgumentOutOfRangeException(nameof(change), change, null),
+            };
+        }
+
+        private static bool IsVocalistOrPicking(CardState card, YargProfile profile)
+        {
+            bool vocalist = card.HasChosenInstrument && profile.GameMode == GameMode.Vocals;
+            return vocalist || card.Screen == Screen.Instrument;
         }
 
         public void NotifyBandStatusChanged()
@@ -281,7 +508,14 @@ namespace YARG.Menu.Overshell
         }
 
         public CardInfo InfoFor(CardState card) =>
-            new(card, _dataVersion, _seats.CanMove(card, -1), _seats.CanMove(card, 1));
+            new(
+                card: card,
+                dataVersion: _dataVersion,
+                canMoveLeft: _seats.CanMove(card, -1),
+                canMoveRight: _seats.CanMove(card, 1),
+                song: _songSession.Song,
+                songInstruments: _songSession.Instruments,
+                microphones: MicrophoneInfo.Of(card.Player));
 
         private void BumpDataVersion() => _dataVersion++;
 
@@ -315,23 +549,27 @@ namespace YARG.Menu.Overshell
 
         public void TickMicrophones(float deltaSeconds)
         {
-            if (_microphones.Tick(deltaSeconds))
-            {
-                SaveMicrophoneChange();
-            }
+            _microphones.Tick(deltaSeconds, BuildMetering());
         }
 
         public void SyncMicrophoneListening()
         {
-            if (_microphones.SyncListening())
+            var listeningCards = ListeningCards();
+            bool changed = !listeningCards.SequenceEqual(_syncedListeningCards);
+            if (!changed)
             {
-                BandChanged?.Invoke(BandChange.MicrophoneListeners, null);
+                return;
             }
+
+            _syncedListeningCards.Clear();
+            _syncedListeningCards.AddRange(listeningCards);
+            _microphones.Resync(BuildMetering());
+            NotifyBandChange(BandChange.MicrophoneListeners, null);
         }
 
         public void OnConnectedMicrophonesChanged()
         {
-            _microphones.Sync();
+            ResyncMicrophones();
             RefreshMicrophoneCards();
             BumpDataVersion();
         }
@@ -355,7 +593,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            BandChanged?.Invoke(BandChange.Microphones, null);
+            NotifyBandChange(BandChange.Microphones, null);
             NotifyBandStatusChanged();
         }
 
@@ -387,7 +625,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            BandChanged?.Invoke(BandChange.Vocals, changed);
+            NotifyBandChange(BandChange.Vocals, changed);
         }
 
         public bool ToggleReady(CardState card)
@@ -461,7 +699,7 @@ namespace YARG.Menu.Overshell
             }
 
             SyncSeating(SeatChange.Moved);
-            BandChanged?.Invoke(BandChange.Seats, card);
+            NotifyBandChange(BandChange.Seats, card);
             PlayerContainer.SaveProfiles();
             return true;
         }
@@ -488,7 +726,7 @@ namespace YARG.Menu.Overshell
             var outcome = ProfileRules.ProfilePickFor(InfoFor(card), profile);
             if (outcome == ProfilePickOutcome.Failed)
             {
-                BandChanged?.Invoke(BandChange.Profiles, null);
+                NotifyBandChange(BandChange.Profiles, null);
                 return false;
             }
 
@@ -500,7 +738,7 @@ namespace YARG.Menu.Overshell
 
             if (!swapped)
             {
-                BandChanged?.Invoke(BandChange.Profiles, null);
+                NotifyBandChange(BandChange.Profiles, null);
                 return false;
             }
 
@@ -514,8 +752,8 @@ namespace YARG.Menu.Overshell
                 ClearBlockedVocalReadinessIfSongMode(card);
             }
 
-            SyncSeating(SeatChange.ProfileChanged);
-            BandChanged?.Invoke(BandChange.Profiles, card);
+            SyncSeating(SeatChange.ProfileChanged, hadRemoval: outcome == ProfilePickOutcome.HolderLeaves);
+            NotifyBandChange(BandChange.Profiles, card);
             PlayerContainer.SaveProfiles();
             return true;
         }
@@ -524,7 +762,7 @@ namespace YARG.Menu.Overshell
         {
             _joiner.DisposePlayer(card.Player);
             _seats.Remove(card);
-            SyncSeating(SeatChange.Left);
+            SyncSeating(SeatChange.Left, hadRemoval: true);
         }
 
         public void AddExternalPlayer(YargPlayer player)
@@ -552,7 +790,7 @@ namespace YARG.Menu.Overshell
             if (removed != null)
             {
                 _seats.Remove(removed);
-                SyncSeating(SeatChange.Left);
+                SyncSeating(SeatChange.Left, hadRemoval: true);
             }
         }
 
@@ -619,7 +857,7 @@ namespace YARG.Menu.Overshell
             SyncSeating(SeatChange.Opened);
         }
 
-        private void SyncSeating(SeatChange change)
+        private void SyncSeating(SeatChange change, bool hadRemoval = false)
         {
             if (!IsOpen)
             {
@@ -631,10 +869,29 @@ namespace YARG.Menu.Overshell
             SyncMicrophoneListening();
             BumpDataVersion();
 
-            SeatingChanged?.Invoke(change);
+            SeatingChanged?.Invoke(BuildArrangement(change, hadRemoval));
             ClearBlockedVocalReadinessAfterSeating(change);
 
             NotifyBandStatusChanged();
+        }
+
+        private SeatArrangement BuildArrangement(SeatChange change, bool hadRemoval)
+        {
+            var seats = _seats.All;
+            var entries = new List<SeatEntry>(seats.Count);
+            for (int i = 0; i < seats.Count; i++)
+            {
+                if (seats[i] != null)
+                {
+                    entries.Add(new SeatEntry(seats[i], i));
+                }
+            }
+
+            return _seats.ArrangeSeats(new SeatArrangementInput(
+                entries: entries.ToArray(),
+                change: change,
+                focusCard: _seats.Focused,
+                hadRemoval: hadRemoval));
         }
 
         private void ClearBlockedVocalReadinessAfterSeating(SeatChange change)

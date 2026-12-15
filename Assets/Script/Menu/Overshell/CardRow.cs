@@ -16,6 +16,9 @@ namespace YARG.Menu.Overshell
         public readonly RectTransform Divider;
         public readonly RowControl Control;
         public readonly RowKey? Key;
+        public RowKind Kind { get; internal set; }
+
+        public abstract Transform RootTransform { get; }
 
         protected CardRow(RowKey? key, NavigatableBehaviour navigatable, RectTransform divider, RowControl control)
         {
@@ -33,6 +36,8 @@ namespace YARG.Menu.Overshell
     internal sealed class ItemCardRow : CardRow
     {
         public readonly DifficultyItem Item;
+
+        public override Transform RootTransform => Item.transform;
 
         /// <summary>The item's preferred height when it was added, before any wrapping grew it.</summary>
         public readonly float BaseHeight;
@@ -91,6 +96,8 @@ namespace YARG.Menu.Overshell
 
     internal sealed class ToggleCardRow : CardRow
     {
+        public override Transform RootTransform => Navigatable.transform;
+
         /// <summary>A row showing a toggle, which is always navigatable.</summary>
         public ToggleCardRow(ModifierItem toggle, RowKey key, RectTransform divider, Func<bool> isOn)
             : base(key, toggle, divider, new ToggleControl(toggle, isOn))

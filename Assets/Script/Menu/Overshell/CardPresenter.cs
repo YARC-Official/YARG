@@ -9,6 +9,7 @@ using YARG.Core.Game;
 using YARG.Core.IO;
 using YARG.Gameplay.HUD;
 using YARG.Helpers.Extensions;
+using YARG.Core.Audio;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.Navigation;
 
@@ -101,8 +102,12 @@ namespace YARG.Menu.Overshell
         private CardRowFactory _rowFactory;
         private int _expandedBottomPadding;
 
+        private readonly Dictionary<LevelFill, MicDevice> _meterFills = new();
+
         private CardRow _defaultRow;
         private ItemCardRow _editing;
+        private CardState _model;
+        private StripPresenter _stripPresenter;
         private Tween _collapse;
         private bool _isLeaving;
 
@@ -117,6 +122,7 @@ namespace YARG.Menu.Overshell
 
         public event Action<bool> Clicked;
         public event Action<CardRow, bool> SelectionChanged;
+        public event Action<RowAction> RowActionRequested;
 
         private RectTransform Rows => _scroll.content;
         private float Width => ((RectTransform) transform).rect.width;
@@ -148,6 +154,7 @@ namespace YARG.Menu.Overshell
                 profileGenericSprite: _profileGenericSprite,
                 profileBotSprite: _profileBotSprite);
             _expandedBottomPadding = _cardLayout.padding.bottom;
+            _rowFactory.RowPicked += OnRowPicked;
 
             _scroll.onValueChanged.AddListener(_ => UpdateScrollFade());
             _nav.SelectionChanged += OnNavSelectionChanged;
@@ -180,7 +187,102 @@ namespace YARG.Menu.Overshell
             DestroyAvatarTextures();
         }
 
-        public void BeginContent(string headerText, YargProfile headerProfile, bool isHeaderReady)
+        public void Bind(CardState model, StripPresenter stripPresenter)
+        {
+            _model = model;
+            _stripPresenter = stripPresenter;
+            _rowFactory.PoolOwner = stripPresenter;
+        }
+
+        public void ShowContent(ScreenContent content, RowRestore restore)
+        {
+            BeginContent(content.Header);
+            _meterFills.Clear();
+            foreach (var info in content.Rows)
+            {
+                var row = _rowFactory.Render(info);
+                if (info.IsCurrent && row is ItemCardRow currentRow)
+                {
+                    MarkCurrent(currentRow);
+                }
+                else if (info.IsDefault)
+                {
+                    MarkDefault(row);
+                }
+
+                if (info.Kind == RowKind.Instrument && info.RingInstruments != null &&
+                    row is ItemCardRow instrumentRow)
+                {
+                    RenderRings(instrumentRow, info);
+                }
+
+                if (info.Kind == RowKind.Meter && info.TargetMic is MicDevice micDevice &&
+                    row is ItemCardRow meterRow)
+                {
+                    TrackMeterFill(meterRow, micDevice);
+                }
+            }
+
+            EndContent(restore);
+        }
+
+        public void UpdateMeterFills(MicMeterService microphones)
+        {
+            foreach (var meter in _meterFills)
+            {
+                meter.Key.SetLevel(microphones.LevelOf(meter.Value)?.Level ?? 0f);
+            }
+        }
+
+        public void SetMeterLevel(MicDevice device, float level)
+        {
+            foreach (var meter in _meterFills)
+            {
+                if (meter.Value == device)
+                {
+                    meter.Key.SetLevel(level);
+                }
+            }
+        }
+
+        private void OnRowPicked(RowAction action)
+        {
+            action.Card = _model;
+            RowActionRequested?.Invoke(action);
+        }
+
+        private void RenderRings(ItemCardRow row, RowInfo info)
+        {
+            var itemRings = row.Item.GetComponent<DifficultyItemRings>();
+            Debug.Assert(itemRings != null, "Instrument rows need DifficultyItemRings on the instrument prefab.");
+            itemRings.ShowInstrumentTiers(
+                _stripPresenter.RingTemplate,
+                info.RingInstruments,
+                info.RingSelected,
+                info.RingSong);
+        }
+
+        private void TrackMeterFill(ItemCardRow row, MicDevice device)
+        {
+            var meter = row.Item.GetComponent<LevelFill>();
+            Debug.Assert(meter != null, "Meter rows need a LevelFill on the meter prefab.");
+            _meterFills[meter] = device;
+        }
+
+        public void ShowHeader(HeaderInfo header)
+        {
+            _header.Show(
+                text: header.Heading,
+                profile: header.Profile,
+                isReady: header.IsReady,
+                width: Width);
+        }
+
+        public void ResetForPool() => _rowFactory.ReturnAllRows();
+
+        public void FitCard(bool collapsed) => Fit(collapsed);
+
+        public void BeginContent(HeaderInfo header)
         {
             if (_collapse != null)
             {
@@ -191,21 +293,11 @@ namespace YARG.Menu.Overshell
 
             _nav.ClearNavigatables();
             DestroyAvatarTextures();
-            _rows.Clear();
+            ResetForPool();
             _defaultRow = null;
             _editing = null;
-            DestroyRowObjects();
 
-            _header.Show(headerText, headerProfile, isHeaderReady, Width);
-        }
-
-        private void DestroyRowObjects()
-        {
-            foreach (Transform child in Rows)
-            {
-                child.gameObject.SetActive(false);
-                Destroy(child.gameObject);
-            }
+            ShowHeader(header);
         }
 
         public void MarkDefault(CardRow row) => _defaultRow = row;

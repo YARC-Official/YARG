@@ -1,17 +1,37 @@
+using System;
 using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
+using UnityEngine.UI;
 using YARG.Core.Game;
+using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
     /// <summary>
+    /// The view surface the session publishes to: seat arrangements, card rebuilds/removals, focus, the
+    /// footer, meter levels, and the song-start slide. The host wires session events to these methods.
+    /// </summary>
+    internal interface IStripView
+    {
+        void ShowSeats(SeatArrangement arrangement);
+        void RebuildCard(CardState card);
+        void RemoveCard(CardState card);
+        void SetFocus();
+        void SetFooterVisible(bool visible);
+        void SetMeterLevels(MeterLevel[] levels);
+        void BeginSongSlideOut();
+        void CancelSongSlideOut();
+        void ShutdownViews();
+    }
+
+    /// <summary>
     /// Owns the band strip's card views, empty join slots, and seat-shift animations, and refits them when the
     /// strip is resized.
     /// </summary>
-    internal sealed class StripPresenter : MonoBehaviour
+    internal sealed class StripPresenter : MonoBehaviour, IStripView
     {
         internal const float SLIDE_DISTANCE = 900f;
         internal const float SLIDE_SECONDS = 0.3f;
@@ -25,21 +45,34 @@ namespace YARG.Menu.Overshell
         private JoinSlot _joinSlotTemplate;
 
         private readonly Dictionary<CardState, CardHandler> _cardsByModel = new();
+        private readonly Dictionary<RowKind, Stack<GameObject>> _rowPools = new();
+
+        private Transform _rowPoolRoot;
         private readonly List<CardPresenter> _dismissingViews = new();
 
         private JoinSlots _joinSlots;
 
         private StripSession _session;
+        private SeatArrangement? _lastArrangement;
         private InputRouter _inputRouter;
         private Canvas _canvas;
         private int _baseSortingOrder;
         private DifficultyRing _ringTemplate;
+        private RectTransform _footerBackground;
+        private Tween _slideOut;
         private bool _needsRefit;
+
+        public event Action SlideOutFinished;
 
         public bool HasCards => _cardsByModel.Count > 0;
 
+        internal DifficultyRing RingTemplate => _ringTemplate;
+
         private void Awake()
         {
+            var poolRoot = new GameObject("OvershellRowPool");
+            poolRoot.transform.SetParent(transform);
+            _rowPoolRoot = poolRoot.transform;
             _canvas = GetComponent<Canvas>();
             Debug.Assert(_canvas != null, "StripPresenter needs a Canvas on its prefab.");
             _baseSortingOrder = _canvas.sortingOrder;
@@ -47,10 +80,6 @@ namespace YARG.Menu.Overshell
 
         private void OnDestroy()
         {
-            _session.SeatingChanged -= Sync;
-            _session.FocusChanged -= UpdateCardFocus;
-            _session.BandChanged -= OnBandChanged;
-            _session.CardReset -= OnCardReset;
             if (_inputRouter != null)
             {
                 _inputRouter.ControlActivity -= OnControlActivity;
@@ -87,18 +116,15 @@ namespace YARG.Menu.Overshell
             Refit();
         }
 
-        public void Initialize(StripSession session, InputRouter inputRouter)
+        public void Initialize(StripSession session, InputRouter inputRouter, RectTransform footerBackground)
         {
             _session = session;
+            _footerBackground = footerBackground;
             _joinSlots = new JoinSlots(
                 parent: transform,
                 template: _joinSlotTemplate,
                 session: session,
                 destroyNow: DestroyNow);
-            _session.SeatingChanged += Sync;
-            _session.FocusChanged += UpdateCardFocus;
-            _session.BandChanged += OnBandChanged;
-            _session.CardReset += OnCardReset;
             _inputRouter = inputRouter;
             _inputRouter.ControlActivity += OnControlActivity;
             _inputRouter.HoldChanged += OnControlHoldChanged;
@@ -112,7 +138,7 @@ namespace YARG.Menu.Overshell
 
         public void SetVisible(bool visible) => gameObject.SetActive(visible);
 
-        public void Clear()
+        public void ShutdownViews()
         {
             _joinSlots?.Clear();
 
@@ -137,9 +163,11 @@ namespace YARG.Menu.Overshell
         {
             foreach (var card in _cardsByModel.Values)
             {
-                card.TickMicrophones();
+                card.RefreshMicrophoneActivity();
             }
         }
+
+        private void OnRowActionRequested(RowAction action) => _session.HandleRowAction(action);
 
         private void OnControlActivity(CardState model)
         {
@@ -163,7 +191,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _session.Microphones.SetAmbientMetering(active);
+            _session.SetAmbientMetering(active);
             _inputRouter?.SetListening(active);
         }
 
@@ -177,17 +205,86 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        private void Sync(SeatChange change)
+        public GameObject RentRowView(RowKind kind, GameObject template, Transform parent)
         {
+            if (!IsPooled(kind))
+            {
+                return Instantiate(template, parent);
+            }
+
+            var pool = PoolFor(kind);
+            var view = pool.Count > 0 ? pool.Pop() : Instantiate(template, parent);
+            view.transform.SetParent(parent);
+            view.SetActive(true);
+            return view;
+        }
+
+        public void ReturnRowView(GameObject view, RowKind kind)
+        {
+            if (!IsPooled(kind))
+            {
+                Destroy(view);
+                return;
+            }
+
+            view.transform.DOKill();
+            if (view.TryGetComponent<DifficultyItem>(out var item))
+            {
+                item.SetBodyColor(null);
+            }
+
+            if (view.TryGetComponent<LayoutElement>(out var layout))
+            {
+                layout.preferredHeight = -1f;
+            }
+
+            var pool = PoolFor(kind);
+            if (pool.Count >= PoolCap(kind))
+            {
+                Destroy(view);
+                return;
+            }
+
+            view.SetActive(false);
+            view.transform.SetParent(_rowPoolRoot);
+            pool.Push(view);
+        }
+
+        private static bool IsPooled(RowKind kind) =>
+            kind is not (RowKind.Instrument or RowKind.SmallButton);
+
+        private static int PoolCap(RowKind kind) => kind switch
+        {
+            RowKind.Button      => 192,
+            RowKind.ReadyButton => 32,
+            RowKind.Meter       => 224,
+            _                   => 256,
+        };
+
+        private Stack<GameObject> PoolFor(RowKind kind)
+        {
+            if (!_rowPools.TryGetValue(kind, out var pool))
+            {
+                pool = new Stack<GameObject>();
+                _rowPools[kind] = pool;
+            }
+
+            return pool;
+        }
+
+        public void ShowSeats(SeatArrangement arrangement)
+        {
+            _lastArrangement = arrangement;
+            var change = arrangement.Change;
             UpdateActivityFeedback();
             if (change != SeatChange.Opened)
             {
-                _session.Microphones.Sync();
+                _session.ResyncMicrophones();
             }
 
-            bool removedAnyCard = RemoveUnseatedCards();
-            var frames = SeatLayout.Measure(_session, ((RectTransform) transform).rect.width);
-            var arrivedCards = CreateMissingCards(frames: frames);
+            bool removedAnyCard = RemoveUnseatedCards(arrangement);
+            var frames = SeatLayout.Measure(arrangement, ((RectTransform) transform).rect.width);
+            var arrivedCards = CreateMissingCards(frames: frames, arrangement: arrangement);
             var newSlots = _joinSlots.Assign(
                 change: change,
                 frames: frames);
@@ -197,8 +294,7 @@ namespace YARG.Menu.Overshell
             if (change != SeatChange.Opened || removedAnyCard)
             {
                 ShiftToSeats(
-                    change: change,
-                    removedAnyCard: removedAnyCard,
+                    arrangement: arrangement,
                     newSlots: newSlots,
                     frames: frames);
             }
@@ -209,7 +305,64 @@ namespace YARG.Menu.Overshell
             UpdateSortingOrder();
         }
 
-        public Tween SlideOut()
+        public void BeginSongSlideOut()
+        {
+            _slideOut?.Kill();
+            _slideOut = SlideOut().OnComplete(() =>
+            {
+                _slideOut = null;
+                SlideOutFinished?.Invoke();
+            });
+        }
+
+        public void CancelSongSlideOut()
+        {
+            _slideOut?.Kill();
+            _slideOut = null;
+        }
+
+        public void RebuildCard(CardState card) => CardOf(card)?.RefreshAfterExternalChange();
+
+        internal void ResetCard(CardState card) => CardOf(card)?.ShowNewScreen();
+
+        public void RemoveCard(CardState card)
+        {
+            var handler = CardOf(card);
+            if (handler == null)
+            {
+                return;
+            }
+
+            _cardsByModel.Remove(card);
+            handler.Rebuilt -= OnCardRebuilt;
+            handler.View.transform.DOKill();
+            var view = handler.View;
+            _dismissingViews.Add(view);
+            view.DismissAndDestroy(() => OnViewDismissed(view));
+        }
+
+        public void SetFocus() => UpdateCardFocus();
+
+        public void SetFooterVisible(bool visible)
+        {
+            if (_footerBackground != null)
+            {
+                _footerBackground.gameObject.SetActive(visible);
+            }
+        }
+
+        public void SetMeterLevels(MeterLevel[] levels)
+        {
+            foreach (var level in levels)
+            {
+                foreach (var handler in _cardsByModel.Values)
+                {
+                    handler.View.SetMeterLevel(level.Mic, level.Level);
+                }
+            }
+        }
+
+        private Tween SlideOut()
         {
             UpdateActivityFeedback();
             var slide = DOTween.Sequence()
@@ -229,27 +382,20 @@ namespace YARG.Menu.Overshell
             return slide;
         }
 
-        private List<CardHandler> CreateMissingCards(List<SeatFrame> frames)
+        private List<CardHandler> CreateMissingCards(List<SeatFrame> frames, SeatArrangement arrangement)
         {
             var arrived = new List<CardHandler>();
-            var seats = _session.Seats;
-            for (int i = 0; i < seats.Count; i++)
+            foreach (var assignment in arrangement.Assignments)
             {
-                var model = seats[i];
-                if (model == null)
-                {
-                    continue;
-                }
-
-                if (_cardsByModel.ContainsKey(model))
+                if (_cardsByModel.ContainsKey(assignment.Card))
                 {
                     continue;
                 }
 
                 var card = CreateCard(
-                    seatIndex: i,
-                    model: model,
-                    frame: frames[i]);
+                    seatIndex: assignment.SeatIndex,
+                    model: assignment.Card,
+                    frame: frames[assignment.SeatIndex]);
                 arrived.Add(card);
             }
 
@@ -257,6 +403,12 @@ namespace YARG.Menu.Overshell
         }
 
         private CardHandler CreateCard(int seatIndex, CardState model, SeatFrame frame)
+        {
+            CreateCardPresenter(seatIndex, model, frame);
+            return _cardsByModel[model];
+        }
+
+        public CardPresenter CreateCardPresenter(int seatIndex, CardState model, SeatFrame frame)
         {
             var view = Instantiate(_cardPrefab, transform);
             var root = (RectTransform) view.transform;
@@ -276,11 +428,12 @@ namespace YARG.Menu.Overshell
                 session: _session,
                 model: model,
                 view: view,
-                ringTemplate: _ringTemplate);
+                stripPresenter: this);
+            view.RowActionRequested += OnRowActionRequested;
             card.ShowNewScreen();
             card.Rebuilt += OnCardRebuilt;
             _cardsByModel[model] = card;
-            return card;
+            return view;
         }
 
         private void OnBorderColorsChanged()
@@ -309,26 +462,25 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool RemoveUnseatedCards()
+        private bool RemoveUnseatedCards(SeatArrangement arrangement)
         {
-            var seated = new HashSet<CardState>(_session.Seats);
-            var unseated = new List<CardHandler>();
+            var seated = new HashSet<CardState>();
+            foreach (var assignment in arrangement.Assignments)
+            {
+                seated.Add(assignment.Card);
+            }
+            var unseated = new List<CardState>();
             foreach (var card in _cardsByModel.Values)
             {
                 if (!seated.Contains(card.Model))
                 {
-                    unseated.Add(card);
+                    unseated.Add(card.Model);
                 }
             }
 
             foreach (var card in unseated)
             {
-                _cardsByModel.Remove(card.Model);
-                card.Rebuilt -= OnCardRebuilt;
-                card.View.transform.DOKill();
-                var view = card.View;
-                _dismissingViews.Add(view);
-                view.DismissAndDestroy(() => OnViewDismissed(view));
+                RemoveCard(card);
             }
 
             return unseated.Count > 0;
@@ -341,19 +493,18 @@ namespace YARG.Menu.Overshell
         }
 
         private void ShiftToSeats(
-            SeatChange change,
-            bool removedAnyCard,
+            SeatArrangement arrangement,
             List<JoinSlot> newSlots,
             List<SeatFrame> frames)
         {
-            var timing = CardMotion.GetSeatShiftTiming(change: change, removedAnyCard: removedAnyCard);
+            var timing = arrangement.Timing;
             for (int seatIndex = 0; seatIndex < frames.Count; seatIndex++)
             {
                 var seatRoot = SeatRoot(seatIndex);
                 Shift(seatRoot, frames[seatIndex], timing.ShiftDelay);
             }
 
-            if (!timing.JoinSlotRiseDelay.HasValue)
+            if (!timing.SlotRiseDelay.HasValue)
             {
                 return;
             }
@@ -362,7 +513,7 @@ namespace YARG.Menu.Overshell
             {
                 slot.Card.anchoredPosition = new Vector2(0f, -SLIDE_DISTANCE);
                 slot.Card.DOAnchorPosY(0f, SLIDE_SECONDS)
-                    .SetDelay(timing.JoinSlotRiseDelay.Value)
+                    .SetDelay(timing.SlotRiseDelay.Value)
                     .SetEase(Ease.OutCubic)
                     .SetUpdate(true)
                     .SetLink(slot.Card.gameObject);
@@ -371,7 +522,12 @@ namespace YARG.Menu.Overshell
 
         private void Refit()
         {
-            var frames = SeatLayout.Measure(_session, ((RectTransform) transform).rect.width);
+            if (_lastArrangement == null)
+            {
+                return;
+            }
+
+            var frames = SeatLayout.Measure(_lastArrangement.Value, ((RectTransform) transform).rect.width);
             for (int i = 0; i < frames.Count; i++)
             {
                 var root = SeatRoot(i);
@@ -387,7 +543,17 @@ namespace YARG.Menu.Overshell
 
         private RectTransform SeatRoot(int seatIndex)
         {
-            var model = _session.Seats[seatIndex];
+            CardState model = null;
+            if (_lastArrangement.HasValue)
+            {
+                foreach (var assignment in _lastArrangement.Value.Assignments)
+                {
+                    if (assignment.SeatIndex == seatIndex)
+                    {
+                        model = assignment.Card;
+                    }
+                }
+            }
             if (model != null)
             {
                 return (RectTransform) _cardsByModel[model].View.transform;
@@ -402,7 +568,7 @@ namespace YARG.Menu.Overshell
         {
             root.DOKill();
 
-            bool cardNeedsToMove = Mathf.Abs(root.anchoredPosition.x - frame.X) >= SETTLE_TOLERANCE;
+            bool cardNeedsToMove = Mathf.Abs(root.anchoredPosition.x - frame.CenterX) >= SETTLE_TOLERANCE;
             bool cardNeedsResize = Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE;
             if (!cardNeedsToMove && !cardNeedsResize)
             {
@@ -411,7 +577,7 @@ namespace YARG.Menu.Overshell
             }
 
             var size = new Vector2(frame.Width, root.sizeDelta.y);
-            var moveTween = root.DOAnchorPosX(frame.X, SLIDE_SECONDS).SetEase(Ease.OutCubic);
+            var moveTween = root.DOAnchorPosX(frame.CenterX, SLIDE_SECONDS).SetEase(Ease.OutCubic);
             var resizeTween = root.DOSizeDelta(size, SLIDE_SECONDS).SetEase(Ease.OutCubic);
             DOTween.Sequence()
                 .SetTarget(root)
@@ -420,19 +586,6 @@ namespace YARG.Menu.Overshell
                 .SetUpdate(true)
                 .SetLink(root.gameObject);
         }
-
-        private void OnBandChanged(BandChange change, CardState source)
-        {
-            foreach (var card in _cardsByModel.Values)
-            {
-                if (card.ReactsTo(change, source))
-                {
-                    card.Refresh();
-                }
-            }
-        }
-
-        private void OnCardReset(CardState model) => CardOf(model)?.ShowNewScreen();
 
         private void OnCardRebuilt() => UpdateSortingOrder();
 

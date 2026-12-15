@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine.InputSystem;
+using YARG.Core.Game;
 using YARG.Player;
 
 namespace YARG.Menu.Overshell
@@ -26,6 +27,9 @@ namespace YARG.Menu.Overshell
         {
             _seats = seats;
         }
+
+        public List<YargProfile> ChoosableBots(CardInfo chooser) =>
+            ChoosableProfiles(chooser).Where(profile => profile.IsBot).ToList();
 
         public List<YargProfile> ChoosableProfiles(CardInfo chooser)
         {

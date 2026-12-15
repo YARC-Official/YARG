@@ -7,6 +7,7 @@ using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.LowLevel;
 using YARG.Helpers;
 using YARG.Input;
+using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
@@ -35,6 +36,59 @@ namespace YARG.Menu.Overshell
         public event Action<CardState, bool> HoldChanged;
 
         public event Action<InputDevice> DeviceJoinPressed;
+
+        public event Action<CardState, KeyAction, bool> CardKeyRequested;
+
+        public event Action<RawButtonEvent> MenuKeyRequested;
+
+        public void Tick(RawInputFrame frame, InputInfo info)
+        {
+            if (info.Mode != StripMode.Song || info.IsBlocked)
+            {
+                return;
+            }
+
+            foreach (var buttonEvent in frame.ButtonEvents)
+            {
+                if (!buttonEvent.IsPressed)
+                {
+                    continue;
+                }
+
+                var entry = FindEntry(info, buttonEvent.Player);
+                bool canControl = buttonEvent.Player == null ||
+                    entry == null || entry.CanControlOvershell;
+                var card = canControl ? entry?.Card : null;
+                bool isMenuExit = buttonEvent.Action == KeyAction.Back &&
+                    (card == null || (entry != null && entry.IsAtTopLevel));
+                if (isMenuExit)
+                {
+                    MenuKeyRequested?.Invoke(buttonEvent);
+                }
+                else if (card != null)
+                {
+                    CardKeyRequested?.Invoke(card, buttonEvent.Action, buttonEvent.IsRepeat);
+                }
+                else
+                {
+                    MenuKeyRequested?.Invoke(buttonEvent);
+                }
+            }
+        }
+
+        private static InputInfoEntry FindEntry(InputInfo info, YargPlayer player)
+        {
+            foreach (var entry in info.Entries)
+            {
+                bool isMatch = player == null ? entry.IsFocused : entry.Player == player;
+                if (isMatch)
+                {
+                    return entry;
+                }
+            }
+
+            return null;
+        }
 
         public bool HandleUnclaimedDevice(InputDevice device)
         {
@@ -258,5 +312,93 @@ namespace YARG.Menu.Overshell
 
             return movedBeyondThreshold;
         }
+    }
+
+    /// <summary>
+    /// One key press in a frame: which player pressed it, which action it means, and whether it repeats.
+    /// </summary>
+    internal readonly struct RawButtonEvent
+    {
+        public readonly YargPlayer Player;
+        public readonly KeyAction Action;
+        public readonly bool IsPressed;
+        public readonly bool IsRepeat;
+
+        public RawButtonEvent(YargPlayer player, KeyAction action, bool isPressed, bool isRepeat)
+        {
+            Player = player;
+            Action = action;
+            IsPressed = isPressed;
+            IsRepeat = isRepeat;
+        }
+    }
+
+    /// <summary>One frame of raw key presses for the router to route.</summary>
+    internal readonly struct RawInputFrame
+    {
+        public readonly float DeltaSeconds;
+        public readonly IReadOnlyList<RawButtonEvent> ButtonEvents;
+
+        public RawInputFrame(float deltaSeconds, IReadOnlyList<RawButtonEvent> buttonEvents)
+        {
+            DeltaSeconds = deltaSeconds;
+            ButtonEvents = buttonEvents;
+        }
+    }
+
+    /// <summary>
+    /// One seated card as the router sees it: who controls it, where it stands, and whether it is focused.
+    /// </summary>
+    internal sealed class InputInfoEntry
+    {
+        public InputInfoEntry(YargPlayer player, CardState card, bool canControlOvershell,
+            bool canControlMenus, bool isExpanded, Phase phase, Screen topScreen, bool isReady,
+            bool isAtTopLevel, bool isFocused)
+        {
+            Player = player;
+            Card = card;
+            CanControlOvershell = canControlOvershell;
+            CanControlMenus = canControlMenus;
+            IsExpanded = isExpanded;
+            Phase = phase;
+            TopScreen = topScreen;
+            IsReady = isReady;
+            IsAtTopLevel = isAtTopLevel;
+            IsFocused = isFocused;
+        }
+
+        public readonly YargPlayer Player;
+        public readonly CardState Card;
+        public readonly bool CanControlOvershell;
+        public readonly bool CanControlMenus;
+        public readonly bool IsExpanded;
+        public readonly Phase Phase;
+        public readonly Screen TopScreen;
+        public readonly bool IsReady;
+        public readonly bool IsAtTopLevel;
+        public readonly bool IsFocused;
+    }
+
+    /// <summary>
+    /// Everything the router needs to route a frame: the strip mode, whether input is blocked, and
+    /// one entry per seated card.
+    /// </summary>
+    internal sealed class InputInfo
+    {
+        public InputInfo(StripMode mode, bool isBlocked, bool hasKeyboardProfile,
+            bool anyExpandedControllerCard, IReadOnlyList<InputInfoEntry> entries)
+        {
+            Mode = mode;
+            IsBlocked = isBlocked;
+            HasKeyboardProfile = hasKeyboardProfile;
+            AnyExpandedControllerCard = anyExpandedControllerCard;
+            Entries = entries;
+        }
+
+        public readonly StripMode Mode;
+        public readonly bool IsBlocked;
+        public readonly bool HasKeyboardProfile;
+        public readonly bool AnyExpandedControllerCard;
+        public readonly IReadOnlyList<InputInfoEntry> Entries;
     }
 }

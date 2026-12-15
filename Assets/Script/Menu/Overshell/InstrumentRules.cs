@@ -122,6 +122,153 @@ namespace YARG.Menu.Overshell
         public bool HasPlayableInstrument(CardInfo card) =>
             HasAnyInstrument(card, canGetMicrophone: false);
 
+        public Difficulty ResolveDifficulty(Difficulty fallback, IReadOnlyList<Difficulty> possible)
+        {
+            int candidateDifficulty = (int) fallback;
+            while (candidateDifficulty >= (int) Difficulty.Beginner &&
+                !possible.Contains((Difficulty) candidateDifficulty))
+            {
+                --candidateDifficulty;
+            }
+
+            if (candidateDifficulty >= (int) Difficulty.Beginner)
+            {
+                return (Difficulty) candidateDifficulty;
+            }
+
+            candidateDifficulty = (int) fallback;
+            while (candidateDifficulty < (int) Difficulty.ExpertPlus)
+            {
+                ++candidateDifficulty;
+                if (possible.Contains((Difficulty) candidateDifficulty))
+                {
+                    break;
+                }
+            }
+
+            return (Difficulty) candidateDifficulty;
+        }
+
+        public VocalChartInfo VocalChartInfoFor(CardInfo card)
+        {
+            var leader = VocalLeaderFor(card);
+            var requestedChart =
+                VocalChartSelector.ForPreference(leader.Player.Profile.PartyVocalsChartPreference);
+            bool chartWasResolved =
+                VocalChartSelector.TryResolve(_song.CurrentSong, requestedChart, out var effectiveChart);
+            bool isLeader = leader == card.Card;
+            return new VocalChartInfo(
+                leader: leader,
+                isLeader: isLeader,
+                effectiveChart: chartWasResolved ? effectiveChart : requestedChart,
+                isFallback: chartWasResolved && effectiveChart != requestedChart,
+                followingName: isLeader ? null : leader.Player.Profile.Name,
+                playableEverySong: CanPlayVocalChart(
+                    leader.Player.Profile.PartyVocalsChartPreference));
+        }
+
+        public InitialSetup ChooseInitialSetup(CardInfo card)
+        {
+            var profile = card.Profile;
+            bool forceVocals = card.Card.IsControllerlessClickJoin;
+            if (_isEverywhere)
+            {
+                return new InitialSetup(
+                    phase: Phase.Playing,
+                    readiness: Readiness.Collapsed,
+                    instrument: null,
+                    vocalChart: null,
+                    options: null,
+                    isLockedSittingOut: false,
+                    forceVocals: forceVocals);
+            }
+
+            profile.RestoreSavedModifiers();
+
+            if (IsLocked(card))
+            {
+                return new InitialSetup(
+                    phase: Phase.SittingOut,
+                    readiness: Readiness.Open,
+                    instrument: null,
+                    vocalChart: null,
+                    options: null,
+                    isLockedSittingOut: true,
+                    forceVocals: forceVocals);
+            }
+
+            if (AutoSelectedInstrument(card) is Instrument autoSelected)
+            {
+                return new InitialSetup(
+                    phase: Phase.Playing,
+                    readiness: Readiness.Open,
+                    instrument: autoSelected,
+                    vocalChart: autoSelected == Instrument.PartyVocals
+                        ? VocalLeaderFor(card).Player.Profile.PartyVocalsChartPreference
+                        : null,
+                    options: CollectOptions(card, autoSelected),
+                    isLockedSittingOut: false,
+                    forceVocals: forceVocals);
+            }
+
+            if (HasPickableInstrument(card))
+            {
+                return new InitialSetup(
+                    phase: Phase.PickingInstrument,
+                    readiness: Readiness.Open,
+                    instrument: null,
+                    vocalChart: null,
+                    options: null,
+                    isLockedSittingOut: false,
+                    forceVocals: forceVocals);
+            }
+
+            return new InitialSetup(
+                phase: Phase.Playing,
+                readiness: Readiness.Open,
+                instrument: profile.CurrentInstrument,
+                vocalChart: null,
+                options: CollectOptions(card, profile.CurrentInstrument),
+                isLockedSittingOut: false,
+                forceVocals: forceVocals);
+        }
+
+        public Instrument? AutoSelectedInstrument(CardInfo card)
+        {
+            var profile = card.Profile;
+            var candidates = new[] { profile.PreferredInstrument, profile.CurrentInstrument };
+
+            foreach (var candidate in candidates)
+            {
+                if (!_instruments.Contains(candidate))
+                {
+                    continue;
+                }
+
+                if (!IsPickable(card, candidate))
+                {
+                    continue;
+                }
+
+                profile.CurrentInstrument = candidate;
+                return candidate;
+            }
+
+            return null;
+        }
+
+        public CollectedOptions CollectOptions(CardInfo card, Instrument? instrument)
+        {
+            var profile = card.Profile;
+            var options = new CollectedOptions();
+            options.ExcusableModifiers =
+                PlayerSelectionRules.CollectPossibleModifiers(profile, options.Modifiers);
+            PlayerSelectionRules.CollectPossibleDifficulties(profile, _song.Songs, options.Difficulties);
+            profile.CurrentDifficulty =
+                ResolveDifficulty(profile.DifficultyFallback, options.Difficulties);
+            return options;
+        }
+
         public bool SongHasInstrument(Instrument instrument)
         {
             for (int i = 0; i < _instruments.Count; i++)
@@ -166,6 +313,59 @@ namespace YARG.Menu.Overshell
             }
 
             return !_isEverywhere && card.Screen == Screen.Main && !HasPickableInstrument(card);
+        }
+    }
+
+    /// <summary>
+    /// How a card starts: the phase and readiness it enters, the instrument auto-selected for it (if any),
+    /// the options collected for that instrument, and whether it is locked sitting out or forced to vocals.
+    /// </summary>
+    internal readonly struct InitialSetup
+    {
+        public readonly Phase Phase;
+        public readonly Readiness Readiness;
+        public readonly Instrument? Instrument;
+        public readonly PartyVocalsChartPreference? VocalChart;
+        public readonly CollectedOptions Options;
+        public readonly bool IsLockedSittingOut;
+        public readonly bool ForceVocals;
+
+        public InitialSetup(Phase phase, Readiness readiness, Instrument? instrument,
+            PartyVocalsChartPreference? vocalChart, CollectedOptions options, bool isLockedSittingOut,
+            bool forceVocals)
+        {
+            Phase = phase;
+            Readiness = readiness;
+            Instrument = instrument;
+            VocalChart = vocalChart;
+            Options = options;
+            IsLockedSittingOut = isLockedSittingOut;
+            ForceVocals = forceVocals;
+        }
+    }
+
+    /// <summary>
+    /// Which vocal chart one singer effectively gets: their leader's chart after resolution for this song,
+    /// whether resolution fell back, and whose chart a follower is following.
+    /// </summary>
+    internal readonly struct VocalChartInfo
+    {
+        public readonly CardState Leader;
+        public readonly bool IsLeader;
+        public readonly VocalChartSelection EffectiveChart;
+        public readonly bool IsFallback;
+        public readonly string FollowingName;
+        public readonly bool PlayableEverySong;
+
+        public VocalChartInfo(CardState leader, bool isLeader, VocalChartSelection effectiveChart,
+            bool isFallback, string followingName, bool playableEverySong)
+        {
+            Leader = leader;
+            IsLeader = isLeader;
+            EffectiveChart = effectiveChart;
+            IsFallback = isFallback;
+            FollowingName = followingName;
+            PlayableEverySong = playableEverySong;
         }
     }
 }

@@ -54,6 +54,8 @@ namespace YARG.Menu.Overshell
         public float Level { get; private set; }
         public float Decibels { get; private set; } = float.NegativeInfinity;
         public float RecentPeak { get; private set; } = float.NegativeInfinity;
+        public float SensitivityDb { get; set; }
+        public float NoiseFloorDb => _noiseFloor ?? SILENT_DB;
         public MicTap LastTap { get; private set; }
         public float? PendingTapAge { get; private set; }
 
@@ -61,7 +63,7 @@ namespace YARG.Menu.Overshell
 
         public bool IsLoud =>
             Decibels > SILENT_DB &&
-            Decibels >= SettingsManager.Settings.MicrophoneSensitivity.Value &&
+            Decibels >= SensitivityDb &&
             _noiseFloor is float noiseFloor &&
             Decibels - noiseFloor >= LOUD_ABOVE_NOISE_DB;
 
