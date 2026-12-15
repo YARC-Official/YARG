@@ -529,6 +529,11 @@ namespace YARG.Menu.MusicLibrary
                     ToggleShowAllSongs));
             }
 
+            if (IsPickingSong)
+            {
+                entries.RemoveAll(entry => entry.Action == MenuAction.Yellow);
+            }
+
             var scheme = new NavigationScheme(entries, false);
             if (MenuState == MenuState.Library)
             {
@@ -648,7 +653,7 @@ namespace YARG.Menu.MusicLibrary
                 }
             }
 
-            if (!_searchField.IsSearching)
+            if (!_searchField.IsSearching && !IsPickingSong)
             {
                 list.Add(new ButtonViewType(
                     Localize.Key("Menu.MusicLibrary.Playlists"),
@@ -1279,6 +1284,12 @@ namespace YARG.Menu.MusicLibrary
 
         public void ExecuteGreenHoldAction()
         {
+            if (IsPickingSong)
+            {
+                ExecuteGreenTapAction();
+                return;
+            }
+
             bool setListNotEmpty = ShowPlaylist.Count > 0;
 
             if (setListNotEmpty)

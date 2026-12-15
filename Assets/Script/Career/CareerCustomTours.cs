@@ -13,7 +13,7 @@ namespace YARG.Career
 
         private static readonly (int Min, int Max)[] INTENSITIES =
         {
-            (0, 0), (0, 1), (0, 2), (1, 2), (2, 3), (2, 4), (3, 4), (3, 5), (4, 6), (5, 6),
+            (0, 1), (0, 1), (0, 2), (1, 2), (2, 3), (2, 4), (3, 4), (3, 5), (4, 6), (5, 6),
         };
 
         public static CareerPreset Create(string name)

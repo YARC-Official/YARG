@@ -20,7 +20,7 @@ namespace YARG.Career
         public bool DoesSongFitTheme(SongEntry song)
         {
             int? year = song.YearAsNumber == int.MaxValue ? null : song.YearAsNumber;
-            int? intensity = song.BandDifficulty < 0 ? null : song.BandDifficulty;
+            int intensity = CareerFans.Intensity(song);
 
             return InRange(year, YearMin, YearMax) && InRange(intensity, BandIntensityMin, BandIntensityMax) &&
                 AnyOf(Genres, song.Genre) && AnyOf(Sources, SongSources.SourceToGameName(song.Source));

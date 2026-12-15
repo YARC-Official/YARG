@@ -394,6 +394,11 @@ namespace YARG.Menu.MusicLibrary
 
         public void EnterShowMode()
         {
+            if (LibraryFilter() is { } allowed && !SongContainer.Songs.Any(allowed))
+            {
+                return;
+            }
+
             // Save the current selected index if we're in the main library
             if (MenuState == MenuState.Library)
             {

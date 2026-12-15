@@ -4,7 +4,6 @@ using System.Linq;
 using YARG.Core;
 using YARG.Core.Song;
 using YARG.Localization;
-using YARG.Menu.Filters;
 using YARG.Player;
 using YARG.Playlists;
 using YARG.Settings;
@@ -290,13 +289,13 @@ namespace YARG.Menu.MusicLibrary
 
         private static Func<SongEntry, bool> GetActiveFilterPredicate()
         {
-            var predicate = FiltersMenu.ActiveFilterPredicate;
+            var predicate = MusicLibraryMenu.LibraryAndActiveFilterPredicate();
             if (predicate == null)
             {
                 return null;
             }
 
-            // If no songs match, ignore the predicate to avoid empty selections.
+            // If no songs match, ignore the active filters to avoid empty selections.
             foreach (var song in SongContainer.Songs)
             {
                 if (predicate(song))
@@ -305,7 +304,7 @@ namespace YARG.Menu.MusicLibrary
                 }
             }
 
-            return null;
+            return MusicLibraryMenu.LibraryFilter();
         }
 
         private static int GetFilteredCount(IReadOnlyList<SongEntry> songs, Func<SongEntry, bool> predicate)

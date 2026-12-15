@@ -115,12 +115,14 @@ namespace YARG.Menu.MusicLibrary
 
         private static bool _showAllSongs;
         private static Action<SongEntry> _songPicked;
+        public static bool IsPickingSong => _songPicked is not null;
         private static Func<SongEntry, bool> _songPickerFilter;
         private bool _retailFiltered;
         private Func<SongEntry, bool> _pickFiltered;
 
         private static bool RetailFilterActive => SettingsManager.Settings.RetailMode.Value &&
-            LibraryMode == MusicLibraryMode.QuickPlay && !_showAllSongs && _songPicked is null;
+            LibraryMode == MusicLibraryMode.QuickPlay && !_showAllSongs && !IsPickingSong &&
+            ScoreContainer.Careers is not null;
 
         public static void OpenSongPicker(Action<SongEntry> onPicked, Func<SongEntry, bool> filter)
         {
@@ -143,7 +145,7 @@ namespace YARG.Menu.MusicLibrary
             return true;
         }
 
-        private static Func<SongEntry, bool> LibraryFilter()
+        public static Func<SongEntry, bool> LibraryFilter()
         {
             if (!RetailFilterActive)
             {
@@ -152,6 +154,15 @@ namespace YARG.Menu.MusicLibrary
 
             var played = ScoreContainer.Careers.GetPlayedSongs();
             return song => played.Contains(song.Hash);
+        }
+
+        public static Func<SongEntry, bool> LibraryAndActiveFilterPredicate()
+        {
+            var filters = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
+            var allowed = LibraryFilter();
+            return allowed is null
+                ? filters
+                : song => allowed(song) && filters?.Invoke(song) != false;
         }
 
         private void ToggleShowAllSongs()
@@ -177,11 +188,8 @@ namespace YARG.Menu.MusicLibrary
                 : (int) recommendationSetting.Value;
             recommendationSetting.SetValueWithoutNotify(recommendationCount);
 
-            var filters = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
-            var allowed = LibraryFilter();
-            var recommendations = RecommendedSongs.GetRecommendedSongs(allowed is null
-                ? filters
-                : song => allowed(song) && filters?.Invoke(song) != false, recommendationCount);
+            var recommendations = RecommendedSongs.GetRecommendedSongs(LibraryAndActiveFilterPredicate(),
+                recommendationCount);
             _recommendedSongs = recommendations.Length > 0 ? recommendations : null;
         }
 

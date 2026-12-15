@@ -90,7 +90,7 @@ namespace YARG.Career
             return next > CareerRank.BiggestBand ? (CareerRank.BiggestBand, 0) : (next, RANK_FANS[(int) next] - fans);
         }
 
-        private static int Intensity(SongEntry entry)
+        public static int Intensity(SongEntry entry)
         {
             if (entry is null)
             {

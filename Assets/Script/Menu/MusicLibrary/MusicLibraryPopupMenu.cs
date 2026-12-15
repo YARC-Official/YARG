@@ -248,10 +248,13 @@ namespace YARG.Menu.MusicLibrary
                         Close();
                     }
 
-                    if (_musicLibrary.ShowPlaylist.Count == 0)
-                        CreateItem("AddToSetlist", ExecuteGreenHoldAction);
-                    else
-                        CreateItem("StartTheSet", ExecuteGreenHoldAction);
+                    if (!MusicLibraryMenu.IsPickingSong)
+                    {
+                        if (_musicLibrary.ShowPlaylist.Count == 0)
+                            CreateItem("AddToSetlist", ExecuteGreenHoldAction);
+                        else
+                            CreateItem("StartTheSet", ExecuteGreenHoldAction);
+                    }
 
                     bool isInPlaylist = _musicLibrary.MenuState == MenuState.Playlist &&
                         _musicLibrary.SelectedPlaylist != null &&
@@ -396,7 +399,7 @@ namespace YARG.Menu.MusicLibrary
                 _musicLibrary.OpenFilters();
             });
 
-            if (SettingsManager.Settings.EnablePlayAShow.Value)
+            if (SettingsManager.Settings.EnablePlayAShow.Value && !MusicLibraryMenu.IsPickingSong)
             {
                 CreateItem("PlayShow", () =>
                 {
