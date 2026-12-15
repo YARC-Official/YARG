@@ -29,10 +29,7 @@ namespace YARG.Menu.Overshell
                 return instruments;
             }
 
-            _game.CollectSongInstruments(
-                currentSong: songs.CurrentSong,
-                songs: songs.Songs,
-                destination: instruments);
+            _game.CollectSongInstruments(songs.CurrentSong, songs.Songs, destination: instruments);
             return instruments;
         }
 
@@ -40,18 +37,10 @@ namespace YARG.Menu.Overshell
         {
             var profile = card.Player.Profile;
             var modifiers = new List<Modifier>();
-            var excusable = _game.CollectPossibleModifiers(
-                profile: profile,
-                possible: modifiers);
+            var excusable = _game.CollectPossibleModifiers(profile, possible: modifiers);
             var difficulties = new List<Difficulty>();
-            _game.CollectPossibleDifficulties(
-                profile: profile,
-                songs: card.Band.Songs.Songs,
-                possible: difficulties);
-            return new CardOptions(
-                difficulties: difficulties,
-                modifiers: modifiers,
-                excusableModifiers: excusable);
+            _game.CollectPossibleDifficulties(profile, card.Band.Songs.Songs, possible: difficulties);
+            return new CardOptions(difficulties, modifiers, excusable);
         }
 
         public bool IsPickable(Card card, Instrument instrument, bool playableOnly) =>
@@ -62,9 +51,7 @@ namespace YARG.Menu.Overshell
                 canGetMicrophone: !playableOnly && CanGetMicrophone(card));
 
         public bool CanPlayChartEverySong(PartyVocalsChartPreference preference, SongChoice songs) =>
-            _game.CanPlayVocalChart(
-                songs: songs.Songs,
-                chart: _game.VocalChartForPreference(preference));
+            _game.CanPlayVocalChart(songs.Songs, _game.VocalChartForPreference(preference));
 
         public bool CanGetMicrophone(Card card) =>
             !card.Player.Profile.IsBot &&
@@ -75,10 +62,7 @@ namespace YARG.Menu.Overshell
         {
             var mode = card.Player.Profile.GameMode;
             return card.Band.SongInstruments
-                .Where(instrument => IsPickable(
-                    card: card,
-                    instrument: instrument,
-                    playableOnly: false))
+                .Where(instrument => IsPickable(card, instrument, playableOnly: false))
                 .OrderBy(instrument => instrument.ToNativeGameMode() == mode ? 0 : 1)
                 .ToList();
         }
@@ -100,10 +84,7 @@ namespace YARG.Menu.Overshell
             foreach (var candidate in candidates)
             {
                 bool offered = card.Band.SongInstruments.Contains(candidate);
-                if (offered && IsPickable(
-                    card: card,
-                    instrument: candidate,
-                    playableOnly: false))
+                if (offered && IsPickable(card, instrument: candidate, playableOnly: false))
                 {
                     profile.CurrentInstrument = candidate;
                     return candidate;

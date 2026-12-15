@@ -22,9 +22,7 @@ namespace YARG.Menu.Overshell
         public static bool TryRememberedSeat(YargPlayer player, out int seatIndex)
         {
             seatIndex = -1;
-            return player != null && _savedSeats.TryGetValue(
-                key: player,
-                value: out seatIndex);
+            return player != null && _savedSeats.TryGetValue(key: player, value: out seatIndex);
         }
 
         public static void Remember(YargPlayer player, int seatIndex)

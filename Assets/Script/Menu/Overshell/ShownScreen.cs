@@ -78,32 +78,6 @@ namespace YARG.Menu.Overshell
         public override int GetHashCode() => HashCode.Combine(Id, Item);
     }
 
-    /// <summary>
-    /// One microphone row on the Microphones screen: a mic the player holds, or a saved mic that is
-    /// not connected. Two choices are equal when they name the same mic object.
-    /// </summary>
-    internal readonly struct MicChoice : IEquatable<MicChoice>
-    {
-        public readonly MicDevice Held;
-        public readonly SerializedMic Missing;
-
-        private MicChoice(MicDevice held, SerializedMic missing)
-        {
-            Held = held;
-            Missing = missing;
-        }
-
-        public static MicChoice HeldMic(MicDevice mic) => new(held: mic, missing: null);
-
-        public static MicChoice MissingMic(SerializedMic mic) => new(held: null, missing: mic);
-
-        public bool Equals(MicChoice other) => Held == other.Held && Missing == other.Missing;
-
-        public override bool Equals(object obj) => obj is MicChoice other && Equals(other);
-
-        public override int GetHashCode() => HashCode.Combine(Held, Missing);
-    }
-
     internal enum RowKind
     {
         Button,
@@ -183,7 +157,7 @@ namespace YARG.Menu.Overshell
         public GameMode Mode { get; private set; }
         public Guid Preset { get; private set; }
         public StepperKind Stepper { get; private set; }
-        public MicChoice Mic { get; private set; }
+        public MicDevice Mic { get; private set; }
 
         public static RowPick ChooseProfile(YargProfile profile) =>
             new(RowPickKind.Profile) { Profile = profile };
@@ -221,7 +195,7 @@ namespace YARG.Menu.Overshell
         public static RowPick StepStepper(StepperKind stepper) =>
             new(RowPickKind.Stepper) { Stepper = stepper };
 
-        public static RowPick RemoveMic(MicChoice mic) =>
+        public static RowPick RemoveMic(MicDevice mic) =>
             new(RowPickKind.Mic) { Mic = mic };
     }
 
@@ -332,10 +306,7 @@ namespace YARG.Menu.Overshell
             };
 
         public static ShownRow Profile(YargProfile profile, bool isDefault) =>
-            new(
-                key: new RowKey(RowId.Profile, profile),
-                kind: RowKind.Profile,
-                pick: RowPick.ChooseProfile(profile))
+            new(key: new RowKey(RowId.Profile, profile), kind: RowKind.Profile, pick: RowPick.ChooseProfile(profile))
             {
                 Body = profile.Name,
                 IsDefault = isDefault,
@@ -350,10 +321,7 @@ namespace YARG.Menu.Overshell
             };
 
         public static ShownRow Meter(MicDevice mic, string body, Color? bodyColor) =>
-            new(
-                key: new RowKey(RowId.Microphone, MicChoice.HeldMic(mic)),
-                kind: RowKind.Meter,
-                pick: RowPick.RemoveMic(MicChoice.HeldMic(mic)))
+            new(key: new RowKey(RowId.Microphone, mic), kind: RowKind.Meter, pick: RowPick.RemoveMic(mic))
             {
                 Body = body,
                 BodyColor = bodyColor,
@@ -384,10 +352,7 @@ namespace YARG.Menu.Overshell
         public YargProfile Profile { get; }
         public bool IsReady { get; }
 
-        public static ShownHeader Titled(string heading) => new(
-            heading: heading,
-            profile: null,
-            isReady: false);
+        public static ShownHeader Titled(string heading) => new(heading: heading, profile: null, isReady: false);
 
         public static ShownHeader ForPlayer(YargProfile profile, bool isReady) => new(
             heading: null,

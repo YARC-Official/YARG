@@ -81,9 +81,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            Stepped?.Invoke(
-                arg1: this,
-                arg2: direction);
+            Stepped?.Invoke(arg1: this, arg2: direction);
         }
 
         public void StepFromClick(PointerEventData eventData)
@@ -94,11 +92,12 @@ namespace YARG.Menu.Overshell
             }
 
             var rect = (RectTransform) Item.transform;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            bool isOverRow = RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 rect,
                 eventData.position,
                 eventData.pressEventCamera,
-                out var point))
+                out var point);
+            if (isOverRow)
             {
                 Step(point.x < rect.rect.center.x ? -1 : 1);
             }

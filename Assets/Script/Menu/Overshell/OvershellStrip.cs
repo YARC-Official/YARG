@@ -67,23 +67,13 @@ namespace YARG.Menu.Overshell
             _game = new Game();
             _input = new StripInput();
             var rules = new OptionRules(_game);
-            _band = new Band(
-                game: _game,
-                rules: rules);
-            _metering = new MicMetering(
-                band: _band,
-                game: _game);
+            _band = new Band(_game, rules);
+            _metering = new MicMetering(_band, _game);
             _activity = new DeviceActivity(_band);
-            var rows = new ScreenRows(
-                game: _game,
-                band: _band);
-            _joinQueue = new JoinQueue(
-                game: _game,
-                band: _band);
+            var rows = new ScreenRows(_game, _band);
+            _joinQueue = new JoinQueue(_game, _band);
 
-            _footerBackground.sizeDelta = new Vector2(
-                x: _footerBackground.sizeDelta.x,
-                y: JOIN_STRIP_HEIGHT);
+            _footerBackground.sizeDelta = new Vector2(x: _footerBackground.sizeDelta.x, y: JOIN_STRIP_HEIGHT);
             _canvas = _footerBackground.GetComponentInParent<Canvas>();
             _strip.Bind(
                 band: _band,
@@ -137,15 +127,11 @@ namespace YARG.Menu.Overshell
         public void OpenSong(SongChoice songs, DifficultyRing ringTemplate, Action startSong, Action exitMenu)
         {
             CloseStrip();
-            _openSong = new OpenSongActions(
-                startSong: startSong,
-                exitMenu: exitMenu);
+            _openSong = new OpenSongActions(startSong, exitMenu);
             _input.InstallSongNavigation(HandleSongKey);
             _strip.Show(ringTemplate);
             SetHelpBarOffset(stripVisible: true);
-            _band.Open(
-                songs: songs,
-                ringTemplateAvailable: ringTemplate != null);
+            _band.Open(songs, ringTemplateAvailable: ringTemplate != null);
             Subscribe();
             SetActivityFeedback(true);
         }
@@ -156,9 +142,7 @@ namespace YARG.Menu.Overshell
             _input.InstallMenuInterceptor(HandleMenuKey);
             _strip.Show(ringTemplate: null);
             SetHelpBarOffset(stripVisible: true);
-            _band.Open(
-                songs: SongChoice.NONE,
-                ringTemplateAvailable: false);
+            _band.Open(songs: SongChoice.NONE, ringTemplateAvailable: false);
             Subscribe();
             SetActivityFeedback(true);
         }
@@ -245,7 +229,7 @@ namespace YARG.Menu.Overshell
         private void SetHelpBarOffset(bool stripVisible)
         {
             bool visibilityChanged = stripVisible != IsStripVisible;
-            _strip.SetFooterVisible(visible: stripVisible);
+            _strip.SetFooterVisible(stripVisible);
             if (visibilityChanged)
             {
                 _game.SetHelpBarLift(stripVisible ? StripHeightPixels : 0f);
@@ -299,9 +283,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _strip.Press(
-                card: card,
-                key: key);
+            _strip.Press(card, key: key);
         }
 
         private void ExitMenuOnBack(StripKey key)
@@ -327,17 +309,13 @@ namespace YARG.Menu.Overshell
 
             if (key.Kind == KeyAction.Start)
             {
-                _strip.Press(
-                    card: card,
-                    key: key);
+                _strip.Press(card, key: key);
                 return true;
             }
 
             if (card.IsExpanded)
             {
-                return _strip.Press(
-                    card: card,
-                    key: key);
+                return _strip.Press(card, key: key);
             }
 
             if (ShouldExpandForRestrictedPlayer(key))

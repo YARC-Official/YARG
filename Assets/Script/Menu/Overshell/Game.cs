@@ -118,13 +118,8 @@ namespace YARG.Menu.Overshell
             return args.Length switch
             {
                 0 => Localize.Key(key),
-                1 => Localize.KeyFormat(
-                    key: key,
-                    f1: args[0]),
-                2 => Localize.KeyFormat(
-                    key: key,
-                    f1: args[0],
-                    f2: args[1]),
+                1 => Localize.KeyFormat(key, f1: args[0]),
+                2 => Localize.KeyFormat(key: key, f1: args[0], f2: args[1]),
                 3 => Localize.KeyFormat(
                     key: key,
                     f1: args[0],
@@ -145,10 +140,7 @@ namespace YARG.Menu.Overshell
             var withoutSoundServer = new List<InputDeviceInfo>();
             foreach (var info in MicrophoneWatcher.Connected)
             {
-                PlayerContainer.GetMicrophoneUser(
-                    input: info,
-                    matchSavedBinding: false,
-                    microphone: out var live);
+                PlayerContainer.GetMicrophoneUser(input: info, matchSavedBinding: false, microphone: out var live);
                 if (live != null)
                 {
                     continue;
@@ -164,26 +156,15 @@ namespace YARG.Menu.Overshell
             return withoutSoundServer.Count > 0 ? withoutSoundServer : free;
         }
 
-        public bool MicAtLimit(YargPlayer player, MicId micId) => MicrophoneClaim.IsAtLimit(
-            player: player,
-            id: micId);
+        public bool MicAtLimit(YargPlayer player, MicId micId) => MicrophoneClaim.IsAtLimit(player, micId);
 
         public bool TryClaimFreeMic(YargPlayer player, InputDeviceInfo input, bool matchSavedBinding) =>
-            MicrophoneClaim.TryClaim(
-                player: player,
-                device: input,
-                matchSavedBinding: matchSavedBinding) == MicrophoneClaimResult.Claimed;
+            MicrophoneClaim.TryClaim(player, input, matchSavedBinding) == MicrophoneClaimResult.Claimed;
 
         public bool TransferMic(YargPlayer from, YargPlayer to, MicDevice mic, bool uniqueDevice) =>
-            from.DeviceInfo.TransferMicrophoneTo(
-                microphone: mic,
-                recipient: to.DeviceInfo,
-                unique: uniqueDevice);
+            from.DeviceInfo.TransferMicrophoneTo(mic, to.DeviceInfo, uniqueDevice);
 
         public void RemoveMic(YargPlayer player, MicDevice mic) => player.DeviceInfo.RemoveMicrophone(mic);
-
-        public void RemoveSavedMic(YargPlayer player, SerializedMic mic) =>
-            player.DeviceInfo.RemoveMicrophone(mic);
 
         public void SaveProfiles() => PlayerContainer.SaveProfiles();
 
@@ -192,9 +173,7 @@ namespace YARG.Menu.Overshell
         public int BorderColorIndexFor(Guid profileId) => ProfileBorderColors.GetChoice(profileId);
 
         public void StepBorderColor(Guid profileId, int direction) =>
-            ProfileBorderColors.StepChoice(
-                profileId: profileId,
-                direction: direction);
+            ProfileBorderColors.StepChoice(profileId, direction);
 
         public void IgnoreDevice(InputDevice device) => IgnoredDevices.Ignore(device);
 
@@ -202,9 +181,7 @@ namespace YARG.Menu.Overshell
         {
             YargPlayer player = null;
             SuppressOwnPlayerChanges(() =>
-                player = PlayerContainer.CreatePlayerFromProfile(
-                    profile: profile,
-                    resolveDevices: resolveDevices));
+                player = PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices));
             return player;
         }
 
@@ -260,29 +237,18 @@ namespace YARG.Menu.Overshell
 
         public void CollectSongInstruments(SongEntry currentSong, IReadOnlyList<SongEntry> songs,
             List<Instrument> destination) =>
-            PlayerSelectionRules.CollectSongInstruments(
-                currentSong: currentSong,
-                songs: songs,
-                destination: destination);
+            PlayerSelectionRules.CollectSongInstruments(currentSong, songs, destination);
 
         public Modifier CollectPossibleModifiers(YargProfile profile, List<Modifier> possible) =>
-            PlayerSelectionRules.CollectPossibleModifiers(
-                profile: profile,
-                possibleModifiers: possible);
+            PlayerSelectionRules.CollectPossibleModifiers(profile, possibleModifiers: possible);
 
         public void CollectPossibleDifficulties(YargProfile profile, IReadOnlyList<SongEntry> songs,
             List<Difficulty> possible) =>
-            PlayerSelectionRules.CollectPossibleDifficulties(
-                profile: profile,
-                songs: songs,
-                possibleDifficulties: possible);
+            PlayerSelectionRules.CollectPossibleDifficulties(profile, songs, possibleDifficulties: possible);
 
         public void PickInstrumentOnProfile(YargProfile profile, Instrument instrument,
             IReadOnlyCollection<Instrument> available) =>
-            PlayerSelectionRules.PickInstrument(
-                profile: profile,
-                instrument: instrument,
-                availableInstruments: available);
+            PlayerSelectionRules.PickInstrument(profile: profile, instrument, availableInstruments: available);
 
         public string NoPlayableInstrumentsText(YargPlayer player) =>
             PlayerSelectionRules.GetNoPlayableInstrumentsText(player);
@@ -291,36 +257,23 @@ namespace YARG.Menu.Overshell
             PlayerSelectionRules.ExceedsVocalMicLimit(player);
 
         public bool CanPlayVocalChart(IReadOnlyList<SongEntry> songs, VocalChartSelection chart) =>
-            PlayerSelectionRules.CanPlayVocalChart(
-                songs: songs,
-                chart: chart);
+            PlayerSelectionRules.CanPlayVocalChart(songs, chart);
 
         public bool TryResolveVocalChart(SongEntry song, VocalChartSelection requested,
             out VocalChartSelection effective) =>
-            VocalChartSelector.TryResolve(
-                song: song,
-                requested: requested,
-                effective: out effective);
+            VocalChartSelector.TryResolve(song: song, requested, effective: out effective);
 
         public VocalChartSelection VocalChartForPreference(PartyVocalsChartPreference preference) =>
             VocalChartSelector.ForPreference(preference);
 
         public string InstrumentDisplayName(Instrument instrument, GameMode mode) =>
-            InstrumentLabels.GetInstrumentDisplayName(
-                instrument: instrument,
-                gameMode: mode);
+            InstrumentLabels.GetInstrumentDisplayName(instrument, mode);
 
         public string InstrumentLabelWithTier(SongEntry song, Instrument instrument, GameMode mode) =>
-            InstrumentLabels.GetInstrumentLabelWithTier(
-                song: song,
-                instrument: instrument,
-                gameMode: mode);
+            InstrumentLabels.GetInstrumentLabelWithTier(song, instrument, mode);
 
         public string VocalChartLabel(SongEntry song, VocalChartSelection chart, bool available) =>
-            InstrumentLabels.GetVocalChartLabel(
-                song: song,
-                chart: chart,
-                available: available);
+            InstrumentLabels.GetVocalChartLabel(song, chart, available);
 
         public string AdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possible,
             Modifier excusable, out int optionCount) =>
@@ -331,20 +284,13 @@ namespace YARG.Menu.Overshell
                 optionCount: out optionCount);
 
         public string ModifierSummary(YargProfile profile, IReadOnlyList<Modifier> possible, Modifier excusable) =>
-            PlayerSelectionRules.BuildModifierSummary(
-                profile: profile,
-                possibleModifiers: possible,
-                excusableModifiers: excusable);
+            PlayerSelectionRules.BuildModifierSummary(profile, possible, excusable);
 
         public string AccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possible) =>
-            PlayerSelectionRules.BuildCardAccessibilitySummary(
-                profile: profile,
-                possibleModifiers: possible);
+            PlayerSelectionRules.BuildCardAccessibilitySummary(profile, possible);
 
         public bool HasCardAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possible) =>
-            PlayerSelectionRules.HasCardAccessibilityOptions(
-                profile: profile,
-                possibleModifiers: possible);
+            PlayerSelectionRules.HasCardAccessibilityOptions(profile, possibleModifiers: possible);
 
         public bool SupportsLeftyFlip(GameMode mode) => PlayerSelectionRules.SupportsLeftyFlip(mode);
 
@@ -354,26 +300,16 @@ namespace YARG.Menu.Overshell
             PlayerSelectionRules.IsAccessibilityModifier(modifier);
 
         public bool HasNoRangeShifts(YargProfile profile, IReadOnlyList<Modifier> possible) =>
-            PlayerSelectionRules.HasNoRangeShifts(
-                profile: profile,
-                possibleModifiers: possible);
+            PlayerSelectionRules.HasNoRangeShifts(profile, possibleModifiers: possible);
 
         public void SetNoRangeShifts(YargProfile profile, IReadOnlyList<Modifier> possible, bool on) =>
-            PlayerSelectionRules.SetNoRangeShifts(
-                profile: profile,
-                possibleModifiers: possible,
-                on: on);
+            PlayerSelectionRules.SetNoRangeShifts(profile, possible, on);
 
         public bool IsModePlayable(YargPlayer player, GameMode mode, bool canGetMicrophone) =>
-            PlayerSelectionRules.IsModePlayable(
-                player: player,
-                mode: mode,
-                canGetMicrophone: canGetMicrophone);
+            PlayerSelectionRules.IsModePlayable(player, mode, canGetMicrophone);
 
         public void ApplyModeDefaults(YargProfile profile, GameMode mode) =>
-            ProfileSettingsCatalog.ApplyGameModeDefaults(
-                profile: profile,
-                mode: mode);
+            ProfileSettingsCatalog.ApplyGameModeDefaults(profile, mode);
 
         public void AnnouncePartChanged(YargProfile profile)
         {
@@ -382,14 +318,10 @@ namespace YARG.Menu.Overshell
         }
 
         public void ShareVocalModifiers(YargPlayer leader, IReadOnlyList<YargPlayer> players) =>
-            PlayerSelectionRules.ShareVocalModifiers(
-                leader: leader,
-                players: players);
+            PlayerSelectionRules.ShareVocalModifiers(leader, players);
 
         public bool IsEnginePresetAllowed(GameMode mode, Guid enginePresetId) =>
-            ProfileSettingsCatalog.IsEngineAllowed(
-                mode: mode,
-                enginePresetId: enginePresetId);
+            ProfileSettingsCatalog.IsEngineAllowed(mode, enginePresetId);
 
         private void SuppressOwnPlayerChanges(Action action)
         {

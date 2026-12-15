@@ -94,10 +94,7 @@ namespace YARG.Menu.Overshell
             bool isActive = false;
             foreach (var control in eventPtr.EnumerateChangedControls())
             {
-                isActive |= ProcessControl(
-                    control: control,
-                    eventPtr: eventPtr,
-                    card: card);
+                isActive |= ProcessControl(control, eventPtr, card);
             }
 
             if (isActive)
@@ -115,15 +112,10 @@ namespace YARG.Menu.Overshell
 
             if (control is ButtonControl button)
             {
-                return UpdateButton(
-                    card: card,
-                    button: button,
-                    eventPtr: eventPtr);
+                return UpdateButton(card, button, eventPtr);
             }
 
-            return IsActivity(
-                control: control,
-                eventPtr: eventPtr);
+            return IsActivity(control, eventPtr);
         }
 
         private bool UpdateButton(Card card, ButtonControl button, InputEventPtr eventPtr)
@@ -131,19 +123,13 @@ namespace YARG.Menu.Overshell
             float value = button.ReadValueFromEvent(eventPtr);
             bool down = button.IsValueConsideredPressed(value);
             return down
-                ? Press(
-                    card: card,
-                    button: button)
-                : Release(
-                    card: card,
-                    button: button);
+                ? Press(card, button: button)
+                : Release(card, button);
         }
 
         private bool Press(Card card, ButtonControl button)
         {
-            if (!_heldButtons.TryGetValue(
-                key: card,
-                value: out var heldButtons))
+            if (!_heldButtons.TryGetValue(key: card, value: out var heldButtons))
             {
                 heldButtons = new HashSet<ButtonControl>();
                 _heldButtons[card] = heldButtons;
@@ -161,9 +147,7 @@ namespace YARG.Menu.Overshell
 
         private bool Release(Card card, ButtonControl button)
         {
-            if (!_heldButtons.TryGetValue(
-                key: card,
-                value: out var heldButtons) || !heldButtons.Remove(button))
+            if (!_heldButtons.TryGetValue(key: card, value: out var heldButtons) || !heldButtons.Remove(button))
             {
                 return false;
             }
@@ -253,17 +237,12 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            return HasMoved(
-                control: control,
-                value: value,
-                threshold: threshold);
+            return HasMoved(control, value, threshold);
         }
 
         private bool HasMoved(InputControl control, Vector3 value, float threshold)
         {
-            if (!_lastValues.TryGetValue(
-                key: control,
-                value: out var lastReportedValue))
+            if (!_lastValues.TryGetValue(key: control, value: out var lastReportedValue))
             {
                 _lastValues[control] = value;
                 return false;

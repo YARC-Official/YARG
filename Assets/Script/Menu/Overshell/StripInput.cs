@@ -51,9 +51,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            bool confirmChanged = _songScheme.SetActionDisabled(
-                action: MenuAction.Green,
-                disabled: !enabled);
+            bool confirmChanged = _songScheme.SetActionDisabled(action: MenuAction.Green, disabled: !enabled);
             if (confirmChanged && HelpBar.Instance != null)
             {
                 HelpBar.Instance.RefreshDisabledActions(_songScheme);
@@ -128,10 +126,7 @@ namespace YARG.Menu.Overshell
                 return null;
             }
 
-            return new StripKey(
-                kind: action.Value,
-                player: context.Player,
-                isHeldRepeat: context.IsRepeat);
+            return new StripKey(kind: action.Value, context.Player, isHeldRepeat: context.IsRepeat);
         }
     }
 }

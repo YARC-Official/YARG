@@ -27,9 +27,7 @@ namespace YARG.Menu.Overshell
                 var seats = new List<Seat>(_seats.Count);
                 for (int i = 0; i < _seats.Count; i++)
                 {
-                    seats.Add(new Seat(
-                        index: i,
-                        card: _seats[i]));
+                    seats.Add(new Seat(i, card: _seats[i]));
                 }
 
                 return seats;
@@ -80,9 +78,7 @@ namespace YARG.Menu.Overshell
                 _seats[_seats.IndexOf(null)] = card;
             }
 
-            _focused = NearestCard(
-                startIndex: 0,
-                step: 1);
+            _focused = NearestCard(startIndex: 0, step: 1);
         }
 
         public void SeatNew(Card card)
@@ -122,12 +118,8 @@ namespace YARG.Menu.Overshell
             _seats[seatIndex] = null;
             if (card == _focused)
             {
-                var toTheRight = NearestCard(
-                    startIndex: seatIndex + 1,
-                    step: 1);
-                _focused = toTheRight ?? NearestCard(
-                    startIndex: seatIndex - 1,
-                    step: -1);
+                var toTheRight = NearestCard(startIndex: seatIndex + 1, step: 1);
+                _focused = toTheRight ?? NearestCard(startIndex: seatIndex - 1, step: -1);
             }
 
             return true;
@@ -142,9 +134,7 @@ namespace YARG.Menu.Overshell
 
         public bool Move(Card card, int direction)
         {
-            if (!CanMove(
-                card: card,
-                direction: direction))
+            if (!CanMove(card, direction))
             {
                 return false;
             }
@@ -170,9 +160,7 @@ namespace YARG.Menu.Overshell
             {
                 if (_seats[i] != null)
                 {
-                    SeatMemory.Remember(
-                        player: _seats[i].Player,
-                        seatIndex: i);
+                    SeatMemory.Remember(_seats[i].Player, i);
                 }
             }
         }
