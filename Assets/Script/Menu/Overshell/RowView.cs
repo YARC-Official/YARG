@@ -40,8 +40,6 @@ namespace YARG.Menu.Overshell
         public float BaseHeight { get; private set; }
         public bool WrapIfLong { get; private set; }
         public VerticalLayoutGroup AvatarLayout { get; internal set; }
-        public Texture2D AvatarTexture { get; internal set; }
-        public Sprite AvatarSprite { get; internal set; }
 
         public NavigatableBehaviour Navigatable =>
             Toggle != null

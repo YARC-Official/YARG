@@ -145,6 +145,12 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public int? SeatIndexOf(Card card)
+        {
+            int seatIndex = _seats.IndexOf(card);
+            return seatIndex >= 0 ? seatIndex : null;
+        }
+
         public bool IsEmptySeat(int seatIndex) =>
             seatIndex >= 0 && seatIndex < _seats.Count && _seats[seatIndex] == null;
 
@@ -155,7 +161,7 @@ namespace YARG.Menu.Overshell
         {
             int spareSeatCount = anyoneJoining ? 0 : 1;
             Resize(Math.Max(MIN_SEATS, OccupiedCount + spareSeatCount));
-            SeatMemory.Clear();
+            SeatMemory.ClearSeats();
             for (int i = 0; i < _seats.Count; i++)
             {
                 if (_seats[i] != null)

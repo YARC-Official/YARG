@@ -33,18 +33,24 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - Ignored devices and devices already in the queue never enter it.
   - The queue is drained once per frame in press order, and then always emptied. A press is skipped if joining is not allowed right now, or if that controller already belongs to a player.
 - **Joining is allowed** only when the song is not starting, the strip is not hidden, no dialog is open, and the band is not full (fewer than 32 players).
-- **Which profile a device join uses**: the profile already associated with that device. Otherwise, the most recently used profile that is not a bot and not already taken. If there is none, nothing happens.
-  - The new player is created without auto-resolving devices. The pressed device is attached to the player.
-  - A new card sits in the first empty seat (or a new seat at the end) and starts on the profile picker.
+- **Which profile a device join uses** (its best guess at who picked the controller up; only untaken profiles count):
+  1. The profile that most recently dropped out while using that controller this session.
+  2. The profile associated with that device, if nobody has dropped out this session or that profile has itself dropped out this session. A stale association to someone not playing tonight never beats a fresh drop-out.
+  3. The profile that most recently dropped out this session.
+  4. The most recently used profile that is not a bot.
+  - If there is none, nothing happens.
+  - The new player is created without auto-resolving devices, and creating it does not update the profile's last-used time. The pressed device is attached to the player.
+  - A new card goes back to the seat its profile left when it dropped out, if that seat is empty. Otherwise it sits in the first empty seat (or a new seat at the end). It starts on the profile picker.
 - **Clicking an empty seat** (its "Press to Join" slot, or the spare seat's add tab) joins a player into exactly that seat.
-  - The profile is the best untaken one: non-bots beat bots, and then the most recently used wins.
+  - The profile is the untaken profile that most recently dropped out this session. Otherwise it is the best untaken one: non-bots beat bots, and then the most recently used wins.
   - The player is created with auto-resolved devices.
   - The card has no join device and starts on the profile picker.
   - Clicking does nothing while joining is not allowed.
 - The first card to arrive takes focus if nobody has it.
 - **Profile picker** rows, in order:
   1. The join device's name (label, only if the card was joined by a device).
-  2. Every choosable non-bot profile, most recently used first, then by name (case-insensitive, current culture).
+  2. Every choosable non-bot profile, by name (case-insensitive, current culture). The order is fixed so players can learn where their name is; it never depends on who played last. The highlighted row is the card's own (guessed) profile.
+     - Profile names on one card share one font size: the largest size (up to 28) at which every name fits on one line, but never below 14. A longer name is cut with an ellipsis. Avatars take at most 18% of the card width. Names are centered on the card (lined up with the other rows) when every name fits that way at 22 or larger; otherwise the whole card switches to centering names in the space beside the avatar. Sizes and alignment are matched again whenever the card's width changes. A prompt row ("Take NAME?") is always centered in the space beside the avatar, at the shared size or smaller if it needs to be. Avatars are drawn from one small square thumbnail (at most 128 pixels, cut from the center of the image) made once per avatar while the strip lives and shared by every card's rows and header, so a large avatar image never stalls a redraw.
   3. A **Bots** link "N available", if any choosable bots exist. It is the default row when the card's current profile is a bot.
   4. **Ignore This Device** (only if joined by a device).
   5. **Drop Out**.
@@ -57,6 +63,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 
 ### A3. Picking a profile (the signature swap)
 
+- **Confirming a disruptive take**: picking a profile held by another card that is playing (a person without a controller, a bot or a replay) only arms it the first time. The row turns into "Take NAME?" in the warning color, and picking it again does the take. Selecting any other row, or Back on the profile or bot picker, cancels it (Back then does not drop out). Taking from another joining card needs no confirmation.
 - Picking a profile is usually a **swap, not a theft**:
   - **Same profile** as the card already has: accepted. The card restarts with it.
   - **Free profile**: this card's player is disposed and recreated for the picked profile. It keeps its live controller.
@@ -189,6 +196,8 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - Tapping the top of a free connected mic claims it for that card's player.
   - Double-tapping a mic another player holds takes it, unless that holder is ready or the receiver is at the mic limit.
   - Claims save the bindings and refresh the cards.
+  - A tapped mic belongs to the player only while they keep that profile. When the card drops out, switches profile or has its profile taken, every mic it tapped in (and has not removed) comes off the profile and the bindings are saved, so the next player can tap it. Mics bound on the Profiles screen are never tapped in, so they stay and open again on every join.
+  - Tapping a mic the player has saved but that never opened opens it.
   - Held mics are muted while listening, so taps show on the meters but are not heard.
 - When nobody is listening and the strip is showing cards, seated players' mics are metered with normal monitoring (ambient), with no claiming.
 - A vocalist who loses their microphone while ready is un-readied.
@@ -224,6 +233,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 ### A10. Leaving and input routing
 
 - **Drop Out** disposes the player, removes the card, and settles the seats. The card slides down and is destroyed.
+  - When a playing person (not joining, not a bot, not a replay) drops out, the profile's last-used time updates and profiles are saved. The band also remembers, for the rest of the session (seat memory), the seat it left and the controllers it was using, which drive the join guess and seat above.
 - When a player is removed elsewhere in the game, its card is removed and its remembered seat is forgotten. When a player is added elsewhere, it gets a card. The Overshell ignores these notifications for players it is creating or disposing itself.
 - **Song mode input** uses its own navigation scheme: Up, Down, Confirm, Back (shown in the help bar) and Left, Right (hidden). Restricted players are allowed. The scheme is pushed once no dialog is open.
   - Key presses are queued and handled on the next frame.
@@ -314,7 +324,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 
 - **Colors**:
   - ready / current / editing: #00D3FF;
-  - warning text: #FB443F;
+  - warning text: #FB443F; a warning row that can be selected ("Take NAME?", "Remove NAME?") turns #FFE14D while highlighted, because the red is unreadable on the highlight;
   - Ignore This Device accent: #FF8C1A, selected text white.
 - **Card border**: the player's border color (the default color for a joining card).
   - At rest it is that color × 0.75 when focused, or × 0.5 when unfocused (alpha kept).

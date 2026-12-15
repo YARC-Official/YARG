@@ -170,7 +170,8 @@ namespace YARG.Player
             return _playersByProfile.ContainsKey(profile);
         }
 
-        public static YargPlayer CreatePlayerFromProfile(YargProfile profile, bool resolveDevices)
+        public static YargPlayer CreatePlayerFromProfile(YargProfile profile, bool resolveDevices,
+            bool claimProfile = true)
         {
             if (!_profiles.Contains(profile))
             {
@@ -196,7 +197,11 @@ namespace YARG.Player
             _players.Add(player);
             _playersByProfile.Add(profile, player);
             ActiveProfilesChanged();
-            profile.ClaimProfile();
+            if (claimProfile)
+            {
+                profile.ClaimProfile();
+            }
+
             PlayerAdded?.Invoke(player);
             return player;
         }

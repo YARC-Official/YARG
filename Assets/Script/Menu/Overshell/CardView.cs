@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
@@ -7,7 +8,6 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Core.Audio;
 using YARG.Core.Game;
-using YARG.Core.IO;
 using YARG.Gameplay.HUD;
 using YARG.Helpers.Extensions;
 using YARG.Menu.DifficultySelect;
@@ -33,8 +33,11 @@ namespace YARG.Menu.Overshell
         private const float FOCUSED_BORDER_BRIGHTNESS = 0.75f;
         private const float UNFOCUSED_BORDER_BRIGHTNESS = 0.5f;
         internal const float AVATAR_WIDTH_SHARE = 0.25f;
+        private const float PROFILE_AVATAR_WIDTH_SHARE = 0.18f;
         internal const float LABEL_FONT_SIZE = 18f;
         internal const float VALUE_FONT_SIZE = 28f;
+        private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
+        private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
         private const float SMALL_FONT_SIZE = 20f;
         private const float SCROLLBAR_WIDTH = 15f;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
@@ -128,7 +131,6 @@ namespace YARG.Menu.Overshell
         private PlayerCardHeader _playerHeader;
         private Color _defaultNameColor;
         private bool _hasHeaderImageToShow;
-        private HeaderAvatar _headerAvatar;
 
         private Image _borderImage;
         private RectTransform _headerRect;
@@ -147,6 +149,7 @@ namespace YARG.Menu.Overshell
         private Tween _fallTween;
         private bool _isLeaving;
         private bool _selectionFromMouse;
+        private float _nameSizesMatchedAtWidth;
 
         public Card Card => _cardModel;
         public bool IsCollapsing => _collapse != null && _collapse.IsActive();
@@ -211,7 +214,6 @@ namespace YARG.Menu.Overshell
             _card.DOKill();
             _nav.SelectionChanged -= OnNavSelectionChanged;
             ReleaseHeader();
-            DestroyAvatarTextures();
             KillTweens();
         }
 
@@ -245,6 +247,16 @@ namespace YARG.Menu.Overshell
                 ? _metering.LevelOfPlayer(_cardModel.Player)
                 : 0f;
             SetMicLevelInternal(level);
+        }
+
+        private void LateUpdate()
+        {
+            bool widthChanged = !Mathf.Approximately(Width, _nameSizesMatchedAtWidth);
+            if (widthChanged && _rows.Exists(row => row.AvatarLayout != null))
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+                MatchProfileNameSizes();
+            }
         }
 
         public void BindCard(Card card, MicMetering metering, RowPools pools, ScreenRows rows,
@@ -484,6 +496,11 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            if (eventData.pointerPress != gameObject)
+            {
+                return;
+            }
+
             var rowsRect = (RectTransform) _scroll.transform;
             bool onRows = RectTransformUtility.RectangleContainsScreenPoint(
                 rowsRect,
@@ -577,7 +594,6 @@ namespace YARG.Menu.Overshell
             }
 
             _nav.ClearNavigatables();
-            DestroyAvatarTextures();
             ReturnAllRows();
             _defaultRow = null;
             _editing = null;
@@ -632,6 +648,7 @@ namespace YARG.Menu.Overshell
             _viewportLayout.preferredHeight = Mathf.Min(contentHeight, maxHeight);
             FitScrollbar(contentHeight, maxHeight);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+            MatchProfileNameSizes();
             FitToggleCentering(_rows);
             ScrollToSelection();
             UpdateScrollFade();
@@ -867,22 +884,6 @@ namespace YARG.Menu.Overshell
         private void OnRowStepped(RowView row, int direction) =>
             _cardModel.Pick(row.Shown.Pick, direction, toggleOn: false);
 
-        private void DestroyAvatarTextures()
-        {
-            foreach (var row in _rows)
-            {
-                if (row.AvatarSprite != null)
-                {
-                    Destroy(row.AvatarSprite);
-                }
-
-                if (row.AvatarTexture != null)
-                {
-                    Destroy(row.AvatarTexture);
-                }
-            }
-        }
-
         private void ScrollToSelection()
         {
             var selected = _nav.SelectedBehaviour;
@@ -1019,18 +1020,22 @@ namespace YARG.Menu.Overshell
             return row;
         }
 
+        private static void SetBodyColor(DifficultyItem item, Color? color)
+        {
+            bool isWarning = color == Card.WARNING_COLOR;
+            item.SetBodyColor(color: color, selectedColor: isWarning ? Card.WARNING_ON_HIGHLIGHT_COLOR : null);
+        }
+
         private RowView RenderProfile(ShownRow shown)
         {
             var profile = shown.Pick.Profile;
             var row = RentRow(template: _profilePrefab.gameObject);
             var item = row.Item;
             item.Initialize(body: shown.Body, action: () => row.Pick());
+            SetBodyColor(item, shown.BodyColor);
             EnableItem(item, enabled: true);
-            var texture = _game.AvatarTextureFor(profile);
-            var avatarSprite = texture != null ? CreateSquareSprite(texture) : null;
+            var avatarSprite = _game.AvatarSpriteFor(profile);
             row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
-            row.AvatarTexture = texture;
-            row.AvatarSprite = avatarSprite;
             Track(row, shown);
             if (avatarSprite != null)
             {
@@ -1080,10 +1085,7 @@ namespace YARG.Menu.Overshell
             }
 
             EnableItem(item, shown.IsEnabled);
-            if (shown.BodyColor.HasValue)
-            {
-                item.SetBodyColor(shown.BodyColor.Value);
-            }
+            SetBodyColor(item, shown.BodyColor);
 
             if (shown.AllowTinyText)
             {
@@ -1141,7 +1143,7 @@ namespace YARG.Menu.Overshell
             KillNameTween();
             _heading.color = IsLit ? LitNameColor : _nameColor;
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
-            _hasHeaderImageToShow = header.Profile != null && (_icon.sprite != null || _headerAvatar != null);
+            _hasHeaderImageToShow = header.Profile != null && (_icon.sprite != null || _avatar.sprite != null);
             FitHeader(Width);
         }
 
@@ -1168,9 +1170,8 @@ namespace YARG.Menu.Overshell
 
         private void ShowProfileImage(YargProfile profile)
         {
-            var avatar = profile.Avatar;
-            bool profileHasAvatar = avatar != null && avatar.IsValid;
-            if (!profileHasAvatar)
+            var avatarSprite = _game.AvatarSpriteFor(profile);
+            if (avatarSprite == null)
             {
                 ReleaseHeaderAvatar();
                 _avatarMask.SetActive(false);
@@ -1179,52 +1180,94 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (avatar != _headerAvatar?.Source)
-            {
-                ReleaseHeaderAvatar();
-                _headerAvatar = new HeaderAvatar(source: avatar, CreateSquareSprite(avatar.LoadTexture(false)));
-            }
-
             _playerHeader.ReleaseIcon();
             _icon.enabled = false;
-            _avatar.sprite = _headerAvatar.Sprite;
+            _avatar.sprite = avatarSprite;
             _avatarMask.SetActive(true);
         }
 
-        private void ReleaseHeaderAvatar()
+        private void ReleaseHeaderAvatar() => _avatar.sprite = null;
+
+        private static void FitAvatar(RowView row, float cardWidth)
         {
-            if (_headerAvatar == null)
+            var inset = AvatarInset.For(row.BaseHeight, cardWidth);
+            row.Item.FitAvatar(rowHeight: row.BaseHeight, inset.Size, margin: inset.Edge);
+        }
+
+        private void MatchProfileNameSizes()
+        {
+            _nameSizesMatchedAtWidth = Width;
+            var profileRows = _rows.Where(row => row.AvatarLayout != null).ToList();
+            if (profileRows.Count == 0)
             {
                 return;
             }
 
-            _avatar.sprite = null;
-            Destroy(_headerAvatar.Sprite.texture);
-            Destroy(_headerAvatar.Sprite);
-            _headerAvatar = null;
+            var nameRows = profileRows.Where(row => !row.Shown.BodyColor.HasValue).ToList();
+            var sizingRows = nameRows.Count > 0 ? nameRows : profileRows;
+            var inset = AvatarInset.For(profileRows[0].BaseHeight, Width);
+            float innerWidth = InnerWidth(profileRows[0]);
+            float centeredWidth = innerWidth - inset.NameStart * 2;
+            float centeredSize = SharedNameSize(sizingRows, centeredWidth);
+            bool centered = centeredSize >= MIN_CENTERED_NAME_FONT_SIZE;
+            int rightPadding = centered ? inset.NameStart : Mathf.CeilToInt(inset.Edge);
+            float nameWidth = innerWidth - inset.NameStart - rightPadding;
+            float sharedSize = centered ? centeredSize : SharedNameSize(sizingRows, nameWidth);
+            int besideAvatarPadding = Mathf.CeilToInt(inset.Edge);
+            float besideAvatarWidth = innerWidth - inset.NameStart - besideAvatarPadding;
+            foreach (var row in profileRows)
+            {
+                bool isPrompt = row.Shown.BodyColor.HasValue;
+                int rowRightPadding = isPrompt ? besideAvatarPadding : rightPadding;
+                float rowNameWidth = isPrompt ? besideAvatarWidth : nameWidth;
+                row.AvatarLayout.padding = new RectOffset(
+                    left: inset.NameStart,
+                    right: rowRightPadding,
+                    top: 0,
+                    bottom: 0);
+                float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, rowNameWidth));
+                row.Item.FixBodySize(Mathf.Min(sharedSize, ownSize));
+            }
         }
 
-        private static Sprite CreateSquareSprite(Texture2D texture)
+        private static float InnerWidth(RowView row)
         {
-            float side = Mathf.Min(texture.width, texture.height);
-            var square = new Rect(
-                x: (texture.width - side) / 2f,
-                y: (texture.height - side) / 2f,
-                width: side,
-                height: side);
-            return Sprite.Create(texture: texture, rect: square, pivot: new Vector2(0.5f, 0.5f));
+            var padding = row.AvatarLayout.padding;
+            return row.Item.BodyWidth + padding.left + padding.right;
         }
 
-        private static void FitAvatar(RowView row, float cardWidth)
+        private static float SharedNameSize(List<RowView> rows, float nameWidth) =>
+            Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, rows.Min(row => FittingNameSize(row, nameWidth)));
+
+        private static float FittingNameSize(RowView row, float nameWidth)
         {
-            float fullSize = row.BaseHeight - AVATAR_EDGE * 2f;
-            float size = Mathf.Min(fullSize, cardWidth * AVATAR_WIDTH_SHARE);
-            float scale = size / fullSize;
-            float edge = AVATAR_EDGE * 2f * scale;
-            float gap = AVATAR_MARGIN * scale;
-            row.Item.FitAvatar(rowHeight: row.BaseHeight, size, margin: edge);
-            int horizontalPadding = Mathf.CeilToInt(edge + size + gap);
-            row.AvatarLayout.padding = new RectOffset(horizontalPadding, horizontalPadding, 0, 0);
+            var item = row.Item;
+            item.FixBodySize(VALUE_FONT_SIZE);
+            float oneLineWidth = item.OneLineBodyWidth;
+            bool tooWide = nameWidth > 0f && oneLineWidth > nameWidth;
+            return tooWide ? Mathf.Floor(VALUE_FONT_SIZE * nameWidth / oneLineWidth) : VALUE_FONT_SIZE;
+        }
+
+        private readonly struct AvatarInset
+        {
+            public readonly float Size;
+            public readonly float Edge;
+            public readonly int NameStart;
+
+            private AvatarInset(float size, float edge, float gap)
+            {
+                Size = size;
+                Edge = edge;
+                NameStart = Mathf.CeilToInt(edge + size + gap);
+            }
+
+            public static AvatarInset For(float rowHeight, float cardWidth)
+            {
+                float fullSize = rowHeight - AVATAR_EDGE * 2f;
+                float size = Mathf.Min(fullSize, cardWidth * PROFILE_AVATAR_WIDTH_SHARE);
+                float scale = size / fullSize;
+                return new AvatarInset(size, edge: AVATAR_EDGE * 2f * scale, gap: AVATAR_MARGIN * scale);
+            }
         }
 
         private void WrapLongRows(List<RowView> rows, RectTransform card)
@@ -1352,18 +1395,6 @@ namespace YARG.Menu.Overshell
                     Destroy(card.gameObject);
                     onComplete?.Invoke();
                 });
-        }
-
-        private sealed class HeaderAvatar
-        {
-            public readonly YARGImage Source;
-            public readonly Sprite Sprite;
-
-            public HeaderAvatar(YARGImage source, Sprite sprite)
-            {
-                Source = source;
-                Sprite = sprite;
-            }
         }
 
         private readonly struct RowsToRestore

@@ -269,7 +269,7 @@ namespace YARG.Menu.Overshell
         public Card AddPlayerCard(YargPlayer player, InputDevice joinDevice)
         {
             var card = new Card(band: this, player, joinDevice);
-            Seating.SeatNew(card);
+            SeatInOldSeatOrNew(card);
             CardAdded?.Invoke(card);
             return card;
         }
@@ -496,7 +496,8 @@ namespace YARG.Menu.Overshell
 
         public void DropOut(Card card)
         {
-            Game.DisposePlayer(card.Player);
+            RememberDropOut(card);
+            ReleasePlayer(card);
             RemoveCard(card);
             SyncSeating(change: SeatChange.Left, hadRemoval: true);
         }
@@ -864,8 +865,14 @@ namespace YARG.Menu.Overshell
             return Game.Profiles.Contains(profile) && isFree;
         }
 
-        private Card FindHolder(Card picker, YargProfile target) =>
+        public Card FindHolder(Card picker, YargProfile target) =>
             Seating.CardsInSeatOrder.FirstOrDefault(card => card != picker && card.Player.Profile == target);
+
+        public bool TakingDisruptsHolder(Card picker, YargProfile target)
+        {
+            var holder = FindHolder(picker, target);
+            return holder != null && !holder.IsJoining;
+        }
 
         private Card TakeProfile(Card picker, YargProfile target)
         {
@@ -888,7 +895,7 @@ namespace YARG.Menu.Overshell
         {
             var liveDevice = LiveDevice(card);
             var joinDevice = liveDevice ?? card.JoinDevice;
-            Game.DisposePlayer(card.Player);
+            ReleasePlayer(card);
             AttachProfile(
                 card: card,
                 profile: profile,
@@ -905,8 +912,8 @@ namespace YARG.Menu.Overshell
             var holderJoinDevice = holderLiveDevice ?? holder.JoinDevice;
             bool holderStaysSeated = !holder.Player.Profile.IsBot && !holder.Player.IsReplay;
 
-            Game.DisposePlayer(holder.Player);
-            Game.DisposePlayer(picker.Player);
+            ReleasePlayer(holder);
+            ReleasePlayer(picker);
             AttachProfile(
                 card: picker,
                 profile: target,
@@ -943,6 +950,12 @@ namespace YARG.Menu.Overshell
             card.AttachToProfile(player, joinDevice);
         }
 
+        private void ReleasePlayer(Card card)
+        {
+            Game.ReturnTappedMics(card.Player);
+            Game.DisposePlayer(card.Player);
+        }
+
         private static InputDevice LiveDevice(Card card)
         {
             var controllers = card.Player.DeviceInfo.Controllers;
@@ -956,14 +969,60 @@ namespace YARG.Menu.Overshell
             return controllers.FirstOrDefault(controller => serialized.MatchesDevice(controller));
         }
 
-        private YargProfile DeviceJoinProfile(InputDevice device)
+        private void SeatInOldSeatOrNew(Card card)
         {
-            var associated = Game.ProfileForDevice(device);
-            if (associated != null)
+            var dropOut = SeatMemory.DropOutOf(card.Player.Profile);
+            bool backInOldSeat = dropOut != null && Seating.SeatAt(dropOut.Seat, card);
+            if (!backInOldSeat)
             {
-                return associated;
+                Seating.SeatNew(card);
+            }
+        }
+
+        private void RememberDropOut(Card card)
+        {
+            var player = card.Player;
+            bool wasPlaying = !card.IsJoining && !player.Profile.IsBot && !player.IsReplay;
+            var seat = Seating.SeatIndexOf(card);
+            if (!wasPlaying || !seat.HasValue)
+            {
+                return;
             }
 
+            var controllers = player.DeviceInfo.Controllers
+                .Select(controller => controller.Serialize())
+                .ToArray();
+            SeatMemory.RememberDropOut(new DroppedProfile(player.Profile, seat.Value, controllers));
+            player.Profile.ClaimProfile();
+            Game.SaveProfiles();
+        }
+
+        private IEnumerable<DroppedProfile> FreeDropOutsNewestFirst() =>
+            SeatMemory.DropOutsNewestFirst.Where(dropOut => Game.IsFreeProfile(dropOut.Profile));
+
+        private YargProfile DeviceJoinProfile(InputDevice device)
+        {
+            var lastOnThisController = FreeDropOutsNewestFirst()
+                .FirstOrDefault(dropOut => dropOut.UsedController(device));
+            if (lastOnThisController != null)
+            {
+                return lastOnThisController.Profile;
+            }
+
+            var bound = Game.ProfileForDevice(device);
+            var latestDropOut = FreeDropOutsNewestFirst().FirstOrDefault();
+            bool boundPlayedThisSession = bound != null && SeatMemory.DropOutOf(bound) != null;
+            bool bindingStillCounts = bound != null && (latestDropOut == null || boundPlayedThisSession);
+            if (bindingStillCounts)
+            {
+                return bound;
+            }
+
+            return latestDropOut?.Profile ?? MostRecentFreePerson();
+        }
+
+        private YargProfile MostRecentFreePerson()
+        {
             YargProfile best = null;
             foreach (var profile in Game.Profiles)
             {
@@ -979,6 +1038,12 @@ namespace YARG.Menu.Overshell
 
         private YargProfile SeatJoinProfile()
         {
+            var latestDropOut = FreeDropOutsNewestFirst().FirstOrDefault();
+            if (latestDropOut != null)
+            {
+                return latestDropOut.Profile;
+            }
+
             YargProfile best = null;
             foreach (var profile in Game.Profiles)
             {

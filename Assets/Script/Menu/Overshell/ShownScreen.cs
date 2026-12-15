@@ -305,10 +305,11 @@ namespace YARG.Menu.Overshell
                 RingSong = ringSong,
             };
 
-        public static ShownRow Profile(YargProfile profile, bool isDefault) =>
+        public static ShownRow Profile(YargProfile profile, string body, Color? bodyColor, bool isDefault) =>
             new(key: new RowKey(RowId.Profile, profile), kind: RowKind.Profile, pick: RowPick.ChooseProfile(profile))
             {
-                Body = profile.Name,
+                Body = body,
+                BodyColor = bodyColor,
                 IsDefault = isDefault,
             };
 

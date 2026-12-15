@@ -124,6 +124,7 @@ namespace YARG.Menu.Overshell
     internal sealed class Card
     {
         internal static readonly UnityEngine.Color WARNING_COLOR = new UnityEngine.Color32(0xFB, 0x44, 0x3F, 0xFF);
+        internal static readonly UnityEngine.Color WARNING_ON_HIGHLIGHT_COLOR = new UnityEngine.Color32(0xFF, 0xE1, 0x4D, 0xFF);
 
         private enum Stage
         {
@@ -151,6 +152,7 @@ namespace YARG.Menu.Overshell
         private Stage _stage;
         private InputDevice _joinDevice;
         private MicDevice _pendingMicRemoval;
+        private YargProfile _pendingProfileTake;
 
         public Card(Band band, YargPlayer player, InputDevice joinDevice)
         {
@@ -170,6 +172,11 @@ namespace YARG.Menu.Overshell
 
         public MicDevice PendingMicRemoval =>
             Player.DeviceInfo.Microphones.Contains(_pendingMicRemoval) ? _pendingMicRemoval : null;
+
+        public YargProfile PendingProfileTake =>
+            _pendingProfileTake != null && Band.TakingDisruptsHolder(this, _pendingProfileTake)
+                ? _pendingProfileTake
+                : null;
 
         public CardPhase Phase => _stage switch
         {
@@ -233,6 +240,7 @@ namespace YARG.Menu.Overshell
             }
 
             _pendingMicRemoval = null;
+            _pendingProfileTake = null;
             _opened.Clear();
         }
 
@@ -243,6 +251,7 @@ namespace YARG.Menu.Overshell
             _stage = Stage.Joining;
             Options = new CardOptions();
             _pendingMicRemoval = null;
+            _pendingProfileTake = null;
             _opened.Clear();
         }
 
@@ -335,6 +344,12 @@ namespace YARG.Menu.Overshell
         {
             switch (Screen)
             {
+                case ScreenId.ProfilePicker when PendingProfileTake != null:
+                    CancelProfileTake();
+                    break;
+                case ScreenId.BotPicker when PendingProfileTake != null:
+                    CancelProfileTake();
+                    break;
                 case ScreenId.ProfilePicker:
                     Band.DropOut(this);
                     break;
@@ -394,6 +409,7 @@ namespace YARG.Menu.Overshell
 
             _stage = Stage.PlayingCollapsed;
             _pendingMicRemoval = null;
+            _pendingProfileTake = null;
             _opened.Clear();
             Band.PublishCardsChanged();
             Publish(CardUpdate.SlideDownThenNewScreen());
@@ -431,6 +447,7 @@ namespace YARG.Menu.Overshell
 
         public void HoverRow(RowKey? row, bool fromMouse)
         {
+            CancelProfileTakeUnlessOn(row);
             var pending = PendingMicRemoval;
             if (IsOnMicrophonesScreen && pending != null)
             {
@@ -503,10 +520,40 @@ namespace YARG.Menu.Overshell
 
         private void PickProfile(YargProfile target)
         {
+            bool needsConfirming = Band.TakingDisruptsHolder(this, target) && PendingProfileTake != target;
+            if (needsConfirming)
+            {
+                _pendingProfileTake = target;
+                Refresh();
+                return;
+            }
+
+            _pendingProfileTake = null;
             var result = Band.PickProfile(this, target);
             if (result != ProfilePickResult.Failed)
             {
                 Publish(CardUpdate.NewScreenFromTop(selectRow: null));
+            }
+        }
+
+        private void CancelProfileTake()
+        {
+            _pendingProfileTake = null;
+            Refresh();
+        }
+
+        private void CancelProfileTakeUnlessOn(RowKey? row)
+        {
+            var pending = PendingProfileTake;
+            if (pending == null)
+            {
+                return;
+            }
+
+            bool onPendingRow = row.HasValue && row.Value.Equals(new RowKey(RowId.Profile, pending));
+            if (!onPendingRow)
+            {
+                CancelProfileTake();
             }
         }
 

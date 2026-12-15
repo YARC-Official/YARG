@@ -24,6 +24,9 @@ namespace YARG.Menu.DifficultySelect
 
         private Color _defaultBodyColor;
         private bool _defaultsCaptured;
+        private Color _bodyColor;
+        private Color? _selectedBodyColor;
+        private bool _bodyFollowsSelection;
 
         private void Awake()
         {
@@ -118,10 +121,32 @@ namespace YARG.Menu.DifficultySelect
             _body.text = body;
         }
 
-        public void SetBodyColor(Color? color)
+        public void SetBodyColor(Color? color, Color? selectedColor = null)
         {
             CaptureDefaults();
-            _body.color = color ?? _defaultBodyColor;
+            _bodyColor = color ?? _defaultBodyColor;
+            _selectedBodyColor = selectedColor;
+            if (!_bodyFollowsSelection)
+            {
+                _bodyFollowsSelection = true;
+                Button.SelectionStateChanged += (_, selected, _) => FollowSelection(selected);
+            }
+
+            ApplyBodyColor(Button.Selected);
+        }
+
+        private void FollowSelection(bool selected)
+        {
+            if (_selectedBodyColor.HasValue)
+            {
+                ApplyBodyColor(selected);
+            }
+        }
+
+        private void ApplyBodyColor(bool selected)
+        {
+            bool useSelectedColor = selected && _selectedBodyColor.HasValue;
+            _body.color = useSelectedColor ? _selectedBodyColor.Value : _bodyColor;
         }
 
         public bool IsSingleLine => MainLabel.textWrappingMode == TextWrappingModes.NoWrap;
@@ -162,7 +187,19 @@ namespace YARG.Menu.DifficultySelect
             var rect = (RectTransform) _avatar.rectTransform.parent;
             rect.sizeDelta = new Vector2(rect.sizeDelta.x, size - rowHeight);
             rect.anchoredPosition = new Vector2(margin, rect.anchoredPosition.y);
-            AllowTinyText();
+        }
+
+        public float BodyWidth => _body.rectTransform.rect.width;
+
+        public float OneLineBodyWidth =>
+            _body.GetPreferredValues(_body.text, float.PositiveInfinity, float.PositiveInfinity).x;
+
+        public void FixBodySize(float fontSize)
+        {
+            _body.enableAutoSizing = false;
+            _body.fontSize = fontSize;
+            _body.textWrappingMode = TextWrappingModes.NoWrap;
+            _body.overflowMode = TextOverflowModes.Ellipsis;
         }
 
         private void CaptureDefaults()

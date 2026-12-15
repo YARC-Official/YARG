@@ -102,6 +102,7 @@ namespace YARG.Menu.Overshell
             _strip.SlideOutFinished -= OnStripSlidOut;
             _band.DisposeAllCards();
             _metering.StopAll();
+            _game.ReleaseAvatars();
             SetActivityFeedback(false);
         }
 

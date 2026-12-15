@@ -11,6 +11,7 @@ using YARG.Audio.BASS;
 using YARG.Core.Chart;
 using YARG.Core.Game;
 using YARG.Core.Input;
+using YARG.Core.IO;
 using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
@@ -36,8 +37,12 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class Game
     {
+        private const int AVATAR_THUMBNAIL_SIZE = 128;
+        private const int AVATAR_SAMPLES_PER_AXIS = 4;
+
         private int _ownPlayerChanges;
         private readonly Dictionary<GameMode, UnityEngine.Sprite> _modeIcons = new();
+        private readonly Dictionary<YARGImage, Sprite> _avatarThumbnails = new();
 
         public IReadOnlyList<YargProfile> Profiles => PlayerContainer.Profiles;
         public IReadOnlyList<YargPlayer> Players => PlayerContainer.Players;
@@ -92,10 +97,128 @@ namespace YARG.Menu.Overshell
             return presets;
         }
 
-        public Texture2D AvatarTextureFor(YargProfile profile)
+        public Sprite AvatarSpriteFor(YargProfile profile)
         {
             var avatar = profile.Avatar;
-            return avatar != null && avatar.IsValid ? avatar.LoadTexture(false) : null;
+            if (avatar == null || !avatar.IsValid)
+            {
+                return null;
+            }
+
+            if (!_avatarThumbnails.TryGetValue(key: avatar, value: out var sprite))
+            {
+                sprite = CreateAvatarThumbnail(avatar);
+                _avatarThumbnails[avatar] = sprite;
+            }
+
+            return sprite;
+        }
+
+        public void ReleaseAvatars()
+        {
+            foreach (var sprite in _avatarThumbnails.Values)
+            {
+                UnityEngine.Object.Destroy(sprite.texture);
+                UnityEngine.Object.Destroy(sprite);
+            }
+
+            _avatarThumbnails.Clear();
+        }
+
+        private static Sprite CreateAvatarThumbnail(YARGImage image)
+        {
+            int channels = image.Format switch
+            {
+                ImageFormat.Grayscale => 1,
+                ImageFormat.GrayScale_Alpha => 2,
+                ImageFormat.RGB => 3,
+                ImageFormat.RGBA => 4,
+                _ => 0,
+            };
+            if (channels == 0)
+            {
+                return CenterSquareSprite(image.LoadTexture(false));
+            }
+
+            int side = Mathf.Min(image.Width, image.Height);
+            int size = Mathf.Min(AVATAR_THUMBNAIL_SIZE, side);
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    pixels[y * size + x] = AverageAvatarPixel(
+                        image: image,
+                        channels: channels,
+                        side: side,
+                        size: size,
+                        x: x,
+                        y: y);
+                }
+            }
+
+            var texture = new Texture2D(
+                width: size,
+                height: size,
+                textureFormat: TextureFormat.RGBA32,
+                mipChain: false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            var whole = new Rect(
+                x: 0f,
+                y: 0f,
+                width: size,
+                height: size);
+            return Sprite.Create(texture: texture, rect: whole, pivot: new Vector2(0.5f, 0.5f));
+        }
+
+        private static unsafe Color32 AverageAvatarPixel(YARGImage image, int channels, int side, int size, int x,
+            int y)
+        {
+            int left = (image.Width - side) / 2;
+            int top = (image.Height - side) / 2;
+            int r = 0;
+            int g = 0;
+            int b = 0;
+            int a = 0;
+            for (int sampleY = 0; sampleY < AVATAR_SAMPLES_PER_AXIS; sampleY++)
+            {
+                for (int sampleX = 0; sampleX < AVATAR_SAMPLES_PER_AXIS; sampleX++)
+                {
+                    float offsetX = (sampleX + 0.5f) / AVATAR_SAMPLES_PER_AXIS;
+                    float offsetY = (sampleY + 0.5f) / AVATAR_SAMPLES_PER_AXIS;
+                    int sourceX = left + Mathf.Min(side - 1, (int) ((x + offsetX) * side / size));
+                    int sourceY = top + Mathf.Min(side - 1, (int) ((y + offsetY) * side / size));
+                    byte* pixel = image.Data + ((long) sourceY * image.Width + sourceX) * channels;
+                    bool isGray = channels <= 2;
+                    bool hasAlpha = channels == 2 || channels == 4;
+                    r += pixel[0];
+                    g += isGray ? pixel[0] : pixel[1];
+                    b += isGray ? pixel[0] : pixel[2];
+                    a += hasAlpha ? pixel[channels - 1] : byte.MaxValue;
+                }
+            }
+
+            const int SAMPLE_COUNT = AVATAR_SAMPLES_PER_AXIS * AVATAR_SAMPLES_PER_AXIS;
+            return new Color32(
+                (byte) (r / SAMPLE_COUNT),
+                (byte) (g / SAMPLE_COUNT),
+                (byte) (b / SAMPLE_COUNT),
+                (byte) (a / SAMPLE_COUNT));
+        }
+
+        private static Sprite CenterSquareSprite(Texture2D texture)
+        {
+            float side = Mathf.Min(texture.width, texture.height);
+            var square = new Rect(
+                x: (texture.width - side) / 2f,
+                y: (texture.height - side) / 2f,
+                width: side,
+                height: side);
+            return Sprite.Create(texture: texture, rect: square, pivot: new Vector2(0.5f, 0.5f));
         }
 
         public Sprite ModeIconFor(GameMode mode)
@@ -158,15 +281,55 @@ namespace YARG.Menu.Overshell
 
         public bool MicAtLimit(YargPlayer player, MicId micId) => MicrophoneClaim.IsAtLimit(player, micId);
 
-        public bool TryClaimFreeMic(YargPlayer player, InputDeviceInfo input, bool matchSavedBinding) =>
-            MicrophoneClaim.TryClaim(player, input, matchSavedBinding) == MicrophoneClaimResult.Claimed;
+        public bool TryClaimFreeMic(YargPlayer player, InputDeviceInfo input, bool matchSavedBinding)
+        {
+            bool claimed = MicrophoneClaim.TryClaim(player, input, matchSavedBinding) == MicrophoneClaimResult.Claimed;
+            if (claimed)
+            {
+                SeatMemory.RememberTappedMic(player.Profile, input.Id);
+            }
 
-        public bool TransferMic(YargPlayer from, YargPlayer to, MicDevice mic, bool uniqueDevice) =>
-            from.DeviceInfo.TransferMicrophoneTo(mic, to.DeviceInfo, uniqueDevice);
+            return claimed;
+        }
 
-        public void RemoveMic(YargPlayer player, MicDevice mic) => player.DeviceInfo.RemoveMicrophone(mic);
+        public bool TransferMic(YargPlayer from, YargPlayer to, MicDevice mic, bool uniqueDevice)
+        {
+            var micId = mic.Id;
+            bool transferred = from.DeviceInfo.TransferMicrophoneTo(mic, to.DeviceInfo, uniqueDevice);
+            if (transferred)
+            {
+                SeatMemory.RememberTappedMic(to.Profile, micId);
+            }
+
+            return transferred;
+        }
+
+        public void ReturnTappedMics(YargPlayer player)
+        {
+            var tappedMics = SeatMemory.TakeTappedMics(player.Profile);
+            if (tappedMics.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var micId in tappedMics)
+            {
+                player.DeviceInfo.RemoveMicrophone(micId);
+            }
+
+            SaveMicBindings();
+        }
+
+        public void RemoveMic(YargPlayer player, MicDevice mic)
+        {
+            SeatMemory.ForgetTappedMic(player.Profile, mic.Id);
+            player.DeviceInfo.RemoveMicrophone(mic);
+        }
 
         public void SaveProfiles() => PlayerContainer.SaveProfiles();
+
+        public bool IsFreeProfile(YargProfile profile) =>
+            PlayerContainer.Profiles.Contains(profile) && !PlayerContainer.IsProfileTaken(profile);
 
         public void SaveMicBindings() => BindingsContainer.SaveBindings();
 
@@ -181,7 +344,7 @@ namespace YARG.Menu.Overshell
         {
             YargPlayer player = null;
             SuppressOwnPlayerChanges(() =>
-                player = PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices));
+                player = PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices, claimProfile: false));
             return player;
         }
 

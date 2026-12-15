@@ -29,7 +29,7 @@ namespace YARG.Input
         private readonly List<SerializedMic> _unresolvedMics = new();
         private readonly List<MicDevice> _microphones = new();
         private readonly HashSet<SerializedMic> _openingMics = new();
-        private bool _disposed;
+        private int _releaseCount;
 
         public static event Action<PlayerDeviceInfo> MicrophonesAttached;
 
@@ -252,7 +252,7 @@ namespace YARG.Input
                 var request = PlanMicOpen(saved, ref available);
                 if (request != null)
                 {
-                    resolvedAny |= AttachOpenedMic(OpenMic(request));
+                    resolvedAny |= AttachOpenedMic(OpenMic(request), releasedWhileOpening: false);
                 }
             }
 
@@ -268,6 +268,7 @@ namespace YARG.Input
                 return;
             }
 
+            int releaseCountAtStart = _releaseCount;
             bool attachedAny = false;
             try
             {
@@ -275,7 +276,8 @@ namespace YARG.Input
                 {
                     var opened = await OpenMicAsync(request);
                     await UniTask.SwitchToMainThread();
-                    attachedAny |= AttachOpenedMic(opened);
+                    bool releasedWhileOpening = _releaseCount != releaseCountAtStart;
+                    attachedAny |= AttachOpenedMic(opened, releasedWhileOpening);
                 }
             }
             finally
@@ -286,7 +288,14 @@ namespace YARG.Input
                 }
             }
 
-            if (attachedAny && !_disposed)
+            bool releasedDuringResolve = _releaseCount != releaseCountAtStart;
+            if (releasedDuringResolve)
+            {
+                RetryIfReused();
+                return;
+            }
+
+            if (attachedAny)
             {
                 GetPaneForThisProfile()?.RefreshMicrophones();
                 MicrophonesAttached?.Invoke(this);
@@ -387,14 +396,23 @@ namespace YARG.Input
             return new OpenedMic(request, default, null);
         }
 
-        private bool AttachOpenedMic(OpenedMic opened)
+        private void RetryIfReused()
+        {
+            bool reused = PlayerContainer.Players.Any(player => player.DeviceInfo == this);
+            if (reused)
+            {
+                ResolveMicrophonesInBackground().Forget();
+            }
+        }
+
+        private bool AttachOpenedMic(OpenedMic opened, bool releasedWhileOpening)
         {
             if (opened.Device == null)
             {
                 return false;
             }
 
-            bool stillWanted = !_disposed && _unresolvedMics.Contains(opened.Request.Saved);
+            bool stillWanted = !releasedWhileOpening && _unresolvedMics.Contains(opened.Request.Saved);
             if (!stillWanted || HoldsInput(opened.Candidate.Input) || !IsFreeForThisPlayer(opened.Candidate))
             {
                 opened.Device.Dispose();
@@ -1216,7 +1234,7 @@ namespace YARG.Input
 
         public void Dispose()
         {
-            _disposed = true;
+            _releaseCount++;
             ControllerAdded = null;
             ControllerRemoved = null;
 

@@ -194,10 +194,10 @@ namespace YARG.Menu.Overshell
             }
 
             var choosable = _band.ChoosableProfiles(card);
-            foreach (var profile in choosable
+            var people = choosable
                 .Where(profile => !profile.IsBot)
-                .OrderByDescending(profile => profile.LastUsed)
-                .ThenBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
+                .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
+            foreach (var profile in people)
             {
                 AddProfileRow(card, rows, profile);
             }
@@ -248,9 +248,17 @@ namespace YARG.Menu.Overshell
                 pick: RowPick.DONE));
         }
 
-        private static void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
+        private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
         {
-            rows.Add(ShownRow.Profile(profile, isDefault: profile == card.Player.Profile));
+            bool isAsking = card.PendingProfileTake == profile;
+            string body = isAsking
+                ? _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name })
+                : profile.Name;
+            rows.Add(ShownRow.Profile(
+                profile: profile,
+                body: body,
+                bodyColor: isAsking ? Card.WARNING_COLOR : null,
+                isDefault: profile == card.Player.Profile));
         }
 
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
