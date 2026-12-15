@@ -60,7 +60,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 - Picking a profile is usually a **swap, not a theft**:
   - **Same profile** as the card already has: accepted. The card restarts with it.
   - **Free profile**: this card's player is disposed and recreated for the picked profile. It keeps its live controller.
-  - **Held by another card whose player is a person**: the two cards trade profiles. The picker gets the picked profile, and the holder gets the picker's old profile. Each keeps its own live controller.
+  - **Held by another card whose player is a person**: the two cards trade profiles. The picker gets the picked profile, and the holder gets the picker's old profile. Each keeps its own live controller. The holder goes back to the profile picker to choose again; it does not start with the traded profile.
   - **Held by a bot or a replay**: that card leaves the band (it is removed). The picker takes the profile.
   - **Not choosable, unknown, or taken outside the band**: refused. Joining cards refresh, and nothing else changes.
 - **Live controller**:
@@ -69,7 +69,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - If no live controller survives, the old join device is remembered as "dropped" on the new player, so it can be re-claimed.
 - After a successful pick:
   1. A non-bot profile is claimed (its last-used time updates).
-  2. The picker (and a displaced person, if any) restarts with the new profile (A4).
+  2. The picker restarts with the new profile (A4).
   3. Seat order is written to the game, and the seats settle.
   4. Profiles are saved.
 - **Restarting with a chosen profile**:
@@ -327,7 +327,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - The header **punch** scales to 1.05: out over 0.08 s and back over 0.14 s (out-cubic). It stays out while a control is held.
   - The mic level also scales the header by up to half the punch, rising from 0.25 to 0.9 level.
 - **Text sizes**: label 18, value 28, small text 20.
-- **Rows**: row height 52; two-line row 72; a wrapped long row adds 20; each extra Adjustments line adds 34. The instrument row adds the ring row height for its ring count.
+- **Rows**: row height 52; two-line row 72; a wrapped long row adds 20; each extra Adjustments line adds 34. The instrument row adds the ring row height for its ring count. Difficulty picker rows are plain 52-high rows; instrument and vocal chart picker rows are two-line rows.
 - **Header**:
   - icon 38, scaled by min(1, card width × 0.25 ÷ 38), hidden on cards narrower than 110;
   - spacing 10 and margin 40, both scaled by that scale squared.
@@ -348,6 +348,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - Seat shifts move and resize over 0.3 s, out-cubic, skipped below 0.5 units of difference.
   - A screen change animates from the previous top edge: rising if the card grew, or the viewport shrinking from the old height if it got shorter.
   - Collapse slides the card down to its collapsed height over 0.3 s.
+  - A card's rise and fall start one frame after the redraw that triggered them. Building a card's rows can make that frame long, and a long frame must not eat the animation.
 - **Sorting** (menu-strip mode only): the strip canvas sorts at 107 while any card is expanded, collapsing, or leaving, and at its authored order otherwise.
 - **Stepper text**: "<  VALUE  >" (two spaces each side).
 
@@ -513,7 +514,6 @@ Hard-coded: the stepper arrows "<" and ">". Instrument, difficulty, mode, modifi
 | Double tap window | 0.1–1 s |
 | Bleed below loudest / same-mic range / sibling confirm | 15 dB / 15 dB / 0.05 s |
 | Activity axis / vector thresholds | 0.2 / 0.25 |
-| Row pool caps | Button 192, Ready 32, Meter 224, other pooled kinds 256; Instrument and small buttons are never pooled |
 
 ### B9. Visual assets
 
@@ -697,7 +697,7 @@ Open subscribes the game listeners (unclaimed devices, player added/removed, mic
 
 1. *Where controller keys land first.* The rules split key handling between selection-local work (move, step, confirm-selected) and card-state work (Back, Start, expand). **Decided**: keys go to the card view, which handles selection locally and calls card intents. This avoids a card → view → card round trip on Confirm (A5, B5 selection restore lives with the view).
 2. *Whether band-wide rules get their own type.* They read band state (song, mode, seat order) with no state of their own. Splitting them would need either a back-reference or a re-passed read. **Decided**: they stay on `Band`; seating, the state cluster, splits out.
-3. *Pooling type.* The rules only require bounded per-kind reuse (B8). **Decided**: keep the per-kind row pools as they are.
+3. *Pooling type.* **Decided**: rows are not reused. Every redraw creates fresh rows from their templates and destroys the old ones, as the original strip did. Reused rows carried over height, font size, selection and accent handlers from their previous occupant.
 
 ### C3. Proposed core types
 
@@ -957,7 +957,7 @@ public sealed class CardView : MonoBehaviour, IPointerClickHandler, IScrollHandl
     public void BindCard(Card card, MicMetering metering, RowPools pools, ScreenRows rows, DifficultyRing ringTemplate);
     public void DisposeView();
     public bool Press(StripKey key);
-    public void FitCard();
+    public void Fit();
     public void SetFocused(bool focused, bool keyboardSuppressesFocus);
     public void SetControlHeld(bool isHeld);
     public void Punch();
@@ -1055,7 +1055,7 @@ public sealed class Game
 | `CardView` Confirm on a profile row → `Card.Pick(Profile)` | row pick | target profile | `Band.PickProfile` |
 | `Band` outcome | picker, target, seats | Free / Swap / HolderLeaves / Same / Failed | branch below; `hadRemoval` for seating |
 | Failed exit | — | joining cards refreshed | return Failed → card does nothing |
-| Swap | picker and holder players | disposes both, recreates, `holder.AttachToProfile` | holder restart + `ResetScreen` |
+| Swap | picker and holder players | disposes both, recreates, `holder.AttachToProfile` | holder back on the profile picker via `ResetScreen` |
 | HolderLeaves | holder | `Seating.Remove(holder)` → `CardRemoved` | strip view dismisses the view |
 | Restart picker | picker | `Card.Start` or forced vocals | `SeatingChanged(ProfileChanged)` |
 | Save | — | profiles saved, `CardsChanged` | host start check |
@@ -1089,7 +1089,7 @@ public sealed class Game
   - Label → item as title at small size.
   
   Disabled rows are not navigable. Current rows are tinted #00D3FF and become the default.
-- **Pooling**: the strip view owns `RowPools` (caps in B8). The card view borrows on every redraw and returns everything before the next one. Returned rows reset colors, text fit, level and height.
+- **Row creation**: the strip view owns `RowPools`, which creates each row from its template and destroys it on return. The card view borrows on every redraw and returns everything before the next one. Nothing is reused, so no row state carries over.
 - **Redraw on `Changed(update)`**:
   1. If `Motion == FromTopEdge`, read the top edge.
   2. If `Motion == SlideDownThenShow`, play the collapse slide and redraw when it ends. A redraw that arrives meanwhile cancels the slide and redraws at once.
@@ -1097,10 +1097,11 @@ public sealed class Game
   4. Restore selection per B5 (kept only when `!NewScreen`). Restore stepper editing only when `!NewScreen`.
   5. Fit, then animate from the top edge.
 - **Key presses** (`Press`):
+  - While a stepper is being edited, Confirm, Back and Start only end the editing. This is checked once, before the keys below.
   - Up/Down: step while editing, else move the selection.
   - Left/Right: step the selected stepper, otherwise not handled.
   - Confirm: see C5 flow 4.
-  - Back: stop editing, else `Card.Back()`.
+  - Back: `Card.Back()`.
   - Start: `Card.ToggleExpanded()`.
 - **Mouse**: hover selects and calls `Card.HoverRow`. A click calls `Card.ClickCard(onHeader)`. The wheel scrolls the rows.
 - **Motion and feedback**: the card view owns rise, fall, collapse, slide-out and dismiss (B4), plus lit/punch from `DeviceActivity` (via the strip view) and its own per-frame mic level. The strip view owns seat shifts, join-slot rises and the song slide.

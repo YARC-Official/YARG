@@ -53,9 +53,7 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            var poolRoot = new GameObject("OvershellRowPool");
-            poolRoot.transform.SetParent(transform);
-            _pools = new RowPools(poolRoot);
+            _pools = new RowPools();
             _canvas = GetComponent<Canvas>();
             Debug.Assert(_canvas != null, "StripView needs a Canvas on its prefab.");
             _baseSortingOrder = _canvas.sortingOrder;
@@ -160,7 +158,6 @@ namespace YARG.Menu.Overshell
             _cardsByModel.Clear();
             _dismissingViews.Clear();
             _arrivedViews.Clear();
-            _pools?.DisposeAllPools();
             if (_canvas != null)
             {
                 _canvas.sortingOrder = _baseSortingOrder;

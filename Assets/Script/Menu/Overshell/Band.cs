@@ -391,11 +391,7 @@ namespace YARG.Menu.Overshell
             var displacedHolder = TakeProfile(
                 picker: picker,
                 target: target);
-            if (displacedHolder != null)
-            {
-                RestartWithChosenProfile(displacedHolder);
-                displacedHolder.ResetScreen();
-            }
+            displacedHolder?.ResetScreen();
 
             if (!target.IsBot)
             {

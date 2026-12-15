@@ -34,7 +34,6 @@ namespace YARG.Menu.Overshell
         public LevelFill MeterFill { get; }
         public PointerClickRelay Relay { get; }
         public RectTransform Divider { get; internal set; }
-        public RowKind Kind { get; internal set; }
         public ShownRow Shown { get; private set; }
         public RowKey? RowKey => Shown?.Key;
         public bool IsStepper => Shown != null && Shown.Kind == RowKind.Stepper;
@@ -59,7 +58,6 @@ namespace YARG.Menu.Overshell
         public void BindRow(ShownRow row, float cardWidth)
         {
             Shown = row;
-            Kind = row.Kind;
             var layout = Root.GetComponent<LayoutElement>();
             BaseHeight = layout != null ? layout.preferredHeight : -1f;
             WrapIfLong = row.WrapIfLong && Item != null && Item.IsSingleLine;
@@ -126,29 +124,6 @@ namespace YARG.Menu.Overshell
         }
 
         public void KillTweens() => Root.transform.DOKill();
-
-        internal void ResetForPool()
-        {
-            KillTweens();
-            if (Item != null)
-            {
-                Item.ResetColors();
-                Item.ResetTextFit();
-            }
-
-            MeterFill?.SetLevel(0f);
-
-            var layout = Root.GetComponent<LayoutElement>();
-            if (layout != null)
-            {
-                layout.preferredHeight = -1f;
-            }
-
-            Shown = null;
-            AvatarLayout = null;
-            AvatarTexture = null;
-            AvatarSprite = null;
-        }
 
         private void UnsubscribeRelay()
         {

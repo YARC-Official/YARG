@@ -986,10 +986,9 @@ namespace YARG.Menu.Overshell
             };
         }
 
-        private RowView RentRow(RowKind kind, GameObject template)
+        private RowView RentRow(GameObject template)
         {
             var row = _pools.Borrow(
-                kind: kind,
                 template: template,
                 parent: _scroll.content);
             row.Picked += OnRowPicked;
@@ -1028,7 +1027,6 @@ namespace YARG.Menu.Overshell
         private RowView RenderLabel(ShownRow shown)
         {
             var labelRow = RentRow(
-                kind: RowKind.Label,
                 template: _itemPrefab.gameObject);
             var item = labelRow.Item;
             item.InitializeAsTitle(shown.Body);
@@ -1056,7 +1054,6 @@ namespace YARG.Menu.Overshell
         private RowView RenderToggle(ShownRow shown)
         {
             var row = RentRow(
-                kind: RowKind.Toggle,
                 template: _modifierPrefab.gameObject);
             var toggle = row.Toggle;
             toggle.Initialize(
@@ -1092,7 +1089,6 @@ namespace YARG.Menu.Overshell
         {
             var profile = shown.Pick.Profile;
             var row = RentRow(
-                kind: RowKind.Profile,
                 template: _profilePrefab.gameObject);
             var item = row.Item;
             item.Initialize(
@@ -1131,7 +1127,6 @@ namespace YARG.Menu.Overshell
         private RowView RenderStepper(ShownRow shown)
         {
             var row = RentRow(
-                kind: RowKind.Stepper,
                 template: _stepperPrefab.gameObject);
             var item = row.Item;
             InitializeItem(
@@ -1157,7 +1152,6 @@ namespace YARG.Menu.Overshell
         private RowView RenderButton(DifficultyItem prefab, ShownRow shown)
         {
             var row = RentRow(
-                kind: shown.Kind,
                 template: prefab.gameObject);
             var item = row.Item;
             InitializeItem(
@@ -1401,10 +1395,22 @@ namespace YARG.Menu.Overshell
         {
             card.DOKill();
             card.anchoredPosition = new Vector2(card.anchoredPosition.x, offset);
-            return card.DOAnchorPosY(0f, StripView.SLIDE_SECONDS)
+            var rise = card.DOAnchorPosY(0f, StripView.SLIDE_SECONDS)
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
+            return StartAfterRedrawFrame(
+                tween: rise,
+                card: card);
+        }
+
+        private static Tween StartAfterRedrawFrame(Tween tween, RectTransform card)
+        {
+            tween.Pause();
+            DOVirtual.DelayedCall(0f, () => tween.Play(), ignoreTimeScale: true)
+                .SetTarget(card)
+                .SetLink(card.gameObject);
+            return tween;
         }
 
         private static Tween Fall(RectTransform card, LayoutElement viewportLayout, float offset)
@@ -1414,7 +1420,7 @@ namespace YARG.Menu.Overshell
             float targetHeight = viewportLayout.preferredHeight;
             viewportLayout.preferredHeight = targetHeight + offset;
             LayoutRebuilder.ForceRebuildLayoutImmediate(card);
-            return DOTween.To(
+            var fall = DOTween.To(
                 () => viewportLayout.preferredHeight,
                 height =>
                 {
@@ -1427,6 +1433,9 @@ namespace YARG.Menu.Overshell
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
+            return StartAfterRedrawFrame(
+                tween: fall,
+                card: card);
         }
 
         private static Tween CollapseTween(RectTransform card, float collapsedHeight)

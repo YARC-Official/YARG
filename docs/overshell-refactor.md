@@ -167,7 +167,7 @@ Side effect: stepping the border-color stepper saved a choice for the throwaway 
 
 **Profile pick (scenario 7).** The player picks a profile row on the profile picker:
 
-1. `RowView.PickRequested` → `CardView.OnRowPickRequested` → `Card.Pick(row.Pick, ...)`.
+1. `RowView.Picked` → `CardView.OnRowPicked` → `Card.Pick(row.Pick, ...)`.
 2. `Card.Pick` sees `RowPickKind.Profile` and calls its `PickProfile(pick.Profile)`.
 3. That calls `Band.PickProfile(picker, target)`, which:
    - works out the outcome;

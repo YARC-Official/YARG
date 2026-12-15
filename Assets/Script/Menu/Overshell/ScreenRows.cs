@@ -572,11 +572,10 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                rows.Add(ShownRow.TwoLine(
+                rows.Add(ShownRow.Button(
                     key: new RowKey(RowId.Option, difficulty),
                     body: difficulty.ToLocalizedName(),
                     pick: RowPick.PickDifficulty(difficulty),
-                    height: CardView.TWO_LINE_ROW_HEIGHT,
                     isCurrent: difficulty == current));
             }
         }
