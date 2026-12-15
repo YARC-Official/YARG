@@ -121,7 +121,13 @@ namespace YARG.Menu.Overshell
             {
                 ScreenId.ProfilePicker => ShownHeader.Titled(_game.Text("Menu.DifficultySelect.Band.ChooseProfile")),
                 ScreenId.BotPicker => ShownHeader.Titled(_game.Text("Menu.ProfileList.Bots")),
-                _ => ShownHeader.ForPlayer(card.Player.Profile, card.IsReady),
+                _ => ShownHeader.ForPlayer(
+                    profile: card.Player.Profile,
+                    isReady: card.IsReady,
+                    isSatOut: card.IsSatOut,
+                    satOutHeading: _game.Text(
+                        key: "Menu.DifficultySelect.Band.SittingOutHeader",
+                        args: new object[] { card.Player.Profile.Name })),
             };
         }
 
@@ -270,7 +276,12 @@ namespace YARG.Menu.Overshell
             {
                 rows.Add(ShownRow.Label(body: blocker.Value.Text, bodyColor: Card.WARNING_COLOR, wrapIfLong: true));
             }
-            else if (!blocker.HasValue)
+
+            if (blocker.HasValue)
+            {
+                rows.Add(ShownRow.SitOutButton(_game.Text("Menu.DifficultySelect.Band.SitOut")));
+            }
+            else
             {
                 AddMissingMicrophonesWarning(card, rows);
                 string readyKey = card.IsReady ? "Unready" : "Ready";
@@ -355,29 +366,35 @@ namespace YARG.Menu.Overshell
             return (Text: normalBody, Color: null, Wrap: false);
         }
 
-        private (string Text, Color? Color, bool Wrap, Instrument Selected) InstrumentRowBody(
+        private (string Text, Color? Color, bool Wrap, Instrument Selected, bool HasNoteLine) InstrumentRowBody(
             Card card, ReadyBlocker? blocker)
         {
             var profile = card.Player.Profile;
             var currentInstrument = profile.CurrentInstrument;
             string displayName = _game.InstrumentDisplayName(currentInstrument, profile.GameMode);
+            bool hasNoteLine = false;
             if (currentInstrument == Instrument.PartyVocals)
             {
                 var vocalInfo = _band.VocalChartFor(card);
                 var displayChart = vocalInfo.EffectiveChart;
                 currentInstrument = displayChart.ToSourceInstrument();
-                displayName = displayChart.ToLocalizedName();
+                var notes = new List<string>();
                 if (vocalInfo.IsFallback)
                 {
-                    displayName += " " + _game.Text("Menu.DifficultySelect.ChartFallback");
+                    notes.Add(_game.Text("Menu.DifficultySelect.ChartFallback"));
                 }
 
                 if (!vocalInfo.IsLeader)
                 {
-                    displayName += " " + _game.Text(
+                    notes.Add(_game.Text(
                         key: "Menu.DifficultySelect.ChartFollowing",
-                        args: new object[] { vocalInfo.FollowingName });
+                        args: new object[] { vocalInfo.FollowingName }));
                 }
+
+                hasNoteLine = notes.Count > 0;
+                displayName = hasNoteLine
+                    ? displayChart.ToLocalizedName() + "\n" + string.Join(" ", notes)
+                    : displayChart.ToLocalizedName();
             }
 
             var body = BlockerRowBody(
@@ -388,7 +405,8 @@ namespace YARG.Menu.Overshell
                 Text: body.Text,
                 Color: body.Color,
                 Wrap: body.Wrap,
-                Selected: currentInstrument);
+                Selected: currentInstrument,
+                HasNoteLine: hasNoteLine && body.Text == displayName);
         }
 
         private void AddInstrumentRow(Card card, List<ShownRow> rows, YargProfile profile,
@@ -404,6 +422,11 @@ namespace YARG.Menu.Overshell
             }
 
             var rowBody = InstrumentRowBody(card: card, blocker: blocker);
+            if (rowBody.HasNoteLine)
+            {
+                height += CardView.WRAPPED_LINE_HEIGHT;
+            }
+
             IReadOnlyList<Instrument> instrumentsShownInRings = null;
             if (showRings)
             {

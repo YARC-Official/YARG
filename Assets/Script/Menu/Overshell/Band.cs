@@ -389,6 +389,18 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public bool SitOut(Card card)
+        {
+            bool blocked = BlockerFor(card).HasValue;
+            if (!card.TrySitOut(blocked))
+            {
+                return false;
+            }
+
+            PublishCardsChanged();
+            return true;
+        }
+
         public bool PickInstrument(Card card, Instrument instrument, PartyVocalsChartPreference? chart)
         {
             bool pickable = Rules.IsPickable(card, instrument, playableOnly: false);
@@ -620,7 +632,8 @@ namespace YARG.Menu.Overshell
 
         public bool IsSittingOut(Card card)
         {
-            if (card.Screen == ScreenId.SittingOut)
+            bool satOutByChoice = card.Screen == ScreenId.Main && card.IsSatOut;
+            if (card.Screen == ScreenId.SittingOut || satOutByChoice)
             {
                 return true;
             }

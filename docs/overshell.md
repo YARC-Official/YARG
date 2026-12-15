@@ -97,17 +97,18 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 ### A5. Card screens and actions (song mode main screen)
 
 - **Main screen**, top to bottom:
-  1. If the card is not ready and has a ready blocker placed at the top, that blocker's message appears in warning red. There is then no Ready button.
-  2. If there is no blocker:
+  1. If the card is not ready and has a ready blocker placed at the top, that blocker's message appears in warning red.
+  2. If the card has a ready blocker (wherever its message is placed), a **Sit Out** button takes the Ready button's place, in the same style. The blocker's message stays where it is, and the default row stays where it would be (Microphones when a mic is missing), so the fix comes before sitting out.
+  3. If there is no blocker:
      - a missing-microphones warning (vocalists with saved mics that are not connected);
      - the **Ready / Unready** button.
-  3. If any instrument is pickable:
+  4. If any instrument is pickable:
      - the **Instrument** row (with instrument rings when the screen provides them);
      - the **Difficulty** row.
-  4. **Adjustments** (summary of modifiers and accessibility).
-  5. **Microphones** (vocalists who are not bots or replays).
-  6. **Settings**.
-  7. **Drop Out**.
+  5. **Adjustments** (summary of modifiers and accessibility).
+  6. **Microphones** (vocalists who are not bots or replays).
+  7. **Settings**.
+  8. **Drop Out**.
 
   When the card is ready, every row except Ready and Drop Out is disabled.
 - **Menu-strip main screen**: Microphones (vocalists only), Settings, Drop Out.
@@ -121,6 +122,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 - **Ready** toggles readiness, but only if the card has no blocker (un-readying always works).
   - Readying plays the slide-down-and-collapse animation, and then the card redraws as a ready header.
   - Un-readying redraws from the top edge.
+- **Sit Out** works only while the card is blocked. The player stays seated and connected but skips the song. Like readying, it plays the slide-down-and-collapse animation; the collapsed header reads "NAME · Sitting Out" in grey (#9AA4B2). Back on Main, or clicking the card, undoes it and redraws from the top edge, showing Ready if the blocker has cleared meanwhile. A sat-out card stays sat out if its blocker clears.
 - **Picking an instrument**:
   1. Refused unless the instrument is pickable.
   2. For Party Vocals, a chart must be given and be playable on every song. A follower may only pick its leader's chart. Only the leader's pick writes the profile's chart preference.
@@ -134,6 +136,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - Instrument picker as the card's home: drop out.
   - Main screen:
     - ready card: un-ready;
+    - sat-out card: stop sitting out;
     - otherwise: collapse (menu-strip only; it does nothing in song mode).
   - Sitting-out screen: open the instrument picker (unless locked).
   - Microphones screen: cancel a pending remove question, else finish mic setup and go back.
@@ -147,7 +150,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 - While a stepper is being edited, Up/Down step it (Up = +1, Down = −1). Left/Right step the selected stepper any time.
 - **Clicking a card**:
   - On a screen other than Main, clicking the header area drops out (profile picker) or collapses the card. Clicks on the row area do nothing there.
-  - On Main: a ready card un-readies. Otherwise a collapsed card expands. Otherwise, in menu-strip mode, a header click acts as Back.
+  - On Main: a ready card un-readies, and a sat-out card stops sitting out. Otherwise a collapsed card expands. Otherwise, in menu-strip mode, a header click acts as Back.
   - Clicks are ignored while the song is starting, the strip is hidden, or a dialog is open.
 - **Hovering** a row selects it. A mouse hover also focuses the card. Hovering a different row on the Microphones screen cancels a pending remove question.
 
@@ -155,11 +158,12 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 
 - A card counts as **sitting out** when any of these is true:
   - it is on the sitting-out screen;
+  - it chose Sit Out on Main;
   - it is on the instrument picker with nothing playable;
   - in song mode, it is on Main with nothing pickable.
 - A card's **classification**:
   - **Locked sitting out**: sitting-out screen and a career bot.
-  - **Sitting out**: sitting-out screen; or nothing playable on its home instrument picker; or nothing pickable on Main (song mode).
+  - **Sitting out**: sitting-out screen; or Sit Out chosen on Main; or nothing playable on its home instrument picker; or nothing pickable on Main (song mode).
   - **Stuck**: nothing playable on an instrument picker that was opened on top of another screen.
   - **Ready**: on Main, ready, and unblocked.
   - **Undecided**: anything else.
@@ -180,8 +184,8 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 - The **first singer** is the first seated card, in seat order, that has chosen an instrument, is not a replay, is in Vocals mode, and is not sitting out.
 - A card's **leader** is the first singer seated before it, or the card itself if there is none.
 - Followers sing their leader's chart. The instrument row shows:
-  - the effective chart name, with " (fallback)" when the song resolves the requested chart to a different one;
-  - " (following NAME)" for a follower.
+  - the effective chart name;
+  - on a second line, "(fallback)" when the song resolves the requested chart to a different one, then "(following NAME)" for a follower, separated by a space. The row grows by one wrapped line when this second line shows.
 - The instrument picker offers Solo and Harmony charts to a leader, and only the leader's chart to a follower. A chart not playable on every song is disabled.
 
 ### A8. Microphones
@@ -311,7 +315,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 ### B3. Reference tables
 
 - **B3.1 Modes**: Song (song mode), Song starting, Menu strip, Menu strip hidden, Closed.
-- **B3.2 Card phases**: Joining (home = profile picker), Picking instrument (home = instrument picker), Sitting out (home = sitting-out screen), Playing (home = main screen). Only a playing card can be **Open**, **Collapsed** or **Ready**.
+- **B3.2 Card phases**: Joining (home = profile picker), Picking instrument (home = instrument picker), Sitting out (home = sitting-out screen), Playing (home = main screen). Only a playing card can be **Open**, **Collapsed**, **Ready** or **Sat out**.
 - **B3.3 Screens**: Profile picker, Bots, Main, Difficulty, Instrument, Adjustments, Modifiers, Accessibility, Open Note Lane, Sitting out, Position, Settings, Highway, Input Mode, Engine Preset, Note Theme, Highway Preset, Microphones.
 - **B3.4 Input modes (catalog order)**: Five Fret Guitar, Six Fret Guitar, Elite Drums, Four Lane Drums, Five Lane Drums, Vocals, Pro Keys.
 - **B3.5 Open-lane display types**: Never, If Chart Contains Opens, Always.
@@ -368,7 +372,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 |---|---|---|---|
 | Profile picker | "Choose Profile" | device label? · non-bot profiles · Bots "N available"? · Ignore This Device? · Drop Out | card's own profile; Bots if card is a bot |
 | Bots | "Bots" | bots by name · Cancel | card's own profile |
-| Main (song) | profile | blocker label or (missing-mic warning? · Ready/Unready) · Instrument? · Difficulty? · Adjustments · Microphones? · Settings · Drop Out | Microphones when a mic is missing |
+| Main (song) | profile ("NAME · Sitting Out" when sat out) | (blocker label? · Sit Out) or (missing-mic warning? · Ready/Unready) · Instrument? · Difficulty? · Adjustments · Microphones? · Settings · Drop Out | Microphones when a mic is missing |
 | Main (menu) | profile | Microphones? · Settings · Drop Out | Microphones when a mic is missing |
 | Sitting out | profile | "Skipping This Song" (disabled if locked) | — |
 | Instrument | profile | per pickable instrument (native mode first, then enum order); Party Vocals expands to chart rows · or the no-playable text label | current instrument/chart, except on the home picker |
@@ -458,6 +462,8 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 | Menu.DifficultySelect.Band.DropOut | Drop Out |
 | Menu.Common.Cancel | Cancel |
 | Menu.DifficultySelect.Band.Ready / .Unready | Ready / Unready |
+| Menu.DifficultySelect.Band.SitOut | Sit Out |
+| Menu.DifficultySelect.Band.SittingOutHeader | {0} · Sitting Out — profile name |
 | Menu.DifficultySelect.Instrument | Instrument |
 | Menu.DifficultySelect.Difficulty | Difficulty |
 | Menu.DifficultySelect.Adjustments | Adjustments |
