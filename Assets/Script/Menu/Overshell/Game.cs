@@ -203,7 +203,7 @@ namespace YARG.Menu.Overshell
                 deviceInfo.AddSessionController(device);
             }
 
-            deviceInfo.ResolveMicrophones();
+            deviceInfo.ResolveMicrophonesInBackground().Forget();
             player.EnableInputs();
         }
 

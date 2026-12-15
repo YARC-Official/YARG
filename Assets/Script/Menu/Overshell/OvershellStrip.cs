@@ -242,6 +242,7 @@ namespace YARG.Menu.Overshell
             PlayerContainer.PlayerAdded += _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _band.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged += _band.RefreshMicrophones;
+            PlayerDeviceInfo.MicrophonesAttached += OnMicrophonesAttached;
         }
 
         private void Unsubscribe()
@@ -250,7 +251,10 @@ namespace YARG.Menu.Overshell
             PlayerContainer.PlayerAdded -= _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _band.RemoveExternalPlayer;
             MicrophoneWatcher.MicrophonesChanged -= _band.RefreshMicrophones;
+            PlayerDeviceInfo.MicrophonesAttached -= OnMicrophonesAttached;
         }
+
+        private void OnMicrophonesAttached(PlayerDeviceInfo deviceInfo) => _band.RefreshMicrophones();
 
         private bool HandleUnclaimedDevice(UnityEngine.InputSystem.InputDevice device)
         {
