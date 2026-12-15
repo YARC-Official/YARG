@@ -251,7 +251,7 @@ namespace YARG.Menu.Career
             }, band.Name);
         }
 
-        private void Back()
+        public void Back()
         {
             if (CareerBands.Active is not null)
             {
