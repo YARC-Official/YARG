@@ -16,17 +16,13 @@ namespace YARG.Tests.EditMode
         private static readonly Type PlayerType = Production("YARG.Player.YargPlayer");
         private static readonly Type CardType = Production("YARG.Menu.Overshell.Card");
         private static readonly Type BandType = Production("YARG.Menu.Overshell.Band");
-        private static readonly Type OutsideType = Production("YARG.Menu.Overshell.BandOutside");
+        private static readonly Type GameType = Production("YARG.Menu.Overshell.Game");
         private static readonly Type RulesType = Production("YARG.Menu.Overshell.OptionRules");
-        private static readonly Type CardPhaseType = Production("YARG.Menu.Overshell.CardPhase");
-        private static readonly Type CardReadinessType = Production("YARG.Menu.Overshell.CardReadiness");
+        private static readonly Type CardStartType = Production("YARG.Menu.Overshell.CardStart");
         private static readonly Type ScreenIdType = Production("YARG.Menu.Overshell.ScreenId");
         private static readonly Type SongChoiceType = Production("YARG.Menu.Overshell.SongChoice");
         private static readonly Type StripModeType = Production("YARG.Menu.Overshell.StripMode");
-        private static readonly Type ShownRowType = Production("YARG.Menu.Overshell.ShownRow");
-        private static readonly Type PickKindType = Production("YARG.Menu.Overshell.PickKind");
-        private static readonly Type RowKeyType = Production("YARG.Menu.Overshell.RowKey");
-        private static readonly Type RowIdType = Production("YARG.Menu.Overshell.RowId");
+        private static readonly Type RowPickType = Production("YARG.Menu.Overshell.RowPick");
 
         private static object NewPlayer(object profile = null)
         {
@@ -37,9 +33,9 @@ namespace YARG.Tests.EditMode
 
         private static object NewBand()
         {
-            var outside = Activator.CreateInstance(OutsideType);
-            var rules = Activator.CreateInstance(RulesType, outside);
-            return Activator.CreateInstance(BandType, outside, rules);
+            var game = Activator.CreateInstance(GameType);
+            var rules = Activator.CreateInstance(RulesType, game);
+            return Activator.CreateInstance(BandType, game, rules);
         }
 
         private static object AddCard(object band, object player, object joinDevice = null) =>
@@ -52,7 +48,7 @@ namespace YARG.Tests.EditMode
         private static object NewEverywhereBand()
         {
             var band = NewBand();
-            Call(band, "Open", SongChoiceNone());
+            Call(band, "Open", SongChoiceNone(), false);
             return band;
         }
 
@@ -102,8 +98,18 @@ namespace YARG.Tests.EditMode
 
         private static object ParseEnum(Type type, string name) => Enum.Parse(type, name);
 
+        private static object SeatingOf(object band) => Get(band, "Seating");
+
+        private static void Settle(object band) => Call(SeatingOf(band), "Settle", false);
+
+        private static void StartCard(object card, string start, params object[] args)
+        {
+            var cardStart = CardStartType.GetMethod(start).Invoke(null, args);
+            Call(card, "Start", cardStart);
+        }
+
         private static object SeatCardAt(object band, int seatIndex) =>
-            Get(((IEnumerable) Get(band, "Seats")).Cast<object>().ElementAt(seatIndex), "Card");
+            Get(((IEnumerable) Get(SeatingOf(band), "Seats")).Cast<object>().ElementAt(seatIndex), "Card");
 
         private static object SeatPlayerAt(object band, int seatIndex)
         {
@@ -120,12 +126,12 @@ namespace YARG.Tests.EditMode
             var firstBand = NewBand();
             AddCard(firstBand, firstPlayer);
             AddCard(firstBand, secondPlayer);
-            Call(firstBand, "SettleSeats");
+            Settle(firstBand);
 
             var reopenedBand = NewBand();
             var secondCard = AddCard(reopenedBand, secondPlayer);
             var firstCard = AddCard(reopenedBand, firstPlayer);
-            Call(reopenedBand, "SeatAll", CardList(secondCard, firstCard));
+            Call(SeatingOf(reopenedBand), "SeatAll", CardList(secondCard, firstCard));
 
             Assert.That(SeatPlayerAt(reopenedBand, 0), Is.SameAs(firstPlayer));
             Assert.That(SeatPlayerAt(reopenedBand, 1), Is.SameAs(secondPlayer));
@@ -137,10 +143,10 @@ namespace YARG.Tests.EditMode
             var band = NewBand();
             AddCard(band, NewPlayer(new YargProfile()));
             AddCard(band, NewPlayer(new YargProfile()));
-            Call(band, "SettleSeats");
+            Settle(band);
 
-            Assert.That(((ICollection) Get(band, "Seats")).Count, Is.EqualTo(4));
-            Assert.That(Get(band, "OccupiedCount"), Is.EqualTo(2));
+            Assert.That(((ICollection) Get(SeatingOf(band), "Seats")).Count, Is.EqualTo(4));
+            Assert.That(Get(SeatingOf(band), "OccupiedCount"), Is.EqualTo(2));
         }
 
         [Test]
@@ -152,10 +158,10 @@ namespace YARG.Tests.EditMode
                 AddCard(band, NewPlayer(new YargProfile()));
             }
 
-            Call(band, "SettleSeats");
+            Settle(band);
 
-            Assert.That(((ICollection) Get(band, "Seats")).Count, Is.EqualTo(5));
-            Assert.That(Call(band, "IsSpareSeat", 4), Is.True);
+            Assert.That(((ICollection) Get(SeatingOf(band), "Seats")).Count, Is.EqualTo(5));
+            Assert.That(Call(SeatingOf(band), "IsSpareSeat", 4), Is.True);
         }
 
         [Test]
@@ -168,11 +174,11 @@ namespace YARG.Tests.EditMode
                 cards[i] = AddCard(band, NewPlayer(new YargProfile()));
             }
 
-            Call(band, "SettleSeats");
+            Settle(band);
 
-            Assert.That(Call(band, "CanMoveSeat", cards[3], 1), Is.False);
-            Assert.That(Call(band, "CanMoveSeat", cards[3], -1), Is.True);
-            Assert.That(Call(band, "CanMoveSeat", cards[0], -1), Is.False);
+            Assert.That(Call(SeatingOf(band), "CanMove", cards[3], 1), Is.False);
+            Assert.That(Call(SeatingOf(band), "CanMove", cards[3], -1), Is.True);
+            Assert.That(Call(SeatingOf(band), "CanMove", cards[0], -1), Is.False);
         }
 
         [Test]
@@ -182,10 +188,10 @@ namespace YARG.Tests.EditMode
             AddCard(band, NewPlayer(new YargProfile()));
             var second = AddCard(band, NewPlayer(new YargProfile()));
             var third = AddCard(band, NewPlayer(new YargProfile()));
-            Call(band, "FocusCard", second);
-            Call(band, "RemoveCard", second, false);
+            Call(SeatingOf(band), "Focus", second);
+            Call(band, "RemoveCard", second);
 
-            Assert.That(Get(band, "FocusedCard"), Is.SameAs(third));
+            Assert.That(Get(SeatingOf(band), "FocusedCard"), Is.SameAs(third));
         }
 
         [Test]
@@ -197,11 +203,7 @@ namespace YARG.Tests.EditMode
             Assert.That(Get(card, "Phase").ToString(), Is.EqualTo("Playing"));
             Assert.That(Get(card, "Readiness").ToString(), Is.EqualTo("Open"));
 
-            Call(card, "ApplyStart",
-                ParseEnum(CardPhaseType, "Playing"),
-                ParseEnum(CardReadinessType, "Collapsed"),
-                null,
-                false);
+            StartCard(card, "Collapsed");
             Assert.That(Get(card, "IsCollapsed"), Is.True);
 
             Assert.That(Call(card, "TryToggleReady", true), Is.True);
@@ -213,11 +215,7 @@ namespace YARG.Tests.EditMode
         {
             var band = NewBand();
             var card = AddCard(band, NewPlayer(new YargProfile()));
-            Call(card, "ApplyStart",
-                ParseEnum(CardPhaseType, "PickingInstrument"),
-                ParseEnum(CardReadinessType, "Open"),
-                null,
-                false);
+            StartCard(card, "PickingInstrument");
 
             Assert.That(Get(card, "Phase").ToString(), Is.EqualTo("PickingInstrument"));
             Assert.That(Get(card, "HomeScreen").ToString(), Is.EqualTo("Instrument"));
@@ -258,9 +256,9 @@ namespace YARG.Tests.EditMode
             AddCard(band, NewPlayer(new YargProfile()));
             var second = AddCard(band, NewPlayer(new YargProfile()));
             var third = AddCard(band, NewPlayer(new YargProfile()));
-            Call(band, "RemoveCard", second, false);
+            Call(band, "RemoveCard", second);
 
-            var nearest = Call(band, "NearestCard", 1, 1);
+            var nearest = Call(SeatingOf(band), "NearestCard", 1, 1);
             Assert.That(nearest, Is.SameAs(third));
         }
 
@@ -322,11 +320,7 @@ namespace YARG.Tests.EditMode
         {
             var band = NewEverywhereBand();
             var card = AddCard(band, NewPlayer(new YargProfile()));
-            Call(card, "ApplyStart",
-                ParseEnum(CardPhaseType, "SittingOut"),
-                ParseEnum(CardReadinessType, "Open"),
-                null,
-                false);
+            StartCard(card, "Locked");
 
             Assert.That(Call(band, "IsSittingOut", card), Is.True);
             Assert.That(Get(band, "CanStart"), Is.False);
@@ -349,11 +343,7 @@ namespace YARG.Tests.EditMode
 
             var botProfile = new YargProfile { IsBot = true };
             var card = AddCard(band, NewPlayer(botProfile));
-            Call(card, "ApplyStart",
-                ParseEnum(CardPhaseType, "SittingOut"),
-                ParseEnum(CardReadinessType, "Open"),
-                null,
-                true);
+            StartCard(card, "Locked");
 
             Assert.That(Call(band, "IsSittingOut", card), Is.True);
             Assert.That(Get(band, "ConfirmEnabled"), Is.False);
@@ -371,6 +361,18 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
+        public void HideCollapsesExpandedCard()
+        {
+            var band = NewEverywhereBand();
+            var card = AddCard(band, NewPlayer(new YargProfile()));
+            StartCard(card, "Playing", new object[] { null });
+
+            Call(band, "Hide");
+
+            Assert.That(Get(card, "IsCollapsed"), Is.True);
+        }
+
+        [Test]
         public void CardToggleReadyRefusesWhenBlocked()
         {
             var band = NewEverywhereBand();
@@ -381,43 +383,23 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
-        public void MoveSeatRowCarriesBuiltDirectionThroughPick()
+        public void MoveSeatPickCarriesItsDirection()
         {
             // A successful move saves profiles, so this covers the blocked paths only: the
-            // built -1 direction is carried by the row, and an explicit pick direction of -1
-            // also refuses to move off the left end.
+            // pick's own -1 direction is used when the row gives none, and an explicit step
+            // direction of -1 also refuses to move off the left end.
             var band = NewEverywhereBand();
             var card = AddCard(band, NewPlayer(new YargProfile()));
             AddCard(band, NewPlayer(new YargProfile()));
 
-            var rowKey = Activator.CreateInstance(
-                RowKeyType,
-                Enum.Parse(RowIdType, "MoveLeft"),
-                null);
-            var button = ShownRowType.GetMethod("Button");
-            var moveLeft = button.Invoke(null, new object[]
-            {
-                rowKey,
-                "Move Left",
-                Enum.Parse(PickKindType, "MoveSeat"),
-                true,
-                null,
-                null,
-                null,
-                false,
-                false,
-                false,
-                false,
-                false,
-                -1,
-            });
-            Assert.That(Get(moveLeft, "BuiltDirection"), Is.EqualTo(-1));
-            Assert.That(Get(moveLeft, "Pick").ToString(), Is.EqualTo("MoveSeat"));
+            var moveLeft = RowPickType.GetMethod("MoveSeat").Invoke(null, new object[] { -1 });
+            Assert.That(Get(moveLeft, "Direction"), Is.EqualTo(-1));
+            Assert.That(Get(moveLeft, "Kind").ToString(), Is.EqualTo("MoveSeat"));
 
-            Call(card, "HandleRowPick", moveLeft, 0, false);
+            Call(card, "Pick", moveLeft, 0, false);
             Assert.That(SeatPlayerAt(band, 0), Is.SameAs(Get(card, "Player")));
 
-            Call(card, "HandleRowPick", moveLeft, -1, false);
+            Call(card, "Pick", moveLeft, -1, false);
             Assert.That(SeatPlayerAt(band, 0), Is.SameAs(Get(card, "Player")));
         }
 

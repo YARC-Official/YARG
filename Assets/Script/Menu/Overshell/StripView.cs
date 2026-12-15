@@ -481,7 +481,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var entry in _cardsByModel)
             {
-                entry.Value.FitCard();
+                entry.Value.Fit();
             }
         }
 

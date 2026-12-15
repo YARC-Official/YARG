@@ -43,14 +43,14 @@ namespace YARG.Menu.Overshell
         public VerticalLayoutGroup AvatarLayout { get; internal set; }
         public Texture2D AvatarTexture { get; internal set; }
         public Sprite AvatarSprite { get; internal set; }
-        public Func<string> StepperValueText { get; internal set; }
 
         public NavigatableBehaviour Navigatable =>
             Toggle != null
                 ? Toggle
                 : (Item != null && Shown != null && Shown.IsEnabled ? Item.Button : null);
 
-        public event Action<RowView, int> PickRequested;
+        public event Action<RowView> Picked;
+        public event Action<RowView, int> Stepped;
         public event Action<RowView> HoverEntered;
 
         public static string FormatStepper(string value) =>
@@ -78,13 +78,12 @@ namespace YARG.Menu.Overshell
 
         public void Step(int direction)
         {
-            if (!IsStepper || Item == null)
+            if (!IsStepper)
             {
                 return;
             }
 
-            Item.SetBody(FormatStepper(StepperValueText()));
-            PickRequested?.Invoke(
+            Stepped?.Invoke(
                 arg1: this,
                 arg2: direction);
         }
@@ -107,9 +106,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void PointerDown() => PickRequested?.Invoke(
-            arg1: this,
-            arg2: 0);
+        public void Pick() => Picked?.Invoke(this);
 
         public void PointerEnter() => HoverEntered?.Invoke(this);
 
@@ -148,7 +145,6 @@ namespace YARG.Menu.Overshell
             }
 
             Shown = null;
-            StepperValueText = null;
             AvatarLayout = null;
             AvatarTexture = null;
             AvatarSprite = null;

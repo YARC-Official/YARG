@@ -269,8 +269,6 @@ namespace YARG.Menu.Overshell
             _card.DOKill();
         }
 
-        public void FitCard() => Fit(_cardModel.IsCollapsed);
-
         public void SetFocused(bool focused, bool keyboardSuppressesFocus)
         {
             bool isFocused = _cardModel.Band.IsEverywhere ||
@@ -324,6 +322,15 @@ namespace YARG.Menu.Overshell
 
         public bool Press(StripKey key)
         {
+            bool endsEditing = key.Kind == KeyAction.Confirm ||
+                key.Kind == KeyAction.Back ||
+                key.Kind == KeyAction.Start;
+            if (_editing != null && endsEditing)
+            {
+                EndEditing();
+                return true;
+            }
+
             switch (key.Kind)
             {
                 case KeyAction.Up:
@@ -344,10 +351,10 @@ namespace YARG.Menu.Overshell
                     Confirm();
                     return true;
                 case KeyAction.Back:
-                    Back();
+                    _cardModel.Back();
                     return true;
                 case KeyAction.Start:
-                    ToggleExpanded();
+                    _cardModel.ToggleExpanded();
                     return true;
                 default:
                     return false;
@@ -398,38 +405,18 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (!StopEditing())
-            {
-                BeginEditing(selected);
-            }
+            BeginEditing(selected);
         }
 
-        private void Back()
-        {
-            if (!StopEditing())
-            {
-                _cardModel.Back();
-            }
-        }
-
-        private void ToggleExpanded()
-        {
-            if (!StopEditing())
-            {
-                _cardModel.ToggleExpanded();
-            }
-        }
-
-        private bool StopEditing()
+        private void EndEditing()
         {
             if (_editing == null)
             {
-                return false;
+                return;
             }
 
             _editing.SetEditing(false);
             _editing = null;
-            return true;
         }
 
         internal void AnimateFromTopEdge(float topEdge)
@@ -520,8 +507,9 @@ namespace YARG.Menu.Overshell
                 eventData.position,
                 eventData.pressEventCamera);
             bool onHeader = !onRows;
-            if (onHeader && _cardModel.Band.CanClickCards && StopEditing())
+            if (onHeader && _cardModel.Band.CanClickCards && _editing != null)
             {
+                EndEditing();
                 return;
             }
 
@@ -542,7 +530,7 @@ namespace YARG.Menu.Overshell
                 case CardMotion.SlideDownThenShow:
                     if (update.NewScreen)
                     {
-                        StopEditing();
+                        EndEditing();
                     }
 
                     SlideDownAndCollapse(() => Redraw(update));
@@ -587,7 +575,7 @@ namespace YARG.Menu.Overshell
             EndContent(
                 restore: restore,
                 newScreen: update.NewScreen);
-            Fit(_cardModel.IsCollapsed);
+            Fit();
         }
 
         private RowsToRestore ChooseRowsToRestore(CardUpdate update)
@@ -660,9 +648,9 @@ namespace YARG.Menu.Overshell
             row.SetEditing(true);
         }
 
-        private void Fit(bool collapsed)
+        public void Fit()
         {
-            _cardLayout.padding.bottom = collapsed ? CollapsedBottomPadding : _expandedBottomPadding;
+            _cardLayout.padding.bottom = _cardModel.IsCollapsed ? CollapsedBottomPadding : _expandedBottomPadding;
             WrapLongRows(
                 rows: _rows,
                 card: _card);
@@ -891,7 +879,7 @@ namespace YARG.Menu.Overshell
             var row = FindRow(selected);
             if (row != _editing)
             {
-                StopEditing();
+                EndEditing();
             }
 
             _selectionFromMouse = origin == SelectionOrigin.Mouse;
@@ -910,7 +898,13 @@ namespace YARG.Menu.Overshell
                 row: row.Shown?.Key,
                 fromMouse: _selectionFromMouse);
 
-        private void OnRowPickRequested(RowView row, int direction) =>
+        private void OnRowPicked(RowView row) =>
+            _cardModel.Pick(
+                pick: row.Shown.Pick,
+                stepDirection: 0,
+                toggleOn: false);
+
+        private void OnRowStepped(RowView row, int direction) =>
             _cardModel.Pick(
                 pick: row.Shown.Pick,
                 stepDirection: direction,
@@ -998,7 +992,8 @@ namespace YARG.Menu.Overshell
                 kind: kind,
                 template: template,
                 parent: _scroll.content);
-            row.PickRequested += OnRowPickRequested;
+            row.Picked += OnRowPicked;
+            row.Stepped += OnRowStepped;
             row.HoverEntered += OnRowHoverEntered;
             return row;
         }
@@ -1021,7 +1016,8 @@ namespace YARG.Menu.Overshell
         {
             foreach (var row in _rows)
             {
-                row.PickRequested -= OnRowPickRequested;
+                row.Picked -= OnRowPicked;
+                row.Stepped -= OnRowStepped;
                 row.HoverEntered -= OnRowHoverEntered;
                 row.ReturnToPool(_pools);
             }
@@ -1101,7 +1097,7 @@ namespace YARG.Menu.Overshell
             var item = row.Item;
             item.Initialize(
                 body: shown.Body,
-                action: () => row.PointerDown());
+                action: () => row.Pick());
             EnableItem(
                 item: item,
                 enabled: true);
@@ -1146,7 +1142,6 @@ namespace YARG.Menu.Overshell
             EnableItem(
                 item: item,
                 enabled: true);
-            row.StepperValueText = () => shown.StepperText;
             Track(
                 row: row,
                 shown: shown);
@@ -1169,7 +1164,7 @@ namespace YARG.Menu.Overshell
                 item: item,
                 header: shown.Header,
                 body: shown.Body,
-                picked: () => row.PointerDown());
+                picked: () => row.Pick());
             if (shown.BaseHeight.HasValue)
             {
                 item.GetComponent<LayoutElement>().preferredHeight = shown.BaseHeight.Value;
