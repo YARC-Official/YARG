@@ -15,6 +15,7 @@ using System.Collections.Generic;
 #if UNITY_EDITOR
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
+using System.Security.Cryptography;
 using System.Text;
 using UnityEditor.Animations;
 using YARG.Core.Song;
@@ -34,6 +35,7 @@ namespace YARG.Helpers
         public const string BACKGOUND_OSX_MATERIAL_PREFIX = "_metal_";
         public const string BUNDLE_OSX_SUFFIX = "_metal.bytes";
         public const string AUDIO_PATH = "__YARG_AudioBundle";
+        private const string METAL_BUNDLE_NAME_PREFIX = "_yarg_metal_";
         public static readonly string[] AUDIO_FILE_EXTENSIONS =
         {
             ".ogg", ".mogg", ".wav", ".mp3", ".aiff", ".opus",
@@ -66,49 +68,73 @@ namespace YARG.Helpers
                 );
             }
 
-            if (shaderBundleData != null && shaderBundleData.bytes.Length > 0)
+            try
             {
-                YargLogger.LogInfo("Loading Metal shader bundle");
-                shaderBundle = AssetBundle.LoadFromMemory(shaderBundleData.bytes);
-                var allAssets = shaderBundle.LoadAllAssets<Shader>();
-                foreach (var shader in allAssets)
+                if (shaderBundleData != null && shaderBundleData.bytes.Length > 0)
                 {
-                    if (!metalShaders.TryAdd(shader.name, shader))
+                    YargLogger.LogInfo("Loading Metal shader bundle");
+                    shaderBundle = AssetBundle.LoadFromMemory(shaderBundleData.bytes);
+                    if (shaderBundle != null)
                     {
-                        YargLogger.LogFormatWarning("Duplicate metal shader: {0}", shader.name);
-                    }
-                }
-            }
-            else
-            {
-                YargLogger.LogInfo("Did not find Metal shader bundle");
-            }
-
-            // Yarground comes with shaders for dx11/dx12/glcore/vulkan
-            // Metal shaders used on OSX come in this separate bundle
-            // Update our renderers to use them
-
-            foreach (var renderer in renderers)
-            {
-                foreach (var material in renderer.sharedMaterials)
-                {
-                    var shaderName = material.shader.name;
-                    if (metalShaders.TryGetValue(shaderName, out var shader))
-                    {
-                        YargLogger.LogFormatDebug("Found bundled shader {0}", shaderName);
-                        // We found shader from Yarground
-                        material.shader = shader;
+                        var allAssets = shaderBundle.LoadAllAssets<Shader>();
+                        foreach (var shader in allAssets)
+                        {
+                            if (!metalShaders.TryAdd(shader.name, shader))
+                            {
+                                YargLogger.LogFormatWarning("Duplicate metal shader: {0}", shader.name);
+                            }
+                        }
                     }
                     else
                     {
-                        YargLogger.LogFormatWarning("Did not find bundled shader {0}", shaderName);
-                        // Fallback to try to find among builtin shaders
-                        material.shader = Shader.Find(shaderName);
+                        YargLogger.LogWarning("Failed to load Metal shader bundle");
+                    }
+                }
+                else
+                {
+                    YargLogger.LogInfo("Did not find Metal shader bundle");
+                }
+
+                // Yarground comes with shaders for dx11/dx12/glcore/vulkan
+                // Metal shaders used on OSX come in this separate bundle
+                // Update our renderers to use them
+
+                foreach (var renderer in renderers)
+                {
+                    foreach (var material in renderer.sharedMaterials)
+                    {
+                        if (material == null || material.shader == null)
+                        {
+                            continue;
+                        }
+
+                        var shaderName = material.shader.name;
+                        if (metalShaders.TryGetValue(shaderName, out var shader))
+                        {
+                            YargLogger.LogFormatDebug("Found bundled shader {0}", shaderName);
+                            // We found shader from Yarground
+                            material.shader = shader;
+                        }
+                        else
+                        {
+                            YargLogger.LogFormatWarning("Did not find bundled shader {0}", shaderName);
+                            // Fallback to try to find among builtin shaders
+                            material.shader = Shader.Find(shaderName);
+                        }
                     }
                 }
             }
+            finally
+            {
+                // Unload the container while keeping loaded Shader instances alive so shared cached Metal bundles
+                // never collide in Unity's loaded-bundle registry or get unloaded from under another consumer.
+                if (shaderBundle != null)
+                {
+                    shaderBundle.Unload(false);
+                }
+            }
 
-            return shaderBundle;
+            return null;
 #else
             // Fallback if we're not running on OSX
             return null;
@@ -127,6 +153,9 @@ namespace YARG.Helpers
 
 #if UNITY_EDITOR
         // Code to export a background from the editor.
+
+        private const string METAL_CACHE_DIR = "Library/YargMetalShaderCache";
+        private const string MAIN_CACHE_DIR = "Library/YargMainBundleCache";
 
         private sealed class ContentExportContext
         {
@@ -155,6 +184,74 @@ namespace YARG.Helpers
             }
 
             return builder.Append('_').Append(Guid.NewGuid().ToString("N").Substring(0, 8)).ToString();
+        }
+
+        /// <summary>
+        /// Computes a deterministic MD5 key from all referenced shaders (name + asset dependency hash) and all unique
+        /// (shader name, sorted keyword set) pairs across materials so unchanged shader variants can reuse the cached
+        /// macOS Metal bundle.
+        /// </summary>
+        private static string ComputeShaderCacheKey(IEnumerable<Shader> shaders, IEnumerable<Material> materials)
+        {
+            var sb = new StringBuilder();
+            sb.Append("U|").Append(Application.unityVersion).Append('\n');
+
+            var uniqueShaders = shaders
+                .Concat(materials.Where(m => m != null).Select(m => m.shader))
+                .Where(s => s != null)
+                .Distinct()
+                .Select(s =>
+                {
+                    string shaderPath = AssetDatabase.GetAssetPath(s) ?? string.Empty;
+                    Hash128 depHash = string.IsNullOrEmpty(shaderPath)
+                        ? default
+                        : AssetDatabase.GetAssetDependencyHash(shaderPath);
+                    return (Name: s.name, Path: shaderPath, DepHash: depHash.ToString());
+                })
+                .OrderBy(entry => entry.Name, StringComparer.Ordinal)
+                .ThenBy(entry => entry.Path, StringComparer.Ordinal);
+
+            foreach (var entry in uniqueShaders)
+            {
+                sb.Append("S|")
+                    .Append(entry.Name)
+                    .Append('|')
+                    .Append(entry.Path)
+                    .Append('|')
+                    .Append(entry.DepHash)
+                    .Append('\n');
+            }
+
+            var keywordSets = materials
+                .Where(m => m != null && m.shader != null)
+                .Select(m =>
+                {
+                    var sortedKeywords = m.shaderKeywords
+                        .Where(k => !string.IsNullOrEmpty(k))
+                        .Distinct(StringComparer.Ordinal)
+                        .OrderBy(k => k, StringComparer.Ordinal);
+                    return $"{m.shader.name}|{m.enableInstancing}|{(int) m.globalIlluminationFlags}|{string.Join(",", sortedKeywords)}";
+                })
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(entry => entry, StringComparer.Ordinal);
+
+            foreach (var set in keywordSets)
+            {
+                sb.Append("K|").Append(set).Append('\n');
+            }
+
+            using var md5 = MD5.Create();
+            byte[] hashBytes = md5.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
+            return BitConverter.ToString(hashBytes).Replace("-", string.Empty).ToLowerInvariant();
+        }
+
+        private static void CleanupManifest(string cacheDir, string lowerBundleName)
+        {
+            string manifestPath = Path.Combine(cacheDir, lowerBundleName + ".manifest");
+            if (File.Exists(manifestPath))
+            {
+                File.Delete(manifestPath);
+            }
         }
 
         /// <summary>
@@ -330,7 +427,7 @@ namespace YARG.Helpers
         /// the bare AssetBundle an older YARG exported instead, which drops the metadata.
         /// </summary>
         public static void ExportCharacter(GameObject root, string path, string name, string author, string description,
-            bool legacyRawBundle)
+            bool legacyRawBundle, bool currentPlatformOnly = false)
         {
             if (!TryResolveCharacterRoot(root, out var characterRoot, out var error))
             {
@@ -340,7 +437,7 @@ namespace YARG.Helpers
 
             if (legacyRawBundle)
             {
-                Export(characterRoot, ExportType.Character, Array.Empty<string>(), path);
+                Export(characterRoot, ExportType.Character, Array.Empty<string>(), path, null, currentPlatformOnly);
                 return;
             }
 
@@ -368,14 +465,14 @@ namespace YARG.Helpers
                 MetadataJson = new UTF8Encoding(false).GetBytes(json)
             };
 
-            Export(characterRoot, ExportType.Character, Array.Empty<string>(), path, contentContext);
+            Export(characterRoot, ExportType.Character, Array.Empty<string>(), path, contentContext, currentPlatformOnly);
         }
 
         /// <summary>
         /// Validates an instrument prefab and exports it as a .yarginst container.
         /// </summary>
         public static void ExportInstrument(GameObject root, string path, string name, string author,
-            string description)
+            string description, bool currentPlatformOnly = false)
         {
             if (!TryResolveInstrumentRoot(root, out var instrumentRoot, out var error))
             {
@@ -402,11 +499,11 @@ namespace YARG.Helpers
                 RootLocalScale = instrumentRoot.transform.lossyScale
             };
 
-            Export(instrumentRoot, ExportType.Instrument, Array.Empty<string>(), path, contentContext);
+            Export(instrumentRoot, ExportType.Instrument, Array.Empty<string>(), path, contentContext, currentPlatformOnly);
         }
 
         public static void ExportBackground(GameObject root, string path, string name, string author,
-            string description, byte[] previewBytes, bool legacyRawBundle)
+            string description, byte[] previewBytes, bool legacyRawBundle, bool currentPlatformOnly = false)
         {
             if (!TryResolveBackgroundRoot(root, out var venueRoot, out var error))
             {
@@ -416,7 +513,7 @@ namespace YARG.Helpers
 
             if (legacyRawBundle)
             {
-                Export(venueRoot, ExportType.Background, Array.Empty<string>(), path);
+                Export(venueRoot, ExportType.Background, Array.Empty<string>(), path, null, currentPlatformOnly);
                 return;
             }
 
@@ -437,7 +534,7 @@ namespace YARG.Helpers
                 PreviewBytes = previewBytes is { Length: > 0 } ? previewBytes : null
             };
 
-            Export(venueRoot, ExportType.Background, Array.Empty<string>(), path, contentContext);
+            Export(venueRoot, ExportType.Background, Array.Empty<string>(), path, contentContext, currentPlatformOnly);
         }
 
         public static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets)
@@ -469,8 +566,14 @@ namespace YARG.Helpers
             Export(root, type, additionalAssets, path, null);
         }
 
+        public static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets,
+            string path, bool currentPlatformOnly)
+        {
+            Export(root, type, additionalAssets, path, null, currentPlatformOnly);
+        }
+
         private static void Export(GameObject root, BackgroundHelper.ExportType type, string[] additionalAssets,
-            string path, ContentExportContext contentContext)
+            string path, ContentExportContext contentContext, bool currentPlatformOnly = false)
         {
             GameObject clonedObject = null;
             List<string> materialClones = null;
@@ -485,83 +588,100 @@ namespace YARG.Helpers
                     return;
                 }
                 string fileName = Path.GetFileName(path);
-                string folderPath = Path.GetDirectoryName(path);
 
-                // First we'll collect all shaders and build a separate bundle out of them
+                // First we'll collect all shaders and build (or reuse a cached) separate bundle out of them
                 // for Mac as no other build target will include Metal shaders
                 // And we want our background to work everywhere
 
-                // We use materials as "anchors" to make sure all required
-                // shader variants are included
-                var materialAssets = EditorUtility.CollectDependencies(new[] { root })
-                    .OfType<Material>() // Only material dependencices
-                    .Select((mat, i) =>
-                    {
-                        // Create a clone
-                        var matClone = new Material(mat);
-                        // Avoid name collision
-                        matClone.name = BACKGOUND_OSX_MATERIAL_PREFIX + i.ToString() + mat.name;
-                        // Drop all textures to not double resulting yarground in size
-                        if (matClone.mainTexture != null)
-                        {
-                            matClone.mainTexture = Texture2D.whiteTexture;
-                        }
-                        foreach (var id in matClone.GetTexturePropertyNameIDs())
-                        {
-                            if (matClone.GetTexture(id) != null)
-                            {
-                                matClone.SetTexture(id, Texture2D.whiteTexture);
-                            }
-                        }
-                        var assetPath = Path.Combine("Assets", matClone.name + ".mat");
-                        AssetDatabase.CreateAsset(matClone, assetPath);
-
-                        return assetPath;
-                    })
-                    .ToArray();
-
-                var shaderAssets = EditorUtility.CollectDependencies(new[] { root })
-                    .OfType<Shader>().Select(AssetDatabase.GetAssetPath);
+                var dependencies = EditorUtility.CollectDependencies(new[] { root });
+                var materials = dependencies.OfType<Material>().ToArray();
+                var shaders = dependencies.OfType<Shader>().ToArray();
 
                 // Characters and instruments must not collide in Unity's loaded-bundle registry when two exports
                 // share a destination filename; backgrounds and generic bundles keep the filename for compatibility.
                 bool uniqueBundleName = type is ExportType.Character or ExportType.Instrument;
                 var bundleName = uniqueBundleName ? MakeBundleName(Path.GetFileNameWithoutExtension(path)) : fileName;
                 var metalAssetBundleName = bundleName + BUNDLE_OSX_SUFFIX;
+                bool buildMetalBundle = !currentPlatformOnly ||
+                    EditorUserBuildSettings.activeBuildTarget == BuildTarget.StandaloneOSX;
 
-                materialClones = materialAssets.ToList();
-                metalBundleAssetPath = Path.Combine("Assets", metalAssetBundleName);
-
-                if (materialAssets.Length > 0)
+                if (buildMetalBundle)
                 {
-                    var metalAssetBundleBuild = default(AssetBundleBuild);
-                    metalAssetBundleBuild.assetBundleName = metalAssetBundleName;
-                    metalAssetBundleBuild.assetNames = materialAssets.Concat(shaderAssets).ToArray();
+                    metalBundleAssetPath = "Assets/" + metalAssetBundleName;
+                    Directory.CreateDirectory(METAL_CACHE_DIR);
+                    string shaderCacheKey = ComputeShaderCacheKey(shaders, materials);
+                    string cachedMetalBundlePath = Path.Combine(METAL_CACHE_DIR, shaderCacheKey + ".bytes");
 
-                    BuildPipeline.BuildAssetBundles(Application.temporaryCachePath,
-                        new[]
-                        {
-                            metalAssetBundleBuild
-                        }, BuildAssetBundleOptions.ForceRebuildAssetBundle,
-                        BuildTarget.StandaloneOSX);
-
-                    // Unity writes the bundle file in lower case, which matters on case-sensitive file systems.
-                    var filePath = Path.Combine(Application.temporaryCachePath, metalAssetBundleName.ToLowerInvariant());
-
-                    if (!File.Exists(filePath))
+                    if (!File.Exists(cachedMetalBundlePath))
                     {
-                        EditorUtility.DisplayDialog("Export Unsuccessful", "Failed to build MacOS Shader bundle. See console for more info.", "OK");
-                        throw new FileNotFoundException("MacOS Shader bundle failed to build. <a href=\"https://wiki.yarg.in/wiki/Venue_Creation\">Please ensure you have the \"MacOS Build Support (Mono)\" module installed.</a>");
+                        // We use materials as "anchors" to make sure all required
+                        // shader variants are included
+                        materialClones = new List<string>(materials.Length);
+                        for (int i = 0; i < materials.Length; i++)
+                        {
+                            var mat = materials[i];
+                            // Create a clone
+                            var matClone = new Material(mat);
+                            // Avoid name collision
+                            matClone.name = BACKGOUND_OSX_MATERIAL_PREFIX + i.ToString() + mat.name;
+                            // Drop all textures to not double resulting yarground in size
+                            if (matClone.mainTexture != null)
+                            {
+                                matClone.mainTexture = Texture2D.whiteTexture;
+                            }
+                            foreach (var id in matClone.GetTexturePropertyNameIDs())
+                            {
+                                if (matClone.GetTexture(id) != null)
+                                {
+                                    matClone.SetTexture(id, Texture2D.whiteTexture);
+                                }
+                            }
+                            var assetPath = Path.Combine("Assets", matClone.name + ".mat");
+                            AssetDatabase.CreateAsset(matClone, assetPath);
+                            materialClones.Add(assetPath);
+                        }
+
+                        var shaderAssets = shaders
+                            .Select(AssetDatabase.GetAssetPath)
+                            .Where(p => !string.IsNullOrEmpty(p))
+                            .Distinct();
+
+                        string metalBuildDir = Path.Combine(METAL_CACHE_DIR, "BuildTemp");
+                        Directory.CreateDirectory(metalBuildDir);
+                        string cachedMetalBuildName = METAL_BUNDLE_NAME_PREFIX + shaderCacheKey;
+
+                        var metalAssetBundleBuild = default(AssetBundleBuild);
+                        metalAssetBundleBuild.assetBundleName = cachedMetalBuildName;
+                        metalAssetBundleBuild.assetNames = materialClones.Concat(shaderAssets).ToArray();
+
+                        BuildPipeline.BuildAssetBundles(metalBuildDir,
+                            new[]
+                            {
+                                metalAssetBundleBuild
+                            }, BuildAssetBundleOptions.ChunkBasedCompression,
+                            BuildTarget.StandaloneOSX);
+
+                        // Delete temporary material clones immediately after building
+                        foreach (var assetPath in materialClones)
+                        {
+                            AssetDatabase.DeleteAsset(assetPath);
+                        }
+                        materialClones = null;
+
+                        var builtMetalFile = Path.Combine(metalBuildDir, cachedMetalBuildName);
+                        if (!File.Exists(builtMetalFile))
+                        {
+                            EditorUtility.DisplayDialog("Export Unsuccessful", "Failed to build MacOS Shader bundle. See console for more info.", "OK");
+                            throw new FileNotFoundException("MacOS Shader bundle failed to build. <a href=\"https://wiki.yarg.in/wiki/Venue_Creation\">Please ensure you have the \"MacOS Build Support (Mono)\" module installed.</a>");
+                        }
+
+                        File.Move(builtMetalFile, cachedMetalBundlePath);
+                        CleanupManifest(metalBuildDir, cachedMetalBuildName);
                     }
 
-                    var assetPath = Path.Combine(Application.dataPath, metalAssetBundleName);
-                    File.Move(filePath, assetPath);
-                    AssetDatabase.ImportAsset(Path.Combine("Assets", metalAssetBundleName));
-                }
-                // Now delete our material clones
-                foreach (var assetPath in materialAssets)
-                {
-                    AssetDatabase.DeleteAsset(assetPath);
+                    var targetAssetDiskPath = Path.Combine(Application.dataPath, metalAssetBundleName);
+                    File.Copy(cachedMetalBundlePath, targetAssetDiskPath, true);
+                    AssetDatabase.ImportAsset(metalBundleAssetPath);
                 }
 
                 clonedObject = UnityEngine.Object.Instantiate(root.gameObject);
@@ -590,7 +710,10 @@ namespace YARG.Helpers
 
                 var assetPaths = new List<string>();
 
-                assetPaths.Add(Path.Combine("Assets/", metalAssetBundleName));
+                if (buildMetalBundle)
+                {
+                    assetPaths.Add(metalBundleAssetPath);
+                }
                 assetPaths.Add(objectPath);
                 assetPaths.AddRange(additionalAssets);
                 assetPaths.AddRange(bundledAudioAssets);
@@ -636,12 +759,17 @@ namespace YARG.Helpers
 
                 PrefabUtility.SaveAsPrefabAsset(clonedObject.gameObject, objectPath);
 
-                BuildPipeline.BuildAssetBundles(Application.temporaryCachePath,
+                Directory.CreateDirectory(MAIN_CACHE_DIR);
+                var mainBuildTarget = currentPlatformOnly
+                    ? EditorUserBuildSettings.activeBuildTarget
+                    : BuildTarget.StandaloneWindows;
+
+                BuildPipeline.BuildAssetBundles(MAIN_CACHE_DIR,
                     new[]
                     {
                         assetBundleBuild
-                    }, BuildAssetBundleOptions.ForceRebuildAssetBundle,
-                    BuildTarget.StandaloneWindows);
+                    }, BuildAssetBundleOptions.ChunkBasedCompression,
+                    mainBuildTarget);
 
                 foreach (var asset in assetPaths)
                 {
@@ -653,12 +781,14 @@ namespace YARG.Helpers
                 metalBundleAssetPath = null;
 
                 // Unity seems to save the file in lower case, which is a problem on Linux, as file systems are case sensitive there
-                var builtBundlePath = Path.Combine(Application.temporaryCachePath, bundleName.ToLowerInvariant());
+                var lowerBundleName = bundleName.ToLowerInvariant();
+                var builtBundlePath = Path.Combine(MAIN_CACHE_DIR, lowerBundleName);
 
                 if (contentContext != null)
                 {
                     byte[] bundleBytes = File.ReadAllBytes(builtBundlePath);
                     File.Delete(builtBundlePath);
+                    CleanupManifest(MAIN_CACHE_DIR, lowerBundleName);
 
                     var entries = new List<KeyValuePair<string, byte[]>>(3)
                     {
@@ -689,6 +819,7 @@ namespace YARG.Helpers
                     }
 
                     File.Move(builtBundlePath, path);
+                    CleanupManifest(MAIN_CACHE_DIR, lowerBundleName);
                 }
 
                 EditorUtility.DisplayDialog("Export Successful!", "Export Successful!", "OK");

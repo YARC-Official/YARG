@@ -51,7 +51,7 @@ namespace YARG.Editor
 
         protected abstract bool TryResolve(GameObject candidate, out GameObject root, out string error);
 
-        protected abstract void Write(string path);
+        protected abstract void Write(string path, bool currentPlatformOnly);
 
         /// <summary>
         /// Read-only facts about the resolved root, shown above the metadata fields.
@@ -131,7 +131,12 @@ namespace YARG.Editor
             EditorGUILayout.Space();
             if (GUILayout.Button("Export..."))
             {
-                Export();
+                Export(currentPlatformOnly: false);
+            }
+
+            if (GUILayout.Button("Export debug (Current platform only)"))
+            {
+                Export(currentPlatformOnly: true);
             }
         }
 
@@ -189,7 +194,7 @@ namespace YARG.Editor
             return string.IsNullOrEmpty(scenePath) ? null : scenePath + "/" + root.name;
         }
 
-        private void Export()
+        private void Export(bool currentPlatformOnly)
         {
             var path = EditorUtility.SaveFilePanel(Title, string.Empty, DefaultFileName, Extension);
             if (string.IsNullOrEmpty(path))
@@ -198,7 +203,7 @@ namespace YARG.Editor
             }
 
             SavePrefs();
-            Write(path);
+            Write(path, currentPlatformOnly);
         }
 
         private string PrefKey(string suffix)
