@@ -182,8 +182,8 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 - The **Microphones** screen, top to bottom:
   1. A prompt (B5).
   2. Every held mic as a live meter row.
-  3. Every saved-but-missing mic, under the header "Missing".
-  4. **Done**, which is the default row when the player has a mic assigned.
+  3. **Done**, which is the default row when the player has a mic assigned.
+- Saved mics that are not connected are not listed.
 - **Removing a mic takes two picks.** The first pick on a mic row asks "Remove NAME?" in warning red. Picking the same row again removes it and saves the bindings. The question also clears if that mic disappears.
 - While any card shows its Microphones screen, that card **listens for taps**:
   - Tapping the top of a free connected mic claims it for that card's player.
@@ -371,7 +371,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 | Settings / Highway | profile | see A9 | — |
 | Input Mode / presets | profile | title label · options | current (marked) |
 | Position | profile | Move Left · Move Right · Done | — |
-| Microphones | profile | prompt? · held meters · missing mics · Done | Done when a mic is assigned |
+| Microphones | profile | prompt? · held meters · Done | Done when a mic is assigned |
 
 - **Microphones prompt**, first match wins:
   1. At the mic limit → "Vocals supports up to seven microphones per profile."
@@ -460,7 +460,6 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 | Menu.DifficultySelect.Band.Microphones | Microphones |
 | Menu.DifficultySelect.Band.NoMicrophones | No microphones |
 | Menu.DifficultySelect.Band.MicrophoneCount | {0} connected — {0} = held mics |
-| Menu.DifficultySelect.Band.MissingMicrophone | Missing |
 | Menu.DifficultySelect.Band.ConfirmRemoveMicrophone | Remove {0}? — {0} = mic name |
 | Menu.DifficultySelect.Band.TapMicrophone | Tap the top of your mic to add it |
 | Menu.DifficultySelect.Band.NoMicrophonesConnected | No microphones connected |
@@ -780,7 +779,7 @@ public sealed class Band
     public void EditProfile(Card card, Action<YargProfile> edit);
     public bool MoveSeat(Card card, int direction);
     public void FinishMicSetup(Card card);
-    public void RemoveMicrophone(Card card, MicChoice mic);
+    public void RemoveMicrophone(Card card, MicDevice mic);
     public void DropOut(Card card);
     public void IgnoreDevice(Card card);
     public void SaveTakenMicrophone();
@@ -840,7 +839,7 @@ public sealed class Card
     public ScreenId HomeScreen { get; }
     public ScreenId Screen { get; }
     public RowKey? OpenerRow { get; }
-    public MicChoice? PendingMicRemoval { get; }
+    public MicDevice PendingMicRemoval { get; }
     public bool IsAtHome { get; }
     public bool IsJoining { get; }
     public bool HasChosenInstrument { get; }
@@ -1003,7 +1002,6 @@ public sealed class Game
 | `ShownRow` (immutable; named factory per kind) | `Key`, `Kind`, `Pick`, `Header`, `Body`, `BodyColor`, `AccentColor`, `SelectedAccentColor`, `IsEnabled`, `IsDefault`, `IsCurrent`, `WrapIfLong`, `BaseHeight`, `AllowTinyText`, `StepperText`, `ToggleOn`, `RingInstruments`, `RingSelected`, `RingSong` | B4, B5 |
 | `ShownScreen` / `ShownHeader` (immutable) | screen, header (heading or profile + ready), rows, default row, is collapsed | B5 |
 | `RowKey` | `Id` (RowId), `Item` (object, value or reference equality) | B5 restore |
-| `MicChoice` (readonly struct) | `Held` (MicDevice) or `Missing` (SerializedMic), with equality | A8 |
 | `ReadyBlocker` | `Text`, `Place` (TopLabel, InstrumentRow, MicrophonesRow) | A5 |
 | `VocalChartInfo` | `Leader`, `IsLeader`, `EffectiveChart`, `IsFallback`, `FollowingName` | A7 |
 | `CardClassification` | Ready, SittingOut, LockedSittingOut, Stuck, Undecided | A6 |
