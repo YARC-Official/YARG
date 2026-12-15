@@ -21,7 +21,6 @@ namespace YARG.Menu.Career
         private static readonly Color TILE_COLOR = new(0.02f, 0.04f, 0.08f, 0.85f);
         private static readonly Color BAR_COLOR = new(0f, 0f, 0f, 0.35f);
         private static readonly Color BAR_FILL_COLOR = new(0.18f, 0.85f, 1f);
-        private static readonly Color BACK_ROW_COLOR = new(0.42f, 0.52f, 0.68f);
 
         private const int PANEL_PADDING = 40;
         private const float ITEM_SPACING = 8f;
@@ -35,58 +34,16 @@ namespace YARG.Menu.Career
         private const int MAX_ROWS = 8;
         private const float CROWD_HEIGHT = 330f;
         private const float MAX_FAN_HEIGHT = 258f;
-        private const float FAN_ASPECT = 0.5f;
         private const float COLUMN_SPACING = 0.55f;
         private const float ROW_SPACING = 0.3f;
         private const float BACK_ROW_SCALE = 0.8f;
         private const float FAN_SINK = 0.25f;
         private const float X_JITTER = 0.12f;
-        private const float MAX_TILT = 4f;
         private const float BOB_SPEED = 3f;
         private const float BOB_HEIGHT = 0.045f;
 
-        private static readonly uint[][] SKIN_TONES =
-        {
-            new uint[] { 0xFFD9C6, 0xFFDAC2, 0xFFD9BF, 0xFFD5BD },
-            new uint[] { 0xFFCEAA, 0xFFC5A2, 0xF8B596, 0xEDA88E, 0xE49A82 },
-            new uint[] { 0xBA765D, 0xBA7152, 0xB86A48, 0xB0643F, 0xB15C36 },
-            new uint[] { 0x8C4924, 0x884A28, 0x824A2C, 0x7B4E2F, 0x754A31 },
-            new uint[] { 0x533522, 0x4C2F1E, 0x432A1C, 0x3A2417, 0x321C14 },
-        };
-
-        private static readonly uint[] NATURAL_HAIR =
-        {
-            0x302D2D, 0x4A3428, 0x845C3E, 0x98482A, 0xE26F36, 0xD2AE73, 0xFFD98E, 0xFFF4D9, 0xC0C0C0,
-        };
-
-        private static readonly uint[] DYED_HAIR = { 0xF03248, 0x3A74FF, 0x4FDA5C, 0xFF66AF, 0x984FF0 };
-
-        private static readonly uint[] SHIRTS =
-        {
-            0x2A2A30, 0x2A2A30, 0x484850, 0xFFFFFF, 0xD23232, 0x2A3C70, 0x3770D2, 0x3A7044, 0x762634,
-            0xFAC034, 0x623A8A, 0xACACB4,
-        };
-
-        private static readonly uint[] JACKETS = { 0x2D2D30, 0x2D2D30, 0x70482D, 0x4E70A5, 0x626941, 0x982626 };
-        private static readonly uint[] PANTS = { 0x416498, 0x2D3C5C, 0x2A2A30, 0x6A6A70, 0xAC9870 };
-        private static readonly uint[] METALS = { 0xF0F0FA, 0xFFD242, 0x707078, 0x343434 };
-
-        private static readonly (string Part, double Chance, Func<Random, uint[]> Palette)[] FAN_PARTS =
-        {
-            ("Body", 1, random => SKIN_TONES[random.Next(SKIN_TONES.Length)]),
-            ("Pants", 1, _ => PANTS),
-            ("Shirt", 0.85, _ => SHIRTS),
-            ("Jacket", 0.3, _ => JACKETS),
-            ("Bling.Wristbands", 0.25, _ => METALS),
-            ("Mouth", 1, null),
-            ("Bling.NoseRing", 0.12, _ => METALS),
-            ("Bling.Snakebites", 0.1, _ => METALS),
-            ("Hair", 0.88, random => random.NextDouble() < 0.15 ? DYED_HAIR : NATURAL_HAIR),
-            ("Bling.Glasses", 0.15, null),
-        };
-
         private GameObject _textColumn;
-        private ILookup<string, Sprite> _fanSprites;
+        private ILookup<string, Sprite> _fanSpritesByPart;
 
         private Button _tile;
         private TextMeshProUGUI _name;
@@ -116,7 +73,7 @@ namespace YARG.Menu.Career
         private void Build(TextMeshProUGUI title, TextMeshProUGUI body, Sprite[] fanSprites)
         {
             _textColumn = title.transform.parent.gameObject;
-            _fanSprites = fanSprites.ToLookup(sprite => sprite.name.TrimEnd(".0123456789".ToCharArray()));
+            _fanSpritesByPart = FanHelper.GroupSpritesByPart(fanSprites);
 
             var rect = (RectTransform) transform;
             rect.SetParent(_textColumn.transform.parent.parent, false);
@@ -298,7 +255,7 @@ namespace YARG.Menu.Career
                 var rowDepth = rowCount > 1 ? row / (rowCount - 1f) : 0f;
                 var fanHeight = frontRowFanHeight * Mathf.Lerp(1f, BACK_ROW_SCALE, rowDepth);
 
-                var fan = CreateFan(random, rowDepth, fanHeight);
+                var fan = FanHelper.CreateFan(_crowd, _fanSpritesByPart, random, rowDepth, fanHeight);
                 var position = CalculateFanPosition(random, row, positionInRow, frontRowFanHeight, fanHeight);
                 _fans.Add((fan, position));
             }
@@ -313,66 +270,20 @@ namespace YARG.Menu.Career
             {
                 rowCount++;
                 frontRowFanHeight = Mathf.Min(MAX_FAN_HEIGHT, CROWD_HEIGHT / (1f + ROW_SPACING * (rowCount - 1)));
-                fansPerRow = (int) (_crowdWidth / (frontRowFanHeight * FAN_ASPECT * COLUMN_SPACING)) - 1;
+                fansPerRow = (int) (_crowdWidth / (frontRowFanHeight * FanHelper.FAN_ASPECT * COLUMN_SPACING)) - 1;
             }
 
             return (rowCount, fansPerRow, frontRowFanHeight);
-        }
-
-        private RectTransform CreateFan(Random random, float rowDepth, float fanHeight)
-        {
-            var rect = new GameObject("Fan", typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(_crowd, false);
-            rect.SetAsFirstSibling();
-            DressFan(rect, random, Color.Lerp(Color.white, BACK_ROW_COLOR, rowDepth));
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0f);
-            rect.sizeDelta = new Vector2(fanHeight * FAN_ASPECT, fanHeight);
-            rect.localScale = new Vector3(random.Next(2) == 0 ? 1f : -1f, 1f, 1f);
-            rect.localRotation = Quaternion.Euler(0f, 0f, RandomBetweenMinusOneAndOne(random) * MAX_TILT);
-            return rect;
-        }
-
-        private void DressFan(RectTransform fan, Random random, Color tint)
-        {
-            foreach (var (part, chance, palette) in FAN_PARTS)
-            {
-                var sprites = _fanSprites[part].ToArray();
-                if (sprites.Length == 0 || random.NextDouble() >= chance)
-                {
-                    continue;
-                }
-
-                var layer = new GameObject(part, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-                layer.rectTransform.SetParent(fan, false);
-                layer.rectTransform.anchorMin = Vector2.zero;
-                layer.rectTransform.anchorMax = Vector2.one;
-                layer.rectTransform.sizeDelta = Vector2.zero;
-                layer.sprite = sprites[random.Next(sprites.Length)];
-                layer.useSpriteMesh = true;
-                layer.raycastTarget = false;
-                layer.color = palette is null ? tint : tint * PaletteColor(palette(random), random);
-            }
-        }
-
-        private static Color PaletteColor(uint[] palette, Random random)
-        {
-            var rgb = palette[random.Next(palette.Length)];
-            return new Color32((byte) (rgb >> 16), (byte) (rgb >> 8), (byte) rgb, 255);
         }
 
         private static Vector2 CalculateFanPosition(Random random, int row, int positionInRow, float frontRowFanHeight,
             float fanHeight)
         {
             var columnsFromCenter = (positionInRow + 1) / 2 * (positionInRow % 2 == 0 ? -1f : 1f) + row % 2 * 0.5f;
-            var fanX = (columnsFromCenter * COLUMN_SPACING + RandomBetweenMinusOneAndOne(random) * X_JITTER) *
-                frontRowFanHeight * FAN_ASPECT;
+            var fanX = (columnsFromCenter * COLUMN_SPACING + FanHelper.RandomBetweenMinusOneAndOne(random) * X_JITTER) *
+                frontRowFanHeight * FanHelper.FAN_ASPECT;
             var fanY = row * ROW_SPACING * frontRowFanHeight - fanHeight * FAN_SINK;
             return new Vector2(fanX, fanY);
-        }
-
-        private static float RandomBetweenMinusOneAndOne(Random random)
-        {
-            return (float) random.NextDouble() * 2f - 1f;
         }
 
         private static RectTransform CreateBox(string name, Transform parent, Color color, float width, float height)
