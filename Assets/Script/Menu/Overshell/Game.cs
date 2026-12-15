@@ -29,16 +29,14 @@ using YARG.Settings.Customization;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// The single bound surface to everything outside the band: live players and profiles, devices,
-    /// microphones, presets, songs, settings, navigation contracts, and the help bar. Every provider
-    /// behind it is static, so it is constructed parameterless; create/dispose operations increment a
-    /// suppression counter for their duration so the band can ignore its own player-change events.
+    /// The rest of the game as the band reads and changes it: live players and profiles, devices,
+    /// microphones, presets, song selection rules, labels, settings, toasts, and the help bar. Every
+    /// provider behind it is static, so it is constructed parameterless; creating and disposing
+    /// players are counted while they run so the band can ignore its own player-change events.
     /// </summary>
-    internal sealed class BandOutside
+    internal sealed class Game
     {
         private int _ownPlayerChanges;
-        private NavigationScheme _songScheme;
-        private Func<NavigationContext, bool> _menuInterceptor;
         private readonly Dictionary<GameMode, UnityEngine.Sprite> _modeIcons = new();
 
         public IReadOnlyList<YargProfile> Profiles => PlayerContainer.Profiles;
@@ -46,8 +44,7 @@ namespace YARG.Menu.Overshell
         public IReadOnlyList<InputDeviceInfo> ConnectedMicrophones => MicrophoneWatcher.Connected;
         public MachineSettings Machine => new(
             sensitivityDb: SettingsManager.Settings.MicrophoneSensitivity.Value,
-            vocalMonitoringLevel: SettingsManager.Settings.VocalMonitoring.Value,
-            wrapNavigation: SettingsManager.Settings.WrapAroundNavigation.Value);
+            vocalMonitoringLevel: SettingsManager.Settings.VocalMonitoring.Value);
         public bool DialogShowing => DialogManager.Instance != null && DialogManager.Instance.IsDialogShowing;
         public bool KeyboardPlayerConnected => PlayerContainer.HasConnectedKeyboardProfile();
         public bool SuppressingOwnPlayerChanges => _ownPlayerChanges > 0;
@@ -62,20 +59,7 @@ namespace YARG.Menu.Overshell
 
         public InputDevice JoinableDevice(InputDevice rawDevice) => MidiPortHelper.GetJoinableDevice(rawDevice);
 
-        public bool HasBindingsFor(YargPlayer player, GameMode mode)
-        {
-            var deviceInfo = player.DeviceInfo;
-            return deviceInfo != null && deviceInfo.HasGameplayBindingsForMode(mode);
-        }
-
-        public IReadOnlyList<MicDevice> HeldMicrophones(YargPlayer player) => player.DeviceInfo.Microphones;
-
-        public IReadOnlyList<SerializedMic> MissingMicrophones(YargPlayer player) =>
-            player.DeviceInfo.UnresolvedMicrophones;
-
         public bool IsMissingMicrophone(YargPlayer player) => player.IsMissingMicrophone;
-
-        public SongFacts SongFactsFor(SongEntry song) => new SongFacts(song);
 
         public IReadOnlyList<PresetFacts> Presets(PresetKind kind)
         {
@@ -154,8 +138,6 @@ namespace YARG.Menu.Overshell
 
         public MicDevice OpenFreeMic(InputDeviceInfo input) =>
             GlobalAudioHandler.CreateInputDevice(input) as MicDevice;
-
-        public bool IsSoundServerInput(InputDeviceInfo input) => BassMicManager.IsSoundServerInput(input);
 
         public IReadOnlyList<InputDeviceInfo> FreeMicrophoneInputs()
         {
@@ -248,8 +230,6 @@ namespace YARG.Menu.Overshell
             player.EnableInputs();
         }
 
-        public void ResolveMicrophones(YargPlayer player) => player.DeviceInfo?.ResolveMicrophones();
-
         public void DisposePlayer(YargPlayer player) =>
             SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
 
@@ -257,22 +237,6 @@ namespace YARG.Menu.Overshell
 
         public void WriteSeatOrder(IReadOnlyList<YargPlayer> playersInSeatOrder) =>
             PlayerContainer.SetPlayerOrder(playersInSeatOrder.ToList());
-
-        public void SetConfirmEnabled(bool enabled)
-        {
-            if (_songScheme == null)
-            {
-                return;
-            }
-
-            bool greenChanged = _songScheme.SetActionDisabled(
-                action: MenuAction.Green,
-                disabled: !enabled);
-            if (greenChanged && HelpBar.Instance != null)
-            {
-                HelpBar.Instance.RefreshDisabledActions(_songScheme);
-            }
-        }
 
         public void SetHelpBarLift(float pixels)
         {
@@ -285,103 +249,6 @@ namespace YARG.Menu.Overshell
         }
 
         public void ShowToast(string text) => ToastManager.ToastInformation(text);
-
-        public void InstallSongNavigation(Action<StripKey> onKey)
-        {
-            _songScheme = new NavigationScheme(new()
-            {
-                new NavigationScheme.Entry(
-                    action: MenuAction.Up,
-                    localizationKey: "Menu.Common.Up",
-                    handler: context => RouteSongKey(
-                        context: context,
-                        onKey: onKey)),
-                new NavigationScheme.Entry(
-                    action: MenuAction.Down,
-                    localizationKey: "Menu.Common.Down",
-                    handler: context => RouteSongKey(
-                        context: context,
-                        onKey: onKey)),
-                new NavigationScheme.Entry(
-                    action: MenuAction.Green,
-                    localizationKey: "Menu.Common.Confirm",
-                    handler: context => RouteSongKey(
-                        context: context,
-                        onKey: onKey)),
-                new NavigationScheme.Entry(
-                    action: MenuAction.Red,
-                    localizationKey: "Menu.Common.Back",
-                    handler: context => RouteSongKey(
-                        context: context,
-                        onKey: onKey)),
-                new NavigationScheme.Entry(
-                    action: MenuAction.Left,
-                    localizationKey: "Menu.Common.Left",
-                    handler: context => RouteSongKey(
-                        context: context,
-                        onKey: onKey),
-                    hide: true),
-                new NavigationScheme.Entry(
-                    action: MenuAction.Right,
-                    localizationKey: "Menu.Common.Right",
-                    handler: context => RouteSongKey(
-                        context: context,
-                        onKey: onKey),
-                    hide: true),
-            }, allowsMusicPlayer: false)
-            {
-                AllowsRestrictedPlayers = true,
-            };
-            PushSongSchemeWhenDialogClosed(_songScheme).Forget();
-        }
-
-        private async UniTaskVoid PushSongSchemeWhenDialogClosed(NavigationScheme scheme)
-        {
-            while (ReferenceEquals(_songScheme, scheme) && DialogShowing)
-            {
-                await UniTask.Yield();
-            }
-
-            if (ReferenceEquals(_songScheme, scheme))
-            {
-                Navigator.Instance.PushSchemeImmediate(scheme);
-            }
-        }
-
-        public void InstallMenuKeyInterceptor(Func<StripKey, bool> onKey)
-        {
-            _menuInterceptor = context =>
-            {
-                var key = MapKey(context);
-                return key.HasValue && onKey(key.Value);
-            };
-            Navigator.Instance.AddInputInterceptor(_menuInterceptor);
-        }
-
-        public void RemoveNavigationContracts()
-        {
-            var navigator = Navigator.Instance;
-            if (navigator == null)
-            {
-                _songScheme = null;
-                _menuInterceptor = null;
-                return;
-            }
-
-            if (_menuInterceptor != null)
-            {
-                navigator.RemoveInputInterceptor(_menuInterceptor);
-                _menuInterceptor = null;
-            }
-
-            if (_songScheme != null)
-            {
-                navigator.RemoveScheme(_songScheme);
-                _songScheme = null;
-            }
-        }
-
-        public IDisposable PushStartInputBlocker() => Navigator.Instance.PushInputBlocker();
 
         public bool CanPickInstrument(SongEntry song, YargPlayer player, Instrument instrument,
             bool canGetMicrophone) =>
@@ -536,53 +403,20 @@ namespace YARG.Menu.Overshell
                 _ownPlayerChanges--;
             }
         }
-
-        private static void RouteSongKey(NavigationContext context, Action<StripKey> onKey)
-        {
-            var key = MapKey(context);
-            if (key.HasValue)
-            {
-                onKey(key.Value);
-            }
-        }
-
-        private static StripKey? MapKey(NavigationContext context)
-        {
-            var action = context.Action switch
-            {
-                MenuAction.Up => (KeyAction?) KeyAction.Up,
-                MenuAction.Down => (KeyAction?) KeyAction.Down,
-                MenuAction.Left => (KeyAction?) KeyAction.Left,
-                MenuAction.Right => (KeyAction?) KeyAction.Right,
-                MenuAction.Green => (KeyAction?) KeyAction.Confirm,
-                MenuAction.Red => (KeyAction?) KeyAction.Back,
-                MenuAction.Start => (KeyAction?) KeyAction.Start,
-                _ => null,
-            };
-            return action.HasValue
-                ? new StripKey(
-                    kind: action.Value,
-                    player: context.Player,
-                    isHeldRepeat: context.IsRepeat)
-                : null;
-        }
     }
 
     /// <summary>
-    /// The machine settings the band reads live: microphone sensitivity, vocal monitoring, and
-    /// whether menu navigation wraps around at the ends.
+    /// The machine settings the band reads live: microphone sensitivity and vocal monitoring.
     /// </summary>
     internal readonly struct MachineSettings
     {
         public readonly float SensitivityDb;
         public readonly float VocalMonitoringLevel;
-        public readonly bool WrapNavigation;
 
-        public MachineSettings(float sensitivityDb, float vocalMonitoringLevel, bool wrapNavigation)
+        public MachineSettings(float sensitivityDb, float vocalMonitoringLevel)
         {
             SensitivityDb = sensitivityDb;
             VocalMonitoringLevel = vocalMonitoringLevel;
-            WrapNavigation = wrapNavigation;
         }
     }
 }

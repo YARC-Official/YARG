@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
 
@@ -11,21 +10,19 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class JoinQueue
     {
-        private readonly BandOutside _outside;
+        private readonly Game _game;
         private readonly Band _band;
         private readonly List<InputDevice> _pendingJoins = new();
 
-        public JoinQueue(BandOutside outside, Band band)
+        public JoinQueue(Game game, Band band)
         {
-            _outside = outside;
+            _game = game;
             _band = band;
         }
 
-        public int Count => _pendingJoins.Count;
-
         public void EnqueueDevice(InputDevice device)
         {
-            if (_pendingJoins.Contains(device) || _outside.IsIgnored(device))
+            if (_pendingJoins.Contains(device) || _game.IsIgnored(device))
             {
                 return;
             }
@@ -33,11 +30,11 @@ namespace YARG.Menu.Overshell
             _pendingJoins.Add(device);
         }
 
-        public void Drain(Func<bool> canJoinNow)
+        public void Drain()
         {
             foreach (var device in _pendingJoins)
             {
-                if (!canJoinNow() || _outside.IsControllerTaken(device))
+                if (!_band.CanAcceptJoins || _game.IsControllerTaken(device))
                 {
                     continue;
                 }

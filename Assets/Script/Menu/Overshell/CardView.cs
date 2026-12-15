@@ -20,9 +20,10 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// Renders one band card: header, scrollable rows, selection, fitting, activity feedback, and
     /// collapse/dismiss animations. Row views are borrowed from the strip's pools; picking a row
-    /// calls the card directly. This view is the card's `CardDisplay`.
+    /// calls the card directly. The view owns which row is selected and which stepper is being
+    /// edited, and handles the keys that only move or use that selection.
     /// </summary>
-    internal sealed class CardView : MonoBehaviour, CardDisplay, IPointerClickHandler, IScrollHandler
+    internal sealed class CardView : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
         public const float TWO_LINE_ROW_HEIGHT = 72f;
         internal static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
@@ -121,7 +122,7 @@ namespace YARG.Menu.Overshell
         private RowPools _pools;
         private ScreenRows _screenRows;
         private DifficultyRing _ringTemplate;
-        private BandOutside _outside;
+        private Game _game;
         private int _expandedBottomPadding;
 
         private PlayerCardHeader _playerHeader;
@@ -148,7 +149,6 @@ namespace YARG.Menu.Overshell
         private bool _selectionFromMouse;
 
         public Card Card => _cardModel;
-        public float PreferredHeight => _viewportLayout.preferredHeight;
         public bool IsCollapsing => _collapse != null && _collapse.IsActive();
         public float TopEdge => _card.anchoredPosition.y + _card.rect.height;
         private RowView SelectedRow => FindRow(_nav.SelectedBehaviour);
@@ -157,9 +157,8 @@ namespace YARG.Menu.Overshell
         private int CollapsedBottomPadding => _expandedBottomPadding - COLLAPSED_BOTTOM_PADDING_TRIM;
         private float CollapsedHeight => _cardLayout.padding.top + CollapsedBottomPadding;
 
-        public RowKey? SelectedRowKey => SelectedRow?.Shown?.Key;
-        public RowKey? EditingRowKey => _editing?.Shown?.Key;
-        public bool SelectedIsStepper => SelectedRow != null && SelectedRow.IsStepper;
+        private RowKey? SelectedRowKey => SelectedRow?.Shown?.Key;
+        private RowKey? EditingRowKey => _editing?.Shown?.Key;
 
         private bool IsMicLit => _micLevel >= MIC_GLOW_LEVEL;
         private float MicAmount =>
@@ -256,8 +255,7 @@ namespace YARG.Menu.Overshell
             _pools = pools;
             _screenRows = rows;
             _ringTemplate = ringTemplate;
-            _outside = card.Band.Outside;
-            card.AttachDisplay(this);
+            _game = card.Band.Game;
             card.Changed += OnCardChanged;
         }
 
@@ -271,13 +269,7 @@ namespace YARG.Menu.Overshell
             _card.DOKill();
         }
 
-        public void Rebuild() => RebuildInternal(newScreen: false);
-
-        public void FitCard(bool collapsed) => Fit(collapsed);
-
-        // CardDisplay.Fit is implemented by Fit below.
-
-        public void ScrollSelectionIntoView() => ScrollToSelection();
+        public void FitCard() => Fit(_cardModel.IsCollapsed);
 
         public void SetFocused(bool focused, bool keyboardSuppressesFocus)
         {
@@ -330,17 +322,105 @@ namespace YARG.Menu.Overshell
             RefreshLit();
         }
 
-        public void SelectNext(bool isRepeat) => _nav.SelectNext(isRepeat);
+        public bool Press(StripKey key)
+        {
+            switch (key.Kind)
+            {
+                case KeyAction.Up:
+                    MoveSelection(
+                        direction: -1,
+                        isRepeat: key.IsHeldRepeat);
+                    return true;
+                case KeyAction.Down:
+                    MoveSelection(
+                        direction: 1,
+                        isRepeat: key.IsHeldRepeat);
+                    return true;
+                case KeyAction.Left:
+                    return StepSelectedStepper(-1);
+                case KeyAction.Right:
+                    return StepSelectedStepper(1);
+                case KeyAction.Confirm:
+                    Confirm();
+                    return true;
+                case KeyAction.Back:
+                    Back();
+                    return true;
+                case KeyAction.Start:
+                    ToggleExpanded();
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
-        public void SelectPrevious(bool isRepeat) => _nav.SelectPrevious(isRepeat);
+        private void MoveSelection(int direction, bool isRepeat)
+        {
+            if (_editing != null)
+            {
+                _editing.Step(-direction);
+                return;
+            }
 
-        public void ConfirmSelected() => _nav.ConfirmSelection();
+            if (direction < 0)
+            {
+                _nav.SelectPrevious(isRepeat);
+            }
+            else
+            {
+                _nav.SelectNext(isRepeat);
+            }
+        }
 
-        public void SelectRow(RowKey? key) => SelectRowInternal(FindRow(key));
+        private bool StepSelectedStepper(int direction)
+        {
+            var selected = SelectedRow;
+            if (selected == null || !selected.IsStepper)
+            {
+                return false;
+            }
 
-        public void StepSelectedStepper(int direction) => SelectedRow?.Step(direction);
+            selected.Step(direction);
+            return true;
+        }
 
-        public bool StopEditing()
+        private void Confirm()
+        {
+            if (_cardModel.Expand())
+            {
+                return;
+            }
+
+            var selected = SelectedRow;
+            if (selected == null || !selected.IsStepper)
+            {
+                _nav.ConfirmSelection();
+                return;
+            }
+
+            if (!StopEditing())
+            {
+                BeginEditing(selected);
+            }
+        }
+
+        private void Back()
+        {
+            if (!StopEditing())
+            {
+                _cardModel.Back();
+            }
+        }
+
+        private void ToggleExpanded()
+        {
+            if (!StopEditing())
+            {
+                _cardModel.ToggleExpanded();
+            }
+        }
+
+        private bool StopEditing()
         {
             if (_editing == null)
             {
@@ -352,15 +432,7 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public void BeginEditingSelected()
-        {
-            if (SelectedRow is RowView row && row.IsStepper)
-            {
-                BeginEditing(row);
-            }
-        }
-
-        public void AnimateFromTopEdge(float topEdge)
+        internal void AnimateFromTopEdge(float topEdge)
         {
             if (_isLeaving)
             {
@@ -390,7 +462,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void SlideDownAndCollapse(Action onComplete)
+        private void SlideDownAndCollapse(Action onComplete)
         {
             if (_isLeaving)
             {
@@ -447,15 +519,43 @@ namespace YARG.Menu.Overshell
                 rowsRect,
                 eventData.position,
                 eventData.pressEventCamera);
-            _cardModel.HandleHeaderClicked(clickedHeader: !onRows);
+            bool onHeader = !onRows;
+            if (onHeader && _cardModel.Band.CanClickCards && StopEditing())
+            {
+                return;
+            }
+
+            _cardModel.ClickCard(onHeader);
         }
 
         public void OnScroll(PointerEventData eventData) => _scroll.OnScroll(eventData);
 
-        private void OnCardChanged(Card card, bool newScreen) => RebuildInternal(newScreen);
-
-        private void RebuildInternal(bool newScreen)
+        private void OnCardChanged(Card card, CardUpdate update)
         {
+            switch (update.Motion)
+            {
+                case CardMotion.FromTopEdge:
+                    float topEdge = TopEdge;
+                    Redraw(update);
+                    AnimateFromTopEdge(topEdge);
+                    break;
+                case CardMotion.SlideDownThenShow:
+                    if (update.NewScreen)
+                    {
+                        StopEditing();
+                    }
+
+                    SlideDownAndCollapse(() => Redraw(update));
+                    break;
+                default:
+                    Redraw(update);
+                    break;
+            }
+        }
+
+        private void Redraw(CardUpdate update)
+        {
+            var restore = ChooseRowsToRestore(update);
             var content = _screenRows.For(_cardModel);
             BeginContent(content.Header);
             _meterFills.Clear();
@@ -478,14 +578,30 @@ namespace YARG.Menu.Overshell
                         shown: shown);
                 }
 
-                if (shown.Kind == RowKind.Meter && shown.TargetMic is MicDevice micDevice)
+                if (shown.Kind == RowKind.Meter && shown.Pick.Mic.Held is MicDevice micDevice)
                 {
                     _meterFills[row] = micDevice;
                 }
             }
 
-            EndContent(newScreen);
+            EndContent(
+                restore: restore,
+                newScreen: update.NewScreen);
             Fit(_cardModel.IsCollapsed);
+        }
+
+        private RowsToRestore ChooseRowsToRestore(CardUpdate update)
+        {
+            if (update.NewScreen)
+            {
+                return new RowsToRestore(
+                    selected: update.SelectRow,
+                    editing: null);
+            }
+
+            return new RowsToRestore(
+                selected: update.SelectRow ?? SelectedRowKey,
+                editing: EditingRowKey);
         }
 
         private void BeginContent(ShownHeader header)
@@ -505,7 +621,7 @@ namespace YARG.Menu.Overshell
             ShowHeader(header);
         }
 
-        private void EndContent(bool newScreen)
+        private void EndContent(RowsToRestore restore, bool newScreen)
         {
             var rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
             Debug.Assert(rootCanvas != null, "CardView needs an ancestor Canvas on the card prefab.");
@@ -514,11 +630,11 @@ namespace YARG.Menu.Overshell
                 canvasScale: rootCanvas.scaleFactor);
             if (_nav.Count > 0)
             {
-                SelectRowInternal(FindRow(_cardModel.Selection) ?? _defaultRow);
+                SelectRowInternal(FindRow(restore.Selected) ?? _defaultRow);
             }
 
-            var editing = FindRow(_cardModel.EditingStepper);
-            if (!newScreen && editing != null && editing.IsStepper)
+            var editing = FindRow(restore.Editing);
+            if (editing != null && editing.IsStepper)
             {
                 BeginEditing(editing);
             }
@@ -544,7 +660,7 @@ namespace YARG.Menu.Overshell
             row.SetEditing(true);
         }
 
-        public void Fit(bool collapsed)
+        private void Fit(bool collapsed)
         {
             _cardLayout.padding.bottom = collapsed ? CollapsedBottomPadding : _expandedBottomPadding;
             WrapLongRows(
@@ -790,14 +906,15 @@ namespace YARG.Menu.Overshell
         }
 
         private void OnRowHoverEntered(RowView row) =>
-            _cardModel.HandleRowHover(
-                row: row.Shown,
+            _cardModel.HoverRow(
+                row: row.Shown?.Key,
                 fromMouse: _selectionFromMouse);
 
         private void OnRowPickRequested(RowView row, int direction) =>
-            _cardModel.HandleRowPick(
-                row: row.Shown,
-                stepDirection: direction);
+            _cardModel.Pick(
+                pick: row.Shown.Pick,
+                stepDirection: direction,
+                toggleOn: false);
 
         private void DestroyAvatarTextures()
         {
@@ -949,8 +1066,8 @@ namespace YARG.Menu.Overshell
             toggle.Initialize(
                 title: shown.Body,
                 active: shown.ToggleOn,
-                activeChangedCallback: on => _cardModel.HandleRowPick(
-                    row: shown,
+                activeChangedCallback: on => _cardModel.Pick(
+                    pick: shown.Pick,
                     stepDirection: 0,
                     toggleOn: on));
             toggle.CenterTitle();
@@ -977,7 +1094,7 @@ namespace YARG.Menu.Overshell
 
         private RowView RenderProfile(ShownRow shown)
         {
-            var profile = shown.TargetProfile;
+            var profile = shown.Pick.Profile;
             var row = RentRow(
                 kind: RowKind.Profile,
                 template: _profilePrefab.gameObject);
@@ -988,7 +1105,7 @@ namespace YARG.Menu.Overshell
             EnableItem(
                 item: item,
                 enabled: true);
-            var texture = _outside.AvatarTextureFor(profile);
+            var texture = _game.AvatarTextureFor(profile);
             var avatarSprite = texture != null ? CreateSquareSprite(texture) : null;
             row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
             row.AvatarTexture = texture;
@@ -1169,7 +1286,7 @@ namespace YARG.Menu.Overshell
                 ReleaseHeaderAvatar();
                 _avatarMask.SetActive(false);
                 _icon.enabled = true;
-                _icon.sprite = _cardModel.Band.Outside.ModeIconFor(profile.GameMode);
+                _icon.sprite = _game.ModeIconFor(profile.GameMode);
                 return;
             }
 
@@ -1354,6 +1471,18 @@ namespace YARG.Menu.Overshell
             {
                 Source = source;
                 Sprite = sprite;
+            }
+        }
+
+        private readonly struct RowsToRestore
+        {
+            public readonly RowKey? Selected;
+            public readonly RowKey? Editing;
+
+            public RowsToRestore(RowKey? selected, RowKey? editing)
+            {
+                Selected = selected;
+                Editing = editing;
             }
         }
 

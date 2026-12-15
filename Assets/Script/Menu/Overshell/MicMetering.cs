@@ -13,7 +13,7 @@ namespace YARG.Menu.Overshell
     /// Meters microphones in one of two modes. While any card shows its Microphones screen
     /// ("listening"), it meters every mic held by any player plus every free connected mic, with
     /// held mics muted so taps are seen on the meters but not heard; claimable tapped mics are
-    /// claimed for the tap owner here, and `TapHeard` then tells the band to save and refresh.
+    /// claimed for the tap owner here, and `MicTaken` then tells the band to save and refresh.
     /// Otherwise, while the strip is showing cards ("ambient"), it meters only seated players'
     /// mics with normal monitoring and never claims. A tap may be claimed when it is loud enough
     /// above the bleed from the loudest mic and not suppressed by a sibling channel of the same
@@ -27,26 +27,18 @@ namespace YARG.Menu.Overshell
         private const float SIBLING_CONFIRM_SECONDS = 0.05f;
 
         private readonly Band _band;
-        private readonly BandOutside _outside;
+        private readonly Game _game;
         private readonly List<MicLevel> _levels = new();
-        private Card _tapOwnerCard;
         private bool _ambientMetering;
-        private MicMeteringInstructions _lastInstructions;
 
-        public MicMetering(Band band, BandOutside outside)
+        public MicMetering(Band band, Game game)
         {
             _band = band;
-            _outside = outside;
+            _game = game;
         }
 
-        public event Action<MicDevice, bool> TapHeard;
+        public event Action MicTaken;
         public event Action ListeningChanged;
-
-        public IReadOnlyList<MicLevel> Levels => _levels;
-        public bool HasFreeMicrophones => _levels.Any(level => level.IsFree);
-        public Card TapOwnerCard => _tapOwnerCard;
-        public bool IsListening => _tapOwnerCard != null;
-        public bool IsTapOwner(Card card) => TapOwnerCard == card;
 
         internal static bool IsSameDevice(MicId first, MicId second) =>
             (first.EndpointId ?? first.BaseName) == (second.EndpointId ?? second.BaseName);
@@ -117,8 +109,6 @@ namespace YARG.Menu.Overshell
         public void UpdateMetering(float deltaSeconds)
         {
             var instructions = BuildInstructions();
-            _lastInstructions = instructions;
-            _tapOwnerCard = instructions.TapOwner;
             if (instructions.Mode == MicMode.Closed)
             {
                 return;
@@ -158,16 +148,12 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void StopAll()
-        {
-            _tapOwnerCard = null;
-            CloseAllLevels();
-        }
+        public void StopAll() => CloseAllLevels();
 
         private List<Card> ListeningCards()
         {
             var listening = new List<Card>();
-            foreach (var card in _band.CardsInSeatOrder)
+            foreach (var card in _band.Seating.CardsInSeatOrder)
             {
                 if (card.IsOnMicrophonesScreen)
                 {
@@ -187,7 +173,7 @@ namespace YARG.Menu.Overshell
             var wantedHeld = new List<BassMicDevice>();
             if (mode == MicMode.Listening)
             {
-                foreach (var player in _outside.Players)
+                foreach (var player in _game.Players)
                 {
                     if (!player.IsReplay)
                     {
@@ -199,7 +185,7 @@ namespace YARG.Menu.Overshell
             }
             else if (mode == MicMode.Ambient)
             {
-                foreach (var card in _band.CardsInSeatOrder)
+                foreach (var card in _band.Seating.CardsInSeatOrder)
                 {
                     var player = card.Player;
                     if (player.DeviceInfo != null && !player.IsReplay)
@@ -212,9 +198,9 @@ namespace YARG.Menu.Overshell
             }
 
             var wantedFree = mode == MicMode.Listening
-                ? _outside.FreeMicrophoneInputs()
+                ? _game.FreeMicrophoneInputs()
                 : new List<InputDeviceInfo>();
-            var machine = _outside.Machine;
+            var machine = _game.Machine;
             return new MicMeteringInstructions(
                 mode: mode,
                 tapOwner: tapOwner,
@@ -252,8 +238,6 @@ namespace YARG.Menu.Overshell
 
         private void Sync(MicMeteringInstructions instructions)
         {
-            _lastInstructions = instructions;
-            _tapOwnerCard = instructions.TapOwner;
             bool isListening = instructions.Mode == MicMode.Listening;
             if (instructions.Mode == MicMode.Closed ||
                 (!isListening && instructions.WantedHeld.Count == 0))
@@ -314,7 +298,7 @@ namespace YARG.Menu.Overshell
             {
                 bool alreadyMetered = _levels.Any(level =>
                     level.IsFree && level.Device.MatchesInputDevice(info));
-                if (!alreadyMetered && _outside.OpenFreeMic(info) is BassMicDevice device)
+                if (!alreadyMetered && _game.OpenFreeMic(info) is BassMicDevice device)
                 {
                     Open(new MicLevel(
                         freeInput: info,
@@ -442,14 +426,14 @@ namespace YARG.Menu.Overshell
         private bool TakeFromOwner(YargPlayer player, MicLevel tapped)
         {
             if (IsHeldByReadyPlayer(tapped.Device) ||
-                _outside.MicAtLimit(
+                _game.MicAtLimit(
                     player: player,
                     micId: tapped.Device.Id))
             {
                 return false;
             }
 
-            var owner = _outside.Players.FirstOrDefault(other =>
+            var owner = _game.Players.FirstOrDefault(other =>
                 !other.IsReplay && IsHeldBy(
                     player: other,
                     device: tapped.Device));
@@ -459,16 +443,14 @@ namespace YARG.Menu.Overshell
             }
 
             bool unique = IsUniqueConnected(tapped.Device.Id);
-            bool taken = _outside.TransferMic(
+            bool taken = _game.TransferMic(
                 from: owner,
                 to: player,
                 mic: tapped.Device,
                 uniqueDevice: unique);
             if (taken)
             {
-                RaiseTapHeard(
-                    mic: tapped.Device,
-                    isDoubleTap: true);
+                MicTaken?.Invoke();
             }
 
             return taken;
@@ -477,7 +459,7 @@ namespace YARG.Menu.Overshell
         private bool Claim(YargPlayer player, MicLevel tapped)
         {
             var input = tapped.FreeInput.Value;
-            if (_outside.MicAtLimit(
+            if (_game.MicAtLimit(
                 player: player,
                 micId: input.Id))
             {
@@ -485,7 +467,7 @@ namespace YARG.Menu.Overshell
             }
 
             tapped.Device.Dispose();
-            bool claimed = _outside.TryClaimFreeMic(
+            bool claimed = _game.TryClaimFreeMic(
                 player: player,
                 input: input,
                 matchSavedBinding: IsUniqueConnected(input.Id));
@@ -505,21 +487,16 @@ namespace YARG.Menu.Overshell
                 _levels.Remove(tapped);
             }
 
-            RaiseTapHeard(
-                mic: tapped.Device,
-                isDoubleTap: tapped.LastTap == MicTap.DoubleTap);
+            MicTaken?.Invoke();
             return true;
         }
 
-        private void RaiseTapHeard(MicDevice mic, bool isDoubleTap) =>
-            TapHeard?.Invoke(mic, isDoubleTap);
-
         private bool IsUniqueConnected(MicId id) =>
-            _outside.ConnectedMicrophones.Count(other => other.Id == id) == 1;
+            _game.ConnectedMicrophones.Count(other => other.Id == id) == 1;
 
         private bool IsHeldByReadyPlayer(MicDevice device)
         {
-            foreach (var card in _band.CardsInSeatOrder)
+            foreach (var card in _band.Seating.CardsInSeatOrder)
             {
                 if (card.IsReady && IsHeldBy(
                     player: card.Player,
@@ -566,7 +543,7 @@ namespace YARG.Menu.Overshell
 
             level.Device.IsRecordingOutput = false;
             level.Device.ClearOutputQueue();
-            level.Device.SetMonitoringLevel(_outside.Machine.VocalMonitoringLevel);
+            level.Device.SetMonitoringLevel(_game.Machine.VocalMonitoringLevel);
         }
 
         private static bool IsLoudEnough(MicLevel level, float loudest) =>

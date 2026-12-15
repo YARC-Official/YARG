@@ -59,8 +59,6 @@ namespace YARG.Menu.Overshell
             pool.Push(view);
         }
 
-        public int PooledCount(RowKind kind) => PoolFor(kind).Count;
-
         public void DisposeAllPools()
         {
             foreach (var pool in _pools.Values)

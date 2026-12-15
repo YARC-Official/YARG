@@ -35,7 +35,7 @@ namespace YARG.Menu.Overshell
         private readonly List<JoinSlotView> _dismissingSlots = new();
 
         private Band _band;
-        private BandOutside _outside;
+        private Game _game;
         private MicMetering _metering;
         private DeviceActivity _activity;
         private ScreenRows _screenRows;
@@ -50,9 +50,6 @@ namespace YARG.Menu.Overshell
 
         public event Action SlideOutFinished;
         public event Action<int> JoinClicked;
-
-        public bool HasCards => _cardsByModel.Count > 0;
-        internal DifficultyRing RingTemplate => _ringTemplate;
 
         private void Awake()
         {
@@ -99,13 +96,12 @@ namespace YARG.Menu.Overshell
             Refit();
         }
 
-        internal void AttachFooter(RectTransform footerBackground) => _footerBackground = footerBackground;
-
-        public void Bind(Band band, BandOutside outside, MicMetering metering, DeviceActivity activity,
-            ScreenRows rows)
+        public void Bind(Band band, Game game, MicMetering metering, DeviceActivity activity,
+            ScreenRows rows, RectTransform footerBackground)
         {
             _band = band;
-            _outside = outside;
+            _game = game;
+            _footerBackground = footerBackground;
             _metering = metering;
             _activity = activity;
             _screenRows = rows;
@@ -133,7 +129,7 @@ namespace YARG.Menu.Overshell
             _band.CardRemoved += OnCardRemoved;
             _band.SeatingChanged += OnSeatingChanged;
             _band.CardsChanged += OnCardsChanged;
-            _band.FocusChanged += UpdateCardFocus;
+            _band.Seating.FocusChanged += UpdateCardFocus;
         }
 
         public void SetVisible(bool visible) => gameObject.SetActive(visible);
@@ -172,6 +168,8 @@ namespace YARG.Menu.Overshell
 
             gameObject.SetActive(false);
         }
+
+        public bool Press(Card card, StripKey key) => CardViewOf(card)?.Press(key) ?? false;
 
         public CardView CardViewOf(Card card)
         {
@@ -212,13 +210,13 @@ namespace YARG.Menu.Overshell
             _band.CardRemoved -= OnCardRemoved;
             _band.SeatingChanged -= OnSeatingChanged;
             _band.CardsChanged -= OnCardsChanged;
-            _band.FocusChanged -= UpdateCardFocus;
+            _band.Seating.FocusChanged -= UpdateCardFocus;
             _bound = false;
         }
 
         private void OnCardsChanged() => UpdateSortingOrder();
 
-        private void OnCardChangedSorting(Card card, bool newScreen) => UpdateSortingOrder();
+        private void OnCardChangedSorting(Card card, CardUpdate update) => UpdateSortingOrder();
 
         private void OnControlActivity(Card card) => CardViewOf(card)?.Punch();
 
@@ -254,7 +252,7 @@ namespace YARG.Menu.Overshell
         {
             int seatIndex = SeatIndexOf(card);
             var frames = MeasureSeats(
-                seats: _band.Seats,
+                seats: _band.Seating.Seats,
                 stripWidth: ((RectTransform) transform).rect.width);
             var view = Instantiate(_cardPrefab, transform);
             var root = (RectTransform) view.transform;
@@ -313,7 +311,7 @@ namespace YARG.Menu.Overshell
 
             bool removedAnyCard = RemoveUnseatedCards();
             var frames = MeasureSeats(
-                seats: _band.Seats,
+                seats: _band.Seating.Seats,
                 stripWidth: ((RectTransform) transform).rect.width);
             var newSlots = AssignJoinSlots(
                 change: change,
@@ -339,7 +337,7 @@ namespace YARG.Menu.Overshell
 
         private bool RemoveUnseatedCards()
         {
-            var seated = new HashSet<Card>(_band.CardsInSeatOrder);
+            var seated = new HashSet<Card>(_band.Seating.CardsInSeatOrder);
             var unseated = new List<Card>();
             foreach (var card in _cardsByModel.Keys)
             {
@@ -359,12 +357,12 @@ namespace YARG.Menu.Overshell
 
         private void UpdateCardFocus()
         {
-            bool keyboardConnected = _outside.KeyboardPlayerConnected;
+            bool keyboardConnected = _game.KeyboardPlayerConnected;
             foreach (var card in _cardsByModel.Keys)
             {
                 var view = _cardsByModel[card];
                 view.SetFocused(
-                    focused: card == _band.FocusedCard,
+                    focused: card == _band.Seating.FocusedCard,
                     keyboardSuppressesFocus: keyboardConnected);
             }
         }
@@ -467,7 +465,7 @@ namespace YARG.Menu.Overshell
             }
 
             var frames = MeasureSeats(
-                seats: _band.Seats,
+                seats: _band.Seating.Seats,
                 stripWidth: ((RectTransform) transform).rect.width);
             for (int i = 0; i < frames.Count; i++)
             {
@@ -483,13 +481,13 @@ namespace YARG.Menu.Overshell
 
             foreach (var entry in _cardsByModel)
             {
-                entry.Value.FitCard(collapsed: entry.Key.IsCollapsed);
+                entry.Value.FitCard();
             }
         }
 
         private RectTransform SeatRoot(int seatIndex)
         {
-            foreach (var seat in _band.Seats)
+            foreach (var seat in _band.Seating.Seats)
             {
                 if (seat.Index == seatIndex && seat.Card != null &&
                     _cardsByModel.TryGetValue(
@@ -507,7 +505,7 @@ namespace YARG.Menu.Overshell
 
         private int SeatIndexOf(Card card)
         {
-            foreach (var seat in _band.Seats)
+            foreach (var seat in _band.Seating.Seats)
             {
                 if (seat.Card == card)
                 {
@@ -574,7 +572,7 @@ namespace YARG.Menu.Overshell
             int spareCount = 0;
             for (int i = 0; i < seatCount; i++)
             {
-                isSpare[i] = _band.IsSpareSeat(i);
+                isSpare[i] = _band.Seating.IsSpareSeat(i);
                 if (isSpare[i])
                 {
                     spareCount++;
@@ -615,7 +613,7 @@ namespace YARG.Menu.Overshell
 
         private List<JoinSlotView> AssignJoinSlots(SeatChange change, List<SeatFrame> frames)
         {
-            var seats = _band.Seats;
+            var seats = _band.Seating.Seats;
             var displaced = new Queue<JoinSlotView>(_slots.FindAll(IsDisplacedSlot));
             var created = new List<JoinSlotView>();
             for (int seatIndex = 0; seatIndex < seats.Count; seatIndex++)
@@ -646,7 +644,7 @@ namespace YARG.Menu.Overshell
 
         private bool IsDisplacedSlot(JoinSlotView slot)
         {
-            var seats = _band.Seats;
+            var seats = _band.Seating.Seats;
             if (slot.SeatIndex >= seats.Count)
             {
                 return true;
@@ -706,13 +704,13 @@ namespace YARG.Menu.Overshell
         private void UpdateJoinSlotPrompts()
         {
             string joinText = _band.IsFull
-                ? _outside.Text(
+                ? _game.Text(
                     key: "Menu.DifficultySelect.Band.Full",
                     args: new object[] { Band.MAX_PLAYERS })
-                : _outside.Text("Menu.DifficultySelect.Band.JoinPrompt");
+                : _game.Text("Menu.DifficultySelect.Band.JoinPrompt");
             foreach (var slot in _slots)
             {
-                if (_band.IsSpareSeat(slot.SeatIndex))
+                if (_band.Seating.IsSpareSeat(slot.SeatIndex))
                 {
                     slot.ShowAddTab();
                 }

@@ -1,96 +1,219 @@
-# Overshell — Phase 4 Refactor Mapping (old → Part C)
+# Overshell refactor — mapping, decisions, fidelity
 
-Target: `docs/overshell.md` Part C (Stage-2 refined). This doc is the durable mapping + fidelity record for the refactor. Chat summaries do not substitute for it; it is updated at every phase boundary.
+This is the working record of refactoring the Overshell to [overshell.md](overshell.md) Part C. It is updated at each phase boundary.
 
-**Checkpoint note:** the spec's "land a spec-only commit before editing code" step is **not** done: project standing rule (`AGENTS.md`, global) is never commit unless explicitly asked, and the user approved the refactor, not a commit. The pre-refactor state is instead provable from the working tree: at refactor start, `git status` showed the user's 7 pre-existing modified files (CardHandler, CardRowFactory, PlayerJoiner, ScreenBuilder, ScreenContent, StripSession, OvershellLogicTests — in-progress tweaks, preserved and built upon, never reverted) plus `docs/overshell.md` deleted; the regenerated spec is the only file added since.
+**Checkpoint:** no spec-only commit was made. The project's standing rule is "never commit unless asked", and this run was approved to refactor, not to commit. The pre-refactor state is the working tree at the start of the run, which had two kinds of changes:
+- uncommitted test additions by the user (`OvershellLogicTests.cs`, preserved);
+- both overshell docs deleted.
 
-**Compile path:** Unity Editor (relaunched via host-audio shortcut) is currently blocked on a "Recovering Scene Backups" dialog (`unity status` state `starting`), so CLI recompile may be unavailable until that dialog is dismissed in the Editor; fallback is `dotnet build` of the generated project (`-v q -clp:ErrorsOnly`). To be confirmed at Phase 1 compile.
+The baseline at that point:
+- `dotnet build Assembly-CSharp.csproj` succeeded;
+- the editor ran 20/20 `OvershellLogicTests` passing.
 
-**Prefab rule:** script renames keep `.meta` GUIDs (file+meta move together) and keep existing private serialized field names, so prefab/scene bindings survive without YAML edits. No prefab/scene YAML will be hand-edited; any needed asset change goes through the Editor CLI/eval.
+## Standing rules (AGENTS.md) that shape this refactor
 
-## Type mapping (proposed C3 → existing → disposition)
+- C# 9, no collection expressions.
+- Comments only on top-level classes.
+- Named types over tuples.
+- One owner per concept, and no mirrors.
+- Builders return results and do not write state.
+- No new mutable statics.
+- Methods under about 60 lines.
+- Never hand-edit prefabs.
+- Unsubscribe in `OnDestroy`/`OnDisable`.
 
-| Part C type | Existing counterpart(s) | Disposition |
+## Type mapping
+
+| Part C type | Existing | Disposition |
 |---|---|---|
-| OvershellStrip | StripHost (441 lines) owns session+router+song-start | adapt: becomes host only (Band, JoinQueue, input queue, lifecycle refs); view work moves to StripView; keep serialized fields `_strip`/`_footerBackground` names |
-| StripView | StripPresenter (651) | adapt/rename: Bind(band, outside, metering, activity, rows); absorbs JoinSlots manager + seat layout/timing; row pools already here |
-| Band | StripSession (950) + Seating (551, incl. seat arrangement/timing) + PlayerJoiner join/swap/attach logic (272) + CardInitializer (79) + GameModeSwitch (79) decisions | replace/merge: seats+focus, open/initialise, profile pick/swap execution, move seat, join execution, classification/blocker/leader (from ReadyRules/InstrumentRules), ChangeInputMode orchestrator, FinalizeSongStart, mic refresh/save triggers |
-| Card | CardState (347) state + **CardHandler (661) actions** | **conflict D1** (see decisions): state+actions merge needs a view-ops seam; handler currently mediates all view calls (navigation group owned by CardView prefab) |
-| SeatMemory | static `_savedSeats` dict inside Seating | extract to own static type; **key conflict D3** |
-| JoinQueue | `PlayerJoiner._pendingJoins` + StripSession drain | new type; enqueue from unclaimed-device hook |
-| OptionRules | InstrumentRules (395) + ReadyRules pure parts (208) + PickInstrument/Collect/ModePlayable delegating to external PlayerSelectionRules (501, shared, stays) | merge; instance bound to BandOutside |
-| ScreenRows | ScreenBuilder (1157) | adapt: builder reads via Band+BandOutside (no session/model fields); rows become ShownRow (PickKind+payloads, see leaf accounting) |
-| BandOutside | (does not exist; ops currently direct statics in StripSession/PlayerJoiner/MicMeterService/ScreenBuilder/StripHost) | new; **scope conflict D2** (wrap everything vs wrap live/mutating ops only) |
-| MicMetering | MicMeterService (586) + MicLevel (144) + MicClaimRules (101) | adapt: evaluation here, execution via Band; claim-rules helpers fold or stay (**D4**) |
-| DeviceActivity | InputRouter activity half (404 total file) | split: activity hooks → DeviceActivity(Band); song-key routing → OvershellStrip queue + private route method |
-| CardView | CardPresenter (589) + CardHeaderView (151) + CardActivityView (270) + CardLayout (97) + CardMotion (70) | adapt/rename; header/activity/layout/motion helpers **D4** |
-| RowView | CardRow/ItemCardRow/ToggleCardRow (160) + CardRowFactory (305) creation half | adapt: plain holder over shared DifficultyItem/ModifierItem; factory creation folds into CardView/RowPools borrow |
-| JoinSlotView | JoinSlot (47) | rename only (fields kept) |
-| RowPools | StripPresenter pool stacks (in StripPresenter) | extract from StripView; Borrow(kind, template, parent) |
-| (not in C3) OvershellInset (128) | — | keep untouched; host-side chrome component, reads OvershellStrip surface (**D4**) |
-| (not in C3) LevelFill (22), PointerClickRelay (15) | — | keep: serialized components on meter/stepper prefabs named by role in C6 |
-| (not in C3) CardLayout, CardMotion, CardHeaderView, CardActivityView, JoinSlots, MicClaimRules | — | **D4**: keep as adapted helpers vs fold into Part C types |
+| `OvershellStrip` | `OvershellStrip` | adapt: navigation moves to `StripInput`; keys are delivered through `StripView.Press`; the unreachable mouse-focus branch is deleted |
+| `StripInput` | navigation members of `BandOutside` | new (moved) |
+| `Band` | `Band` | adapt: seating split out; the duplicate sitting-out predicate is merged; mic methods are renamed to intents; dead members are removed |
+| `Seating` | seating cluster of `Band` | new (moved) |
+| `Card` | `Card` | adapt: the view seam and the selection/editing mirrors are removed; `Pick(RowPick)`; `Changed(CardUpdate)`; `Start(CardStart)`; a derived `PendingMicRemoval` |
+| `CardDisplay` | `CardDisplay` | delete |
+| `OptionRules` | `OptionRules` | adapt: dead members removed, along with the duplicate difficulty fallback; songs are read from the band |
+| `ScreenRows` | `ScreenRows` | adapt: immutable rows built from factories and `RowPick`; no writes to the card |
+| `ShownRow` / `ShownScreen` / `ShownHeader` / `RowKey` / `RowPick` / `MicChoice` | `ShownScreen.cs` | adapt + new leaves |
+| `MicMetering` | `MicMetering` | adapt: `TapHeard(mic, bool)` becomes `MicTaken` (the band ignored both arguments); dead accessors removed |
+| `MicLevel`, `DeviceActivity`, `RowView`, `RowPools`, `JoinSlotView`, `LevelFill`, `PointerClickRelay`, `OvershellInset`, `SeatMemory`, `Seat`, `SongChoice`, `PresetFacts`, `StripKey` | same | keep (dead members pruned) |
+| `JoinQueue` | `JoinQueue` | adapt: `Drain()` reads `Band.CanAcceptJoins` itself instead of taking a predicate |
+| `Game` | `BandOutside` | rename + prune: navigation moves out; dead wrappers are removed |
+| — | `SongFacts`, `InitialSetup` | delete: `SongFacts` is never built for display, and `InitialSetup`'s instrument, chart and force-vocals fields are never read |
+| `StripView` | `StripView` | adapt: adds `Press`; subscribes to `Seating.FocusChanged`; the footer goes in through `Bind` |
+| `CardView` | `CardView` | adapt: owns selection and stepper editing; adds `Press`; reacts to `CardUpdate` |
 
-Deleted types (folded): StripSession, Seating, PlayerJoiner, CardInitializer, GameModeSwitch, InstrumentRules, ReadyRules, ProfileRules, ScreenContent+RowInfo+RowAction (→ ShownScreen/ShownRow leaves), RowActionKind (→ PickKind), CardInfo+InputInfo/InputInfoEntry (dropped; live reads instead — see D5), SongSetup (→ Band.Songs), SeatArrangement/SeatEntry/SeatAssignment/SeatTiming/SeatLayout (→ Band.Seats + StripView measure/timing), InitialSetup/VocalChartInfo structs (→ Band-private/C4 leaves), TapEvent/MeterLevel/MicMetering struct (→ MicMetering internals; MeterLevel fan-out replaced by Levels reads).
+## Callers and serialized bindings
 
-## Member/leaf accounting (summary; full checklist in §Fidelity)
+- Menu manager calls `OpenMenuStrip`, `CloseStrip`, `Hide`, `Unhide` and reads `IsEverywhere`. All unchanged.
+- The Select Difficulty screen calls `OpenSong(SongChoice, ring, start, exit)` and `CloseStrip`. Both unchanged.
+- `OvershellInset` reads `IsStripVisible`, `StripHeightPixels` and `CanvasScaleFactor`. All unchanged.
+- The music library reads `JOIN_STRIP_HEIGHT`. Unchanged.
+- Serialized MonoBehaviours `OvershellStrip`, `StripView`, `CardView`, `JoinSlotView`, `LevelFill`, `PointerClickRelay` and `OvershellInset` keep their class names, files and serialized field names. No prefab or scene edits.
+- Edit-mode tests reach internals by reflection on member names. They are updated in step with the renames.
 
-Every C3 member disposition: **literal** unless listed here as adapted/completion/needs-decision.
+## Feasibility of game operations (`Game`)
 
-Needs-decision (gate below):
-- **D1 Card seam.** `Card.HandleKey/HandleRowPick/HandleHeaderClicked` need view operations (navigate/confirm selection, editing stepper, selected row, top-edge/fall/slide animations, fit). CardView is a prefab MonoBehaviour owned by StripView; Card cannot own it. Options: (a) Card holds a view-ops interface registered at bind (StripSession's handler-lookup pattern inverted) — literal C3 members, CardHandler deleted, Card grows to ~800 lines, high churn/risk; (b) keep CardHandler as an adapted extra type between Card (state, C3 properties) and CardView, renamed/re-scoped minimally — C3 Card action members land on the handler instead (adapted rows, deviation-listed), lowest risk, preserves tested seams; (c) CardView owns key handling and calls Card verbs — inverts C3 direction (HandleKey on view), also adapted.
-- **D2 BandOutside breadth.** Literal: every external call in Band/ScreenRows/MicMetering/Strip goes through BandOutside (~100 call sites). Adapted: BandOutside wraps live/mutating/provider ops (players, profiles save, devices, mics, navigation, help bar, settings reads, presets, text); pure shared static rule helpers (PlayerSelectionRules, VocalChartSelector) and read-only statics (MicrophoneWatcher.Connected in prompts) stay direct. Literal cost is mechanical churn across 4 large files; adapted cost is a thinner wrapper than C3 lists (some BandOutside members unused → they'd be dropped, fidelity-adapted).
-- **D3 SeatMemory key.** Literal refined C3: profile Guid. Existing: player object. Tests construct players with **null profiles** (`YargPlayer` ctor stores null), so Guid keying NPEs there unless tests are updated to pass profiles; runtime always has profiles. Options: Guid (literal; update tests) vs player object (adapted; seat lost across profile swaps that recreate the player — today settle() re-saves under the new object, so in practice only reopen-after-swap differs).
-- **D4 Helper types.** Keep adapted: CardLayout, CardMotion, CardHeaderView, CardActivityView, JoinSlots (as StripView-owned helper), MicClaimRules (as MicMetering private statics or own file), OvershellInset untouched, LevelFill/PointerClickRelay kept. Literal-fold: dissolve all into Band/CardView/StripView/MicMetering private sections — CardView approaches ~1,000 lines, duplicate motion helpers in two views, higher regression risk, no behavior gain.
-- **D5 Completions (recommended bundle, approve as spec fold-backs recorded here):** `Band.Open(SongChoice)` + `Band.Songs` (missing seam); Card computed properties (`IsReady/IsCollapsed/IsExpanded/IsJoining/IsAtTopLevel/IsOnMicrophonesScreen/UsesMicrophones/IsAtHome/HasChosenInstrument` from Phase/Readiness/Screen — derivable, computed on read); `Band.ChangeInputMode(Card, GameMode)` + private `InitialSetup`/`SyncModeToController` in Band; `SeatingChanged(SeatChange)` payload + `SeatChange` enum leaf (StripView timing needs the change kind); `ScreenRows` param on `StripView.Bind`/`CardView.BindCard`; `OvershellStrip.CanvasScaleFactor` static (caller surface); `Card.Changed` kept single event but rebuild-mode distinction (refresh vs new-screen) carried by Card methods calling view ops — under D1(b) the handler keeps the distinction internally (adapted member). Also `MicMetering.Levels` retained as the meter-row read surface (no LevelOf duplicate).
+Each member wraps one existing operation:
+- **Players and profiles**: `PlayerContainer` players, profiles, create, dispose, set order, taken checks, notify, save.
+- **Devices and mics**: `IgnoredDevices`; `MidiPortHelper.GetJoinableDevice`; `MicrophoneWatcher`; `MicrophoneClaim`; `BindingsContainer.SaveBindings`; `GlobalAudioHandler.CreateInputDevice`; `BassMicManager`.
+- **Profile settings and presets**: `ProfileBorderColors`; `CustomContentManager` presets.
+- **Selection and labels**: `PlayerSelectionRules`; `VocalChartSelector`; `InstrumentLabels`; `ProfileSettingsCatalog`; `FiltersMenu.ResetIntensityFiltersForProfile`.
+- **Menu chrome**: `HelpBar.SetBottomOffsetPixels`; `ToastManager`; `DialogManager`.
 
-External-provider feasibility (every BandOutside op → real operation): PlayerContainer.{Players,Profiles,CreatePlayerFromProfile,DisposePlayer,SetPlayerOrder,SaveProfiles,NotifyProfileChanged,IsProfileTaken,IsControllerTaken,GetProfileForDevice,HasConnectedKeyboardProfile,GetMicrophoneUser} · BindingsContainer.SaveBindings · ProfileBorderColors.{GetChoice,StepChoice,Changed} · IgnoredDevices.{Ignore,IsIgnored} · CustomContentManager.{EnginePresets,ThemePresets,HighwayPresets} · MicrophoneWatcher.{Connected,MicrophonesChanged,GetDisplayName} · GlobalAudioHandler.CreateInputDevice · BassMicManager.IsSoundServerInput · MicrophoneClaim.{TryClaim,IsAtLimit} · PlayerDeviceInfo.{AddController,AddSessionController,ResolveMicrophones,RemoveMicrophone,TransferMicrophoneTo,HasGameplayBindingsForMode} · SettingsManager.Settings.{MicrophoneSensitivity,VocalMonitoring,WrapAroundNavigation} · Navigator.{PushScheme,PopScheme,AddInputInterceptor,RemoveInputInterceptor,PushInputBlocker} · HelpBar.{SetBottomOffsetPixels,HeightPixels,RefreshDisabledActions,Instance} · DialogManager.Instance.IsDialogShowing · Localize.Key/KeyFormat · ToastManager.ToastInformation · MidiPortHelper.GetJoinableDevice · InputManager.{AddUnclaimedDeviceHandler,RemoveUnclaimedDeviceHandler} · InputSystem.onEvent/onDeviceChange · DifficultyItemRings.ShowInstrumentTiers · profile ops (ClaimProfile, ApplySessionModifiers, RestoreSavedModifiers, AddSingleModifier/RemoveModifiers). No BandOutside contract lacks a real provider.
+`StripInput` wraps `Navigator` (push scheme, remove scheme, add and remove interceptor, push input blocker), `NavigationScheme.SetActionDisabled` and `HelpBar.RefreshDisabledActions`.
 
-Caller/host updates: MenuManager (Overshell property type; OpenSong/Hide/Unhide/Close surface already matches), DifficultySelectMenu (no change — signature already matches refined C3), MusicLibraryMenu (JOIN_STRIP_HEIGHT const owner rename), OvershellInset (type rename only), tests (reflection targets: CardState→Card, Seating→Band/SeatMemory, ReadyRules→Band/OptionRules, CardInfo usages rewritten, RowAction→ShownRow/PickKind).
+## Open-choice resolutions
 
-## Standing rules constraining the refactor (from AGENTS.md)
-C# 9 (no collection expressions) · SCREAMING_SNAKE constants · comments only top-level class XML docs (new) · methods < ~60 lines, split by cohesive clusters, extracted types never reference parent · derivable = computed on read (Card computed props), no hand-synced mirrors (CardInfo/version dropped) · one enum per reachable state (Card stage enum retained inside Card) · named leaf types over tuples (InitialSetup/VocalChartInfo as named structs) · `foreach` preferred · LINQ only off hot paths (builders OK; per-frame MicMetering/DeviceActivity/CardView.Update paths manual) · events always unsubscribed · prefab YAML never hand-edited (GUID-preserving renames; field names kept).
+All three were decided in the spec (C2). None of them drops a pinned contract.
 
-## Phases (compile after each)
-1. BandOutside + JoinQueue + SeatMemory extraction/rekey + OptionRules — new types alongside old, no behavior change.
-2. Band + Card (+ D1 seam) replacing StripSession/Seating/PlayerJoiner/CardState(+handler per D1); OvershellStrip/StripView rewire; delete folded files.
-3. ScreenRows/ShownRow/PickKind rework; Card.HandleRowPick switch.
-4. MicMetering/DeviceActivity split from MicMeterService/InputRouter.
-5. Renames (StripHost→OvershellStrip, StripPresenter→StripView, CardPresenter→CardView, JoinSlot→JoinSlotView, CardRowFactory→fold per D4) + caller updates + tests.
+## Fast-lane amendments (behavior-preserving)
 
-## Fidelity checklist
-To be filled per phase: every C3 member and C4 leaf marked literal / adapted (constraint + recorded decision) / not implemented. Completion rule: no "complete" report with not-implemented rows or adapted rows lacking decisions in §Decisions.
+1. **`CountsAsSittingOut` merged into `IsSittingOut`.** The two were the same predicate: `ClassificationOf` returned one of its sitting-out values exactly when `CountsAsSittingOut` was true. `ClassificationOf` now uses `IsSittingOut`.
+2. **`OptionRules.DifficultyFallback` removed.** It re-ran the same fallback that `CollectPossibleDifficulties` had already applied, and the result was identical.
+3. **`MicMetering.TapHeard(mic, isDoubleTap)` replaced by `MicTaken`.** The only consumer ignored both arguments.
+4. **`OvershellStrip.MoveFocusForMouseInput` deleted.** It was unreachable: a key with no player always resolves to the focused card, and focus is non-null whenever any card is seated. This is spec A10 "Correction" and B10 scenario 20.
+5. **`ScreenRows` no longer clears a stale pending mic removal.** The card's `PendingMicRemoval` returns null when the mic is no longer held or missing, which gives the same visible behavior with no builder write.
+6. **Dead members removed** (zero consumers, confirmed by grep):
+   - **`SongFacts`**: the whole type; `Game.SongFactsFor`; `OptionRules.ResolveChart`, `PossibleModifiers`, `EnginePresetAllowed`, `IsModePlayable`.
+   - **`MicMetering`**: `Levels`, `HasFreeMicrophones`, `TapOwnerCard`, `IsTapOwner`, `_lastInstructions`.
+   - **`Band`**: `NotifyCardChanged`, `FocusSeatIndex`, `ChoosableBots` (the builder filters bots itself), `InitialSetup`'s instrument, chart and force-vocals fields, and `VocalChartInfo.PlayableEverySong`.
+   - **`JoinQueue.Count`, `RowPools.PooledCount`.**
+   - **`CardView`**: `Rebuild`, `ScrollSelectionIntoView`, `PreferredHeight`.
+   - **`Game`**: `HasBindingsFor`, `HeldMicrophones`, `IsSoundServerInput`, `ResolveMicrophones`.
+   - **`MachineSettings.WrapNavigation`.**
+   - **`CardOptions`**: `Version`, `SongInstruments`.
+   - **`Card.Songs`**: it always equals `Band.Songs` while the card exists, because opening rebuilds every card.
+   - **`OvershellStrip`**: `Mode`, `Band`, `HandleMenuKey` (no callers; the tests and hosts never used them). **`StripView`**: `HasCards` (its only reader was the deleted focus move), `RingTemplate`, `AttachFooter` (folded into `Bind`). **`MicLevel.NoiseFloorDb`.**
+7. **`Card.IsLockedSittingOut` removed.** Nothing read it except the code that copied it back into the next start. Whether a sitting-out card is locked comes from `Band.IsInstrumentLocked` (career song and bot profile), so classification and Confirm are unchanged.
+8. **Stepper editing stops before Back-like actions, in the view.** The old card asked its display to stop editing at the start of `Back`. That check now lives in `CardView`: Back, Start and a header click each stop editing first and do nothing else when editing was active, which matches the old order. The header-click version also checks `CanClickCards` first, as the old card did.
 
-## §Decisions (scope gate — user answers, recorded)
-- **D1 Card seam: merge into Card + view-ops interface** (literal option). Card merges CardState+CardHandler; reaches its view only through new `CardDisplay` interface (amended into spec Part C). CardHandler deleted.
-- **D2 BandOutside breadth: literal everything.** All external calls routed through BandOutside, including shared selection-rule helpers (wrappers added to BandOutside C3). Enum-type APIs (`ToLocalizedName`, `PossibleInstruments`, modifier-conflict flags) stay direct as data-type methods — recorded interpretation.
-- **D3 SeatMemory key: keep player object** (adapted from refined Part C profile-Guid). Spec Part C amended to match (SeatMemory keyed by live `YargPlayer`); tests unchanged on this axis.
-- **D4 Helpers: fold everything literally.** CardLayout/CardMotion/CardHeaderView/CardActivityView fold into CardView/StripView private sections; JoinSlots folds into StripView; MicClaimRules folds into MicMetering private statics; OvershellInset/LevelFill/PointerClickRelay: OvershellInset is host-side chrome outside the strip boundary (kept, reads new host surface); LevelFill/PointerClickRelay are serialized prefab components named by role in C6 (kept as components, CardView/RowView drive them).
-- **D5 Completions: amend spec first.** Done before coding: `docs/overshell.md` Part C amended (Band.Open/Songs/ChangeInputMode/VocalChartFor/CardFor/IsShowingCards, Card computed props + CardDisplay + AttachToProfile(YargPlayer, InputDevice) + Changed(card, newScreen), SeatingChanged(SeatChange), ScreenRows bound into Bind/BindCard, CanvasScaleFactor, InitialSetup leaf, SeatChange vocab, BandOutside selection-rule wrappers, StripView.TickMicrophones removed). Fidelity rows for these are literal against the amended spec.
+## Suspected pre-existing quirks (preserved, reported)
 
-## Grandma record
-Per rewritten body: before/after state the reader simulates, guards removed with preconditions, guards kept with reachable producers, preserved suspected bugs. Filled per phase below.
+- In the prefab, the strip canvas's authored sorting order is 107, the same as the open-card order. The raise to 107 may therefore be a no-op unless the scene overrides it. Unverified and unchanged.
+- `Band.ClickJoinSeat` builds the card with `AttachToProfile`, which leaves it Joining with no join device. That is intended: it shows the profile picker (spec A2).
 
-### Spec corrections during mapping (evidence-based, not silent)
-- **Click-join flow (found blockers-first during Phase 2 mapping):** the regenerated spec said a seat click-join goes straight to playing/forced-vocals. Code evidence (`StripSession.ClickSeatJoin` creates a Joining card via `JoinWithFreeProfile`; forced vocals happens in `CardInitializer.StartWithChosenProfile` on profile pick; `InitialSetup.ForceVocals` is computed but only consumed via that pick path) proves the card first shows the Profile Picker (no device label), and forcing happens on pick. Amended §A2, §A4, §B10 scenario 19, and Part C flow 4 in `docs/overshell.md` before coding Band/Card. Behavior target unchanged from shipped code; the spec text was wrong.
+## Phases
 
-### Phase log
-- Mapping written. Spec amended (D5 + click-join correction) before coding.
-- Phase 1 types written (BandOutside, SeatMemory, JoinQueue, OptionRules, leaves).
-- Phases 2–5 implemented in one pass (the types are mutually dependent, so incremental compiles only became possible once presenters/hosts/callers were rewired): Band/Card merge, ScreenRows/ShownRow rework, MicMetering/DeviceActivity split, renames (StripHost→OvershellStrip, StripPresenter→StripView, CardPresenter→CardView, JoinSlot→JoinSlotView; `.meta` GUIDs moved with the files, serialized field names unchanged), caller updates (MenuManager, DifficultySelectMenu, MusicLibraryMenu, OvershellInset), tests rewritten. Old files deleted (31 Overshell files → 27).
-- **Builds:** `dotnet build Assembly-CSharp.csproj` and `YARG.Tests.EditMode.csproj` both succeed, 0 errors (11 pre-existing warnings, unchanged from baseline). The generated `.csproj` file lists were patched locally for the dotnet compile check (gitignored; Unity regenerates them on refresh).
-- **Not run:** EditMode tests and any runtime/manual scenario checks — `dotnet test` is a no-op for Unity test projects, and the Editor is blocked behind its "Recovering Scene Backups" dialog (`unity status` = starting/dialog, pipeline unreachable), so `unity test`/recompile could not run. Compile-verified only; runtime behavior is unverified until the Editor dialog is dismissed and tests/manual checks run.
+### Build and test runs
 
-## Fidelity checklist (summary; per-member detail in the mapping tables above)
-- **Literal:** all 15 Part C types exist with C3 surfaces (internal where the caller surface allows); BandOutside wraps every external call incl. selection-rule helpers (D2); Card merges state+actions behind `CardDisplay` (D1); helpers folded into CardView/StripView/MicMetering (D4); ShownRow/PickKind payloads, CardOptions, SongFacts, PresetFacts, MachineSettings, InitialSetup, VocalChartInfo leaves implemented; D5 completions implemented as amended.
-- **Adapted (with recorded decisions):** SeatMemory keyed by live player object (D3); `OvershellStrip` public surface reduced to the caller-required members (`Mode/Band/HandleSongKey/HandleMenuKey` internal — accessibility constraint from MenuManager's public `Overshell` property); `StripView.TickMicrophones` dropped in favor of CardView.Update polling (spec-amended); `MicMetering.StopMic` dropped — sync closes unwanted levels (mechanism in §B6); enum-type APIs (`ToLocalizedName`, `PossibleInstruments`, modifier conflicts) called directly as data-type methods (D2 interpretation); `ModeIconFor` retained with a per-mode sprite cache in BandOutside while header fitting still uses the external PlayerCardHeader helper.
-- **Not implemented (residual):** removal of the now-missing `CardActivityView` script component from `OvershellColumn.prefab` — needs the Editor (remove that one component; CardView's fold finds border/header via transform paths and reuses the serialized heading, so no serialized data is lost). Until then the prefab carries an inert missing-script component. This is the one remaining row; the refactor is therefore reported **partial** per the completion rule, with everything else landed and compiling.
+| Check | Result |
+| --- | --- |
+| Baseline `dotnet build Assembly-CSharp.csproj` before any change | 0 errors |
+| Baseline edit-mode tests (`bug-hunts/overshell/run_tests.py`) | 20/20 pass |
+| `dotnet build` after the refactor (new `Seating.cs`, `StripInput.cs` added to the csproj) | 0 errors, no Overshell warnings |
+| Unity `recompile` (play mode stopped first) | no errors |
+| Edit-mode tests after the refactor, updated to the new names | 20/20 pass |
+| Prefab smoke in play mode (`/tmp/ovsmoke/smoke.py`, not committed): real `Overshell.prefab`, menu-strip mode, one player | pass, see below |
 
-## Grandma record
-- State the reader no longer simulates: `CardInfo`/data-version snapshots (rules read live objects through Band/BandOutside); `InputInfo` routing snapshots (routing reads Band state + live profiles at dispatch); `SeatArrangement/SeatTiming` value objects (StripView measures current seats and derives timing from the change kind + removal flag); `RowAction.AtPick` copy step (ShownRow carries pick kind + payloads, Card resolves direction); `InputRouter` split (activity event-driven, key routing queued in the host); handler↔view lookup (`Func<CardState,CardHandler>` registry gone — Card drives CardDisplay directly).
-- Guards removed as unreachable: routing entry snapshots, stale-version checks with CardInfo, `RefreshToggles` (dead code, no caller).
-- Guards kept with reachable producers: null-device guards in join attach (click joins have none), null-profile guards in SeatMemory (tests), banner/dialog/hidden gates (modal producers), `Display == null` guards in Card (cards exist before views bind).
-- Preserved suspected quirks (not fixed, recorded): mode switch in song mode pops one screen even when it resets the card to the instrument picker (pop at home is a rebuild-only); `ResolveDifficulty` upward fallback can return Expert+ when nothing is charted (spec §B6 describes the code as-is); click-join forced-vocals only on profile pick (spec corrected, §Spec corrections).
+The smoke run drove keys through `StripView.Press` into `CardView.Press` and read back the card and view state:
 
-## B10 scenario verification status
-All 24 scenarios are **compile-verified only** (code paths reviewed against §B5/§B6 during the rewrite; the 19 rewritten EditMode unit tests compile but have not executed). Runtime/editor verification of every scenario remains outstanding behind the Editor dialog — dismiss "Recovering Scene Backups" in the relaunched Editor, then run OvershellLogicTests and spot-check scenarios 5 (song start), 9 (mic tap claim), 13 (stepper edit), 15 (hide) in Play mode. Also remove the CardActivityView component from the column prefab in the Editor at that point (see residual above).
+- Confirm on a collapsed card expands it; Left on a non-stepper row returns false.
+- Down moves the selection; Confirm on the Settings link opens Settings.
+- On Settings, Confirm on a stepper starts editing, Up steps it without moving the selection, Back stops editing and stays on Settings.
+- Back again returns to Main with the Settings link selected (the opener row). A refresh keeps that selection.
+- Start collapses the card. Close, then reopen, shows one card again.
+
+Side effect: stepping the border-color stepper saved a choice for the throwaway test profile into the dev `border_colors.json`. That one entry was removed from the file and from the Editor's memory afterwards.
+
+### B10 scenario checklist
+
+"Automated" means an edit-mode test or the prefab smoke above. "Unverified" means it needs a manual run with real devices or songs.
+
+| # | Scenario | Status |
+| --- | --- | --- |
+| 1 | One player, auto instrument, Ready starts | Unverified (needs a song) |
+| 2 | Two players, one undecided blocks start | Automated in part (`CanStart*` tests) |
+| 3 | Career bot locked, person keeps Confirm | Automated (`LockedCareerBotSittingOutDisablesConfirm`, `SittingOutCardSitsOutButNotLockedKeepsConfirm`) |
+| 4 | Stuck on instrument picker disables Confirm | Automated (`CardStuckOnInstrumentScreenSitsOutAndDisablesConfirm`) |
+| 5 | Device join, Ignore | Unverified (needs a device) |
+| 6 | Click-join, forced Vocals | Unverified |
+| 7 | Profile swap / steal | Unverified (trace below) |
+| 8 | Seats restore across reopen | Automated (`SeatAllRestoresSavedSeatsByPlayer`) |
+| 9 | Fifth player, spare seat refused | Automated (`SettleAddsSpareSeatBeyondFourPlayers`, `CanMoveRejectsSpareSeatAndOutOfRange`) |
+| 10 | Menu strip: Start expands, Back collapses | Automated (smoke: Confirm expands, Start collapses). Restricted-player Confirm unverified |
+| 11 | Expanded controller card swallows Confirm/Back | Unverified (host routing unchanged) |
+| 12 | Hide removes joiners, collapses others | Automated in part (`HideCollapsesExpandedCard`) |
+| 13 | Mic remove asks first, hover cancels | Unverified (needs a mic) |
+| 14 | Tap claim / double-tap take | Unverified (needs a mic) |
+| 15 | Vocal follower row and picker | Unverified |
+| 16 | Difficulty pick returns to Main on Ready | Unverified |
+| 17 | Move Left at the left end refused | Automated (`MoveSeatPickCarriesItsDirection`) |
+| 18 | Strip closes during song-start slide | Unverified |
+| 19 | External player add/remove | Automated in part (smoke adds through `AddExternalPlayer`) |
+| 20 | Keyboard Left/Right never moves focus | By construction: the focus move is deleted (amendment 4) |
+
+### Fidelity checklist (C3 types and C4 leaves)
+
+| Spec item | Built as | Note |
+| --- | --- | --- |
+| `OvershellStrip` | `OvershellStrip` | Composition root in `Awake`, reverse teardown in `OnDestroy`. External surface unchanged. |
+| `StripInput` | `StripInput` (new) | Song navigation, menu interceptor, Confirm toggle, input blocker, remove. |
+| `Band` | `Band` | No `FocusChanged`; the view listens to `Seating.FocusChanged`. |
+| `Seating` | `Seating` (new) | Seats, focus, spares, moves, settle with seat memory. |
+| `Card` | `Card` | Publishes `Changed(card, CardUpdate)`; no view reference, no selection mirror. |
+| `OptionRules` | `OptionRules` | Takes `Game`; reads songs from the card's band. |
+| `ScreenRows` | `ScreenRows` | Returns `ShownScreen(header, rows)`; writes nothing. |
+| `MicMetering` | `MicMetering` | `MicTaken` replaces `TapHeard`. |
+| `DeviceActivity`, `JoinQueue` | same names | `JoinQueue.Drain()` reads `Band.CanAcceptJoins` itself. |
+| `StripView` | `StripView` | `Bind(..., footerBackground)`, `Press(card, key)`. |
+| `CardView` | `CardView` | Owns selection and stepper editing; `Press(key)`; plays the motion named by `CardUpdate`. |
+| `Game` | `Game` (renamed from the old outside surface) | Navigation moved to `StripInput`. |
+| `CardUpdate`, `CardMotion`, `CardStart` | as specified | `CardStart` has no locked flag (amendment 7). |
+| `RowPick`, `RowPickKind`, `MicChoice`, `ProfileSetting` | as specified | One factory per pick, payload only. |
+| `ShownRow`, `ShownHeader`, `ShownScreen` | as specified | Immutable, factory-built. |
+
+### Cold-read traces
+
+**Profile pick (scenario 7).** The player picks a profile row on the profile picker:
+
+1. `RowView.PickRequested` → `CardView.OnRowPickRequested` → `Card.Pick(row.Pick, ...)`.
+2. `Card.Pick` sees `RowPickKind.Profile` and calls its `PickProfile(pick.Profile)`.
+3. That calls `Band.PickProfile(picker, target)`, which:
+   - works out the outcome;
+   - takes the profile (a swap, or the holder leaves);
+   - restarts the displaced holder and resets its screen;
+   - claims a person profile;
+   - restarts the picker;
+   - syncs seating.
+4. Back in the card, any outcome other than `Failed` publishes `CardUpdate.NewScreenFromTop(null)`.
+5. `CardView.OnCardChanged` captures its top edge, redraws (new screen, so selection goes to the default row and editing is cleared), then animates from the old top edge.
+
+That is the same visible order as before, where the old card called its display for the top edge around a fresh rebuild.
+
+**Confirm on a row.** A controller presses Green on an expanded card in song mode:
+
+1. `StripInput`'s scheme entry calls the host's `HandleSongKey`, which queues the key.
+2. `Update` → `RouteSongKey` resolves the card → `StripView.Press(card, key)` → `CardView.Press(key)`.
+3. `CardView.Confirm`:
+   - `Card.Expand()` returns false because the card is open;
+   - if the selected row is not a stepper, it calls the navigation group's `ConfirmSelection`;
+   - that fires the row's pick → `Card.Pick`.
+
+The old path went card → display → navigation group → row → card. Now the view handles the key and the card is reached once.
+
+### State the reader must track (before → after)
+
+| Progress/state | Before | After | Invariant |
+| --- | --- | --- | --- |
+| Selected row | Card `_selection`, copied back from the view after every rebuild, plus the view's nav group | View's nav group only; the card names a row to select only inside a `CardUpdate` | One owner: the view |
+| Stepper being edited | Card `_editingStepper` mirrored from the view | `CardView._editing` only | Cleared on a new screen |
+| Redraw motion | Card called display methods around a rebuild | `CardUpdate.Motion` carried in the change event | The view plays exactly the named motion |
+| Pending mic removal | Card field, cleared by the row builder when stale | Card field, read through `PendingMicRemoval`, which is null when stale | The builder writes nothing |
+| Row payload | Mutable `ShownRow` with ~10 `Target*` fields set after construction | Immutable `ShownRow` carrying one `RowPick` | A row's pick has only its own payload |
+| Seats and focus | Inside `Band`, mixed with card lifecycle | `Seating` | At least 4 seats; focus null only when no card is seated |
+| Locked sitting out | Card flag copied between starts | Derived from `Band.IsInstrumentLocked` | — |
+
+### Guards removed and kept
+
+Removed as unreachable:
+
+- **The `!swapped` branch in the profile swap.** The outcome check had already confirmed `CanTakeProfile` for the same holder, so the swap could not fail there.
+- **`MoveFocusForMouseInput`**: see amendment 4.
+- **The `Display == null` checks in the old card.** Every card that receives keys has a bound view, because cards get views on `CardAdded` before any key can route to them. The new code has no display reference, so there is nothing to check.
+
+Kept, each with the case that triggers it:
+
+- **`StripView.Press` returns false when a card has no view.** A card removed mid-frame (drop-out) can still be the target of a queued song key.
+- **`Seating.CanMove` range check.** Move Left at the leftmost seat comes from real input (scenario 17).
+- **`Card.Expand` phase check.** Confirm on an already open card is normal input.

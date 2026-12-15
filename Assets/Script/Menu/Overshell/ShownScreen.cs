@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core;
+using YARG.Core.Audio;
 using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Player;
@@ -52,7 +53,7 @@ namespace YARG.Menu.Overshell
     /// Names one row on a card screen so it can be selected again after the screen is rebuilt or
     /// reopened: the kind of row, plus the screen, profile, option, or mic it stands for when
     /// several rows share a kind. Item equality is object equality — reference identity for
-    /// profiles and mics, value equality for enums and Guids — so builders must recreate a key
+    /// profiles, value equality for enums, Guids and mic choices — so builders must recreate a key
     /// with the same item instance or value after a rebuild.
     /// </summary>
     internal readonly struct RowKey : IEquatable<RowKey>
@@ -77,6 +78,32 @@ namespace YARG.Menu.Overshell
         public override int GetHashCode() => HashCode.Combine(Id, Item);
     }
 
+    /// <summary>
+    /// One microphone row on the Microphones screen: a mic the player holds, or a saved mic that is
+    /// not connected. Two choices are equal when they name the same mic object.
+    /// </summary>
+    internal readonly struct MicChoice : IEquatable<MicChoice>
+    {
+        public readonly MicDevice Held;
+        public readonly SerializedMic Missing;
+
+        private MicChoice(MicDevice held, SerializedMic missing)
+        {
+            Held = held;
+            Missing = missing;
+        }
+
+        public static MicChoice HeldMic(MicDevice mic) => new(held: mic, missing: null);
+
+        public static MicChoice MissingMic(SerializedMic mic) => new(held: null, missing: mic);
+
+        public bool Equals(MicChoice other) => Held == other.Held && Missing == other.Missing;
+
+        public override bool Equals(object obj) => obj is MicChoice other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(Held, Missing);
+    }
+
     internal enum RowKind
     {
         Button,
@@ -91,26 +118,26 @@ namespace YARG.Menu.Overshell
         Label,
     }
 
-    internal enum PickKind
+    internal enum RowPickKind
     {
-        PickProfile,
-        PickBot,
+        None,
+        Profile,
         IgnoreDevice,
         DropOut,
-        PushScreen,
-        PopDone,
-        ToggleReady,
-        PickInstrument,
-        PickVocalChart,
-        PickDifficulty,
-        ToggleModifier,
-        PickOpenLane,
+        OpenScreen,
+        Done,
+        Ready,
+        Instrument,
+        VocalChart,
+        Difficulty,
+        Modifier,
+        Setting,
+        OpenLane,
         MoveSeat,
-        PickMode,
-        PickPreset,
-        StepperStep,
-        ToggleSetting,
-        RemoveMic,
+        Mode,
+        Preset,
+        Stepper,
+        Mic,
     }
 
     internal enum StepperKind
@@ -120,55 +147,122 @@ namespace YARG.Menu.Overshell
         TrackLength,
     }
 
+    internal enum ProfileSetting
+    {
+        MenuControl,
+        LeftyFlip,
+    }
+
     /// <summary>
-    /// Everything one row of a card screen shows and does when picked, as data: the builder
-    /// describes the row, the view renders it, and picking it calls the card with this row (plus
-    /// the pick's step direction, which overrides `BuiltDirection` only when non-zero).
+    /// What picking a row does, with exactly the value that pick needs. Built by one factory per
+    /// pick; the card reads only the field its kind names.
+    /// </summary>
+    internal sealed class RowPick
+    {
+        public static readonly RowPick NONE = new(RowPickKind.None);
+        public static readonly RowPick IGNORE_DEVICE = new(RowPickKind.IgnoreDevice);
+        public static readonly RowPick DROP_OUT = new(RowPickKind.DropOut);
+        public static readonly RowPick DONE = new(RowPickKind.Done);
+        public static readonly RowPick READY = new(RowPickKind.Ready);
+
+        private RowPick(RowPickKind kind)
+        {
+            Kind = kind;
+        }
+
+        public RowPickKind Kind { get; }
+        public YargProfile Profile { get; private set; }
+        public ScreenId Screen { get; private set; }
+        public Instrument Instrument { get; private set; }
+        public PartyVocalsChartPreference Chart { get; private set; }
+        public Difficulty Difficulty { get; private set; }
+        public Modifier Modifier { get; private set; }
+        public ProfileSetting Setting { get; private set; }
+        public OpenLaneDisplayType OpenLane { get; private set; }
+        public int Direction { get; private set; }
+        public GameMode Mode { get; private set; }
+        public Guid Preset { get; private set; }
+        public StepperKind Stepper { get; private set; }
+        public MicChoice Mic { get; private set; }
+
+        public static RowPick ChooseProfile(YargProfile profile) =>
+            new(RowPickKind.Profile) { Profile = profile };
+
+        public static RowPick OpenScreen(ScreenId screen) =>
+            new(RowPickKind.OpenScreen) { Screen = screen };
+
+        public static RowPick PickInstrument(Instrument instrument) =>
+            new(RowPickKind.Instrument) { Instrument = instrument };
+
+        public static RowPick PickVocalChart(PartyVocalsChartPreference chart) =>
+            new(RowPickKind.VocalChart) { Chart = chart };
+
+        public static RowPick PickDifficulty(Difficulty difficulty) =>
+            new(RowPickKind.Difficulty) { Difficulty = difficulty };
+
+        public static RowPick ToggleModifier(Modifier modifier) =>
+            new(RowPickKind.Modifier) { Modifier = modifier };
+
+        public static RowPick ToggleSetting(ProfileSetting setting) =>
+            new(RowPickKind.Setting) { Setting = setting };
+
+        public static RowPick PickOpenLane(OpenLaneDisplayType openLane) =>
+            new(RowPickKind.OpenLane) { OpenLane = openLane };
+
+        public static RowPick MoveSeat(int direction) =>
+            new(RowPickKind.MoveSeat) { Direction = direction };
+
+        public static RowPick PickMode(GameMode mode) =>
+            new(RowPickKind.Mode) { Mode = mode };
+
+        public static RowPick PickPreset(ScreenId presetScreen, Guid preset) =>
+            new(RowPickKind.Preset) { Screen = presetScreen, Preset = preset };
+
+        public static RowPick StepStepper(StepperKind stepper) =>
+            new(RowPickKind.Stepper) { Stepper = stepper };
+
+        public static RowPick RemoveMic(MicChoice mic) =>
+            new(RowPickKind.Mic) { Mic = mic };
+    }
+
+    /// <summary>
+    /// Everything one row of a card screen shows and what picking it does, as immutable data built
+    /// by one factory per row kind: the builder describes the row, the view renders it, and picking
+    /// it hands the row's pick to the card.
     /// </summary>
     internal sealed class ShownRow
     {
-        public RowKey? Key { get; set; }
-        public RowKind Kind { get; set; }
-        public PickKind Pick { get; set; }
-        public string Header { get; set; }
-        public string Body { get; set; }
-        public Color? AccentColor { get; set; }
-        public Color? SelectedAccentColor { get; set; }
-        public Color? BodyColor { get; set; }
-        public bool IsEnabled { get; set; } = true;
-        public bool IsDefault { get; set; }
-        public bool IsCurrent { get; set; }
-        public bool IsWarning { get; set; }
-        public bool WrapIfLong { get; set; }
-        public float? BaseHeight { get; set; }
-        public bool AllowTinyText { get; set; }
-        public string StepperText { get; set; }
-        public float StepperMin { get; set; }
-        public float StepperMax { get; set; }
-        public float StepperStep { get; set; }
-        public bool ToggleOn { get; set; }
-        public IReadOnlyList<Instrument> RingInstruments { get; set; }
-        public Instrument RingSelected { get; set; }
-        public SongEntry RingSong { get; set; }
-        public YargProfile TargetProfile { get; set; }
-        public Instrument? TargetInstrument { get; set; }
-        public Difficulty? TargetDifficulty { get; set; }
-        public Modifier? TargetModifier { get; set; }
-        public PartyVocalsChartPreference? TargetChart { get; set; }
-        public GameMode? TargetMode { get; set; }
-        public Guid? TargetPreset { get; set; }
-        public object TargetMic { get; set; }
-        public OpenLaneDisplayType? TargetOpenLane { get; set; }
-        public ScreenId? TargetScreen { get; set; }
-        public StepperKind? StepperKind { get; set; }
-        public string SettingKey { get; set; }
-        public int BuiltDirection { get; set; }
+        private ShownRow(RowKey? key, RowKind kind, RowPick pick)
+        {
+            Key = key;
+            Kind = kind;
+            Pick = pick;
+        }
+
+        public RowKey? Key { get; }
+        public RowKind Kind { get; }
+        public RowPick Pick { get; }
+        public string Header { get; private set; }
+        public string Body { get; private set; }
+        public Color? AccentColor { get; private set; }
+        public Color? SelectedAccentColor { get; private set; }
+        public Color? BodyColor { get; private set; }
+        public bool IsEnabled { get; private set; } = true;
+        public bool IsDefault { get; private set; }
+        public bool IsCurrent { get; private set; }
+        public bool WrapIfLong { get; private set; }
+        public float? BaseHeight { get; private set; }
+        public bool AllowTinyText { get; private set; }
+        public string StepperText { get; private set; }
+        public bool ToggleOn { get; private set; }
+        public IReadOnlyList<Instrument> RingInstruments { get; private set; }
+        public Instrument RingSelected { get; private set; }
+        public SongEntry RingSong { get; private set; }
 
         public static ShownRow Label(string body, Color? bodyColor = null, bool wrapIfLong = false,
             float? baseHeight = null) =>
-            new()
+            new(key: null, kind: RowKind.Label, pick: RowPick.NONE)
             {
-                Kind = RowKind.Label,
                 Body = body,
                 BodyColor = bodyColor,
                 WrapIfLong = wrapIfLong,
@@ -176,15 +270,11 @@ namespace YARG.Menu.Overshell
                 IsEnabled = false,
             };
 
-        public static ShownRow Button(RowKey? key, string body, PickKind pick,
-            bool enabled = true, string header = null, Color? bodyColor = null, float? baseHeight = null,
-            bool wrapIfLong = false, bool isCurrent = false, bool isDefault = false, bool allowTinyText = false,
-            bool isWarning = false, int builtDirection = 0) =>
-            new()
+        public static ShownRow Button(RowKey key, string body, RowPick pick, bool enabled = true,
+            string header = null, Color? bodyColor = null, float? baseHeight = null, bool wrapIfLong = false,
+            bool isCurrent = false, bool isDefault = false, bool allowTinyText = false) =>
+            new(key: key, kind: RowKind.Button, pick: pick)
             {
-                Key = key,
-                Kind = RowKind.Button,
-                Pick = pick,
                 Header = header,
                 Body = body,
                 BodyColor = bodyColor,
@@ -194,16 +284,12 @@ namespace YARG.Menu.Overshell
                 AllowTinyText = allowTinyText,
                 BaseHeight = baseHeight,
                 WrapIfLong = wrapIfLong,
-                IsWarning = isWarning,
-                BuiltDirection = builtDirection,
             };
 
-        public static ShownRow TwoLine(RowKey? key, string body, float height,
+        public static ShownRow TwoLine(RowKey key, string body, RowPick pick, float height,
             bool enabled = true, bool isCurrent = false, bool isDefault = false) =>
-            new()
+            new(key: key, kind: RowKind.TwoLine, pick: pick)
             {
-                Key = key,
-                Kind = RowKind.TwoLine,
                 Body = body,
                 IsEnabled = enabled,
                 IsCurrent = isCurrent,
@@ -212,35 +298,28 @@ namespace YARG.Menu.Overshell
             };
 
         public static ShownRow ReadyButton(string body) =>
-            new()
+            new(key: RowId.Ready, kind: RowKind.ReadyButton, pick: RowPick.READY)
             {
-                Key = RowId.Ready,
-                Kind = RowKind.ReadyButton,
-                Pick = PickKind.ToggleReady,
                 Body = body,
             };
 
-        public static ShownRow SmallButton(RowKey? key, string body, PickKind pick,
+        public static ShownRow SmallButton(RowKey key, string body, RowPick pick,
             Color? accentColor = null, Color? selectedAccentColor = null) =>
-            new()
+            new(key: key, kind: RowKind.SmallButton, pick: pick)
             {
-                Key = key,
-                Kind = RowKind.SmallButton,
-                Pick = pick,
                 Body = body,
                 AccentColor = accentColor,
                 SelectedAccentColor = selectedAccentColor,
             };
 
-        public static ShownRow InstrumentRow(RowKey? key, string body, float height, bool enabled,
-            bool wrapIfLong, string header, Color? bodyColor, IReadOnlyList<Instrument> ringInstruments,
-            Instrument ringSelected, SongEntry ringSong) =>
-            new()
+        public static ShownRow InstrumentRow(string body, float height, bool enabled, bool wrapIfLong,
+            string header, Color? bodyColor, IReadOnlyList<Instrument> ringInstruments, Instrument ringSelected,
+            SongEntry ringSong) =>
+            new(
+                key: RowKey.LinkTo(ScreenId.Instrument),
+                kind: RowKind.Instrument,
+                pick: RowPick.OpenScreen(ScreenId.Instrument))
             {
-                Key = key,
-                Kind = RowKind.Instrument,
-                Pick = PickKind.PushScreen,
-                TargetScreen = ScreenId.Instrument,
                 Body = body,
                 Header = header,
                 BodyColor = bodyColor,
@@ -252,52 +331,38 @@ namespace YARG.Menu.Overshell
                 RingSong = ringSong,
             };
 
-        public static ShownRow Profile(YargProfile profile, PickKind pick, bool isDefault = false) =>
-            new()
+        public static ShownRow Profile(YargProfile profile, bool isDefault) =>
+            new(
+                key: new RowKey(RowId.Profile, profile),
+                kind: RowKind.Profile,
+                pick: RowPick.ChooseProfile(profile))
             {
-                Key = new RowKey(RowId.Profile, profile),
-                Kind = RowKind.Profile,
-                Pick = pick,
-                TargetProfile = profile,
                 Body = profile.Name,
                 IsDefault = isDefault,
             };
 
-        public static ShownRow Stepper(RowKey? key, string header, StepperKind stepper, string stepperText,
-            float stepperMin, float stepperMax, float stepperStep) =>
-            new()
+        public static ShownRow Stepper(RowKey key, string header, StepperKind stepper, string stepperText) =>
+            new(key: key, kind: RowKind.Stepper, pick: RowPick.StepStepper(stepper))
             {
-                Key = key,
-                Kind = RowKind.Stepper,
-                Pick = PickKind.StepperStep,
-                StepperKind = stepper,
                 Header = header,
                 StepperText = stepperText,
-                StepperMin = stepperMin,
-                StepperMax = stepperMax,
-                StepperStep = stepperStep,
                 AllowTinyText = true,
             };
 
-        public static ShownRow Meter(RowKey? key, string body, object mic, bool isWarning = false,
-            Color? bodyColor = null) =>
-            new()
+        public static ShownRow Meter(MicDevice mic, string body, Color? bodyColor) =>
+            new(
+                key: new RowKey(RowId.Microphone, MicChoice.HeldMic(mic)),
+                kind: RowKind.Meter,
+                pick: RowPick.RemoveMic(MicChoice.HeldMic(mic)))
             {
-                Key = key,
-                Kind = RowKind.Meter,
-                Pick = PickKind.RemoveMic,
-                TargetMic = mic,
                 Body = body,
                 BodyColor = bodyColor,
-                IsWarning = isWarning,
                 WrapIfLong = true,
             };
 
-        public static ShownRow Toggle(RowKey? key, string body, bool toggleOn) =>
-            new()
+        public static ShownRow Toggle(RowKey key, string body, RowPick pick, bool toggleOn) =>
+            new(key: key, kind: RowKind.Toggle, pick: pick)
             {
-                Key = key,
-                Kind = RowKind.Toggle,
                 Body = body,
                 ToggleOn = toggleOn,
             };
@@ -308,20 +373,40 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class ShownHeader
     {
-        public string Heading { get; set; }
-        public YargProfile Profile { get; set; }
-        public bool IsReady { get; set; }
+        private ShownHeader(string heading, YargProfile profile, bool isReady)
+        {
+            Heading = heading;
+            Profile = profile;
+            IsReady = isReady;
+        }
+
+        public string Heading { get; }
+        public YargProfile Profile { get; }
+        public bool IsReady { get; }
+
+        public static ShownHeader Titled(string heading) => new(
+            heading: heading,
+            profile: null,
+            isReady: false);
+
+        public static ShownHeader ForPlayer(YargProfile profile, bool isReady) => new(
+            heading: null,
+            profile: profile,
+            isReady: isReady);
     }
 
     /// <summary>
-    /// Everything one card screen shows: its header, its rows, and whether it starts collapsed.
+    /// Everything one card screen shows: its header and its rows.
     /// </summary>
     internal sealed class ShownScreen
     {
-        public ScreenId Screen { get; set; }
-        public ShownHeader Header { get; set; }
-        public IReadOnlyList<ShownRow> Rows { get; set; }
-        public RowKey? DefaultRow { get; set; }
-        public bool IsCollapsed { get; set; }
+        public ShownScreen(ShownHeader header, IReadOnlyList<ShownRow> rows)
+        {
+            Header = header;
+            Rows = rows;
+        }
+
+        public ShownHeader Header { get; }
+        public IReadOnlyList<ShownRow> Rows { get; }
     }
 }

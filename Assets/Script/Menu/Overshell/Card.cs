@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine.InputSystem;
 using YARG.Core;
-using YARG.Core.Audio;
 using YARG.Core.Game;
-using YARG.Menu.DifficultySelect;
 using YARG.Menu.ProfileList;
 using YARG.Player;
 
@@ -25,11 +24,101 @@ namespace YARG.Menu.Overshell
         Ready,
     }
 
+    internal enum CardMotion
+    {
+        None,
+        FromTopEdge,
+        SlideDownThenShow,
+    }
+
+    /// <summary>
+    /// How a card's view should redraw after the card changed: whether it now shows a different
+    /// screen (which resets selection, stepper editing and scroll), which row to select if any, and
+    /// which motion plays.
+    /// </summary>
+    internal readonly struct CardUpdate
+    {
+        public readonly bool NewScreen;
+        public readonly RowKey? SelectRow;
+        public readonly CardMotion Motion;
+
+        private CardUpdate(bool newScreen, RowKey? selectRow, CardMotion motion)
+        {
+            NewScreen = newScreen;
+            SelectRow = selectRow;
+            Motion = motion;
+        }
+
+        public static CardUpdate Refresh(RowKey? selectRow = null) => new(
+            newScreen: false,
+            selectRow: selectRow,
+            motion: CardMotion.None);
+
+        public static CardUpdate RefreshFromTop() => new(
+            newScreen: false,
+            selectRow: null,
+            motion: CardMotion.FromTopEdge);
+
+        public static CardUpdate NewScreenFromTop(RowKey? selectRow) => new(
+            newScreen: true,
+            selectRow: selectRow,
+            motion: CardMotion.FromTopEdge);
+
+        public static CardUpdate SlideDownThenRefresh() => new(
+            newScreen: false,
+            selectRow: null,
+            motion: CardMotion.SlideDownThenShow);
+
+        public static CardUpdate SlideDownThenNewScreen() => new(
+            newScreen: true,
+            selectRow: null,
+            motion: CardMotion.SlideDownThenShow);
+    }
+
+    /// <summary>
+    /// How a card starts or restarts: its phase and readiness, the options it collected (null keeps
+    /// the ones it has).
+    /// </summary>
+    internal readonly struct CardStart
+    {
+        public readonly CardPhase Phase;
+        public readonly CardReadiness Readiness;
+        public readonly CardOptions Options;
+
+        private CardStart(CardPhase phase, CardReadiness readiness, CardOptions options)
+        {
+            Phase = phase;
+            Readiness = readiness;
+            Options = options;
+        }
+
+        public static CardStart Collapsed() => new(
+            phase: CardPhase.Playing,
+            readiness: CardReadiness.Collapsed,
+            options: null);
+
+        public static CardStart Locked() => new(
+            phase: CardPhase.SittingOut,
+            readiness: CardReadiness.Open,
+            options: null);
+
+        public static CardStart Playing(CardOptions options) => new(
+            phase: CardPhase.Playing,
+            readiness: CardReadiness.Open,
+            options: options);
+
+        public static CardStart PickingInstrument() => new(
+            phase: CardPhase.PickingInstrument,
+            readiness: CardReadiness.Open,
+            options: null);
+    }
+
     /// <summary>
     /// One seated player's card: its phase and readiness (only a playing card can be collapsed or
-    /// ready), the screens opened on top of its phase home, selection/editing mirrors, and every
-    /// card-local action. The card reaches its view only through `CardDisplay`; band-wide
-    /// operations go through its Band.
+    /// ready), the screens opened on top of its phase's home screen, the pending mic removal
+    /// question, its collected options, and every card action. It announces each change with how
+    /// its view should redraw; selection and stepper editing belong to the view. Band-wide
+    /// operations go through its band.
     /// </summary>
     internal sealed class Card
     {
@@ -45,18 +134,6 @@ namespace YARG.Menu.Overshell
             PlayingReady,
         }
 
-        private readonly struct CardStage
-        {
-            public readonly Stage State;
-            public readonly InputDevice JoinDevice;
-
-            public CardStage(Stage state, InputDevice joinDevice = null)
-            {
-                State = state;
-                JoinDevice = joinDevice;
-            }
-        }
-
         private readonly struct ScreenEntry
         {
             public readonly ScreenId Screen;
@@ -70,37 +147,30 @@ namespace YARG.Menu.Overshell
         }
 
         private readonly List<ScreenEntry> _opened = new();
-        private CardStage _stage;
-        private CardOptions _options = new();
-        private RowKey? _selection;
-        private RowKey? _editingStepper;
-        private object _pendingMicRemoval;
-        private bool _lockedSittingOut;
+        private Stage _stage;
+        private InputDevice _joinDevice;
+        private MicChoice? _pendingMicRemoval;
 
-        public Card(Band band, SongChoice songs, YargPlayer player, InputDevice joinDevice)
+        public Card(Band band, YargPlayer player, InputDevice joinDevice)
         {
             Band = band;
-            Songs = songs;
             Player = player;
-            _stage = joinDevice != null
-                ? new CardStage(Stage.Joining, joinDevice)
-                : new CardStage(Stage.PlayingOpen);
+            _joinDevice = joinDevice;
+            _stage = joinDevice != null ? Stage.Joining : Stage.PlayingOpen;
         }
 
-        public Band Band { get; }
-        public SongChoice Songs { get; }
-        public YargPlayer Player { get; private set; }
-        public CardDisplay Display { get; private set; }
-        public InputDevice JoinDevice => _stage.JoinDevice;
-        public bool IsLockedSittingOut => _lockedSittingOut;
-        public CardOptions Options => _options;
-        public RowKey? Selection => _selection;
-        public RowKey? OpenerRow => _opened.Count > 0 ? _opened[^1].OpenedFrom : null;
-        public RowKey? EditingStepper => _editingStepper;
-        public object PendingMicRemoval => _pendingMicRemoval;
-        public event Action<Card, bool> Changed;
+        public event Action<Card, CardUpdate> Changed;
 
-        public CardPhase Phase => _stage.State switch
+        public Band Band { get; }
+        public YargPlayer Player { get; private set; }
+        public InputDevice JoinDevice => _joinDevice;
+        public CardOptions Options { get; private set; } = new();
+        public RowKey? OpenerRow => IsAtHome ? null : _opened[^1].OpenedFrom;
+
+        public MicChoice? PendingMicRemoval =>
+            _pendingMicRemoval.HasValue && IsListed(_pendingMicRemoval.Value) ? _pendingMicRemoval : null;
+
+        public CardPhase Phase => _stage switch
         {
             Stage.Joining => CardPhase.Joining,
             Stage.PickingInstrument => CardPhase.PickingInstrument,
@@ -108,7 +178,7 @@ namespace YARG.Menu.Overshell
             _ => CardPhase.Playing,
         };
 
-        public CardReadiness Readiness => _stage.State switch
+        public CardReadiness Readiness => _stage switch
         {
             Stage.PlayingCollapsed => CardReadiness.Collapsed,
             Stage.PlayingReady => CardReadiness.Ready,
@@ -153,59 +223,33 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void AttachDisplay(CardDisplay display) => Display = display;
+        public void Start(CardStart start)
+        {
+            _stage = StageFor(
+                phase: start.Phase,
+                readiness: start.Readiness);
+            if (start.Options != null)
+            {
+                Options = start.Options;
+            }
 
-        public void ClearPendingMicRemoval() => _pendingMicRemoval = null;
+            _pendingMicRemoval = null;
+            _opened.Clear();
+        }
 
         public void AttachToProfile(YargPlayer player, InputDevice joinDevice)
         {
             Player = player;
-            _stage = new CardStage(Stage.Joining, joinDevice);
-            ReplaceOptions(new CardOptions());
-            ClearTransientRows();
-            GoHome();
+            _joinDevice = joinDevice;
+            _stage = Stage.Joining;
+            Options = new CardOptions();
+            _pendingMicRemoval = null;
+            _opened.Clear();
         }
 
-        public void ApplyStart(CardPhase phase, CardReadiness readiness, CardOptions options, bool lockedSittingOut)
-        {
-            _stage = new CardStage(ToState(
-                phase: phase,
-                readiness: readiness));
-            _lockedSittingOut = lockedSittingOut;
-            if (options != null)
-            {
-                ReplaceOptions(options);
-            }
+        public void ReplaceOptions(CardOptions options) => Options = options;
 
-            ClearTransientRows();
-            GoHome();
-        }
-
-        public void ReplaceOptions(CardOptions options)
-        {
-            options.Version = _options.Version + 1;
-            _options = options;
-        }
-
-        internal void SetReadiness(CardReadiness readiness)
-        {
-            if (Phase == CardPhase.Playing)
-            {
-                _stage = new CardStage(ToState(
-                    phase: CardPhase.Playing,
-                    readiness: readiness));
-            }
-        }
-
-        internal void ClearReady()
-        {
-            if (IsReady)
-            {
-                SetReadiness(CardReadiness.Open);
-            }
-        }
-
-        internal bool TryToggleReady(bool canReady)
+        public bool TryToggleReady(bool canReady)
         {
             if (IsReady)
             {
@@ -222,563 +266,74 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        internal void ResetScreen()
+        public void ClearReady()
         {
-            ShowResetScreen();
-            Band.SyncMicrophoneListening();
-        }
-
-        public bool HandleKey(StripKey key)
-        {
-            switch (key.Kind)
+            if (IsReady)
             {
-                case KeyAction.Up:
-                    NavigateVertical(direction: -1, isRepeat: key.IsHeldRepeat);
-                    return true;
-                case KeyAction.Down:
-                    NavigateVertical(direction: 1, isRepeat: key.IsHeldRepeat);
-                    return true;
-                case KeyAction.Left:
-                    return AdjustSelection(direction: -1);
-                case KeyAction.Right:
-                    return AdjustSelection(direction: 1);
-                case KeyAction.Confirm:
-                    Confirm();
-                    return true;
-                case KeyAction.Back:
-                    Back();
-                    return true;
-                case KeyAction.Start:
-                    ToggleExpanded();
-                    return true;
-                default:
-                    return false;
+                SetReadiness(CardReadiness.Open);
             }
         }
 
-        public void HandleRowPick(ShownRow row, int stepDirection, bool toggleOn = false)
+        public void Pick(RowPick pick, int stepDirection, bool toggleOn)
         {
-            switch (row.Pick)
+            switch (pick.Kind)
             {
-                case PickKind.PickProfile:
-                case PickKind.PickBot:
-                    ChooseProfile(row.TargetProfile);
+                case RowPickKind.Profile:
+                    PickProfile(pick.Profile);
                     break;
-                case PickKind.IgnoreDevice:
+                case RowPickKind.IgnoreDevice:
                     IgnoreDevice();
                     break;
-                case PickKind.DropOut:
+                case RowPickKind.DropOut:
                     Band.DropOut(this);
                     break;
-                case PickKind.PushScreen:
-                    PushScreenAction(row);
+                case RowPickKind.OpenScreen:
+                    OpenScreen(pick.Screen);
                     break;
-                case PickKind.PopDone:
+                case RowPickKind.Done:
                     Done();
                     break;
-                case PickKind.ToggleReady:
+                case RowPickKind.Ready:
                     ToggleReady();
                     break;
-                case PickKind.PickInstrument:
-                    ShowPickResult(Band.ApplyInstrumentPick(
-                        card: this,
-                        instrument: row.TargetInstrument.Value));
+                case RowPickKind.Instrument:
+                    PickInstrument(pick.Instrument, chart: null);
                     break;
-                case PickKind.PickVocalChart:
-                    ShowPickResult(Band.ApplyInstrumentPick(
-                        card: this,
-                        instrument: Instrument.PartyVocals,
-                        chart: row.TargetChart));
+                case RowPickKind.VocalChart:
+                    PickInstrument(Instrument.PartyVocals, chart: pick.Chart);
                     break;
-                case PickKind.PickDifficulty:
-                    Band.SetDifficulty(
-                        card: this,
-                        difficulty: row.TargetDifficulty.Value);
-                    ShowHome(RowId.Ready);
+                case RowPickKind.Difficulty:
+                    PickDifficulty(pick.Difficulty);
                     break;
-                case PickKind.ToggleModifier:
-                    ToggleModifier(
-                        modifier: row.TargetModifier.Value,
-                        toggleOn: toggleOn);
+                case RowPickKind.Modifier:
+                    ToggleModifier(pick.Modifier, toggleOn);
                     break;
-                case PickKind.ToggleSetting:
-                    ToggleSetting(
-                        settingKey: row.SettingKey,
-                        toggleOn: toggleOn);
+                case RowPickKind.Setting:
+                    ToggleSetting(pick.Setting, toggleOn);
                     break;
-                case PickKind.PickOpenLane:
-                    Band.EditProfile(
-                        card: this,
-                        edit: profile => profile.OpenLaneDisplayType = row.TargetOpenLane.Value);
-                    PopScreen();
+                case RowPickKind.OpenLane:
+                    PickOpenLane(pick.OpenLane);
                     break;
-                case PickKind.MoveSeat:
-                    MoveSeat(stepDirection != 0 ? stepDirection : row.BuiltDirection);
+                case RowPickKind.MoveSeat:
+                    MoveSeat(stepDirection != 0 ? stepDirection : pick.Direction);
                     break;
-                case PickKind.PickMode:
-                    Band.ChangeInputMode(
-                        card: this,
-                        mode: row.TargetMode.Value);
-                    PopScreen();
+                case RowPickKind.Mode:
+                    PickMode(pick.Mode);
                     break;
-                case PickKind.PickPreset:
-                    Band.EditProfile(
-                        card: this,
-                        edit: profile => ScreenRows.ApplyPreset(
-                            setting: Screen,
-                            target: profile,
-                            presetId: row.TargetPreset.Value));
-                    PopScreen();
+                case RowPickKind.Preset:
+                    PickPreset(pick.Screen, pick.Preset);
                     break;
-                case PickKind.StepperStep:
-                    StepStepper(
-                        stepper: row.StepperKind.Value,
-                        direction: stepDirection);
+                case RowPickKind.Stepper:
+                    StepStepper(pick.Stepper, stepDirection);
                     break;
-                case PickKind.RemoveMic:
-                    PickMicRow(row.TargetMic);
+                case RowPickKind.Mic:
+                    PickMic(pick.Mic);
                     break;
             }
         }
 
-        public void HandleRowHover(ShownRow row, bool fromMouse)
+        public void Back()
         {
-            _selection = row?.Key;
-            if (IsOnMicrophonesScreen && _pendingMicRemoval != null && row != null)
-            {
-                var pendingKey = new RowKey(RowId.Microphone, _pendingMicRemoval);
-                if (row.Key is not RowKey selectedKey || !selectedKey.Equals(pendingKey))
-                {
-                    ClearPendingMicRemoval();
-                    Refresh();
-                }
-            }
-
-            if (fromMouse)
-            {
-                Band.FocusCard(this);
-            }
-        }
-
-        public void HandleHeaderClicked(bool clickedHeader)
-        {
-            if (!Band.CanClickCards)
-            {
-                return;
-            }
-
-            if (Screen != ScreenId.Main)
-            {
-                HandleSubScreenHeaderClicked(clickedHeader);
-                return;
-            }
-
-            if (IsReady)
-            {
-                ToggleReady();
-                return;
-            }
-
-            if (TryExpand())
-            {
-                return;
-            }
-
-            if (Band.IsEverywhere && clickedHeader)
-            {
-                Back();
-            }
-        }
-
-        public void ShowScreen(ScreenId screen, RowKey? openerRow)
-        {
-            _opened.Add(new ScreenEntry(
-                screen: screen,
-                openedFrom: openerRow));
-            ShowNavigatedScreen(focus: null);
-        }
-
-        public void PopScreen()
-        {
-            RowKey? openedFrom = null;
-            if (!IsAtHome)
-            {
-                openedFrom = _opened[^1].OpenedFrom;
-                _opened.RemoveAt(_opened.Count - 1);
-            }
-
-            ShowNavigatedScreen(openedFrom);
-        }
-
-        public void FinishMicSetupAndPop()
-        {
-            Band.FinishMicSetup(this);
-            PopScreen();
-        }
-
-        public void ResetToHome()
-        {
-            GoHome();
-            ShowResetScreen();
-        }
-
-        public void ToggleReady()
-        {
-            if (!Band.ToggleReady(this))
-            {
-                Refresh();
-                return;
-            }
-
-            if (IsReady)
-            {
-                Display?.SlideDownAndCollapse(Refresh);
-                return;
-            }
-
-            RefreshFromTop();
-        }
-
-        public void Unready()
-        {
-            if (IsReady)
-            {
-                ClearReady();
-                RefreshFromTop();
-            }
-        }
-
-        public void Expand() => TryExpand();
-
-        public void Collapse()
-        {
-            if (!Band.IsEverywhere || !IsExpanded || IsJoining)
-            {
-                return;
-            }
-
-            _stage = new CardStage(Stage.PlayingCollapsed);
-            ClearTransientRows();
-            GoHome();
-            Band.SyncMicrophoneListening();
-            Display?.StopEditing();
-            _editingStepper = null;
-            Display?.SlideDownAndCollapse(() => ShowFreshScreen());
-        }
-
-        public void DropOut() => Band.DropOut(this);
-
-        public ProfilePickResult PickProfile(YargProfile target)
-        {
-            var result = Band.PickProfile(
-                picker: this,
-                target: target);
-            if (result != ProfilePickResult.Failed)
-            {
-                ShowResetScreen();
-            }
-
-            return result;
-        }
-
-        public void Refresh()
-        {
-            var focus = _selection ?? Display?.SelectedRowKey;
-            var editing = _editingStepper ?? Display?.EditingRowKey;
-            Rebuild(
-                newScreen: false,
-                focus: focus,
-                editing: editing);
-        }
-
-        internal void ShowFreshScreen() => Rebuild(
-            newScreen: true,
-            focus: null,
-            editing: null);
-
-        private void HandleSubScreenHeaderClicked(bool clickedHeader)
-        {
-            if (!clickedHeader)
-            {
-                return;
-            }
-
-            if (Screen == ScreenId.ProfilePicker)
-            {
-                Band.DropOut(this);
-            }
-            else
-            {
-                Collapse();
-            }
-        }
-
-        private void PushScreenAction(ShownRow row)
-        {
-            if (row.TargetScreen == ScreenId.Instrument)
-            {
-                OpenInstrumentPicker();
-                return;
-            }
-
-            ShowScreen(
-                screen: row.TargetScreen.Value,
-                openerRow: row.Key);
-        }
-
-        private void IgnoreDevice()
-        {
-            Band.IgnoreDevice(this);
-            Band.Outside.ShowToast(Band.Outside.Text("Menu.DifficultySelect.Band.DeviceIgnored"));
-        }
-
-        private void ShowPickResult(bool picked)
-        {
-            if (picked)
-            {
-                ShowResetScreen();
-            }
-            else
-            {
-                Refresh();
-            }
-        }
-
-        private void ToggleModifier(Modifier modifier, bool toggleOn)
-        {
-            if (modifier == Modifier.RangeCompress)
-            {
-                Band.EditProfile(
-                    card: this,
-                    edit: target => Band.Outside.SetNoRangeShifts(
-                        profile: target,
-                        possible: Options.Modifiers,
-                        on: toggleOn));
-            }
-            else
-            {
-                Band.EditProfile(
-                    card: this,
-                    edit: target => SetModifier(
-                        profile: target,
-                        modifier: modifier,
-                        on: toggleOn));
-            }
-
-            Refresh();
-        }
-
-        private static void SetModifier(YargProfile profile, Modifier modifier, bool on)
-        {
-            if (on)
-            {
-                profile.AddSingleModifier(modifier);
-            }
-            else
-            {
-                profile.RemoveModifiers(modifier);
-            }
-        }
-
-        private void ToggleSetting(string settingKey, bool toggleOn)
-        {
-            Band.EditProfile(
-                card: this,
-                edit: profile =>
-                {
-                    switch (settingKey)
-                    {
-                        case "MenuControl":
-                            profile.CanControlMenus = toggleOn;
-                            break;
-                        case "LeftyFlip":
-                            profile.LeftyFlip = toggleOn;
-                            break;
-                    }
-                });
-            Refresh();
-        }
-
-        private void MoveSeat(int direction)
-        {
-            if (!Band.MoveSeat(
-                card: this,
-                direction: direction))
-            {
-                return;
-            }
-
-            Refresh();
-            bool movedLeft = direction < 0;
-            var sameWay = movedLeft ? RowId.MoveLeft : RowId.MoveRight;
-            var otherWay = movedLeft ? RowId.MoveRight : RowId.MoveLeft;
-            Display?.SelectRow((RowKey) (Band.CanMoveSeat(this, direction) ? sameWay : otherWay));
-        }
-
-        private void StepStepper(StepperKind stepper, int direction)
-        {
-            var profile = Player.Profile;
-            switch (stepper)
-            {
-                case StepperKind.BorderColor:
-                    Band.Outside.StepBorderColor(
-                        profileId: profile.Id,
-                        direction: direction);
-                    break;
-                case StepperKind.NoteSpeed:
-                    Band.EditProfile(
-                        card: this,
-                        edit: target => target.NoteSpeed = SteppedValue(
-                            current: target.NoteSpeed,
-                            direction: direction,
-                            step: ProfileSettingsCatalog.NOTE_SPEED_STEP,
-                            min: ProfileSettingsCatalog.NOTE_SPEED_MIN,
-                            max: ProfileSettingsCatalog.NOTE_SPEED_MAX));
-                    break;
-                case StepperKind.TrackLength:
-                    Band.EditProfile(
-                        card: this,
-                        edit: target => target.HighwayLength = SteppedValue(
-                            current: target.HighwayLength,
-                            direction: direction,
-                            step: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
-                            min: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN,
-                            max: ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
-                    break;
-            }
-
-            Refresh();
-        }
-
-        private static float SteppedValue(float current, int direction, float step, float min, float max)
-        {
-            float next = (float) Math.Round(current + direction * step, digits: 3);
-            return Math.Clamp(next, min, max);
-        }
-
-        private void PickMicRow(object mic)
-        {
-            if (Equals(_pendingMicRemoval, mic))
-            {
-                ClearPendingMicRemoval();
-                if (mic is MicDevice device)
-                {
-                    Band.RemoveMicrophone(
-                        card: this,
-                        device: device);
-                }
-                else if (mic is SerializedMic saved)
-                {
-                    Band.RemoveMissingMicrophone(
-                        card: this,
-                        saved: saved);
-                }
-
-                Refresh();
-                return;
-            }
-
-            _pendingMicRemoval = mic;
-            Refresh();
-        }
-
-        private bool TryExpand()
-        {
-            if (Screen != ScreenId.Main || Readiness != CardReadiness.Collapsed)
-            {
-                return false;
-            }
-
-            SetReadiness(CardReadiness.Open);
-            RefreshFromTop();
-            return true;
-        }
-
-        public void ToggleExpanded()
-        {
-            if (IsJoining)
-            {
-                return;
-            }
-
-            if (IsExpanded)
-            {
-                Back();
-            }
-            else
-            {
-                Expand();
-            }
-        }
-
-        private void Confirm()
-        {
-            if (TryExpand())
-            {
-                return;
-            }
-
-            if (Display == null)
-            {
-                return;
-            }
-
-            if (!Display.SelectedIsStepper)
-            {
-                Display.ConfirmSelected();
-                return;
-            }
-
-            if (!Display.StopEditing())
-            {
-                Display.BeginEditingSelected();
-            }
-
-            _editingStepper = Display.EditingRowKey;
-        }
-
-        private void NavigateVertical(int direction, bool isRepeat)
-        {
-            if (Display == null)
-            {
-                return;
-            }
-
-            if (Display.EditingRowKey.HasValue)
-            {
-                Display.StepSelectedStepper(-direction);
-                return;
-            }
-
-            if (direction < 0)
-            {
-                Display.SelectPrevious(isRepeat: isRepeat);
-            }
-            else
-            {
-                Display.SelectNext(isRepeat: isRepeat);
-            }
-        }
-
-        private bool AdjustSelection(int direction)
-        {
-            if (Display == null || !Display.SelectedIsStepper)
-            {
-                return false;
-            }
-
-            Display.StepSelectedStepper(direction);
-            return true;
-        }
-
-        private void Back()
-        {
-            if (Display != null && Display.StopEditing())
-            {
-                _editingStepper = null;
-                return;
-            }
-
             switch (Screen)
             {
                 case ScreenId.ProfilePicker:
@@ -802,6 +357,411 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        public void ToggleExpanded()
+        {
+            if (IsJoining)
+            {
+                return;
+            }
+
+            if (IsExpanded)
+            {
+                Back();
+            }
+            else
+            {
+                Expand();
+            }
+        }
+
+        public bool Expand()
+        {
+            if (Screen != ScreenId.Main || Readiness != CardReadiness.Collapsed)
+            {
+                return false;
+            }
+
+            SetReadiness(CardReadiness.Open);
+            Publish(CardUpdate.RefreshFromTop());
+            return true;
+        }
+
+        public void Collapse()
+        {
+            if (!Band.IsEverywhere || !IsExpanded || IsJoining)
+            {
+                return;
+            }
+
+            _stage = Stage.PlayingCollapsed;
+            _pendingMicRemoval = null;
+            _opened.Clear();
+            Band.PublishCardsChanged();
+            Publish(CardUpdate.SlideDownThenNewScreen());
+        }
+
+        public void ClickCard(bool onHeader)
+        {
+            if (!Band.CanClickCards)
+            {
+                return;
+            }
+
+            if (Screen != ScreenId.Main)
+            {
+                ClickSubScreen(onHeader);
+                return;
+            }
+
+            if (IsReady)
+            {
+                ToggleReady();
+                return;
+            }
+
+            if (Expand())
+            {
+                return;
+            }
+
+            if (Band.IsEverywhere && onHeader)
+            {
+                Back();
+            }
+        }
+
+        public void HoverRow(RowKey? row, bool fromMouse)
+        {
+            var pending = PendingMicRemoval;
+            if (IsOnMicrophonesScreen && pending.HasValue)
+            {
+                var pendingRow = new RowKey(RowId.Microphone, pending.Value);
+                bool hoveredPendingRow = row.HasValue && row.Value.Equals(pendingRow);
+                if (!hoveredPendingRow)
+                {
+                    _pendingMicRemoval = null;
+                    Refresh();
+                }
+            }
+
+            if (fromMouse)
+            {
+                Band.Seating.Focus(this);
+            }
+        }
+
+        public void ShowScreen(ScreenId screen, RowKey? openerRow)
+        {
+            _opened.Add(new ScreenEntry(
+                screen: screen,
+                openedFrom: openerRow));
+            ShowNavigatedScreen(selectRow: null);
+        }
+
+        public void PopScreen()
+        {
+            var openedFrom = OpenerRow;
+            if (!IsAtHome)
+            {
+                _opened.RemoveAt(_opened.Count - 1);
+            }
+
+            ShowNavigatedScreen(openedFrom);
+        }
+
+        public void ResetScreen()
+        {
+            Publish(CardUpdate.NewScreenFromTop(selectRow: null));
+            Band.PublishCardsChanged();
+        }
+
+        public void Refresh() => Publish(CardUpdate.Refresh());
+
+        private void Publish(CardUpdate update) => Changed?.Invoke(this, update);
+
+        private void SetReadiness(CardReadiness readiness)
+        {
+            if (Phase == CardPhase.Playing)
+            {
+                _stage = StageFor(
+                    phase: CardPhase.Playing,
+                    readiness: readiness);
+            }
+        }
+
+        private bool IsListed(MicChoice mic)
+        {
+            var devices = Player.DeviceInfo;
+            return mic.Held != null
+                ? devices.Microphones.Contains(mic.Held)
+                : devices.UnresolvedMicrophones.Contains(mic.Missing);
+        }
+
+        private void ClickSubScreen(bool onHeader)
+        {
+            if (!onHeader)
+            {
+                return;
+            }
+
+            if (Screen == ScreenId.ProfilePicker)
+            {
+                Band.DropOut(this);
+            }
+            else
+            {
+                Collapse();
+            }
+        }
+
+        private void PickProfile(YargProfile target)
+        {
+            var result = Band.PickProfile(
+                picker: this,
+                target: target);
+            if (result != ProfilePickResult.Failed)
+            {
+                Publish(CardUpdate.NewScreenFromTop(selectRow: null));
+            }
+        }
+
+        private void IgnoreDevice()
+        {
+            Band.IgnoreDevice(this);
+            Band.Game.ShowToast(Band.Game.Text("Menu.DifficultySelect.Band.DeviceIgnored"));
+        }
+
+        private void OpenScreen(ScreenId screen)
+        {
+            if (screen == ScreenId.Instrument)
+            {
+                OpenInstrumentPicker();
+                return;
+            }
+
+            ShowScreen(
+                screen: screen,
+                openerRow: RowKey.LinkTo(screen));
+        }
+
+        private void ToggleReady()
+        {
+            if (!Band.ToggleReady(this))
+            {
+                Refresh();
+                return;
+            }
+
+            Publish(IsReady ? CardUpdate.SlideDownThenRefresh() : CardUpdate.RefreshFromTop());
+        }
+
+        private void PickInstrument(Instrument instrument, PartyVocalsChartPreference? chart)
+        {
+            bool picked = Band.PickInstrument(
+                card: this,
+                instrument: instrument,
+                chart: chart);
+            Publish(picked ? CardUpdate.NewScreenFromTop(selectRow: null) : CardUpdate.Refresh());
+        }
+
+        private void PickDifficulty(Difficulty difficulty)
+        {
+            Band.SetDifficulty(
+                card: this,
+                difficulty: difficulty);
+            _opened.Clear();
+            ShowNavigatedScreen(RowId.Ready);
+        }
+
+        private void ToggleModifier(Modifier modifier, bool on)
+        {
+            var possible = Options.Modifiers;
+            Band.EditProfile(
+                card: this,
+                edit: profile => SetModifier(
+                    game: Band.Game,
+                    profile: profile,
+                    possible: possible,
+                    modifier: modifier,
+                    on: on));
+            Refresh();
+        }
+
+        private static void SetModifier(Game game, YargProfile profile, IReadOnlyList<Modifier> possible,
+            Modifier modifier, bool on)
+        {
+            if (modifier == Modifier.RangeCompress)
+            {
+                game.SetNoRangeShifts(
+                    profile: profile,
+                    possible: possible,
+                    on: on);
+            }
+            else if (on)
+            {
+                profile.AddSingleModifier(modifier);
+            }
+            else
+            {
+                profile.RemoveModifiers(modifier);
+            }
+        }
+
+        private void ToggleSetting(ProfileSetting setting, bool on)
+        {
+            Band.EditProfile(
+                card: this,
+                edit: profile => SetSetting(
+                    profile: profile,
+                    setting: setting,
+                    on: on));
+            Refresh();
+        }
+
+        private static void SetSetting(YargProfile profile, ProfileSetting setting, bool on)
+        {
+            switch (setting)
+            {
+                case ProfileSetting.MenuControl:
+                    profile.CanControlMenus = on;
+                    break;
+                case ProfileSetting.LeftyFlip:
+                    profile.LeftyFlip = on;
+                    break;
+            }
+        }
+
+        private void PickOpenLane(OpenLaneDisplayType openLane)
+        {
+            Band.EditProfile(
+                card: this,
+                edit: profile => profile.OpenLaneDisplayType = openLane);
+            PopScreen();
+        }
+
+        private void MoveSeat(int direction)
+        {
+            if (!Band.MoveSeat(
+                card: this,
+                direction: direction))
+            {
+                return;
+            }
+
+            bool movedLeft = direction < 0;
+            var sameWay = movedLeft ? RowId.MoveLeft : RowId.MoveRight;
+            var otherWay = movedLeft ? RowId.MoveRight : RowId.MoveLeft;
+            bool canKeepMoving = Band.Seating.CanMove(
+                card: this,
+                direction: direction);
+            Publish(CardUpdate.Refresh(canKeepMoving ? sameWay : otherWay));
+        }
+
+        private void PickMode(GameMode mode)
+        {
+            Band.ChangeInputMode(
+                card: this,
+                mode: mode);
+            PopScreen();
+        }
+
+        private void PickPreset(ScreenId presetScreen, Guid preset)
+        {
+            Band.EditProfile(
+                card: this,
+                edit: profile => SetPreset(
+                    presetScreen: presetScreen,
+                    profile: profile,
+                    preset: preset));
+            PopScreen();
+        }
+
+        private static void SetPreset(ScreenId presetScreen, YargProfile profile, Guid preset)
+        {
+            switch (presetScreen)
+            {
+                case ScreenId.EnginePreset:
+                    profile.EnginePreset = preset;
+                    break;
+                case ScreenId.NoteTheme:
+                    profile.ThemePreset = preset;
+                    break;
+                case ScreenId.HighwayPreset:
+                    profile.HighwayPreset = preset;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(presetScreen), presetScreen, null);
+            }
+        }
+
+        private void StepStepper(StepperKind stepper, int direction)
+        {
+            switch (stepper)
+            {
+                case StepperKind.BorderColor:
+                    Band.Game.StepBorderColor(
+                        profileId: Player.Profile.Id,
+                        direction: direction);
+                    break;
+                case StepperKind.NoteSpeed:
+                    StepNoteSpeed(direction);
+                    break;
+                case StepperKind.TrackLength:
+                    StepTrackLength(direction);
+                    break;
+            }
+
+            Refresh();
+        }
+
+        private void StepNoteSpeed(int direction)
+        {
+            Band.EditProfile(
+                card: this,
+                edit: profile => profile.NoteSpeed = SteppedValue(
+                    current: profile.NoteSpeed,
+                    direction: direction,
+                    step: ProfileSettingsCatalog.NOTE_SPEED_STEP,
+                    min: ProfileSettingsCatalog.NOTE_SPEED_MIN,
+                    max: ProfileSettingsCatalog.NOTE_SPEED_MAX));
+        }
+
+        private void StepTrackLength(int direction)
+        {
+            Band.EditProfile(
+                card: this,
+                edit: profile => profile.HighwayLength = SteppedValue(
+                    current: profile.HighwayLength,
+                    direction: direction,
+                    step: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP,
+                    min: ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP_MIN,
+                    max: ProfileSettingsCatalog.HIGHWAY_LENGTH_MAX));
+        }
+
+        private static float SteppedValue(float current, int direction, float step, float min, float max)
+        {
+            float next = (float) Math.Round(current + direction * step, digits: 3);
+            return Math.Clamp(next, min, max);
+        }
+
+        private void PickMic(MicChoice mic)
+        {
+            bool confirmingRemoval = PendingMicRemoval.HasValue && PendingMicRemoval.Value.Equals(mic);
+            if (confirmingRemoval)
+            {
+                _pendingMicRemoval = null;
+                Band.RemoveMicrophone(
+                    card: this,
+                    mic: mic);
+            }
+            else
+            {
+                _pendingMicRemoval = mic;
+            }
+
+            Refresh();
+        }
+
         private void BackFromMain()
         {
             if (IsReady)
@@ -814,57 +774,11 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void ShowHome(RowKey focus)
-        {
-            GoHome();
-            ShowNavigatedScreen(focus);
-        }
-
-        private void ShowNavigatedScreen(RowKey? focus)
-        {
-            if (Readiness == CardReadiness.Collapsed)
-            {
-                SetReadiness(CardReadiness.Open);
-            }
-
-            AnimateFromTopEdgeAfter(() => Rebuild(
-                newScreen: true,
-                focus: focus,
-                editing: null));
-            Band.PublishCardsChanged();
-        }
-
-        private void ShowResetScreen() => AnimateFromTopEdgeAfter(ShowFreshScreen);
-
-        private void RefreshFromTop() => AnimateFromTopEdgeAfter(Refresh);
-
-        private void AnimateFromTopEdgeAfter(Action rebuild)
-        {
-            float topEdge = Display?.TopEdge ?? 0f;
-            rebuild();
-            Display?.AnimateFromTopEdge(topEdge);
-        }
-
-        private void OpenInstrumentPicker()
-        {
-            if (Band.IsInstrumentLocked(this))
-            {
-                return;
-            }
-
-            ClearReady();
-            ShowScreen(
-                screen: ScreenId.Instrument,
-                openerRow: RowKey.LinkTo(ScreenId.Instrument));
-        }
-
-        private void ChooseProfile(YargProfile profile) => PickProfile(profile);
-
         private void BackFromMicrophones()
         {
-            if (_pendingMicRemoval != null)
+            if (PendingMicRemoval.HasValue)
             {
-                ClearPendingMicRemoval();
+                _pendingMicRemoval = null;
                 Refresh();
                 return;
             }
@@ -883,28 +797,37 @@ namespace YARG.Menu.Overshell
             PopScreen();
         }
 
-        private void Rebuild(bool newScreen, RowKey? focus, RowKey? editing)
+        private void FinishMicSetupAndPop()
         {
-            _selection = focus;
-            _editingStepper = editing;
-            Changed?.Invoke(this, newScreen);
-            if (Display != null)
+            Band.FinishMicSetup(this);
+            PopScreen();
+        }
+
+        private void OpenInstrumentPicker()
+        {
+            if (Band.IsInstrumentLocked(this))
             {
-                _selection = Display.SelectedRowKey;
-                _editingStepper = Display.EditingRowKey;
+                return;
             }
+
+            ClearReady();
+            ShowScreen(
+                screen: ScreenId.Instrument,
+                openerRow: RowKey.LinkTo(ScreenId.Instrument));
         }
 
-        private void ClearTransientRows()
+        private void ShowNavigatedScreen(RowKey? selectRow)
         {
-            _selection = null;
-            _editingStepper = null;
-            _pendingMicRemoval = null;
+            if (Readiness == CardReadiness.Collapsed)
+            {
+                SetReadiness(CardReadiness.Open);
+            }
+
+            Publish(CardUpdate.NewScreenFromTop(selectRow));
+            Band.PublishCardsChanged();
         }
 
-        private void GoHome() => _opened.Clear();
-
-        private static Stage ToState(CardPhase phase, CardReadiness readiness) => phase switch
+        private static Stage StageFor(CardPhase phase, CardReadiness readiness) => phase switch
         {
             CardPhase.Joining => Stage.Joining,
             CardPhase.PickingInstrument => Stage.PickingInstrument,

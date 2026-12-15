@@ -41,7 +41,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in _heldButtons.Keys.ToList())
             {
-                if (!_band.CardsInSeatOrder.Contains(card))
+                if (!_band.Seating.CardsInSeatOrder.Contains(card))
                 {
                     EndHold(card);
                 }
@@ -215,7 +215,7 @@ namespace YARG.Menu.Overshell
 
         private Card FindCard(InputDevice device)
         {
-            foreach (var card in _band.CardsInSeatOrder)
+            foreach (var card in _band.Seating.CardsInSeatOrder)
             {
                 var deviceInfo = card.Player.DeviceInfo;
                 if (deviceInfo != null && deviceInfo.ContainsController(device))

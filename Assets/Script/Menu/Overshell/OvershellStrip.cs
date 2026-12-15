@@ -30,7 +30,8 @@ namespace YARG.Menu.Overshell
 
         private Canvas _canvas;
         private Band _band;
-        private BandOutside _outside;
+        private Game _game;
+        private StripInput _input;
         private MicMetering _metering;
         private DeviceActivity _activity;
         private JoinQueue _joinQueue;
@@ -38,8 +39,6 @@ namespace YARG.Menu.Overshell
         private OpenSongActions? _openSong;
         private IDisposable _songStartBlocker;
 
-        internal StripMode Mode => _band != null ? _band.State : StripMode.Closed;
-        internal Band Band => _band;
         public bool IsEverywhere => _band != null && _band.IsEverywhere;
 
         /// <summary>Whether the strip (and its footer) currently takes space at the bottom of the screen.</summary>
@@ -65,48 +64,49 @@ namespace YARG.Menu.Overshell
 
         private void Awake()
         {
-            _outside = new BandOutside();
-            var rules = new OptionRules(_outside);
+            _game = new Game();
+            _input = new StripInput();
+            var rules = new OptionRules(_game);
             _band = new Band(
-                outside: _outside,
+                game: _game,
                 rules: rules);
             _metering = new MicMetering(
                 band: _band,
-                outside: _outside);
+                game: _game);
             _activity = new DeviceActivity(_band);
             var rows = new ScreenRows(
-                outside: _outside,
+                game: _game,
                 band: _band);
             _joinQueue = new JoinQueue(
-                outside: _outside,
+                game: _game,
                 band: _band);
 
             _footerBackground.sizeDelta = new Vector2(
                 x: _footerBackground.sizeDelta.x,
                 y: JOIN_STRIP_HEIGHT);
             _canvas = _footerBackground.GetComponentInParent<Canvas>();
-            _strip.AttachFooter(_footerBackground);
             _strip.Bind(
                 band: _band,
-                outside: _outside,
+                game: _game,
                 metering: _metering,
                 activity: _activity,
-                rows: rows);
+                rows: rows,
+                footerBackground: _footerBackground);
             _strip.JoinClicked += HandleJoinSlotClicked;
             _strip.SlideOutFinished += OnStripSlidOut;
-            _metering.TapHeard += _band.ClaimTappedMic;
-            _metering.ListeningChanged += _band.NotifyMicrophoneListenersChanged;
+            _metering.MicTaken += _band.SaveTakenMicrophone;
+            _metering.ListeningChanged += _band.RefreshMicrophoneListeners;
             _band.CardsChanged += OnBandCardsChanged;
         }
 
         private void OnDestroy()
         {
-            _outside.SetHelpBarLift(0f);
+            _game.SetHelpBarLift(0f);
             Unsubscribe();
             ClearSongStart();
-            _outside.RemoveNavigationContracts();
-            _metering.TapHeard -= _band.ClaimTappedMic;
-            _metering.ListeningChanged -= _band.NotifyMicrophoneListenersChanged;
+            _input.Remove();
+            _metering.MicTaken -= _band.SaveTakenMicrophone;
+            _metering.ListeningChanged -= _band.RefreshMicrophoneListeners;
             _band.CardsChanged -= OnBandCardsChanged;
             _strip.JoinClicked -= HandleJoinSlotClicked;
             _strip.SlideOutFinished -= OnStripSlidOut;
@@ -127,7 +127,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            _joinQueue.Drain(() => _band.CanAcceptJoins);
+            _joinQueue.Drain();
             if (_band.IsOpen)
             {
                 _metering.UpdateMetering(Time.unscaledDeltaTime);
@@ -140,11 +140,12 @@ namespace YARG.Menu.Overshell
             _openSong = new OpenSongActions(
                 startSong: startSong,
                 exitMenu: exitMenu);
-            _outside.InstallSongNavigation(HandleSongKey);
+            _input.InstallSongNavigation(HandleSongKey);
             _strip.Show(ringTemplate);
-            _band.RingTemplateAvailable = ringTemplate != null;
             SetHelpBarOffset(stripVisible: true);
-            _band.Open(songs);
+            _band.Open(
+                songs: songs,
+                ringTemplateAvailable: ringTemplate != null);
             Subscribe();
             SetActivityFeedback(true);
         }
@@ -152,11 +153,12 @@ namespace YARG.Menu.Overshell
         public void OpenMenuStrip()
         {
             CloseStrip();
-            _outside.InstallMenuKeyInterceptor(HandleMenuKeyInput);
+            _input.InstallMenuInterceptor(HandleMenuKey);
             _strip.Show(ringTemplate: null);
-            _band.RingTemplateAvailable = false;
             SetHelpBarOffset(stripVisible: true);
-            _band.Open(SongChoice.NONE);
+            _band.Open(
+                songs: SongChoice.NONE,
+                ringTemplateAvailable: false);
             Subscribe();
             SetActivityFeedback(true);
         }
@@ -200,7 +202,7 @@ namespace YARG.Menu.Overshell
             _joinQueue.Clear();
             _band.Close();
             _strip.ShutdownViews();
-            _outside.RemoveNavigationContracts();
+            _input.Remove();
             SetHelpBarOffset(stripVisible: false);
             SetActivityFeedback(false);
             _openSong = null;
@@ -216,8 +218,6 @@ namespace YARG.Menu.Overshell
             _pendingSongKeys.Add(key);
         }
 
-        internal bool HandleMenuKey(StripKey key) => HandleMenuKeyInput(key);
-
         public void HandleJoinSlotClicked(int seatIndex) => _band.ClickJoinSeat(seatIndex);
 
         public void CheckSongStart()
@@ -227,7 +227,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _outside.SetConfirmEnabled(_band.ConfirmEnabled);
+            _input.SetConfirmEnabled(_band.ConfirmEnabled);
             if (_band.CanStart)
             {
                 StartSong();
@@ -248,7 +248,7 @@ namespace YARG.Menu.Overshell
             _strip.SetFooterVisible(visible: stripVisible);
             if (visibilityChanged)
             {
-                _outside.SetHelpBarLift(stripVisible ? StripHeightPixels : 0f);
+                _game.SetHelpBarLift(stripVisible ? StripHeightPixels : 0f);
             }
         }
 
@@ -257,7 +257,7 @@ namespace YARG.Menu.Overshell
             InputManager.AddUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded += _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _band.RemoveExternalPlayer;
-            MicrophoneWatcher.MicrophonesChanged += _band.HandleMicDevicesChanged;
+            MicrophoneWatcher.MicrophonesChanged += _band.RefreshMicrophones;
         }
 
         private void Unsubscribe()
@@ -265,12 +265,12 @@ namespace YARG.Menu.Overshell
             InputManager.RemoveUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded -= _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _band.RemoveExternalPlayer;
-            MicrophoneWatcher.MicrophonesChanged -= _band.HandleMicDevicesChanged;
+            MicrophoneWatcher.MicrophonesChanged -= _band.RefreshMicrophones;
         }
 
         private bool HandleUnclaimedDevice(UnityEngine.InputSystem.InputDevice device)
         {
-            var joinableDevice = _outside.JoinableDevice(device);
+            var joinableDevice = _game.JoinableDevice(device);
             if (joinableDevice != null)
             {
                 _joinQueue.EnqueueDevice(joinableDevice);
@@ -293,33 +293,28 @@ namespace YARG.Menu.Overshell
             var card = canControl ? entryCard : null;
             bool isMenuExit = key.Kind == KeyAction.Back &&
                 (card == null || (entryCard != null && entryCard.IsAtTopLevel));
-            if (isMenuExit)
+            if (isMenuExit || card == null)
             {
-                OnMenuKey(key);
+                ExitMenuOnBack(key);
+                return;
             }
-            else if (card != null)
-            {
-                card.HandleKey(key);
-            }
-            else
-            {
-                OnMenuKey(key);
-            }
+
+            _strip.Press(
+                card: card,
+                key: key);
         }
 
-        private void OnMenuKey(StripKey key)
+        private void ExitMenuOnBack(StripKey key)
         {
             if (key.Kind == KeyAction.Back)
             {
                 ExitMenuIfPlayerAllowed(key.Player);
             }
-
-            MoveFocusForMouseInput(key);
         }
 
-        private bool HandleMenuKeyInput(StripKey key)
+        private bool HandleMenuKey(StripKey key)
         {
-            if (_band.IsHidden || _outside.DialogShowing)
+            if (_band.IsHidden || _game.DialogShowing)
             {
                 return false;
             }
@@ -332,13 +327,17 @@ namespace YARG.Menu.Overshell
 
             if (key.Kind == KeyAction.Start)
             {
-                card.HandleKey(key);
+                _strip.Press(
+                    card: card,
+                    key: key);
                 return true;
             }
 
             if (card.IsExpanded)
             {
-                return card.HandleKey(key);
+                return _strip.Press(
+                    card: card,
+                    key: key);
             }
 
             if (ShouldExpandForRestrictedPlayer(key))
@@ -376,16 +375,6 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void MoveFocusForMouseInput(StripKey key)
-        {
-            bool mouseMovedFocus = key.Kind is KeyAction.Left or KeyAction.Right &&
-                key.Player == null && _strip.HasCards;
-            if (mouseMovedFocus)
-            {
-                _band.MoveFocusBy(key.Kind == KeyAction.Left ? -1 : 1);
-            }
-        }
-
         private void StartSong()
         {
             if (_band.IsSongStarting)
@@ -394,7 +383,7 @@ namespace YARG.Menu.Overshell
             }
 
             _band.BeginSongStart();
-            _songStartBlocker = _outside.PushStartInputBlocker();
+            _songStartBlocker = _input.BlockInput();
             _strip.BeginSongSlideOut();
         }
 

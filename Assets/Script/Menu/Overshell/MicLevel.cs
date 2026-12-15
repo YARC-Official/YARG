@@ -55,7 +55,6 @@ namespace YARG.Menu.Overshell
         public float Decibels { get; private set; } = float.NegativeInfinity;
         public float RecentPeak { get; private set; } = float.NegativeInfinity;
         public float SensitivityDb { get; set; }
-        public float NoiseFloorDb => _noiseFloor ?? SILENT_DB;
         public MicTap LastTap { get; private set; }
         public float? PendingTapAge { get; private set; }
 
