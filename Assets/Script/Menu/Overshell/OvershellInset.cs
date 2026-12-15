@@ -21,54 +21,34 @@ namespace YARG.Menu.Overshell
         private bool _reserveHelpBar = true;
 
         private static readonly List<OvershellInset> Insets = new();
-        private static bool _stripVisible;
 
-        private RectTransform _rect;
         private Canvas _canvas;
         private IListMenuLayoutRefresh _listMenu;
         private bool _applying;
+
+        private RectTransform Rect => (RectTransform) transform;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             Insets.Clear();
-            _stripVisible = false;
         }
 
-        /// <summary>Called by <see cref="OvershellMenu"/> when the strip is shown or hidden.</summary>
-        public static void SetStripVisible(bool visible)
-        {
-            if (_stripVisible == visible)
-            {
-                return;
-            }
-
-            _stripVisible = visible;
-            ApplyAll();
-        }
-
+        /// <summary>Called by <see cref="OvershellStrip"/> when the strip is shown or hidden.</summary>
         public static void ApplyAll()
         {
-            for (int i = Insets.Count - 1; i >= 0; i--)
+            foreach (var inset in Insets.ToArray())
             {
-                var inset = Insets[i];
-                if (inset == null)
-                {
-                    Insets.RemoveAt(i);
-                    continue;
-                }
-
                 inset.Apply();
             }
         }
 
         private void Awake()
         {
-            _rect = (RectTransform) transform;
             _canvas = GetComponentInParent<Canvas>();
             _listMenu = GetComponentInParent<IListMenuLayoutRefresh>();
 
-            if (Debug.isDebugBuild && Mathf.Approximately(_rect.anchorMin.y, _rect.anchorMax.y))
+            if (Debug.isDebugBuild && Mathf.Approximately(Rect.anchorMin.y, Rect.anchorMax.y))
             {
                 Debug.LogError($"{name}: OvershellInset needs a vertically stretched RectTransform.", this);
             }
@@ -83,7 +63,7 @@ namespace YARG.Menu.Overshell
         private void OnDisable()
         {
             Insets.Remove(this);
-            Restore();
+            SetBottom(_margin);
         }
 
         private void OnRectTransformDimensionsChange()
@@ -96,15 +76,12 @@ namespace YARG.Menu.Overshell
             Apply();
         }
 
-        private void Apply()
-        {
-            if (_rect == null)
-            {
-                return;
-            }
+        private void Apply() => SetBottom(_margin + ChromeInMenuUnits());
 
-            float target = _margin + ChromeInMenuUnits();
-            if (Mathf.Approximately(_rect.offsetMin.y, target))
+        private void SetBottom(float target)
+        {
+            var rect = Rect;
+            if (Mathf.Approximately(rect.offsetMin.y, target))
             {
                 return;
             }
@@ -112,16 +89,16 @@ namespace YARG.Menu.Overshell
             _applying = true;
             try
             {
-                var min = _rect.offsetMin;
+                var min = rect.offsetMin;
                 min.y = target;
-                _rect.offsetMin = min;
+                rect.offsetMin = min;
 
                 if (!isActiveAndEnabled)
                 {
                     return;
                 }
 
-                LayoutRebuilder.ForceRebuildLayoutImmediate(_rect);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
                 _listMenu?.OnViewportChanged();
             }
             finally
@@ -130,31 +107,22 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void Restore()
-        {
-            if (_rect == null)
-            {
-                return;
-            }
-
-            var min = _rect.offsetMin;
-            min.y = _margin;
-            _rect.offsetMin = min;
-        }
-
         private float ChromeInMenuUnits()
         {
-            float chromePixels = _reserveHelpBar && HelpBar.Instance != null
+            float helpBarPixels = _reserveHelpBar && HelpBar.Instance != null
                 ? HelpBar.Instance.HeightPixels
                 : 0f;
 
-            if (_stripVisible && MenuManager.Instance != null && MenuManager.Instance.Overshell != null)
+            float overshellStripPixels = 0f;
+            var overshell = MenuManager.Instance != null ? MenuManager.Instance.Overshell : null;
+            if (overshell != null && overshell.IsStripVisible)
             {
-                chromePixels += MenuManager.Instance.Overshell.StripHeightPixels;
+                overshellStripPixels = overshell.StripHeightPixels;
             }
 
-            float canvasScale = _canvas != null ? _canvas.scaleFactor : 1f;
-            return chromePixels / Mathf.Max(canvasScale, 0.0001f);
+            float totalChromePixels = helpBarPixels + overshellStripPixels;
+            float canvasScaleFactor = OvershellStrip.CanvasScaleFactor(_canvas);
+            return totalChromePixels / Mathf.Max(canvasScaleFactor, 0.0001f);
         }
     }
 }

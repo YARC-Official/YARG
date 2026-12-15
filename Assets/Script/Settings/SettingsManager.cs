@@ -56,7 +56,6 @@ namespace YARG.Settings
                 nameof(Settings.ShowActiveBots),
 
                 new HeaderMetadata("Other"),
-                nameof(Settings.ReconnectProfiles),
                 nameof(Settings.ShowCursorTimer),
                 nameof(Settings.PauseOnDeviceDisconnect),
                 nameof(Settings.PauseOnFocusLoss),
@@ -273,7 +272,6 @@ namespace YARG.Settings
                 nameof(Settings.BandComboTypeSetting),
                 nameof(Settings.DataStreamEnable),
                 nameof(Settings.SaveScoresWithBots),
-                nameof(Settings.ShowOvershell),
                 new HeaderMetadata("Accessibility"),
                 nameof(Settings.FontScaling),
                 new HeaderMetadata("OutputConfiguration"),

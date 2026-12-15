@@ -1,75 +1,63 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using YARG.Core.Audio;
 using YARG.Core.Game;
-using YARG.Core.IO;
 using YARG.Gameplay.HUD;
 using YARG.Helpers.Extensions;
 using YARG.Menu.DifficultySelect;
+using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
+using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
-    internal enum CardRowStyle
-    {
-        Normal,
-        Small,
-        Ready,
-        Instrument,
-        Meter,
-    }
-
     /// <summary>
-    /// One row shown in a <see cref="CardView"/>, used for selection, stepper editing, and layout fitting.
-    /// </summary>
-    internal sealed class CardRow
-    {
-        public DifficultyItem Item;
-        public ModifierItem Toggle;
-        public Func<bool> IsToggleOn;
-        public NavigatableBehaviour Navigatable;
-        public RectTransform Divider;
-        public Func<string> StepValue;
-        public Action<int> Stepped;
-        public string FocusKey;
-        public bool WrapIfLong;
-        public float BaseHeight;
-        public VerticalLayoutGroup AvatarLayout;
-
-        public bool IsStepper => Stepped != null;
-    }
-
-    /// <summary>
-    /// Renders one band card's header, scrollable rows, selection, and collapse/dismiss animations.
+    /// Renders one band card: header, scrollable rows, selection, fitting, activity feedback, and
+    /// collapse/dismiss animations. Row views are borrowed from the strip's pools; picking a row
+    /// calls the card directly. The view owns which row is selected and which stepper is being
+    /// edited, and handles the keys that only move or use that selection.
     /// </summary>
     internal sealed class CardView : MonoBehaviour, IPointerClickHandler, IScrollHandler
     {
         public const float TWO_LINE_ROW_HEIGHT = 72f;
-        private static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
+        internal static readonly Color READY_COLOR = new Color32(0x00, 0xD3, 0xFF, 0xFF);
 
         private const float ROW_HEIGHT = 52f;
-        private const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
-        private const string DIVIDER_NAME = "Divider";
+        internal const float WRAPPED_LINE_HEIGHT = TWO_LINE_ROW_HEIGHT - ROW_HEIGHT;
         private const float FOCUSED_BORDER_BRIGHTNESS = 0.75f;
         private const float UNFOCUSED_BORDER_BRIGHTNESS = 0.5f;
-        private const float AVATAR_WIDTH_SHARE = 0.25f;
-        private const float AVATAR_MARGIN = 6f;
-        private const float AVATAR_EDGE = 6f;
+        internal const float AVATAR_WIDTH_SHARE = 0.25f;
+        private const float PROFILE_AVATAR_WIDTH_SHARE = 0.18f;
+        internal const float LABEL_FONT_SIZE = 18f;
+        internal const float VALUE_FONT_SIZE = 28f;
+        private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
+        private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
         private const float SMALL_FONT_SIZE = 20f;
-        private const float LABEL_FONT_SIZE = 18f;
-        private const float VALUE_FONT_SIZE = 28f;
-        private const float ICON_SIZE = 38f;
-        private const float HEADER_MARGIN = 40f;
-        private const float HEADER_SPACING = 10f;
-        private const float ICON_MIN_CARD_WIDTH = 110f;
         private const float SCROLLBAR_WIDTH = 15f;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
         private const int COLLAPSED_BOTTOM_PADDING_TRIM = 18;
         private const float SCROLL_EDGE_TOLERANCE = 0.5f;
+        private const float ICON_SIZE = 38f;
+        private const float HEADER_MARGIN = 40f;
+        private const float HEADER_SPACING = 10f;
+        private const float ICON_MIN_CARD_WIDTH = 110f;
+        private const float AVATAR_MARGIN = 6f;
+        private const float AVATAR_EDGE = 6f;
+        private const float PUNCH_SCALE = 1.05f;
+        private const float PUNCH_OUT_SECONDS = 0.08f;
+        private const float PUNCH_BACK_SECONDS = 0.14f;
+        private const float HOLD_SECONDS = 0.1f;
+        private const float FADE_SECONDS = 0.08f;
+        private const float MIC_GLOW_LEVEL = 0.25f;
+        private const float MIC_FULL_SCALE_LEVEL = 0.9f;
+        private const float MIC_MAX_PUNCH_SHARE = 0.5f;
+        private const float NAME_TINT = 0.6f;
 
         [Header("Card")]
         [SerializeField]
@@ -129,294 +117,315 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private Sprite _profileBotSprite;
 
-        private readonly List<CardRow> _rows = new();
-        private readonly List<Texture2D> _avatarTextures = new();
+        private readonly List<RowView> _rows = new();
+        private readonly Dictionary<RowView, MicDevice> _meterFills = new();
 
-        private PlayerCardHeader _playerHeader;
-        private CardActivity _activity;
-        private Color _headingColor;
+        private Card _cardModel;
+        private MicMetering _metering;
+        private RowPools _pools;
+        private ScreenRows _screenRows;
+        private DifficultyRing _ringTemplate;
+        private Game _game;
         private int _expandedBottomPadding;
 
-        private CardRow _defaultRow;
-        private bool _showHeaderImage;
-        private YARGImage _headerAvatarSource;
-        private Sprite _headerAvatarSprite;
-        private Tween _collapse;
-        private bool _isLeaving;
+        private PlayerCardHeader _playerHeader;
+        private Color _defaultNameColor;
+        private bool _hasHeaderImageToShow;
 
+        private Image _borderImage;
+        private RectTransform _headerRect;
+        private BorderColors _borderColors = new(Color.white, default);
+        private Color _nameColor;
+        private bool _controlHeld;
+        private float _punchAmount;
+        private float _micLevel;
+        private float _micAmount;
+        private Tween _holdTween;
+        private Tween _punchTween;
+
+        private RowView _defaultRow;
+        private RowView _editing;
+        private Tween _collapse;
+        private Tween _fallTween;
+        private bool _isLeaving;
+        private bool _selectionFromMouse;
+        private float _nameSizesMatchedAtWidth;
+
+        public Card Card => _cardModel;
         public bool IsCollapsing => _collapse != null && _collapse.IsActive();
         public float TopEdge => _card.anchoredPosition.y + _card.rect.height;
-        public int? SelectedIndex => _nav.SelectedIndex;
-        public CardRow SelectedRow => FindRow(_nav.SelectedBehaviour);
-
-        public event Action<bool> Clicked;
-        public event Action<CardRow, bool> SelectionChanged;
-
+        private RowView SelectedRow => FindRow(_nav.SelectedBehaviour);
         private RectTransform Rows => _scroll.content;
         private float Width => ((RectTransform) transform).rect.width;
-        private int CollapsedBottomPadding =>
-            _expandedBottomPadding - COLLAPSED_BOTTOM_PADDING_TRIM;
+        private int CollapsedBottomPadding => _expandedBottomPadding - COLLAPSED_BOTTOM_PADDING_TRIM;
         private float CollapsedHeight => _cardLayout.padding.top + CollapsedBottomPadding;
+
+        private RowKey? SelectedRowKey => SelectedRow?.Shown?.Key;
+        private RowKey? EditingRowKey => _editing?.Shown?.Key;
+
+        private bool IsMicLit => _micLevel >= MIC_GLOW_LEVEL;
+        private float MicAmount =>
+            Mathf.InverseLerp(MIC_GLOW_LEVEL, MIC_FULL_SCALE_LEVEL, _micLevel) * MIC_MAX_PUNCH_SHARE;
+        private bool IsHoldLit => _holdTween != null;
+        private bool IsLit => IsHoldLit || _controlHeld || IsMicLit;
+        private Color LitNameColor => Color.Lerp(_nameColor, _borderColors.Lit, NAME_TINT).WithAlpha(_nameColor.a);
 
         private void Awake()
         {
-            _activity = GetComponent<CardActivity>();
-            _playerHeader = new PlayerCardHeader(_heading, _icon);
-            _headingColor = _heading.color;
-            _expandedBottomPadding = _cardLayout.padding.bottom;
+            Debug.Assert(
+                _scroll.verticalScrollbar != null,
+                "CardView needs a vertical scrollbar on its scroll rect prefab.");
+            _borderImage = transform.Find("Card/Border")?.GetComponent<Image>();
+            _headerRect = transform.Find("Card/Background/Header Gradient/Header Content") as RectTransform;
+            _nameColor = _heading.color;
+            if (_borderImage != null)
+            {
+                _borderColors = new BorderColors(_borderColors.Lit, _borderImage.color);
+            }
 
+            _playerHeader = new PlayerCardHeader(_heading, _icon);
+            _defaultNameColor = _heading.color;
+            _expandedBottomPadding = _cardLayout.padding.bottom;
             _scroll.onValueChanged.AddListener(_ => UpdateScrollFade());
             _nav.SelectionChanged += OnNavSelectionChanged;
         }
 
-        private void OnRectTransformDimensionsChange()
+        private void OnDisable()
         {
-            if (_playerHeader == null)
+            _controlHeld = false;
+            _micLevel = 0f;
+            _micAmount = 0f;
+            KillTweens();
+            _punchAmount = 0f;
+            if (_headerRect != null)
             {
-                return;
+                _headerRect.localScale = Vector3.one;
             }
 
-            foreach (var row in _rows)
+            _heading.color = _nameColor;
+            if (_borderImage != null)
             {
-                if (row.AvatarLayout != null)
-                {
-                    FitAvatar(row);
-                }
+                _borderImage.color = _borderColors.Rest;
             }
-
-            FitToggleCentering();
-            FitHeader();
         }
 
         private void OnDestroy()
         {
             _card.DOKill();
             _nav.SelectionChanged -= OnNavSelectionChanged;
-            _playerHeader.ReleaseIcon();
-            ReleaseHeaderAvatar();
-            DestroyAvatarTextures();
+            ReleaseHeader();
+            KillTweens();
         }
 
-        public void BeginContent(string headerText, YargProfile headerProfile, bool isHeaderReady)
+        private void OnRectTransformDimensionsChange()
         {
-            if (_collapse != null)
+            foreach (var row in _rows)
             {
-                _collapse.Kill();
-                _collapse = null;
-                _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, 0f);
+                if (row.AvatarLayout != null)
+                {
+                    FitAvatar(row, Width);
+                }
             }
 
-            _nav.ClearNavigatables();
-            DestroyAvatarTextures();
-            _rows.Clear();
-            _defaultRow = null;
-            foreach (Transform child in Rows)
-            {
-                child.gameObject.SetActive(false);
-                Destroy(child.gameObject);
-            }
-
-            ShowHeader(headerText, headerProfile, isHeaderReady);
+            FitToggleCentering(_rows);
+            FitHeader(Width);
         }
 
-        public void AddLabel(string text, Color? textColor = null, bool wrapText = false, float? height = null)
+        private void Update()
         {
-            var label = Instantiate(_itemPrefab, Rows);
-            label.InitializeAsTitle(text);
-            label.UseCompactText(SMALL_FONT_SIZE);
-            if (textColor.HasValue)
+            if (_cardModel == null || _metering == null)
             {
-                label.SetTextColor(textColor.Value);
+                return;
             }
 
-            if (wrapText)
+            foreach (var meter in _meterFills)
             {
-                label.UseWrappedText();
+                meter.Key.SetMeterLevel(_metering.LevelOf(meter.Value));
             }
 
-            if (height.HasValue)
-            {
-                label.GetComponent<LayoutElement>().preferredHeight = height.Value;
-            }
-
-            Track(new CardRow { Item = label }, label.transform);
+            float level = _cardModel.Band.IsShowingCards && !_cardModel.IsJoining
+                ? _metering.LevelOfPlayer(_cardModel.Player)
+                : 0f;
+            SetMicLevelInternal(level);
         }
 
-        public void AddToggle(string label, Func<bool> isOn, Action<bool> toggled)
+        private void LateUpdate()
         {
-            var toggle = Instantiate(_modifierPrefab, Rows);
-            toggle.Initialize(label, isOn(), on =>
+            bool widthChanged = !Mathf.Approximately(Width, _nameSizesMatchedAtWidth);
+            if (widthChanged && _rows.Exists(row => row.AvatarLayout != null))
             {
-                toggled(on);
-                RefreshToggles();
-            });
-            toggle.CenterTitle();
-            _nav.AddNavigatable(toggle);
-
-            var row = new CardRow
-            {
-                Toggle = toggle,
-                IsToggleOn = isOn,
-                Navigatable = toggle,
-            };
-            Track(row, toggle.transform);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+                MatchProfileNameSizes();
+            }
         }
 
-        public CardRow AddButton(string body, Action picked, bool enabled = true,
-            CardRowStyle style = CardRowStyle.Normal, float? height = null, bool wrapIfLong = false,
-            string focusKey = null, string header = null, Color? bodyColor = null)
+        public void BindCard(Card card, MicMetering metering, RowPools pools, ScreenRows rows,
+            DifficultyRing ringTemplate)
         {
-            var prefab = style switch
-            {
-                CardRowStyle.Small      => _smallPrefab,
-                CardRowStyle.Ready      => _readyPrefab,
-                CardRowStyle.Instrument => _instrumentPrefab,
-                CardRowStyle.Meter      => _meterPrefab,
-                _                       => _itemPrefab,
-            };
+            _cardModel = card;
+            _metering = metering;
+            _pools = pools;
+            _screenRows = rows;
+            _ringTemplate = ringTemplate;
+            _game = card.Band.Game;
+            card.Changed += OnCardChanged;
+        }
 
-            var row = AddItem(prefab, header, body, picked, enabled, height);
-            if (bodyColor.HasValue)
+        public void DisposeView()
+        {
+            if (_cardModel != null)
             {
-                row.Item.SetBodyColor(bodyColor.Value);
+                _cardModel.Changed -= OnCardChanged;
             }
 
-            row.WrapIfLong = wrapIfLong;
-            row.FocusKey = focusKey;
-            return row;
+            _card.DOKill();
         }
 
-        public CardRow AddProfileButton(YargProfile profile, Action picked)
+        public void SetFocused(bool focused, bool keyboardSuppressesFocus)
         {
-            var row = AddItem(
-                prefab: _profilePrefab,
-                header: null,
-                body: profile.Name,
-                picked: picked,
-                enabled: true,
-                height: null);
+            bool isFocused = _cardModel.Band.IsEverywhere ||
+                (focused && !keyboardSuppressesFocus);
+            var model = _cardModel;
+            Color playerColor = model.IsJoining
+                ? ProfileBorderColors.DefaultColor
+                : ProfileBorderColors.ForProfile(model.Player.Profile.Id);
+            SetBorderColors(playerColor, isFocused);
+        }
 
-            if (profile.Avatar != null && profile.Avatar.IsValid)
+        public void SetActivityLit(bool held, float micAmount)
+        {
+            _controlHeld = held;
+            _micAmount = micAmount;
+            ApplyHeaderScale();
+            RefreshLit();
+        }
+
+        internal void SetControlHeld(bool isHeld)
+        {
+            if (!isActiveAndEnabled || _controlHeld == isHeld)
             {
-                var texture = profile.Avatar.LoadTexture(false);
-                _avatarTextures.Add(texture);
-                row.Item.SetAvatar(CreateSquareSprite(texture), flipped: true);
+                return;
+            }
+
+            SetActivityLit(isHeld, _micAmount);
+            if (!isHeld && _punchTween == null)
+            {
+                PunchBack();
+                RefreshLit();
+            }
+        }
+
+        public void Punch()
+        {
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            _holdTween?.Kill();
+            _holdTween = DOVirtual.DelayedCall(HOLD_SECONDS, OnControlHoldElapsed)
+                .SetUpdate(true)
+                .SetLink(gameObject);
+            PunchHeader();
+            RefreshLit();
+        }
+
+        public bool Press(StripKey key)
+        {
+            bool endsEditing = key.Kind == KeyAction.Confirm ||
+                key.Kind == KeyAction.Back ||
+                key.Kind == KeyAction.Start;
+            if (_editing != null && endsEditing)
+            {
+                EndEditing();
+                return true;
+            }
+
+            switch (key.Kind)
+            {
+                case KeyAction.Up:
+                    MoveSelection(direction: -1, isRepeat: key.IsHeldRepeat);
+                    return true;
+                case KeyAction.Down:
+                    MoveSelection(direction: 1, isRepeat: key.IsHeldRepeat);
+                    return true;
+                case KeyAction.Left:
+                    return StepSelectedStepper(-1);
+                case KeyAction.Right:
+                    return StepSelectedStepper(1);
+                case KeyAction.Confirm:
+                    Confirm();
+                    return true;
+                case KeyAction.Back:
+                    _cardModel.Back();
+                    return true;
+                case KeyAction.Start:
+                    _cardModel.ToggleExpanded();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void MoveSelection(int direction, bool isRepeat)
+        {
+            if (_editing != null)
+            {
+                _editing.Step(-direction);
+                return;
+            }
+
+            if (direction < 0)
+            {
+                _nav.SelectPrevious(isRepeat);
             }
             else
             {
-                row.Item.SetAvatar(profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
+                _nav.SelectNext(isRepeat);
             }
-
-            row.AvatarLayout = row.Item.GetComponent<VerticalLayoutGroup>();
-            FitAvatar(row);
-            return row;
         }
 
-        public void AddStepper(string header, Func<string> value, Action<int> stepped)
+        private bool StepSelectedStepper(int direction)
         {
-            var row = AddItem(
-                prefab: _stepperPrefab,
-                header: header,
-                body: FormatStepper(value()),
-                picked: null,
-                enabled: true,
-                height: null);
-            row.StepValue = value;
-            row.Stepped = stepped;
-            row.Item.AllowTinyText();
-            row.Item.GetComponent<PointerClickRelay>().Clicked += eventData => StepFromClick(row, eventData);
-        }
-
-        public void MarkDefault(CardRow row) => _defaultRow = row;
-
-        public void MarkCurrent(CardRow row)
-        {
-            row.Item.SetTextColor(READY_COLOR);
-            MarkDefault(row);
-        }
-
-        public void EndNewScreen(string focusKey)
-        {
-            SizeDividers();
-            if (_nav.Count > 0)
+            var selected = SelectedRow;
+            if (selected == null || !selected.IsStepper)
             {
-                SelectRow(FindRow(focusKey) ?? _defaultRow);
+                return false;
             }
 
-            UpdateDividers();
-            Rows.anchoredPosition = Vector2.zero;
+            selected.Step(direction);
+            return true;
         }
 
-        public void EndSameScreen(int? previousIndex)
+        private void Confirm()
         {
-            SizeDividers();
-            if (_nav.Count > 0)
+            if (_cardModel.Expand())
             {
-                if (previousIndex.HasValue)
-                {
-                    _nav.SelectAt(Mathf.Clamp(previousIndex.Value, 0, _nav.Count - 1));
-                }
-                else
-                {
-                    SelectRow(_defaultRow);
-                }
+                return;
             }
 
-            UpdateDividers();
+            var selected = SelectedRow;
+            if (selected == null || !selected.IsStepper)
+            {
+                _nav.ConfirmSelection();
+                return;
+            }
+
+            BeginEditing(selected);
         }
 
-        public void Select(string focusKey) => SelectRow(FindRow(focusKey));
-
-        public void SelectPrevious(bool isRepeat) => _nav.SelectPrevious(isRepeat);
-        public void SelectNext(bool isRepeat) => _nav.SelectNext(isRepeat);
-        public void ConfirmSelection() => _nav.ConfirmSelection();
-
-        public void SetEditing(CardRow row, bool editing) => row.Item.SetBodyColor(editing ? READY_COLOR : null);
-
-        public void Step(CardRow row, int direction)
+        private void EndEditing()
         {
-            row.Stepped(direction);
-            row.Item.SetBody(FormatStepper(row.StepValue()));
+            if (_editing == null)
+            {
+                return;
+            }
+
+            _editing.SetEditing(false);
+            _editing = null;
         }
 
-        public void Fit(bool collapsed)
-        {
-            _cardLayout.padding.bottom = collapsed ? CollapsedBottomPadding : _expandedBottomPadding;
-            WrapLongRows();
-
-            LayoutRebuilder.ForceRebuildLayoutImmediate(Rows);
-            float contentHeight = LayoutUtility.GetPreferredHeight(Rows);
-            float maxCardHeight = ((RectTransform) transform.parent).rect.height;
-            float maxHeight = Mathf.Max(ROW_HEIGHT, maxCardHeight - _cardLayout.padding.vertical);
-            _viewportLayout.preferredHeight = Mathf.Min(contentHeight, maxHeight);
-
-            var scrollbar = (RectTransform) _scroll.verticalScrollbar.transform;
-            float scrollbarWidth = Mathf.Min(SCROLLBAR_WIDTH, Width * SCROLLBAR_WIDTH_SHARE);
-            scrollbar.sizeDelta = new Vector2(scrollbarWidth, scrollbar.sizeDelta.y);
-            _rowLayout.padding.right = contentHeight > maxHeight ? Mathf.CeilToInt(scrollbarWidth) : 0;
-
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
-            FitToggleCentering();
-            ScrollToSelection();
-            UpdateScrollFade();
-        }
-
-        public void SetBorder(Color playerColor, bool focused)
-        {
-            float brightness = focused ? FOCUSED_BORDER_BRIGHTNESS : UNFOCUSED_BORDER_BRIGHTNESS;
-            var restColor = (playerColor * brightness).WithAlpha(playerColor.a);
-            _activity.SetBorderColors(
-                litColor: playerColor,
-                restColor: restColor);
-        }
-
-        public void Pulse() => _activity.Pulse();
-
-        public void SetControlHeld(bool isHeld) => _activity.SetControlHeld(isHeld: isHeld);
-
-        public void SetMicLevel(float level) => _activity.SetMicLevel(level);
-
-        public void AnimateFromTopEdge(float topEdge)
+        internal void AnimateFromTopEdge(float topEdge)
         {
             if (_isLeaving)
             {
@@ -427,27 +436,33 @@ namespace YARG.Menu.Overshell
             float offset = topEdge - _card.rect.height;
             if (offset <= 0f)
             {
-                RiseFrom(offset);
+                Rise(_card, offset);
             }
             else
             {
-                FallFrom(offset);
+                StartFall(offset, waitForRedraw: true);
             }
         }
 
-        public void RiseFromBelowScreen() => RiseFrom(-OvershellStrip.SLIDE_DISTANCE);
+        private void StartFall(float offset, bool waitForRedraw)
+        {
+            _fallTween = Fall(_card, _viewportLayout, offset, waitForRedraw)
+                .OnUpdate(UpdateScrollFade)
+                .OnComplete(() =>
+                {
+                    _fallTween = null;
+                    ScrollToSelection();
+                });
+        }
 
-        public void SlideDownAndCollapse(Action onComplete)
+        private void SlideDownAndCollapse(Action onComplete)
         {
             if (_isLeaving)
             {
                 return;
             }
 
-            _card.DOKill();
-            _collapse = _card.DOAnchorPosY(CollapsedHeight - _card.rect.height, OvershellStrip.SLIDE_SECONDS)
-                .SetEase(Ease.OutCubic)
-                .SetUpdate(true)
+            _collapse = CollapseTween(_card, CollapsedHeight)
                 .OnComplete(() =>
                 {
                     _collapse = null;
@@ -456,77 +471,371 @@ namespace YARG.Menu.Overshell
                 });
         }
 
-        public void SlideOut()
+        internal Tween SlideOut()
         {
             Leave();
-            SlideOffScreen();
+            return SlideOffScreen(_card);
         }
 
-        public void DismissAndDestroy(Action onComplete = null)
+        internal void RiseFromBelowScreen()
+        {
+            if (!_isLeaving)
+            {
+                Rise(_card, offset: -StripView.SLIDE_DISTANCE);
+            }
+        }
+
+        internal void DismissAndDestroy(Action onComplete = null)
         {
             _nav.SelectionChanged -= OnNavSelectionChanged;
             Leave();
-            SlideOffScreen().OnComplete(() =>
-            {
-                Destroy(gameObject);
-                onComplete?.Invoke();
-            });
+            SlideOffAndDestroy(_card, onComplete);
         }
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (eventData.button != PointerEventData.InputButton.Left || eventData.pointerPressRaycast.gameObject == null)
+            bool isLeftClick = eventData.button == PointerEventData.InputButton.Left;
+            bool pressedSomething = eventData.pointerPressRaycast.gameObject != null;
+            if (!isLeftClick || !pressedSomething || _cardModel == null)
+            {
+                return;
+            }
+
+            if (eventData.pointerPress != gameObject)
             {
                 return;
             }
 
             var rowsRect = (RectTransform) _scroll.transform;
-            bool onRows = RectTransformUtility.RectangleContainsScreenPoint(rowsRect, eventData.position,
+            bool onRows = RectTransformUtility.RectangleContainsScreenPoint(
+                rowsRect,
+                eventData.position,
                 eventData.pressEventCamera);
-            Clicked?.Invoke(!onRows);
+            bool onHeader = !onRows;
+            if (onHeader && _cardModel.Band.CanClickCards && _editing != null)
+            {
+                EndEditing();
+                return;
+            }
+
+            _cardModel.ClickCard(onHeader);
         }
 
         public void OnScroll(PointerEventData eventData) => _scroll.OnScroll(eventData);
 
-        private CardRow AddItem(DifficultyItem prefab, string header, string body, Action picked, bool enabled,
-            float? height)
+        private void OnCardChanged(Card card, CardUpdate update)
         {
-            var item = Instantiate(prefab, Rows);
-            if (header == null)
+            switch (update.Motion)
             {
-                item.Initialize(body, () => picked?.Invoke());
+                case CardMotion.FromTopEdge:
+                    float topEdge = TopEdge;
+                    Redraw(update);
+                    AnimateFromTopEdge(topEdge);
+                    break;
+                case CardMotion.SlideDownThenShow:
+                    if (update.NewScreen)
+                    {
+                        EndEditing();
+                    }
+
+                    SlideDownAndCollapse(() => Redraw(update));
+                    break;
+                default:
+                    Redraw(update);
+                    break;
             }
-            else
-            {
-                item.Initialize(header, body, () => picked?.Invoke());
-                item.UseCompactText(LABEL_FONT_SIZE, VALUE_FONT_SIZE);
-            }
-
-            var layout = item.GetComponent<LayoutElement>();
-            if (height.HasValue)
-            {
-                layout.preferredHeight = height.Value;
-            }
-
-            item.SetInteractable(enabled);
-
-            var row = new CardRow
-            {
-                Item = item,
-                BaseHeight = layout.preferredHeight,
-            };
-
-            if (enabled)
-            {
-                row.Navigatable = item.Button;
-                _nav.AddNavigatable(item.Button);
-            }
-
-            Track(row, item.transform);
-            return row;
         }
 
-        private void SelectRow(CardRow row)
+        private void Redraw(CardUpdate update)
+        {
+            var restore = ChooseRowsToRestore(update);
+            var content = _screenRows.For(_cardModel);
+            BeginContent(content.Header);
+            _meterFills.Clear();
+            foreach (var shown in content.Rows)
+            {
+                var row = Render(shown);
+                if (shown.IsCurrent && row.Item != null)
+                {
+                    MarkCurrent(row);
+                }
+                else if (shown.IsDefault)
+                {
+                    _defaultRow = row;
+                }
+
+                if (shown.Kind == RowKind.Instrument && shown.RingInstruments != null && row.Item != null)
+                {
+                    RenderRings(row, shown);
+                }
+
+                if (shown.Kind == RowKind.Meter && shown.Pick.Mic is MicDevice micDevice)
+                {
+                    _meterFills[row] = micDevice;
+                }
+            }
+
+            EndContent(restore, update.NewScreen);
+            Fit();
+        }
+
+        private RowsToRestore ChooseRowsToRestore(CardUpdate update)
+        {
+            if (update.NewScreen)
+            {
+                return new RowsToRestore(selected: update.SelectRow, editing: null);
+            }
+
+            return new RowsToRestore(selected: update.SelectRow ?? SelectedRowKey, EditingRowKey);
+        }
+
+        private void BeginContent(ShownHeader header)
+        {
+            if (_collapse != null)
+            {
+                _collapse.Kill();
+                _collapse = null;
+                _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, 0f);
+            }
+
+            _nav.ClearNavigatables();
+            ReturnAllRows();
+            _defaultRow = null;
+            _editing = null;
+            ShowHeader(header);
+        }
+
+        private void EndContent(RowsToRestore restore, bool newScreen)
+        {
+            var rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
+            Debug.Assert(rootCanvas != null, "CardView needs an ancestor Canvas on the card prefab.");
+            SizeDividers(_rows, canvasScale: rootCanvas.scaleFactor);
+            if (_nav.Count > 0)
+            {
+                SelectRowInternal(FindRow(restore.Selected) ?? _defaultRow);
+            }
+
+            var editing = FindRow(restore.Editing);
+            if (editing != null && editing.IsStepper)
+            {
+                BeginEditing(editing);
+            }
+
+            UpdateDividers(_rows, _nav.SelectedBehaviour);
+            if (newScreen)
+            {
+                Rows.anchoredPosition = Vector2.zero;
+            }
+        }
+
+        private void MarkCurrent(RowView row)
+        {
+            row.Item.SetTextColor(READY_COLOR);
+            _defaultRow = row;
+        }
+
+        private void BeginEditing(RowView row)
+        {
+            _editing = row;
+            row.SetEditing(true);
+        }
+
+        public void Fit()
+        {
+            _cardLayout.padding.bottom = _cardModel.IsCollapsed ? CollapsedBottomPadding : _expandedBottomPadding;
+            WrapLongRows(_rows, _card);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(Rows);
+            float contentHeight = LayoutUtility.GetPreferredHeight(Rows);
+            float maxCardHeight = ((RectTransform) transform.parent).rect.height;
+            float maxHeight = Mathf.Max(ROW_HEIGHT, maxCardHeight - _cardLayout.padding.vertical);
+            float targetHeight = Mathf.Min(contentHeight, maxHeight);
+            float shownHeight = _viewportLayout.preferredHeight;
+            bool wasFalling = _fallTween != null && _fallTween.IsActive();
+            _fallTween?.Kill();
+            _fallTween = null;
+            _viewportLayout.preferredHeight = targetHeight;
+            FitScrollbar(contentHeight, maxHeight);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+            bool keepsFalling = wasFalling && shownHeight > targetHeight;
+            if (keepsFalling)
+            {
+                StartFall(shownHeight - targetHeight, waitForRedraw: false);
+            }
+
+            MatchProfileNameSizes();
+            FitToggleCentering(_rows);
+            ScrollToSelection();
+            UpdateScrollFade();
+        }
+
+        private void FitScrollbar(float contentHeight, float maxHeight)
+        {
+            var scrollbar = (RectTransform) _scroll.verticalScrollbar.transform;
+            float scrollbarWidth = Mathf.Min(SCROLLBAR_WIDTH, Width * SCROLLBAR_WIDTH_SHARE);
+            scrollbar.sizeDelta = new Vector2(scrollbarWidth, scrollbar.sizeDelta.y);
+            _rowLayout.padding.right = contentHeight > maxHeight ? Mathf.CeilToInt(scrollbarWidth) : 0;
+        }
+
+        private void SetBorderColors(Color playerColor, bool focused)
+        {
+            float brightness = focused ? FOCUSED_BORDER_BRIGHTNESS : UNFOCUSED_BORDER_BRIGHTNESS;
+            var restColor = (playerColor * brightness).WithAlpha(playerColor.a);
+            _borderColors = new BorderColors(playerColor, restColor);
+            if (IsLit)
+            {
+                ShowLit();
+                return;
+            }
+
+            KillBorderTween();
+            if (_borderImage != null)
+            {
+                _borderImage.color = restColor;
+            }
+        }
+
+        private void SetMicLevelInternal(float level)
+        {
+            if (!isActiveAndEnabled)
+            {
+                _micLevel = 0f;
+                _micAmount = 0f;
+                return;
+            }
+
+            bool wasMicLit = IsMicLit;
+            _micLevel = level;
+            _micAmount = MicAmount;
+            ApplyHeaderScale();
+            if (IsMicLit == wasMicLit)
+            {
+                return;
+            }
+
+            RefreshLit();
+        }
+
+        private void OnControlHoldElapsed()
+        {
+            _holdTween = null;
+            RefreshLit();
+        }
+
+        private void OnPunchOutComplete()
+        {
+            _punchTween = null;
+            if (!_controlHeld)
+            {
+                PunchBack();
+            }
+        }
+
+        private float GetPunchAmount() => _punchAmount;
+
+        private void SetPunchAmount(float amount)
+        {
+            _punchAmount = amount;
+            ApplyHeaderScale();
+        }
+
+        private void ApplyHeaderScale()
+        {
+            if (_headerRect == null)
+            {
+                return;
+            }
+
+            float amount = Mathf.Max(_punchAmount, _micAmount);
+            float scale = Mathf.LerpUnclamped(1f, PUNCH_SCALE, amount);
+            _headerRect.localScale = Vector3.one * scale;
+        }
+
+        private void PunchHeader()
+        {
+            _punchTween?.Kill();
+            _punchTween = DOTween.To(GetPunchAmount, SetPunchAmount, 1f, PUNCH_OUT_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(gameObject)
+                .OnComplete(OnPunchOutComplete);
+        }
+
+        private void PunchBack()
+        {
+            _punchTween = DOTween.To(GetPunchAmount, SetPunchAmount, 0f, PUNCH_BACK_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(gameObject)
+                .OnComplete(() => _punchTween = null);
+        }
+
+        private void RefreshLit()
+        {
+            if (IsLit)
+            {
+                ShowLit();
+                return;
+            }
+
+            FadeLit();
+        }
+
+        private void ShowLit()
+        {
+            KillNameTween();
+            KillBorderTween();
+            _heading.color = LitNameColor;
+            if (_borderImage != null)
+            {
+                _borderImage.color = _borderColors.Lit;
+            }
+        }
+
+        private void FadeLit()
+        {
+            KillNameTween();
+            KillBorderTween();
+            _heading.DOColor(_nameColor, FADE_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(gameObject);
+            if (_borderImage != null)
+            {
+                _borderImage.DOColor(_borderColors.Rest, FADE_SECONDS)
+                    .SetEase(Ease.OutCubic)
+                    .SetUpdate(true)
+                    .SetLink(gameObject);
+            }
+        }
+
+        private void KillNameTween() => _heading.DOKill();
+
+        private void KillBorderTween()
+        {
+            if (_borderImage != null)
+            {
+                _borderImage.DOKill();
+            }
+        }
+
+        private void KillTweens()
+        {
+            KillNameTween();
+            KillBorderTween();
+            _holdTween?.Kill();
+            _holdTween = null;
+            _punchTween?.Kill();
+            _punchTween = null;
+        }
+
+        private void Leave()
+        {
+            _isLeaving = true;
+            _canvasGroup.blocksRaycasts = false;
+            _card.DOKill();
+        }
+
+        private void SelectRowInternal(RowView row)
         {
             var target = row?.Navigatable;
             for (int i = 0; i < _nav.Count; i++)
@@ -541,269 +850,53 @@ namespace YARG.Menu.Overshell
             _nav.SelectFirst();
         }
 
-        private CardRow FindRow(string focusKey)
+        private RowView FindRow(RowKey? key)
         {
-            return focusKey == null ? null : _rows.Find(row => row.FocusKey == focusKey);
-        }
-
-        private void Track(CardRow row, Transform root)
-        {
-            if (_rows.Count > 0)
+            if (!key.HasValue)
             {
-                row.Divider = (RectTransform) root.Find(DIVIDER_NAME);
+                return null;
             }
 
-            _rows.Add(row);
+            var wanted = key.Value;
+            return _rows.Find(row => row.Shown != null && row.Shown.Key.HasValue &&
+                row.Shown.Key.Value.Equals(wanted));
         }
 
-        private void RefreshToggles()
+        private RowView FindRow(NavigatableBehaviour navigatable)
         {
-            foreach (var row in _rows)
+            if (navigatable == null)
             {
-                if (row.Toggle != null)
-                {
-                    row.Toggle.Active = row.IsToggleOn();
-                }
-            }
-        }
-
-        private void FitToggleCentering()
-        {
-            bool centeredOnRow = _rows.TrueForAll(row => row.Toggle == null || row.Toggle.FitsCenteredOnRow());
-            foreach (var row in _rows)
-            {
-                if (row.Toggle != null)
-                {
-                    row.Toggle.SetCenteredOnRow(centeredOnRow);
-                }
-            }
-        }
-
-        private void StepFromClick(CardRow row, PointerEventData eventData)
-        {
-            if (eventData.button != PointerEventData.InputButton.Left)
-            {
-                return;
+                return null;
             }
 
-            var rect = (RectTransform) row.Item.transform;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, eventData.position,
-                eventData.pressEventCamera, out var point))
-            {
-                Step(row, point.x < rect.rect.center.x ? -1 : 1);
-            }
-        }
-
-        private void Leave()
-        {
-            _isLeaving = true;
-            _canvasGroup.blocksRaycasts = false;
-            _card.DOKill();
-        }
-
-        private void RiseFrom(float offset)
-        {
-            if (_isLeaving)
-            {
-                return;
-            }
-
-            _card.DOKill();
-            _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, offset);
-            _card.DOAnchorPosY(0f, OvershellStrip.SLIDE_SECONDS)
-                .SetEase(Ease.OutCubic)
-                .SetUpdate(true);
-        }
-
-        private void FallFrom(float offset)
-        {
-            if (_isLeaving)
-            {
-                return;
-            }
-
-            _card.DOKill();
-            _card.anchoredPosition = new Vector2(_card.anchoredPosition.x, 0f);
-            float targetHeight = _viewportLayout.preferredHeight;
-            _viewportLayout.preferredHeight = targetHeight + offset;
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
-            DOTween.To(() => _viewportLayout.preferredHeight, height =>
-                {
-                    _viewportLayout.preferredHeight = height;
-                    LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
-                    UpdateScrollFade();
-                }, targetHeight, OvershellStrip.SLIDE_SECONDS)
-                .SetTarget(_card)
-                .SetEase(Ease.OutCubic)
-                .SetUpdate(true)
-                .OnComplete(ScrollToSelection);
-        }
-
-        private Tween SlideOffScreen()
-        {
-            return _card.DOAnchorPosY(-OvershellStrip.SLIDE_DISTANCE, OvershellStrip.SLIDE_SECONDS)
-                .SetEase(Ease.InCubic)
-                .SetUpdate(true)
-                .SetLink(gameObject);
+            return _rows.Find(row => row.Navigatable == navigatable);
         }
 
         private void OnNavSelectionChanged(NavigatableBehaviour selected, SelectionOrigin origin)
         {
-            bool fromMouse = origin == SelectionOrigin.Mouse;
-            SelectionChanged?.Invoke(FindRow(selected), fromMouse);
-            UpdateDividers();
-            if (!fromMouse)
+            var row = FindRow(selected);
+            if (row != _editing)
+            {
+                EndEditing();
+            }
+
+            _selectionFromMouse = origin == SelectionOrigin.Mouse;
+            row?.PointerEnter();
+            UpdateDividers(_rows, _nav.SelectedBehaviour);
+            if (origin != SelectionOrigin.Mouse)
             {
                 ScrollToSelection();
             }
         }
 
-        private void ShowHeader(string text, YargProfile profile, bool isReady)
-        {
-            if (profile != null)
-            {
-                ShowProfileImage(profile);
-                text = profile.Name;
-            }
+        private void OnRowHoverEntered(RowView row) =>
+            _cardModel.HoverRow(row: row.Shown?.Key, _selectionFromMouse);
 
-            _heading.text = text;
-            bool isReadyProfile = profile != null && isReady;
-            var headingColor = isReadyProfile ? READY_COLOR : _headingColor;
-            _activity.SetNameColor(headingColor);
-            _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
-            _showHeaderImage = profile != null && (_icon.sprite != null || _headerAvatarSprite != null);
-            FitHeader();
-        }
+        private void OnRowPicked(RowView row) =>
+            _cardModel.Pick(row.Shown.Pick, stepDirection: 0, toggleOn: false);
 
-        private void ShowProfileImage(YargProfile profile)
-        {
-            var avatar = profile.Avatar;
-            if (avatar == null || !avatar.IsValid)
-            {
-                ReleaseHeaderAvatar();
-                _avatarMask.SetActive(false);
-                _icon.enabled = true;
-                string mode = profile.GameMode.ToResourceName();
-                _playerHeader.SetIcon(mode == null ? null : $"InstrumentIcons[{mode}]");
-                return;
-            }
-
-            if (avatar != _headerAvatarSource)
-            {
-                ReleaseHeaderAvatar();
-                _headerAvatarSource = avatar;
-                _headerAvatarSprite = CreateSquareSprite(avatar.LoadTexture(false));
-            }
-
-            _playerHeader.ReleaseIcon();
-            _icon.enabled = false;
-            _avatar.sprite = _headerAvatarSprite;
-            _avatarMask.SetActive(true);
-        }
-
-        private static Sprite CreateSquareSprite(Texture2D texture)
-        {
-            float side = Mathf.Min(texture.width, texture.height);
-            var square = new Rect((texture.width - side) / 2f, (texture.height - side) / 2f, side, side);
-            return Sprite.Create(texture, square, new Vector2(0.5f, 0.5f));
-        }
-
-        private void DestroyAvatarTextures()
-        {
-            foreach (var texture in _avatarTextures)
-            {
-                Destroy(texture);
-            }
-
-            _avatarTextures.Clear();
-        }
-
-        private void ReleaseHeaderAvatar()
-        {
-            if (_headerAvatarSource == null)
-            {
-                return;
-            }
-
-            _avatar.sprite = null;
-            Destroy(_headerAvatarSprite.texture);
-            Destroy(_headerAvatarSprite);
-            _headerAvatarSprite = null;
-            _headerAvatarSource = null;
-        }
-
-        private void FitHeader()
-        {
-            float width = Width;
-            _icon.gameObject.SetActive(_showHeaderImage && width >= ICON_MIN_CARD_WIDTH);
-
-            float iconScale = Mathf.Clamp01(width * AVATAR_WIDTH_SHARE / ICON_SIZE);
-            float iconSize = ICON_SIZE * iconScale;
-            _iconLayout.minWidth = iconSize;
-            _iconLayout.minHeight = iconSize;
-            _iconLayout.preferredWidth = iconSize;
-            _iconLayout.preferredHeight = iconSize;
-            _icon.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
-
-            float spacingScale = iconScale * iconScale;
-            _headerLayout.spacing = HEADER_SPACING * spacingScale;
-            _playerHeader.Fit(width, HEADER_MARGIN * spacingScale);
-        }
-
-        private void FitAvatar(CardRow row)
-        {
-            float fullSize = row.BaseHeight - AVATAR_EDGE * 2f;
-            float size = Mathf.Min(fullSize, Width * AVATAR_WIDTH_SHARE);
-            float scale = size / fullSize;
-            float edge = AVATAR_EDGE * 2f * scale;
-            float gap = AVATAR_MARGIN * scale;
-            row.Item.FitAvatar(row.BaseHeight, size, edge);
-
-            int horizontalPadding = Mathf.CeilToInt(edge + size + gap);
-            row.AvatarLayout.padding = new RectOffset(horizontalPadding, horizontalPadding, 0, 0);
-        }
-
-        private void WrapLongRows()
-        {
-            if (!_rows.Exists(row => row.WrapIfLong))
-            {
-                return;
-            }
-
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
-            foreach (var row in _rows)
-            {
-                if (row.WrapIfLong && row.Item.WrapIfLong())
-                {
-                    row.Item.GetComponent<LayoutElement>().preferredHeight = row.BaseHeight + WRAPPED_LINE_HEIGHT;
-                }
-            }
-        }
-
-        private void SizeDividers()
-        {
-            float thickness = 1f / GetComponentInParent<Canvas>().rootCanvas.scaleFactor;
-            foreach (var row in _rows)
-            {
-                if (row.Divider != null)
-                {
-                    row.Divider.offsetMin = new Vector2(0f, -thickness);
-                }
-            }
-        }
-
-        private void UpdateDividers()
-        {
-            int selectedIndex = _rows.FindIndex(row => row.Navigatable == _nav.SelectedBehaviour);
-            for (int i = 0; i < _rows.Count; i++)
-            {
-                var divider = _rows[i].Divider;
-                if (divider != null)
-                {
-                    divider.gameObject.SetActive(i != selectedIndex && i != selectedIndex + 1);
-                }
-            }
-        }
+        private void OnRowStepped(RowView row, int direction) =>
+            _cardModel.Pick(row.Shown.Pick, direction, toggleOn: false);
 
         private void ScrollToSelection()
         {
@@ -813,9 +906,10 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(_scroll.viewport, selected.transform);
+            var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(
+                _scroll.viewport,
+                selected.transform);
             var view = _scroll.viewport.rect;
-
             float scrollY = Rows.anchoredPosition.y;
             if (bounds.max.y > view.yMax)
             {
@@ -840,16 +934,503 @@ namespace YARG.Menu.Overshell
             _viewportMask.padding = new Vector4(0f, bottom, 0f, top);
         }
 
-        private CardRow FindRow(NavigatableBehaviour navigatable)
+        private RowView Render(ShownRow shown)
         {
-            if (navigatable == null)
+            return shown.Kind switch
             {
-                return null;
-            }
-
-            return _rows.Find(row => row.Navigatable == navigatable);
+                RowKind.Label => RenderLabel(shown),
+                RowKind.Toggle => RenderToggle(shown),
+                RowKind.ReadyButton => RenderButton(_readyPrefab, shown),
+                RowKind.SmallButton => RenderSmallButton(shown),
+                RowKind.Instrument => RenderButton(_instrumentPrefab, shown),
+                RowKind.Profile => RenderProfile(shown),
+                RowKind.Stepper => RenderStepper(shown),
+                RowKind.Meter => RenderButton(_meterPrefab, shown),
+                _ => RenderButton(_itemPrefab, shown),
+            };
         }
 
-        private static string FormatStepper(string value) => $"<noparse><</noparse>  {value}  <noparse>></noparse>";
+        private RowView RentRow(GameObject template)
+        {
+            var row = _pools.Borrow(template, parent: _scroll.content);
+            row.Picked += OnRowPicked;
+            row.Stepped += OnRowStepped;
+            row.HoverEntered += OnRowHoverEntered;
+            return row;
+        }
+
+        private RowView Track(RowView row, ShownRow shown)
+        {
+            row.BindRow(shown, Width);
+            if (_rows.Count == 0)
+            {
+                row.Divider = null;
+            }
+
+            _rows.Add(row);
+            return row;
+        }
+
+        private void ReturnAllRows()
+        {
+            foreach (var row in _rows)
+            {
+                row.Picked -= OnRowPicked;
+                row.Stepped -= OnRowStepped;
+                row.HoverEntered -= OnRowHoverEntered;
+                row.ReturnToPool(_pools);
+            }
+
+            _rows.Clear();
+        }
+
+        private RowView RenderLabel(ShownRow shown)
+        {
+            var labelRow = RentRow(template: _itemPrefab.gameObject);
+            var item = labelRow.Item;
+            item.InitializeAsTitle(shown.Body);
+            item.UseCompactText(SMALL_FONT_SIZE);
+            if (shown.BodyColor.HasValue)
+            {
+                item.SetTextColor(shown.BodyColor.Value);
+            }
+
+            if (shown.WrapIfLong)
+            {
+                item.UseWrappedText();
+            }
+
+            if (shown.BaseHeight.HasValue)
+            {
+                item.GetComponent<LayoutElement>().preferredHeight = shown.BaseHeight.Value;
+            }
+
+            return Track(labelRow, shown);
+        }
+
+        private RowView RenderToggle(ShownRow shown)
+        {
+            var row = RentRow(template: _modifierPrefab.gameObject);
+            var toggle = row.Toggle;
+            toggle.Initialize(
+                title: shown.Body,
+                active: shown.ToggleOn,
+                activeChangedCallback: on => _cardModel.Pick(shown.Pick, stepDirection: 0, toggleOn: on));
+            toggle.CenterTitle();
+            _nav.AddNavigatable(toggle);
+            return Track(row, shown);
+        }
+
+        private RowView RenderSmallButton(ShownRow shown)
+        {
+            var row = RenderButton(_smallPrefab, shown);
+            if (shown.AccentColor.HasValue)
+            {
+                row.Item.SetAccentColors(
+                    textColor: shown.AccentColor.Value,
+                    selectedTextColor: shown.SelectedAccentColor ?? Color.white);
+            }
+
+            return row;
+        }
+
+        private static void SetBodyColor(DifficultyItem item, Color? color)
+        {
+            bool isWarning = color == Card.WARNING_COLOR;
+            item.SetBodyColor(color: color, selectedColor: isWarning ? Card.WARNING_ON_HIGHLIGHT_COLOR : null);
+        }
+
+        private RowView RenderProfile(ShownRow shown)
+        {
+            var profile = shown.Pick.Profile;
+            var row = RentRow(template: _profilePrefab.gameObject);
+            var item = row.Item;
+            item.Initialize(body: shown.Body, action: () => row.Pick());
+            SetBodyColor(item, shown.BodyColor);
+            EnableItem(item, enabled: true);
+            var avatarSprite = _game.AvatarSpriteFor(profile);
+            row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
+            Track(row, shown);
+            if (avatarSprite != null)
+            {
+                item.SetAvatar(avatarSprite, flipped: true);
+            }
+            else
+            {
+                item.SetAvatar(sprite: profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
+            }
+
+            FitAvatar(row: row, cardWidth: Width);
+            return row;
+        }
+
+        private RowView RenderStepper(ShownRow shown)
+        {
+            var row = RentRow(template: _stepperPrefab.gameObject);
+            var item = row.Item;
+            InitializeItem(
+                item: item,
+                header: shown.Header,
+                body: RowView.FormatStepper(shown.StepperText),
+                picked: null);
+            EnableItem(item, enabled: true);
+            Track(row, shown);
+            if (shown.AllowTinyText)
+            {
+                item.AllowTinyText();
+            }
+
+            row.SubscribeRelay();
+            return row;
+        }
+
+        private RowView RenderButton(DifficultyItem prefab, ShownRow shown)
+        {
+            var row = RentRow(template: prefab.gameObject);
+            var item = row.Item;
+            InitializeItem(
+                item: item,
+                header: shown.Header,
+                body: shown.Body,
+                picked: () => row.Pick());
+            if (shown.BaseHeight.HasValue)
+            {
+                item.GetComponent<LayoutElement>().preferredHeight = shown.BaseHeight.Value;
+            }
+
+            EnableItem(item, shown.IsEnabled);
+            SetBodyColor(item, shown.BodyColor);
+
+            if (shown.AllowTinyText)
+            {
+                item.AllowTinyText();
+            }
+
+            return Track(row, shown);
+        }
+
+        private static void InitializeItem(DifficultyItem item, string header, string body, Action picked)
+        {
+            if (header == null)
+            {
+                item.Initialize(body: body, action: () => picked?.Invoke());
+            }
+            else
+            {
+                item.Initialize(header: header, body: body, action: () => picked?.Invoke());
+                item.UseCompactText(headerSize: LABEL_FONT_SIZE, bodySize: VALUE_FONT_SIZE);
+            }
+        }
+
+        private void EnableItem(DifficultyItem item, bool enabled)
+        {
+            item.SetInteractable(enabled);
+            if (enabled)
+            {
+                _nav.AddNavigatable(item.Button);
+            }
+        }
+
+        private void RenderRings(RowView row, ShownRow shown)
+        {
+            var itemRings = row.Item.GetComponent<DifficultyItemRings>();
+            Debug.Assert(itemRings != null, "Instrument rows need DifficultyItemRings on the instrument prefab.");
+            itemRings.ShowInstrumentTiers(
+                template: _ringTemplate,
+                instruments: shown.RingInstruments,
+                currentInstrument: shown.RingSelected,
+                song: shown.RingSong);
+        }
+
+        private void ShowHeader(ShownHeader header)
+        {
+            string text = header.Heading;
+            if (header.Profile != null)
+            {
+                ShowProfileImage(header.Profile);
+                text = header.IsSatOut ? header.Heading : header.Profile.Name;
+            }
+
+            _heading.text = text;
+            bool isReadyProfile = header.Profile != null && header.IsReady;
+            bool isSatOutProfile = header.Profile != null && header.IsSatOut;
+            _nameColor = isReadyProfile ? READY_COLOR
+                : isSatOutProfile ? Card.SITTING_OUT_COLOR
+                : _defaultNameColor;
+            KillNameTween();
+            _heading.color = IsLit ? LitNameColor : _nameColor;
+            _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            _hasHeaderImageToShow = header.Profile != null && (_icon.sprite != null || _avatar.sprite != null);
+            FitHeader(Width);
+        }
+
+        private void FitHeader(float width)
+        {
+            _icon.gameObject.SetActive(_hasHeaderImageToShow && width >= ICON_MIN_CARD_WIDTH);
+            float iconScale = Mathf.Clamp01(width * AVATAR_WIDTH_SHARE / ICON_SIZE);
+            float iconSize = ICON_SIZE * iconScale;
+            _iconLayout.minWidth = iconSize;
+            _iconLayout.minHeight = iconSize;
+            _iconLayout.preferredWidth = iconSize;
+            _iconLayout.preferredHeight = iconSize;
+            _icon.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+            float spacingScale = iconScale * iconScale;
+            _headerLayout.spacing = HEADER_SPACING * spacingScale;
+            _playerHeader.Fit(width, margin: HEADER_MARGIN * spacingScale);
+        }
+
+        private void ReleaseHeader()
+        {
+            _playerHeader.ReleaseIcon();
+            ReleaseHeaderAvatar();
+        }
+
+        private void ShowProfileImage(YargProfile profile)
+        {
+            var avatarSprite = _game.AvatarSpriteFor(profile);
+            if (avatarSprite == null)
+            {
+                ReleaseHeaderAvatar();
+                _avatarMask.SetActive(false);
+                _icon.enabled = true;
+                _icon.sprite = _game.ModeIconFor(profile.GameMode);
+                return;
+            }
+
+            _playerHeader.ReleaseIcon();
+            _icon.enabled = false;
+            _avatar.sprite = avatarSprite;
+            _avatarMask.SetActive(true);
+        }
+
+        private void ReleaseHeaderAvatar() => _avatar.sprite = null;
+
+        private static void FitAvatar(RowView row, float cardWidth)
+        {
+            var inset = AvatarInset.For(row.BaseHeight, cardWidth);
+            row.Item.FitAvatar(rowHeight: row.BaseHeight, inset.Size, margin: inset.Edge);
+        }
+
+        private void MatchProfileNameSizes()
+        {
+            _nameSizesMatchedAtWidth = Width;
+            var profileRows = _rows.Where(row => row.AvatarLayout != null).ToList();
+            if (profileRows.Count == 0)
+            {
+                return;
+            }
+
+            var nameRows = profileRows.Where(row => !row.Shown.BodyColor.HasValue).ToList();
+            var sizingRows = nameRows.Count > 0 ? nameRows : profileRows;
+            var inset = AvatarInset.For(profileRows[0].BaseHeight, Width);
+            float innerWidth = InnerWidth(profileRows[0]);
+            float centeredWidth = innerWidth - inset.NameStart * 2;
+            float centeredSize = SharedNameSize(sizingRows, centeredWidth);
+            bool centered = centeredSize >= MIN_CENTERED_NAME_FONT_SIZE;
+            int rightPadding = centered ? inset.NameStart : Mathf.CeilToInt(inset.Edge);
+            float nameWidth = innerWidth - inset.NameStart - rightPadding;
+            float sharedSize = centered ? centeredSize : SharedNameSize(sizingRows, nameWidth);
+            foreach (var row in profileRows)
+            {
+                row.AvatarLayout.padding = new RectOffset(
+                    left: inset.NameStart,
+                    right: rightPadding,
+                    top: 0,
+                    bottom: 0);
+                float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, nameWidth));
+                row.Item.FixBodySize(Mathf.Min(sharedSize, ownSize));
+            }
+        }
+
+        private static float InnerWidth(RowView row)
+        {
+            var padding = row.AvatarLayout.padding;
+            return row.Item.BodyWidth + padding.left + padding.right;
+        }
+
+        private static float SharedNameSize(List<RowView> rows, float nameWidth) =>
+            Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, rows.Min(row => FittingNameSize(row, nameWidth)));
+
+        private static float FittingNameSize(RowView row, float nameWidth)
+        {
+            var item = row.Item;
+            item.FixBodySize(VALUE_FONT_SIZE);
+            float oneLineWidth = item.OneLineBodyWidth;
+            bool tooWide = nameWidth > 0f && oneLineWidth > nameWidth;
+            return tooWide ? Mathf.Floor(VALUE_FONT_SIZE * nameWidth / oneLineWidth) : VALUE_FONT_SIZE;
+        }
+
+        private readonly struct AvatarInset
+        {
+            public readonly float Size;
+            public readonly float Edge;
+            public readonly int NameStart;
+
+            private AvatarInset(float size, float edge, float gap)
+            {
+                Size = size;
+                Edge = edge;
+                NameStart = Mathf.CeilToInt(edge + size + gap);
+            }
+
+            public static AvatarInset For(float rowHeight, float cardWidth)
+            {
+                float fullSize = rowHeight - AVATAR_EDGE * 2f;
+                float size = Mathf.Min(fullSize, cardWidth * PROFILE_AVATAR_WIDTH_SHARE);
+                float scale = size / fullSize;
+                return new AvatarInset(size, edge: AVATAR_EDGE * 2f * scale, gap: AVATAR_MARGIN * scale);
+            }
+        }
+
+        private void WrapLongRows(List<RowView> rows, RectTransform card)
+        {
+            if (!rows.Exists(row => row.WrapIfLong))
+            {
+                return;
+            }
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(card);
+            foreach (var row in rows)
+            {
+                if (!row.WrapIfLong)
+                {
+                    continue;
+                }
+
+                bool wrapped = row.Item.WrapIfLong();
+                float height = row.BaseHeight + (wrapped ? WRAPPED_LINE_HEIGHT : 0f);
+                row.Item.GetComponent<LayoutElement>().preferredHeight = height;
+            }
+        }
+
+        private static void SizeDividers(List<RowView> rows, float canvasScale)
+        {
+            float thickness = 1f / canvasScale;
+            foreach (var row in rows)
+            {
+                if (row.Divider != null)
+                {
+                    row.Divider.offsetMin = new Vector2(0f, -thickness);
+                }
+            }
+        }
+
+        private static void UpdateDividers(List<RowView> rows, UnityEngine.Object selected)
+        {
+            int selectedIndex = rows.FindIndex(row => row.Navigatable == selected);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var divider = rows[i].Divider;
+                if (divider != null)
+                {
+                    divider.gameObject.SetActive(i != selectedIndex && i != selectedIndex + 1);
+                }
+            }
+        }
+
+        private static void FitToggleCentering(List<RowView> rows)
+        {
+            bool allTogglesFitCenteredOnRow = rows.TrueForAll(row =>
+                row.Toggle == null || row.Toggle.FitsCenteredOnRow());
+            foreach (var row in rows)
+            {
+                row.Toggle?.SetCenteredOnRow(allTogglesFitCenteredOnRow);
+            }
+        }
+
+        private static Tween Rise(RectTransform card, float offset)
+        {
+            card.DOKill();
+            card.anchoredPosition = new Vector2(card.anchoredPosition.x, offset);
+            var rise = card.DOAnchorPosY(0f, StripView.SLIDE_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(card.gameObject);
+            return StartAfterRedrawFrame(rise, card);
+        }
+
+        private static Tween StartAfterRedrawFrame(Tween tween, RectTransform card)
+        {
+            tween.Pause();
+            DOVirtual.DelayedCall(0f, () => tween.Play(), ignoreTimeScale: true)
+                .SetTarget(card)
+                .SetLink(card.gameObject);
+            return tween;
+        }
+
+        private static Tween Fall(RectTransform card, LayoutElement viewportLayout, float offset, bool waitForRedraw)
+        {
+            card.DOKill();
+            card.anchoredPosition = new Vector2(card.anchoredPosition.x, 0f);
+            float targetHeight = viewportLayout.preferredHeight;
+            viewportLayout.preferredHeight = targetHeight + offset;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(card);
+            var fall = DOTween.To(
+                () => viewportLayout.preferredHeight,
+                height =>
+                {
+                    viewportLayout.preferredHeight = height;
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(card);
+                },
+                targetHeight,
+                StripView.SLIDE_SECONDS)
+                .SetTarget(card)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(card.gameObject);
+            return waitForRedraw ? StartAfterRedrawFrame(fall, card) : fall;
+        }
+
+        private static Tween CollapseTween(RectTransform card, float collapsedHeight)
+        {
+            card.DOKill();
+            return card.DOAnchorPosY(collapsedHeight - card.rect.height, StripView.SLIDE_SECONDS)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true)
+                .SetLink(card.gameObject);
+        }
+
+        private static Tween SlideOffScreen(RectTransform card)
+        {
+            card.DOKill();
+            return card.DOAnchorPosY(-StripView.SLIDE_DISTANCE, StripView.SLIDE_SECONDS)
+                .SetEase(Ease.InCubic)
+                .SetUpdate(true);
+        }
+
+        private static void SlideOffAndDestroy(RectTransform card, Action onComplete)
+        {
+            SlideOffScreen(card)
+                .SetLink(card.gameObject)
+                .OnComplete(() =>
+                {
+                    Destroy(card.gameObject);
+                    onComplete?.Invoke();
+                });
+        }
+
+        private readonly struct RowsToRestore
+        {
+            public readonly RowKey? Selected;
+            public readonly RowKey? Editing;
+
+            public RowsToRestore(RowKey? selected, RowKey? editing)
+            {
+                Selected = selected;
+                Editing = editing;
+            }
+        }
+
+        private readonly struct BorderColors
+        {
+            public readonly Color Lit;
+            public readonly Color Rest;
+
+            public BorderColors(Color lit, Color rest)
+            {
+                Lit = lit;
+                Rest = rest;
+            }
+        }
     }
 }

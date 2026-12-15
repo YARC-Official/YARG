@@ -150,7 +150,7 @@ namespace YARG.Editor
             AssertBinding(_profileA, ControllerFamily.Gamepad, _ordinary);
             AssertBinding(_profileA, ControllerFamily.ComputerKeyboard, keyboard);
             Device(_profileA).SetGameplayBindingsForController(gamepad, null);
-            Check(PlayerContainer.SaveProfiles(false) == 2, "Saving the second origin must succeed.");
+            Check(PlayerContainer.SaveProfiles() == 2, "Saving the second origin must succeed.");
             string v5 = File.ReadAllText(bindings);
 
             File.Delete(profiles);
@@ -170,7 +170,7 @@ namespace YARG.Editor
             try
             {
                 Device(_profileB).SetGameplayBindingsForController(fixtureKeyboard, null);
-                Check(PlayerContainer.SaveProfiles(false) == 2, "Saving the newer profile bindings must succeed.");
+                Check(PlayerContainer.SaveProfiles() == 2, "Saving the newer profile bindings must succeed.");
             }
             finally
             {
@@ -210,11 +210,11 @@ namespace YARG.Editor
             reversed.BindingCollections = reversed.BindingCollections.Reverse().ToDictionary(entry => entry.Key, entry => entry.Value);
             File.WriteAllText(bindings, JsonConvert.SerializeObject(reversed));
             PlayerContainer.LoadProfiles();
-            PlayerContainer.SaveProfiles(false);
+            PlayerContainer.SaveProfiles();
             AssertBinding(_profileA, ControllerFamily.Gamepad, expectedTarget);
             AssertSingleMigratedCopy();
             PlayerContainer.LoadProfiles();
-            PlayerContainer.SaveProfiles(false);
+            PlayerContainer.SaveProfiles();
             AssertSingleMigratedCopy();
 
             Check(BindingsContainer.TryGetBindingSetById(expectedTarget, out var converted), "Cannot export the migrated controls.");
@@ -257,7 +257,7 @@ namespace YARG.Editor
 
             Check(BindingsContainer.TryGetBindingSetById(expectedTarget, out converted), "Missing migrated binding.");
             BindingsContainer.DeleteBindingSet(converted);
-            PlayerContainer.SaveProfiles(false);
+            PlayerContainer.SaveProfiles();
             PlayerContainer.LoadProfiles();
             Check(!BindingsContainer.TryGetBindingSetById(expectedTarget, out _), "A deleted canonical set was resurrected.");
 
@@ -280,7 +280,7 @@ namespace YARG.Editor
             field.SetValue(null, hook);
             try
             {
-                Check(PlayerContainer.SaveProfiles(false) == 0, "An interrupted save reported success.");
+                Check(PlayerContainer.SaveProfiles() == 0, "An interrupted save reported success.");
                 Check(_interruptPath == null, "The save did not reach the expected checkpoint.");
             }
             finally
