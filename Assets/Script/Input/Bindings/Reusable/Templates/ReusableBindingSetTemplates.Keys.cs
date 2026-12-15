@@ -34,12 +34,12 @@ namespace YARG.Input.Bindings
             { ActionStrings.KEYS_PRO_KEY_24,       new(ActionStrings.KEYS_PRO_KEY_24,         BindingType.Button,           (int)ProKeysAction.Key24) },
             { ActionStrings.KEYS_PRO_KEY_25,       new(ActionStrings.KEYS_PRO_KEY_25,         BindingType.Button,           (int)ProKeysAction.Key25) },
 
-            { ActionStrings.KEYS_FIVE_LANE_OPEN,   new(ActionStrings.KEYS_FIVE_LANE_OPEN,     BindingType.Button,           (int)ProKeysAction.OpenNote) },
-            { ActionStrings.KEYS_FIVE_LANE_GREEN,  new(ActionStrings.KEYS_FIVE_LANE_GREEN,    BindingType.Button,           (int)ProKeysAction.GreenKey) },
-            { ActionStrings.KEYS_FIVE_LANE_RED,    new(ActionStrings.KEYS_FIVE_LANE_RED,      BindingType.Button,           (int)ProKeysAction.RedKey) },
-            { ActionStrings.KEYS_FIVE_LANE_YELLOW, new(ActionStrings.KEYS_FIVE_LANE_YELLOW,   BindingType.Button,           (int)ProKeysAction.YellowKey) },
-            { ActionStrings.KEYS_FIVE_LANE_BLUE,   new(ActionStrings.KEYS_FIVE_LANE_BLUE,     BindingType.Button,           (int)ProKeysAction.BlueKey) },
-            { ActionStrings.KEYS_FIVE_LANE_ORANGE, new(ActionStrings.KEYS_FIVE_LANE_ORANGE,   BindingType.Button,           (int)ProKeysAction.OrangeKey) },
+            { ActionStrings.KEYS_FIVE_LANE_OPEN,   new(ActionStrings.KEYS_FIVE_LANE_OPEN,     BindingType.Retrigger,        (int)ProKeysAction.OpenNote) },
+            { ActionStrings.KEYS_FIVE_LANE_GREEN,  new(ActionStrings.KEYS_FIVE_LANE_GREEN,    BindingType.Retrigger,        (int)ProKeysAction.GreenKey) },
+            { ActionStrings.KEYS_FIVE_LANE_RED,    new(ActionStrings.KEYS_FIVE_LANE_RED,      BindingType.Retrigger,        (int)ProKeysAction.RedKey) },
+            { ActionStrings.KEYS_FIVE_LANE_YELLOW, new(ActionStrings.KEYS_FIVE_LANE_YELLOW,   BindingType.Retrigger,        (int)ProKeysAction.YellowKey) },
+            { ActionStrings.KEYS_FIVE_LANE_BLUE,   new(ActionStrings.KEYS_FIVE_LANE_BLUE,     BindingType.Retrigger,        (int)ProKeysAction.BlueKey) },
+            { ActionStrings.KEYS_FIVE_LANE_ORANGE, new(ActionStrings.KEYS_FIVE_LANE_ORANGE,   BindingType.Retrigger,        (int)ProKeysAction.OrangeKey) },
 
             { ActionStrings.KEYS_STAR_POWER,       new(ActionStrings.KEYS_STAR_POWER,         BindingType.Button,           (int)ProKeysAction.StarPower) },
             { ActionStrings.KEYS_TOUCH_EFFECTS,    new(ActionStrings.KEYS_TOUCH_EFFECTS,      BindingType.Axis,             (int)ProKeysAction.TouchEffects) },
