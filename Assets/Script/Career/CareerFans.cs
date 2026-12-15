@@ -102,6 +102,8 @@ namespace YARG.Career
                 return Math.Min((int) entry.BandDifficulty, MAX_INTENSITY);
             }
 
+            //If a song is missing the full band difficuly, but has instrument difficulty,
+            //Take the median instrument difficulty for the song difficulty.
             var ratings = INSTRUMENT_PARTS
                 .SelectMany(parts =>
                     parts.Where(part => entry.HasInstrument(part) && entry[part].Intensity >= 0).Take(1))

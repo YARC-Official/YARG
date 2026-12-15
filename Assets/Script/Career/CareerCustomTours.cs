@@ -11,6 +11,8 @@ namespace YARG.Career
         public const int MAX_SONGS = 10;
         public const int MAX_SHOWS = 10;
 
+        //Custom Tour intensity requirements. The first stop songs must be intensity from 0 to 1,
+        //while the last must be intensity 5 to 6.
         private static readonly (int Min, int Max)[] INTENSITIES =
         {
             (0, 1), (0, 1), (0, 2), (1, 2), (2, 3), (2, 4), (3, 4), (3, 5), (4, 6), (5, 6),
