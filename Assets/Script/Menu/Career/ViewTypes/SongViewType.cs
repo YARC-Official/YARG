@@ -1,5 +1,4 @@
 using System;
-using Cysharp.Text;
 using YARG.Career;
 using YARG.Core.Logging;
 using YARG.Core.Song;
@@ -60,23 +59,13 @@ namespace YARG.Menu.Career
 
         public override string GetPrimaryText(bool selected)
         {
-            return AddStrikethrough(FormatAs(_songEntry?.Name ?? Localize.Key("Menu.Career.SongMissing"),
-                TextType.Primary, selected));
+            return FormatAs(_songEntry?.Name ?? Localize.Key("Menu.Career.SongMissing"),
+                TextType.Primary, selected);
         }
 
         public override string GetSecondaryText(bool selected)
         {
-            return AddStrikethrough(FormatAs(DetailLine(), TextType.Secondary, selected));
-        }
-
-        private string AddStrikethrough(string text)
-        {
-            if (_result is { CriteriaSatisfied: true })
-            {
-                return ZString.Format("<color=white><s>{0}</s></color>", text);
-            }
-
-            return text;
+            return FormatAs(DetailLine(), TextType.Secondary, selected);
         }
 
         /// <summary>
