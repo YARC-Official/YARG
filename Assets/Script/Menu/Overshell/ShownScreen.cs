@@ -284,6 +284,7 @@ namespace YARG.Menu.Overshell
             new(key: RowId.SitOut, kind: RowKind.ReadyButton, pick: RowPick.SIT_OUT)
             {
                 Body = body,
+                BodyColor = Card.SITTING_OUT_COLOR,
             };
 
         public static ShownRow SmallButton(RowKey key, string body, RowPick pick,

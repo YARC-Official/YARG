@@ -440,14 +440,19 @@ namespace YARG.Menu.Overshell
             }
             else
             {
-                _fallTween = Fall(_card, _viewportLayout, offset)
-                    .OnUpdate(UpdateScrollFade)
-                    .OnComplete(() =>
-                    {
-                        _fallTween = null;
-                        ScrollToSelection();
-                    });
+                StartFall(offset, waitForRedraw: true);
             }
+        }
+
+        private void StartFall(float offset, bool waitForRedraw)
+        {
+            _fallTween = Fall(_card, _viewportLayout, offset, waitForRedraw)
+                .OnUpdate(UpdateScrollFade)
+                .OnComplete(() =>
+                {
+                    _fallTween = null;
+                    ScrollToSelection();
+                });
         }
 
         private void SlideDownAndCollapse(Action onComplete)
@@ -643,11 +648,20 @@ namespace YARG.Menu.Overshell
             float contentHeight = LayoutUtility.GetPreferredHeight(Rows);
             float maxCardHeight = ((RectTransform) transform.parent).rect.height;
             float maxHeight = Mathf.Max(ROW_HEIGHT, maxCardHeight - _cardLayout.padding.vertical);
+            float targetHeight = Mathf.Min(contentHeight, maxHeight);
+            float shownHeight = _viewportLayout.preferredHeight;
+            bool wasFalling = _fallTween != null && _fallTween.IsActive();
             _fallTween?.Kill();
             _fallTween = null;
-            _viewportLayout.preferredHeight = Mathf.Min(contentHeight, maxHeight);
+            _viewportLayout.preferredHeight = targetHeight;
             FitScrollbar(contentHeight, maxHeight);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
+            bool keepsFalling = wasFalling && shownHeight > targetHeight;
+            if (keepsFalling)
+            {
+                StartFall(shownHeight - targetHeight, waitForRedraw: false);
+            }
+
             MatchProfileNameSizes();
             FitToggleCentering(_rows);
             ScrollToSelection();
@@ -1344,7 +1358,7 @@ namespace YARG.Menu.Overshell
             return tween;
         }
 
-        private static Tween Fall(RectTransform card, LayoutElement viewportLayout, float offset)
+        private static Tween Fall(RectTransform card, LayoutElement viewportLayout, float offset, bool waitForRedraw)
         {
             card.DOKill();
             card.anchoredPosition = new Vector2(card.anchoredPosition.x, 0f);
@@ -1364,7 +1378,7 @@ namespace YARG.Menu.Overshell
                 .SetEase(Ease.OutCubic)
                 .SetUpdate(true)
                 .SetLink(card.gameObject);
-            return StartAfterRedrawFrame(fall, card);
+            return waitForRedraw ? StartAfterRedrawFrame(fall, card) : fall;
         }
 
         private static Tween CollapseTween(RectTransform card, float collapsedHeight)

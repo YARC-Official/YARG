@@ -137,7 +137,9 @@ namespace YARG.Menu.DifficultySelect
 
         private void FollowSelection(bool selected)
         {
-            if (_selectedBodyColor.HasValue)
+            bool hasSelectedColor = _selectedBodyColor.HasValue;
+            bool returnsToOwnColor = !selected && _bodyColor != _defaultBodyColor;
+            if (hasSelectedColor || returnsToOwnColor)
             {
                 ApplyBodyColor(selected);
             }

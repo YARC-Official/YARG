@@ -126,7 +126,7 @@ namespace YARG.Menu.Overshell
     {
         internal static readonly UnityEngine.Color WARNING_COLOR = new UnityEngine.Color32(0xFB, 0x44, 0x3F, 0xFF);
         internal static readonly UnityEngine.Color WARNING_ON_HIGHLIGHT_COLOR = new UnityEngine.Color32(0xFF, 0xE1, 0x4D, 0xFF);
-        internal static readonly UnityEngine.Color SITTING_OUT_COLOR = new UnityEngine.Color32(0x9A, 0xA4, 0xB2, 0xFF);
+        internal static readonly UnityEngine.Color SITTING_OUT_COLOR = new UnityEngine.Color32(0xFF, 0x9F, 0x1A, 0xFF);
 
         private enum Stage
         {

@@ -98,7 +98,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 
 - **Main screen**, top to bottom:
   1. If the card is not ready and has a ready blocker placed at the top, that blocker's message appears in warning red.
-  2. If the card has a ready blocker (wherever its message is placed), a **Sit Out** button takes the Ready button's place, in the same style. The blocker's message stays where it is, and the default row stays where it would be (Microphones when a mic is missing), so the fix comes before sitting out.
+  2. If the card has a ready blocker (wherever its message is placed), a **Sit Out** button takes the Ready button's place, in the same style with orange (#FF9F1A) text; while highlighted it uses the Ready button's highlighted text color, and it goes back to orange when the highlight leaves it. The blocker's message stays where it is, and the default row stays where it would be (Microphones when a mic is missing), so the fix comes before sitting out.
   3. If there is no blocker:
      - a missing-microphones warning (vocalists with saved mics that are not connected);
      - the **Ready / Unready** button.
@@ -122,7 +122,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 - **Ready** toggles readiness, but only if the card has no blocker (un-readying always works).
   - Readying plays the slide-down-and-collapse animation, and then the card redraws as a ready header.
   - Un-readying redraws from the top edge.
-- **Sit Out** works only while the card is blocked. The player stays seated and connected but skips the song. Like readying, it plays the slide-down-and-collapse animation; the collapsed header reads "NAME · Sitting Out" in grey (#9AA4B2). Back on Main, or clicking the card, undoes it and redraws from the top edge, showing Ready if the blocker has cleared meanwhile. A sat-out card stays sat out if its blocker clears.
+- **Sit Out** works only while the card is blocked. The player stays seated and connected but skips the song. Like readying, it plays the slide-down-and-collapse animation; the collapsed header reads "NAME · Sitting Out" in orange (#FF9F1A). Back on Main, or clicking the card, undoes it and redraws from the top edge, showing Ready if the blocker has cleared meanwhile. A sat-out card stays sat out if its blocker clears.
 - **Picking an instrument**:
   1. Refused unless the instrument is pickable.
   2. For Party Vocals, a chart must be given and be playable on every song. A follower may only pick its leader's chart. Only the leader's pick writes the profile's chart preference.
@@ -363,6 +363,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - A screen change animates from the previous top edge: rising if the card grew, or the viewport shrinking from the old height if it got shorter.
   - Collapse slides the card down to its collapsed height over 0.3 s.
   - A card's rise and fall start one frame after the redraw that triggered them. Building a card's rows can make that frame long, and a long frame must not eat the animation.
+  - A redraw that lands while the viewport is still shrinking (for example a saved mic finishing opening right after a profile pick) does not cut the shrink short: the viewport keeps shrinking from its current height to the new height, starting at once.
 - **Sorting** (menu-strip mode only): the strip canvas sorts at 107 while any card is expanded, collapsing, or leaving, and at its authored order otherwise.
 - **Stepper text**: "<  VALUE  >" (two spaces each side).
 
