@@ -172,13 +172,12 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Button(
                 key: RowKey.LinkTo(screen),
                 body: body.Text,
-                actionKind: RowActionKind.PushScreen,
+                action: RowAction.PushScreen(screen),
                 enabled: enabled,
                 header: header,
                 bodyColor: body.Color,
                 baseHeight: height,
-                wrapIfLong: body.WrapIfLong,
-                targetScreen: screen));
+                wrapIfLong: body.WrapIfLong));
         }
 
         private void AddDoneRow(List<RowInfo> rows)
@@ -186,7 +185,7 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Button(
                 key: RowId.Done,
                 body: Localize.Key("Menu.DifficultySelect.Done"),
-                actionKind: RowActionKind.PopDone));
+                action: RowAction.PopDone()));
         }
 
         private void BuildMain(List<RowInfo> rows)
@@ -211,9 +210,8 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Button(
                 key: RowId.SittingOut,
                 body: Localize.Key("Menu.DifficultySelect.Band.SittingOut"),
-                actionKind: RowActionKind.PushScreen,
-                enabled: !_session.InstrumentRules.IsLocked(Info()),
-                targetScreen: Screen.Instrument));
+                action: RowAction.PushScreen(Screen.Instrument),
+                enabled: !_session.InstrumentRules.IsLocked(Info())));
         }
 
         private void BuildProfilePicker(List<RowInfo> rows)
@@ -230,7 +228,7 @@ namespace YARG.Menu.Overshell
                 .OrderByDescending(profile => profile.LastUsed)
                 .ThenBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                AddProfileRow(rows, profile, RowActionKind.PickProfile);
+                AddProfileRow(rows, profile, RowAction.PickProfile(profile));
             }
 
             int botCount = choosable.Count(profile => profile.IsBot);
@@ -253,11 +251,10 @@ namespace YARG.Menu.Overshell
             var row = RowInfo.Button(
                 key: RowKey.LinkTo(Screen.BotPicker),
                 body: available,
-                actionKind: RowActionKind.PushScreen,
+                action: RowAction.PushScreen(Screen.BotPicker),
                 header: Localize.Key("Menu.ProfileList.Bots"),
                 baseHeight: CardPresenter.TWO_LINE_ROW_HEIGHT,
-                isDefault: _model.Player.Profile.IsBot,
-                targetScreen: Screen.BotPicker);
+                isDefault: _model.Player.Profile.IsBot);
             rows.Add(row);
         }
 
@@ -266,7 +263,7 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.SmallButton(
                 key: RowId.IgnoreDevice,
                 body: Localize.Key("Menu.DifficultySelect.Band.IgnoreDevice"),
-                actionKind: RowActionKind.IgnoreDevice,
+                action: RowAction.IgnoreDevice(),
                 accentColor: IGNORE_COLOR,
                 selectedAccentColor: Color.white));
         }
@@ -276,20 +273,20 @@ namespace YARG.Menu.Overshell
             foreach (var profile in _session.ProfileRules.ChoosableBots(Info())
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                AddProfileRow(rows, profile, RowActionKind.PickBot);
+                AddProfileRow(rows, profile, RowAction.PickBot(profile));
             }
 
             rows.Add(RowInfo.SmallButton(
                 key: RowId.Cancel,
                 body: Localize.Key("Menu.Common.Cancel"),
-                actionKind: RowActionKind.PopDone));
+                action: RowAction.PopDone()));
         }
 
-        private void AddProfileRow(List<RowInfo> rows, YargProfile profile, RowActionKind actionKind)
+        private void AddProfileRow(List<RowInfo> rows, YargProfile profile, RowAction action)
         {
             rows.Add(RowInfo.Profile(
                 profile: profile,
-                actionKind: actionKind,
+                action: action,
                 isDefault: profile == _model.Player.Profile));
         }
 
@@ -371,9 +368,8 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Button(
                 key: settingsKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Settings"),
-                actionKind: RowActionKind.PushScreen,
-                enabled: !_model.IsReady,
-                targetScreen: Screen.Settings));
+                action: RowAction.PushScreen(Screen.Settings),
+                enabled: !_model.IsReady));
 
             AddDropOutRow(rows);
         }
@@ -383,7 +379,7 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.SmallButton(
                 key: RowId.DropOut,
                 body: Localize.Key("Menu.DifficultySelect.Band.DropOut"),
-                actionKind: RowActionKind.DropOut));
+                action: RowAction.DropOut()));
         }
 
         private static RowBody GetBlockerRowBody(string normalBody, ReadyBlocker? blocker,
@@ -493,7 +489,7 @@ namespace YARG.Menu.Overshell
                 body: Localize.Key(movedLeft
                     ? "Menu.DifficultySelect.Band.MoveLeft"
                     : "Menu.DifficultySelect.Band.MoveRight"),
-                actionKind: RowActionKind.MoveSeat,
+                action: RowAction.MoveSeat(),
                 enabled: _session.CanMoveSeat(_model, direction));
         }
 
@@ -514,14 +510,13 @@ namespace YARG.Menu.Overshell
             var row = RowInfo.Button(
                 key: key,
                 body: rowBody.Text,
-                actionKind: RowActionKind.PushScreen,
+                action: RowAction.PushScreen(Screen.Microphones),
                 enabled: !_model.IsReady,
                 header: Localize.Key("Menu.DifficultySelect.Band.Microphones"),
                 bodyColor: rowBody.Color,
                 baseHeight: CardPresenter.TWO_LINE_ROW_HEIGHT,
                 wrapIfLong: rowBody.WrapIfLong,
-                isDefault: player.IsMissingMicrophone,
-                targetScreen: Screen.Microphones);
+                isDefault: player.IsMissingMicrophone);
             rows.Add(row);
         }
 
@@ -546,10 +541,9 @@ namespace YARG.Menu.Overshell
                 rows.Add(RowInfo.TwoLine(
                     key: new RowKey(RowId.Option, difficulty),
                     body: difficulty.ToLocalizedName(),
-                    actionKind: RowActionKind.PickDifficulty,
+                    action: RowAction.PickDifficulty(difficulty),
                     height: CardPresenter.TWO_LINE_ROW_HEIGHT,
-                    isCurrent: difficulty == current,
-                    targetDifficulty: difficulty));
+                    isCurrent: difficulty == current));
             }
         }
 
@@ -570,10 +564,9 @@ namespace YARG.Menu.Overshell
                 rows.Add(RowInfo.TwoLine(
                     key: new RowKey(RowId.Option, instrument),
                     body: InstrumentLabels.GetInstrumentLabelWithTier(_session.CurrentSong, instrument, profile.GameMode),
-                    actionKind: RowActionKind.PickInstrument,
+                    action: RowAction.PickInstrument(instrument),
                     height: CardPresenter.TWO_LINE_ROW_HEIGHT,
-                    isDefault: instrument == profile.CurrentInstrument && !isFirstScreen,
-                    targetInstrument: instrument));
+                    isDefault: instrument == profile.CurrentInstrument && !isFirstScreen));
             }
 
             if (instruments.Count > 0)
@@ -611,12 +604,11 @@ namespace YARG.Menu.Overshell
                 rows.Add(RowInfo.TwoLine(
                     key: new RowKey(RowId.Option, preference),
                     body: InstrumentLabels.GetVocalChartLabel(_session.CurrentSong, requestedChart, available),
-                    actionKind: RowActionKind.PickVocalChart,
+                    action: RowAction.PickVocalChart(preference),
                     height: CardPresenter.TWO_LINE_ROW_HEIGHT,
                     enabled: available,
                     isDefault: isLeadersPreference &&
-                        _model.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen,
-                    targetChart: preference));
+                        _model.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen));
             }
         }
 
@@ -674,9 +666,8 @@ namespace YARG.Menu.Overshell
                 rows.Add(RowInfo.Toggle(
                     key: new RowKey(RowId.Toggle, Modifier.RangeCompress),
                     body: Localize.Key("Menu.DifficultySelect.NoRangeShifts"),
-                    actionKind: RowActionKind.ToggleModifier,
-                    toggleOn: PlayerSelectionRules.HasNoRangeShifts(profile, _model.Modifiers),
-                    targetModifier: Modifier.RangeCompress));
+                    action: RowAction.ToggleModifier(Modifier.RangeCompress),
+                    toggleOn: PlayerSelectionRules.HasNoRangeShifts(profile, _model.Modifiers)));
             }
 
             foreach (var modifier in _model.Modifiers)
@@ -698,9 +689,8 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Toggle(
                 key: new RowKey(RowId.Toggle, modifier),
                 body: modifier.ToLocalizedName(),
-                actionKind: RowActionKind.ToggleModifier,
-                toggleOn: profile.IsModifierActive(modifier),
-                targetModifier: modifier));
+                action: RowAction.ToggleModifier(modifier),
+                toggleOn: profile.IsModifierActive(modifier)));
         }
 
         private void BuildOpenLane(List<RowInfo> rows)
@@ -711,7 +701,7 @@ namespace YARG.Menu.Overshell
                 rows.Add(RowInfo.Button(
                     key: new RowKey(RowId.Option, displayType),
                     body: displayType.ToLocalizedName(),
-                    actionKind: RowActionKind.PickOpenLane,
+                    action: RowAction.PickOpenLane(displayType),
                     wrapIfLong: true,
                     isCurrent: displayType == profile.OpenLaneDisplayType));
             }
@@ -753,8 +743,7 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Button(
                 key: positionKey,
                 body: Localize.Key("Menu.DifficultySelect.Band.Position"),
-                actionKind: RowActionKind.PushScreen,
-                targetScreen: Screen.Position));
+                action: RowAction.PushScreen(Screen.Position)));
 
             AddDoneRow(rows);
         }
@@ -872,7 +861,7 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Toggle(
                 key: new RowKey(RowId.Toggle, labelKey),
                 body: label,
-                actionKind: RowActionKind.ToggleSetting,
+                action: RowAction.ToggleSetting(labelKey),
                 toggleOn: toggleOn));
         }
 
@@ -881,12 +870,11 @@ namespace YARG.Menu.Overshell
             rows.Add(RowInfo.Button(
                 key: RowKey.LinkTo(setting),
                 body: GetCurrentSettingLabel(setting),
-                actionKind: RowActionKind.PushScreen,
+                action: RowAction.PushScreen(setting),
                 header: GetSettingLabel(LabelKeyOf(setting)),
                 baseHeight: CardPresenter.TWO_LINE_ROW_HEIGHT,
                 wrapIfLong: true,
-                allowTinyText: true,
-                targetScreen: setting));
+                allowTinyText: true));
         }
 
         private string GetCurrentSettingLabel(Screen setting)
@@ -972,9 +960,8 @@ namespace YARG.Menu.Overshell
                 rows.Add(RowInfo.Button(
                     key: new RowKey(RowId.Option, mode),
                     body: mode.ToLocalizedName(),
-                    actionKind: RowActionKind.PickMode,
-                    isCurrent: isCurrent,
-                    targetMode: mode));
+                    action: RowAction.PickMode(mode),
+                    isCurrent: isCurrent));
             }
         }
 
@@ -994,10 +981,9 @@ namespace YARG.Menu.Overshell
                 rows.Add(RowInfo.Button(
                     key: new RowKey(RowId.Option, id),
                     body: preset.Name,
-                    actionKind: RowActionKind.PickPreset,
+                    action: RowAction.PickPreset(id),
                     wrapIfLong: true,
-                    isCurrent: id == binding.Current,
-                    targetPreset: id));
+                    isCurrent: id == binding.Current));
             }
         }
 
@@ -1072,7 +1058,7 @@ namespace YARG.Menu.Overshell
             var doneRow = RowInfo.Button(
                 key: RowId.Done,
                 body: Localize.Key("Menu.DifficultySelect.Done"),
-                actionKind: RowActionKind.PopDone,
+                action: RowAction.PopDone(),
                 isDefault: Player.DeviceInfo.HasMicrophoneAssigned);
             rows.Add(doneRow);
         }
@@ -1137,20 +1123,16 @@ namespace YARG.Menu.Overshell
         {
             string name = FormatName(saved.Name, saved.Id);
             bool isAsking = IsAskingToRemove(saved);
-            rows.Add(new RowInfo
-            {
-                Key = new RowKey(RowId.Microphone, saved),
-                Kind = RowKind.Button,
-                ActionKind = RowActionKind.RemoveMic,
-                Header = Localize.Key(KEY_PREFIX, "MissingMicrophone"),
-                Body = isAsking
+            rows.Add(RowInfo.Button(
+                key: new RowKey(RowId.Microphone, saved),
+                body: isAsking
                     ? Localize.KeyFormat((KEY_PREFIX, "ConfirmRemoveMicrophone"), name)
                     : name,
-                BodyColor = isAsking ? CardHandler.WARNING_COLOR : null,
-                IsWarning = isAsking,
-                WrapIfLong = true,
-                TargetMic = saved,
-            });
+                action: RowAction.RemoveMic(saved),
+                header: Localize.Key(KEY_PREFIX, "MissingMicrophone"),
+                bodyColor: isAsking ? CardHandler.WARNING_COLOR : null,
+                wrapIfLong: true,
+                isWarning: isAsking));
         }
 
         private bool IsAskingToRemove(object mic) => Equals(_model.PendingMicRemoval, mic);

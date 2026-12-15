@@ -114,7 +114,7 @@ namespace YARG.Menu.Overshell
             {
                 case RowActionKind.PickProfile:
                 case RowActionKind.PickBot:
-                    ChooseProfile(action.TargetProfile);
+                    ChooseProfile(action.Profile);
                     break;
                 case RowActionKind.IgnoreDevice:
                     IgnoreDevice();
@@ -126,27 +126,20 @@ namespace YARG.Menu.Overshell
                     PushScreenAction(action);
                     break;
                 case RowActionKind.PopDone:
-                case RowActionKind.CancelRow:
                     CloseScreen();
-                    break;
-                case RowActionKind.Back:
-                    Back();
                     break;
                 case RowActionKind.ToggleReady:
                     ToggleReady();
                     break;
-                case RowActionKind.ExpandCard:
-                    Expand();
-                    break;
                 case RowActionKind.PickInstrument:
-                    ShowPickResult(_session.ApplyInstrumentPick(Model, action.TargetInstrument.Value));
+                    ShowPickResult(_session.ApplyInstrumentPick(Model, action.Instrument));
                     break;
                 case RowActionKind.PickVocalChart:
                     ShowPickResult(_session.ApplyInstrumentPick(
-                        Model, Instrument.PartyVocals, action.TargetChart));
+                        Model, Instrument.PartyVocals, action.Chart));
                     break;
                 case RowActionKind.PickDifficulty:
-                    _session.SetDifficulty(Model, action.TargetDifficulty.Value);
+                    _session.SetDifficulty(Model, action.Difficulty);
                     ShowHome(RowId.Ready);
                     break;
                 case RowActionKind.ToggleModifier:
@@ -162,19 +155,19 @@ namespace YARG.Menu.Overshell
                     MoveSeat(action.Direction);
                     break;
                 case RowActionKind.PickMode:
-                    _session.ChangeInputMode(Model, action.TargetMode.Value);
+                    _session.ChangeInputMode(Model, action.Mode);
                     CloseScreen();
                     break;
                 case RowActionKind.PickPreset:
                     _session.EditProfile(Model, profile =>
-                        ScreenBuilder.ApplyPreset(Model.Screen, profile, action.TargetPreset.Value));
+                        ScreenBuilder.ApplyPreset(Model.Screen, profile, action.Preset));
                     CloseScreen();
                     break;
                 case RowActionKind.StepperStep:
                     StepStepper(action);
                     break;
                 case RowActionKind.RemoveMic:
-                    PickMicRow(action.TargetMic);
+                    PickMicRow(action.Mic);
                     break;
                 default:
                     break;
@@ -183,13 +176,13 @@ namespace YARG.Menu.Overshell
 
         private void PushScreenAction(RowAction action)
         {
-            if (action.TargetScreen == Screen.Instrument)
+            if (action.Screen == Screen.Instrument)
             {
                 OpenInstrumentPicker();
                 return;
             }
 
-            PushScreen(action.TargetScreen.Value, action.Row.Value);
+            PushScreen(action.Screen, action.Row.Value);
         }
 
         private void IgnoreDevice()
@@ -213,7 +206,7 @@ namespace YARG.Menu.Overshell
 
         private void ToggleModifier(RowAction action)
         {
-            var modifier = action.TargetModifier.Value;
+            var modifier = action.Modifier;
             var profile = Model.Player.Profile;
             if (modifier == Modifier.RangeCompress)
             {
@@ -242,7 +235,7 @@ namespace YARG.Menu.Overshell
 
         private void ToggleSetting(RowAction action)
         {
-            string settingKey = (string) action.Row.Value.Item;
+            string settingKey = action.SettingKey;
             _session.EditProfile(Model, profile =>
             {
                 switch (settingKey)
@@ -260,7 +253,7 @@ namespace YARG.Menu.Overshell
 
         private void PickOpenLane(RowAction action)
         {
-            var displayType = (OpenLaneDisplayType) action.Row.Value.Item;
+            var displayType = action.OpenLane;
             _session.EditProfile(Model, target => target.OpenLaneDisplayType = displayType);
             CloseScreen();
         }
@@ -282,7 +275,7 @@ namespace YARG.Menu.Overshell
         private void StepStepper(RowAction action)
         {
             var profile = Model.Player.Profile;
-            switch (action.TargetStepper)
+            switch (action.Stepper)
             {
                 case StepperKind.BorderHue:
                     ProfileBorderColors.StepChoice(

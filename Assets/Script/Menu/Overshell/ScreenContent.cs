@@ -73,16 +73,13 @@ namespace YARG.Menu.Overshell
 
     internal enum RowActionKind
     {
-        None,
         PickProfile,
         PickBot,
         IgnoreDevice,
         DropOut,
         PushScreen,
         PopDone,
-        Back,
         ToggleReady,
-        ExpandCard,
         PickInstrument,
         PickVocalChart,
         PickDifficulty,
@@ -94,7 +91,6 @@ namespace YARG.Menu.Overshell
         StepperStep,
         ToggleSetting,
         RemoveMic,
-        CancelRow,
     }
 
     internal enum StepperKind
@@ -133,7 +129,7 @@ namespace YARG.Menu.Overshell
     {
         public RowKey? Key { get; set; }
         public RowKind Kind { get; set; }
-        public RowActionKind ActionKind { get; set; }
+        public RowAction Action { get; set; }
         public string Header { get; set; }
         public string Body { get; set; }
         public Color? AccentColor { get; set; }
@@ -146,17 +142,6 @@ namespace YARG.Menu.Overshell
         public bool WrapIfLong { get; set; }
         public float? BaseHeight { get; set; }
         public bool AllowTinyText { get; set; }
-        public YargProfile TargetProfile { get; set; }
-        public Instrument? TargetInstrument { get; set; }
-        public PartyVocalsChartPreference? TargetChart { get; set; }
-        public Difficulty? TargetDifficulty { get; set; }
-        public GameMode? TargetMode { get; set; }
-        public Guid? TargetPreset { get; set; }
-        public object TargetMic { get; set; }
-        public Modifier? TargetModifier { get; set; }
-        public Screen? TargetScreen { get; set; }
-        public int SeatDirection { get; set; }
-        public StepperKind? StepperKind { get; set; }
         public string StepperText { get; set; }
         public float StepperMin { get; set; }
         public float StepperMax { get; set; }
@@ -178,17 +163,15 @@ namespace YARG.Menu.Overshell
                 IsEnabled = false,
             };
 
-        public static RowInfo Button(RowKey? key, string body, RowActionKind actionKind,
+        public static RowInfo Button(RowKey? key, string body, RowAction action,
             bool enabled = true, string header = null, Color? bodyColor = null, float? baseHeight = null,
             bool wrapIfLong = false, bool isCurrent = false, bool isDefault = false, bool allowTinyText = false,
-            Screen? targetScreen = null, Difficulty? targetDifficulty = null,
-            Instrument? targetInstrument = null, PartyVocalsChartPreference? targetChart = null,
-            GameMode? targetMode = null, Guid? targetPreset = null) =>
+            bool isWarning = false) =>
             new()
             {
                 Key = key,
                 Kind = RowKind.Button,
-                ActionKind = actionKind,
+                Action = action,
                 Header = header,
                 Body = body,
                 BodyColor = bodyColor,
@@ -198,31 +181,21 @@ namespace YARG.Menu.Overshell
                 AllowTinyText = allowTinyText,
                 BaseHeight = baseHeight,
                 WrapIfLong = wrapIfLong,
-                TargetScreen = targetScreen,
-                TargetDifficulty = targetDifficulty,
-                TargetInstrument = targetInstrument,
-                TargetChart = targetChart,
-                TargetMode = targetMode,
-                TargetPreset = targetPreset,
+                IsWarning = isWarning,
             };
 
-        public static RowInfo TwoLine(RowKey? key, string body, RowActionKind actionKind, float height,
-            bool enabled = true, bool isCurrent = false, bool isDefault = false,
-            Instrument? targetInstrument = null, PartyVocalsChartPreference? targetChart = null,
-            Difficulty? targetDifficulty = null) =>
+        public static RowInfo TwoLine(RowKey? key, string body, RowAction action, float height,
+            bool enabled = true, bool isCurrent = false, bool isDefault = false) =>
             new()
             {
                 Key = key,
                 Kind = RowKind.TwoLine,
-                ActionKind = actionKind,
+                Action = action,
                 Body = body,
                 IsEnabled = enabled,
                 IsCurrent = isCurrent,
                 IsDefault = isDefault,
                 BaseHeight = height,
-                TargetInstrument = targetInstrument,
-                TargetChart = targetChart,
-                TargetDifficulty = targetDifficulty,
             };
 
         public static RowInfo ReadyButton(string body) =>
@@ -230,17 +203,17 @@ namespace YARG.Menu.Overshell
             {
                 Key = RowId.Ready,
                 Kind = RowKind.ReadyButton,
-                ActionKind = RowActionKind.ToggleReady,
+                Action = RowAction.ToggleReady(),
                 Body = body,
             };
 
-        public static RowInfo SmallButton(RowKey? key, string body, RowActionKind actionKind,
+        public static RowInfo SmallButton(RowKey? key, string body, RowAction action,
             Color? accentColor = null, Color? selectedAccentColor = null) =>
             new()
             {
                 Key = key,
                 Kind = RowKind.SmallButton,
-                ActionKind = actionKind,
+                Action = action,
                 Body = body,
                 AccentColor = accentColor,
                 SelectedAccentColor = selectedAccentColor,
@@ -253,8 +226,7 @@ namespace YARG.Menu.Overshell
             {
                 Key = key,
                 Kind = RowKind.Instrument,
-                ActionKind = RowActionKind.PushScreen,
-                TargetScreen = Screen.Instrument,
+                Action = RowAction.PushScreen(Screen.Instrument),
                 Body = body,
                 Header = header,
                 BodyColor = bodyColor,
@@ -266,14 +238,13 @@ namespace YARG.Menu.Overshell
                 RingSong = ringSong,
             };
 
-        public static RowInfo Profile(YargProfile profile, RowActionKind actionKind, bool isDefault = false) =>
+        public static RowInfo Profile(YargProfile profile, RowAction action, bool isDefault = false) =>
             new()
             {
                 Key = new RowKey(RowId.Profile, profile),
                 Kind = RowKind.Profile,
-                ActionKind = actionKind,
+                Action = action,
                 Body = profile.Name,
-                TargetProfile = profile,
                 IsDefault = isDefault,
             };
 
@@ -283,9 +254,8 @@ namespace YARG.Menu.Overshell
             {
                 Key = key,
                 Kind = RowKind.Stepper,
-                ActionKind = RowActionKind.StepperStep,
+                Action = RowAction.StepStepper(stepper),
                 Header = header,
-                StepperKind = stepper,
                 StepperText = stepperText,
                 StepperMin = stepperMin,
                 StepperMax = stepperMax,
@@ -299,66 +269,138 @@ namespace YARG.Menu.Overshell
             {
                 Key = key,
                 Kind = RowKind.Meter,
-                ActionKind = RowActionKind.RemoveMic,
+                Action = RowAction.RemoveMic(mic),
                 Body = body,
                 BodyColor = bodyColor,
                 IsWarning = isWarning,
                 WrapIfLong = true,
-                TargetMic = mic,
             };
 
-        public static RowInfo Toggle(RowKey? key, string body, RowActionKind actionKind, bool toggleOn,
-            Modifier? targetModifier = null) =>
+        public static RowInfo Toggle(RowKey? key, string body, RowAction action, bool toggleOn) =>
             new()
             {
                 Key = key,
                 Kind = RowKind.Toggle,
-                ActionKind = actionKind,
+                Action = action,
                 Body = body,
                 ToggleOn = toggleOn,
-                TargetModifier = targetModifier,
             };
     }
 
     /// <summary>
-    /// A picked row sent to its card handler: what kind of pick it was, in which direction or step, and
-    /// the thing it picked (profile, instrument, difficulty, mic, …).
+    /// What picking a row does, built complete by the named factory for its kind: the factory for a kind takes
+    /// exactly the payload that kind needs, and only that payload is set. <see cref="AtPick"/> copies an action
+    /// with the row that was picked and the direction or toggle state of the pick.
     /// </summary>
     internal sealed class RowAction
     {
-        public CardState Card { get; set; }
-        public RowKey? Row { get; set; }
-        public RowActionKind Kind { get; set; }
-        public int Direction { get; set; }
-        public bool ToggleOn { get; set; }
-        public YargProfile TargetProfile { get; set; }
-        public Instrument? TargetInstrument { get; set; }
-        public PartyVocalsChartPreference? TargetChart { get; set; }
-        public Difficulty? TargetDifficulty { get; set; }
-        public GameMode? TargetMode { get; set; }
-        public Guid? TargetPreset { get; set; }
-        public object TargetMic { get; set; }
-        public Modifier? TargetModifier { get; set; }
-        public Screen? TargetScreen { get; set; }
-        public StepperKind? TargetStepper { get; set; }
+        public RowActionKind Kind { get; }
+        public YargProfile Profile { get; }
+        public Instrument Instrument { get; }
+        public PartyVocalsChartPreference Chart { get; }
+        public Difficulty Difficulty { get; }
+        public GameMode Mode { get; }
+        public Guid Preset { get; }
+        public object Mic { get; }
+        public Modifier Modifier { get; }
+        public Screen Screen { get; }
+        public StepperKind Stepper { get; }
+        public OpenLaneDisplayType OpenLane { get; }
+        public string SettingKey { get; }
 
-        public static RowAction FromInfo(RowInfo info, int direction = 0, bool toggleOn = false) =>
-            new()
+        public CardState Card { get; internal set; }
+        public RowKey? Row { get; internal set; }
+        public int Direction { get; internal set; }
+        public bool ToggleOn { get; internal set; }
+
+        private RowAction(RowActionKind kind, YargProfile profile = null, Instrument instrument = default,
+            PartyVocalsChartPreference chart = default, Difficulty difficulty = default, GameMode mode = default,
+            Guid preset = default, object mic = null, Modifier modifier = default, Screen screen = default,
+            StepperKind stepper = default, OpenLaneDisplayType openLane = default, string settingKey = null)
+        {
+            Kind = kind;
+            Profile = profile;
+            Instrument = instrument;
+            Chart = chart;
+            Difficulty = difficulty;
+            Mode = mode;
+            Preset = preset;
+            Mic = mic;
+            Modifier = modifier;
+            Screen = screen;
+            Stepper = stepper;
+            OpenLane = openLane;
+            SettingKey = settingKey;
+        }
+
+        public static RowAction PickProfile(YargProfile profile) =>
+            new(RowActionKind.PickProfile, profile: profile);
+
+        public static RowAction PickBot(YargProfile profile) =>
+            new(RowActionKind.PickBot, profile: profile);
+
+        public static RowAction IgnoreDevice() => new(RowActionKind.IgnoreDevice);
+
+        public static RowAction DropOut() => new(RowActionKind.DropOut);
+
+        public static RowAction PushScreen(Screen screen) =>
+            new(RowActionKind.PushScreen, screen: screen);
+
+        public static RowAction PopDone() => new(RowActionKind.PopDone);
+
+        public static RowAction ToggleReady() => new(RowActionKind.ToggleReady);
+
+        public static RowAction PickInstrument(Instrument instrument) =>
+            new(RowActionKind.PickInstrument, instrument: instrument);
+
+        public static RowAction PickVocalChart(PartyVocalsChartPreference chart) =>
+            new(RowActionKind.PickVocalChart, chart: chart);
+
+        public static RowAction PickDifficulty(Difficulty difficulty) =>
+            new(RowActionKind.PickDifficulty, difficulty: difficulty);
+
+        public static RowAction ToggleModifier(Modifier modifier) =>
+            new(RowActionKind.ToggleModifier, modifier: modifier);
+
+        public static RowAction PickOpenLane(OpenLaneDisplayType openLane) =>
+            new(RowActionKind.PickOpenLane, openLane: openLane);
+
+        public static RowAction MoveSeat() => new(RowActionKind.MoveSeat);
+
+        public static RowAction PickMode(GameMode mode) =>
+            new(RowActionKind.PickMode, mode: mode);
+
+        public static RowAction PickPreset(Guid preset) =>
+            new(RowActionKind.PickPreset, preset: preset);
+
+        public static RowAction StepStepper(StepperKind stepper) =>
+            new(RowActionKind.StepperStep, stepper: stepper);
+
+        public static RowAction ToggleSetting(string settingKey) =>
+            new(RowActionKind.ToggleSetting, settingKey: settingKey);
+
+        public static RowAction RemoveMic(object mic) =>
+            new(RowActionKind.RemoveMic, mic: mic);
+
+        internal RowAction AtPick(RowKey? row, int direction = 0, bool toggleOn = false) =>
+            new(
+                kind: Kind,
+                profile: Profile,
+                instrument: Instrument,
+                chart: Chart,
+                difficulty: Difficulty,
+                mode: Mode,
+                preset: Preset,
+                mic: Mic,
+                modifier: Modifier,
+                screen: Screen,
+                stepper: Stepper,
+                openLane: OpenLane,
+                settingKey: SettingKey)
             {
-                Row = info.Key,
-                Kind = info.ActionKind,
+                Row = row,
                 Direction = direction,
                 ToggleOn = toggleOn,
-                TargetProfile = info.TargetProfile,
-                TargetInstrument = info.TargetInstrument,
-                TargetChart = info.TargetChart,
-                TargetDifficulty = info.TargetDifficulty,
-                TargetMode = info.TargetMode,
-                TargetPreset = info.TargetPreset,
-                TargetMic = info.TargetMic,
-                TargetModifier = info.TargetModifier,
-                TargetScreen = info.TargetScreen,
-                TargetStepper = info.StepperKind,
             };
     }
 

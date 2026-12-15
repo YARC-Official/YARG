@@ -216,7 +216,7 @@ namespace YARG.Menu.Overshell
                     RenderRings(instrumentRow, info);
                 }
 
-                if (info.Kind == RowKind.Meter && info.TargetMic is MicDevice micDevice &&
+                if (info.Kind == RowKind.Meter && info.Action.Mic is MicDevice micDevice &&
                     row is ItemCardRow meterRow)
                 {
                     TrackMeterFill(meterRow, micDevice);

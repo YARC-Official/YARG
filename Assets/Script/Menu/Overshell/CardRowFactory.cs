@@ -154,7 +154,7 @@ namespace YARG.Menu.Overshell
 
         private ItemCardRow RenderProfile(RowInfo info)
         {
-            var profile = info.TargetProfile;
+            var profile = info.Action.Profile;
             var item = CreateItemForInfo(_profilePrefab, info);
             EnableItem(item, enabled: true);
 
@@ -258,7 +258,7 @@ namespace YARG.Menu.Overshell
 
         private void RaisePicked(RowInfo info, int direction = 0, bool toggleOn = false)
         {
-            RowPicked?.Invoke(RowAction.FromInfo(info, direction: direction, toggleOn: toggleOn));
+            RowPicked?.Invoke(info.Action.AtPick(row: info.Key, direction: direction, toggleOn: toggleOn));
         }
 
         private DifficultyItem CreateItem(DifficultyItem prefab, RowKind kind, string header, string body,
