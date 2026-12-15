@@ -79,7 +79,8 @@ namespace YARG.Menu.Overshell
             _inputRouter = new InputRouter(_session);
             _footerBackground.sizeDelta = new Vector2(_footerBackground.sizeDelta.x, JOIN_STRIP_HEIGHT);
             _canvas = _footerBackground.GetComponentInParent<Canvas>();
-            _strip.Initialize(_session, _inputRouter, _footerBackground);
+            _strip.Bind(_session, _inputRouter, _footerBackground);
+            _strip.JoinSlotClicked += _session.ClickSeatJoin;
             _session.BandStatusChanged += OnBandStatusChanged;
             _session.SeatingChanged += _strip.ShowSeats;
             _session.CardContentChanged += _strip.RebuildCard;
@@ -107,11 +108,12 @@ namespace YARG.Menu.Overshell
             _session.FocusChanged -= _strip.SetFocus;
             _session.Microphones.LevelsChanged -= _strip.SetMeterLevels;
             _strip.SlideOutFinished -= OnStripSlidOut;
+            _strip.JoinSlotClicked -= _session.ClickSeatJoin;
             _inputRouter.CardKeyRequested -= OnCardKeyRequested;
             _inputRouter.MenuKeyRequested -= OnMenuKeyRequested;
             ClearSongStart();
             Unsubscribe();
-            _session.Close();
+            _session.Dispose();
         }
 
         private void Update()
@@ -212,7 +214,7 @@ namespace YARG.Menu.Overshell
             InputManager.AddUnclaimedDeviceHandler(_inputRouter.HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded += _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _session.RemoveExternalPlayer;
-            MicrophoneWatcher.MicrophonesChanged += _session.OnConnectedMicrophonesChanged;
+            MicrophoneWatcher.MicrophonesChanged += _session.HandleMicDevicesChanged;
 
             if (_session.IsEverywhere)
             {
@@ -225,7 +227,7 @@ namespace YARG.Menu.Overshell
             InputManager.RemoveUnclaimedDeviceHandler(_inputRouter.HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded -= _session.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _session.RemoveExternalPlayer;
-            MicrophoneWatcher.MicrophonesChanged -= _session.OnConnectedMicrophonesChanged;
+            MicrophoneWatcher.MicrophonesChanged -= _session.HandleMicDevicesChanged;
 
             var navigator = Navigator.Instance;
             if (navigator != null)
@@ -274,7 +276,7 @@ namespace YARG.Menu.Overshell
 
         private void RouteBandInput(NavigationContext context)
         {
-            if (_session.IsStartingSong)
+            if (_session.IsSongStarting)
             {
                 return;
             }
@@ -393,7 +395,7 @@ namespace YARG.Menu.Overshell
 
         private void StartSong()
         {
-            if (_session.IsStartingSong)
+            if (_session.IsSongStarting)
             {
                 return;
             }

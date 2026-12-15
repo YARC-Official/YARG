@@ -80,6 +80,19 @@ namespace YARG.Menu.Overshell
     /// <see cref="Stage"/>); every other phase reads as Open. <see cref="IsCollapsed"/> means collapsed on
     /// Main; <see cref="IsExpanded"/> is its negation, so a joining or sub-screen card counts as expanded.
     /// </summary>
+    /// <summary>One pushed screen on a card's stack: which screen, and the row that opened it.</summary>
+    internal readonly struct ScreenFrame
+    {
+        public readonly Screen Kind;
+        public readonly RowKey? OpenerRowId;
+
+        public ScreenFrame(Screen kind, RowKey? openerRowId)
+        {
+            Kind = kind;
+            OpenerRowId = openerRowId;
+        }
+    }
+
     internal sealed class CardState
     {
         private readonly struct ScreenEntry
@@ -152,6 +165,25 @@ namespace YARG.Menu.Overshell
         };
 
         public Screen Screen => IsAtHome ? Home : _opened[^1].Screen;
+
+        public Screen TopScreen => Screen;
+
+        public IReadOnlyList<ScreenFrame> ScreenStack
+        {
+            get
+            {
+                var frames = new List<ScreenFrame>(_opened.Count);
+                foreach (var entry in _opened)
+                {
+                    frames.Add(new ScreenFrame(
+                        kind: entry.Screen,
+                        openerRowId: entry.OpenedFrom));
+                }
+
+                return frames;
+            }
+        }
+
         public bool IsAtHome => _opened.Count == 0;
 
         public bool IsJoining => Phase == Phase.Joining;

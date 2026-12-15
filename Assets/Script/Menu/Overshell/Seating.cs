@@ -61,26 +61,16 @@ namespace YARG.Menu.Overshell
 
         public bool IsSpareSeat(int seatIndex) => _seats.Count > MIN_SEATS && IsEmptySeat(seatIndex);
 
-        public IEnumerable<CardState> OthersOnScreen(CardState except, Screen screen)
+        public IEnumerable<CardState> Joining
         {
-            foreach (var seat in _seats)
+            get
             {
-                if (seat != null && seat != except && seat.Screen == screen)
+                foreach (var seat in _seats)
                 {
-                    yield return seat;
-                }
-            }
-        }
-
-        public IEnumerable<CardState> Joining => OthersJoining(except: null);
-
-        public IEnumerable<CardState> OthersJoining(CardState except)
-        {
-            foreach (var seat in _seats)
-            {
-                if (seat != null && seat != except && seat.IsJoining)
-                {
-                    yield return seat;
+                    if (seat != null && seat.IsJoining)
+                    {
+                        yield return seat;
+                    }
                 }
             }
         }
@@ -113,38 +103,108 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
+        public List<CardState> OccupiedCards()
+        {
+            var cards = new List<CardState>(OccupiedCount);
+            foreach (var seat in _seats)
+            {
+                if (seat != null)
+                {
+                    cards.Add(seat);
+                }
+            }
+
+            return cards;
+        }
+
+        public static CardState NearestOccupiedSeat(SeatArrangement seats, int fromSeatIndex, int direction)
+        {
+            int seatIndex = fromSeatIndex + direction;
+            while (seatIndex >= 0 && seatIndex < seats.SeatCount)
+            {
+                foreach (var assignment in seats.Assignments)
+                {
+                    if (assignment.SeatIndex == seatIndex)
+                    {
+                        return assignment.Card;
+                    }
+                }
+
+                seatIndex += direction;
+            }
+
+            return null;
+        }
+
+        public static bool CanMoveSeat(SeatArrangement seats, int seatIndex, int direction)
+        {
+            int destinationSeatIndex = seatIndex + direction;
+            if (destinationSeatIndex < 0 || destinationSeatIndex >= seats.SeatCount)
+            {
+                return false;
+            }
+
+            foreach (var spareSeat in seats.SpareSeats)
+            {
+                if (spareSeat == destinationSeatIndex)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>Seats the new cards, putting each player back in their saved seat when it is free.</summary>
         public void SeatAll(List<CardState> cards)
         {
             _seats.Clear();
-            Resize(System.Math.Max(MIN_SEATS, cards.Count + 1));
+            Resize(Math.Max(MIN_SEATS, cards.Count + 1));
 
-            TryRestoreSavedSeats(cards);
-            PlaceRemainingCards(cards);
+            var cardsWithoutSavedSeat = RestoreSavedSeats(cards);
+            PlaceRemainingCards(
+                remainingCards: cardsWithoutSavedSeat);
             Focused = NearestCard(0, 1);
         }
 
-        private void TryRestoreSavedSeats(List<CardState> cards)
+        private List<CardState> RestoreSavedSeats(List<CardState> cards)
         {
+            var cardsWithoutSavedSeat = new List<CardState>();
             foreach (var card in cards)
             {
-                bool savedSeatIsFree = _savedSeats.TryGetValue(card.Player, out int savedSeatIndex) &&
-                    IsEmptySeat(savedSeatIndex);
-                if (savedSeatIsFree)
+                bool hasFreeSavedSeat =
+                    _savedSeats.TryGetValue(
+                        key: card.Player,
+                        value: out int savedSeatIndex) &&
+                    IsEmptySeat(
+                        seatIndex: savedSeatIndex);
+                if (hasFreeSavedSeat)
                 {
                     _seats[savedSeatIndex] = card;
                 }
+                else
+                {
+                    cardsWithoutSavedSeat.Add(card);
+                }
             }
+
+            return cardsWithoutSavedSeat;
         }
 
-        private void PlaceRemainingCards(List<CardState> cards)
+        private void PlaceRemainingCards(List<CardState> remainingCards)
         {
-            foreach (var card in cards)
+            var emptySeats = new Queue<int>();
+            for (int seatIndex = 0; seatIndex < _seats.Count; seatIndex++)
             {
-                if (!_seats.Contains(card))
+                if (_seats[seatIndex] == null)
                 {
-                    _seats[_seats.IndexOf(null)] = card;
+                    emptySeats.Enqueue(seatIndex);
                 }
+            }
+
+            foreach (var card in remainingCards)
+            {
+                _seats[emptySeats.Dequeue()] = card;
             }
         }
 
@@ -173,10 +233,6 @@ namespace YARG.Menu.Overshell
         public void Remove(CardState card)
         {
             int index = _seats.IndexOf(card);
-            if (index < 0)
-            {
-                return;
-            }
 
             _seats[index] = null;
             if (card == Focused)
@@ -187,7 +243,7 @@ namespace YARG.Menu.Overshell
 
         public bool Focus(CardState card)
         {
-            if (card == Focused || !_seats.Contains(card))
+            if (card == Focused)
             {
                 return false;
             }
@@ -220,35 +276,18 @@ namespace YARG.Menu.Overshell
 
             int seatCount = Math.Max(MIN_SEATS, input.Entries.Length + (anyJoining ? 0 : 1));
             var seats = new CardState[seatCount];
-            var placed = new bool[input.Entries.Length];
-            for (int i = 0; i < input.Entries.Length; i++)
-            {
-                var entry = input.Entries[i];
-                if (entry.RememberedSeatIndex is int rememberedSeat &&
-                    rememberedSeat >= 0 && rememberedSeat < seatCount && seats[rememberedSeat] == null)
-                {
-                    seats[rememberedSeat] = entry.Card;
-                    placed[i] = true;
-                }
-            }
+            var cardsWithoutRememberedSeat = PlaceRememberedSeats(
+                entries: input.Entries,
+                seats: seats);
+            FillEmptySeats(
+                seats: seats,
+                cardsWaitingForASeat: cardsWithoutRememberedSeat);
 
             var assignments = new List<SeatAssignment>(input.Entries.Length);
             var emptySeats = new List<int>();
-            int nextEntry = 0;
             CardState focusCard = null;
             for (int seatIndex = 0; seatIndex < seatCount; seatIndex++)
             {
-                while (nextEntry < input.Entries.Length && placed[nextEntry])
-                {
-                    nextEntry++;
-                }
-
-                if (seats[seatIndex] == null && nextEntry < input.Entries.Length)
-                {
-                    seats[seatIndex] = input.Entries[nextEntry].Card;
-                    placed[nextEntry] = true;
-                }
-
                 var card = seats[seatIndex];
                 if (card == null)
                 {
@@ -263,27 +302,51 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            var spareSeats = new List<int>();
-            if (seatCount > MIN_SEATS)
-            {
-                spareSeats.AddRange(emptySeats);
-            }
-
-            focusCard ??= assignments.Count > 0 ? assignments[0].Card : null;
+            var emptySeatIndices = emptySeats.ToArray();
+            var spareSeatIndices = seatCount > MIN_SEATS ? emptySeats.ToArray() : new int[0];
             return new SeatArrangement(
                 assignments: assignments.ToArray(),
-                emptySeats: emptySeats.ToArray(),
-                spareSeats: spareSeats.ToArray(),
+                emptySeats: emptySeatIndices,
+                spareSeats: spareSeatIndices,
                 seatCount: seatCount,
                 focusCard: focusCard,
                 timing: ComputeTiming(
                     change: input.Change,
-                    hadRemoval: input.HadRemoval,
-                    direction: 0),
+                    hadRemoval: input.HadRemoval),
                 change: input.Change);
         }
 
-        public SeatTiming ComputeTiming(SeatChange change, bool hadRemoval, int direction)
+        private static List<CardState> PlaceRememberedSeats(SeatEntry[] entries, CardState[] seats)
+        {
+            var cardsWithoutRememberedSeat = new List<CardState>();
+            foreach (var entry in entries)
+            {
+                if (entry.RememberedSeatIndex is int rememberedSeat)
+                {
+                    seats[rememberedSeat] = entry.Card;
+                }
+                else
+                {
+                    cardsWithoutRememberedSeat.Add(entry.Card);
+                }
+            }
+
+            return cardsWithoutRememberedSeat;
+        }
+
+        private static void FillEmptySeats(CardState[] seats, List<CardState> cardsWaitingForASeat)
+        {
+            var waitingCards = new Queue<CardState>(cardsWaitingForASeat);
+            for (int seatIndex = 0; seatIndex < seats.Length; seatIndex++)
+            {
+                if (seats[seatIndex] == null && waitingCards.Count > 0)
+                {
+                    seats[seatIndex] = waitingCards.Dequeue();
+                }
+            }
+        }
+
+        public SeatTiming ComputeTiming(SeatChange change, bool hadRemoval)
         {
             float shiftDelay =
                 hadRemoval || change == SeatChange.Left ? StripPresenter.SLIDE_SECONDS : 0f;
@@ -306,11 +369,6 @@ namespace YARG.Menu.Overshell
         public bool CanMove(CardState card, int direction)
         {
             int currentSeatIndex = _seats.IndexOf(card);
-            if (currentSeatIndex < 0)
-            {
-                return false;
-            }
-
             int destinationSeatIndex = currentSeatIndex + direction;
             bool destinationIsInsideSeatRow =
                 destinationSeatIndex >= 0 && destinationSeatIndex < _seats.Count;
@@ -342,12 +400,9 @@ namespace YARG.Menu.Overshell
         public List<YargPlayer> PlayersInSeatOrder()
         {
             var players = new List<YargPlayer>(OccupiedCount);
-            foreach (var seat in _seats)
+            foreach (var card in OccupiedCards())
             {
-                if (seat != null)
-                {
-                    players.Add(seat.Player);
-                }
+                players.Add(card.Player);
             }
 
             return players;
@@ -359,14 +414,10 @@ namespace YARG.Menu.Overshell
         /// </summary>
         public void Settle()
         {
-            bool anyCardJoining = false;
-            foreach (var seat in _seats)
-            {
-                anyCardJoining |= seat != null && seat.IsJoining;
-            }
+            bool anyCardJoining = _seats.Exists(seat => seat != null && seat.IsJoining);
 
             int spareSeatCount = anyCardJoining ? 0 : 1;
-            Resize(System.Math.Max(MIN_SEATS, OccupiedCount + spareSeatCount));
+            Resize(Math.Max(MIN_SEATS, OccupiedCount + spareSeatCount));
             SaveCurrentSeatIndices();
         }
 
@@ -386,13 +437,7 @@ namespace YARG.Menu.Overshell
         {
             while (_seats.Count > seatCount)
             {
-                int lastEmpty = _seats.LastIndexOf(null);
-                if (lastEmpty < 0)
-                {
-                    break;
-                }
-
-                _seats.RemoveAt(lastEmpty);
+                _seats.RemoveAt(_seats.LastIndexOf(null));
             }
 
             while (_seats.Count < seatCount)

@@ -68,6 +68,30 @@ namespace YARG.Menu.Overshell
 
         public CardState VocalLeader() => FirstSingerBefore(null);
 
+        public CardState VocalLeader(IReadOnlyList<CardInfo> cards)
+        {
+            foreach (var card in cards)
+            {
+                if (card.Card.HasChosenInstrument && !card.Player.IsReplay &&
+                    card.Player.Profile.GameMode == GameMode.Vocals && !CountsAsSittingOut(card))
+                {
+                    return card.Card;
+                }
+            }
+
+            return null;
+        }
+
+        public static List<Instrument> CollectSongInstruments(SongChoice song)
+        {
+            var instruments = new List<Instrument>();
+            PlayerSelectionRules.CollectSongInstruments(
+                currentSong: song.CurrentSong,
+                songs: song.Songs,
+                destination: instruments);
+            return instruments;
+        }
+
         private CardState FirstSingerBefore(CardInfo card)
         {
             foreach (var seat in _seats)

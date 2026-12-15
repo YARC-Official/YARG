@@ -494,7 +494,7 @@ namespace YARG.Menu.Overshell
                     ? "Menu.DifficultySelect.Band.MoveLeft"
                     : "Menu.DifficultySelect.Band.MoveRight"),
                 actionKind: RowActionKind.MoveSeat,
-                enabled: _session.CanMoveCard(_model, direction));
+                enabled: _session.CanMoveSeat(_model, direction));
         }
 
         private void AddMicrophonesRow(List<RowInfo> rows, ReadyBlocker? blocker)

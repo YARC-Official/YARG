@@ -17,16 +17,19 @@ namespace YARG.Menu.Overshell
         private readonly JoinSlot _template;
         private readonly StripSession _session;
         private readonly Action<GameObject> _destroyNow;
+        private readonly Action<int> _onJoinClicked;
 
         private readonly List<JoinSlot> _slots = new();
         private readonly List<JoinSlot> _dismissing = new();
 
-        public JoinSlots(Transform parent, JoinSlot template, StripSession session, Action<GameObject> destroyNow)
+        public JoinSlots(Transform parent, JoinSlot template, StripSession session,
+            Action<GameObject> destroyNow, Action<int> onJoinClicked)
         {
             _parent = parent;
             _template = template;
             _session = session;
             _destroyNow = destroyNow;
+            _onJoinClicked = onJoinClicked;
         }
 
         public IReadOnlyList<JoinSlot> All => _slots;
@@ -128,7 +131,7 @@ namespace YARG.Menu.Overshell
         public void DestroySlot(JoinSlot slot)
         {
             _slots.Remove(slot);
-            slot.Clicked -= _session.ClickSeatJoin;
+            slot.Clicked -= HandleSlotClicked;
             _destroyNow(slot.gameObject);
         }
 
@@ -136,7 +139,7 @@ namespace YARG.Menu.Overshell
         {
             var slot = Object.Instantiate(_template, _parent);
             slot.Seat = seat;
-            slot.Clicked += _session.ClickSeatJoin;
+            slot.Clicked += HandleSlotClicked;
             slot.gameObject.SetActive(true);
             _slots.Add(slot);
             return slot;
@@ -146,7 +149,7 @@ namespace YARG.Menu.Overshell
         {
             _slots.Remove(slot);
             _dismissing.Add(slot);
-            slot.Clicked -= _session.ClickSeatJoin;
+            slot.Clicked -= HandleSlotClicked;
             CardMotion.SlideOffScreen(slot.Card)
                 .SetLink(slot.gameObject)
                 .OnComplete(() =>
@@ -155,6 +158,8 @@ namespace YARG.Menu.Overshell
                     Object.Destroy(slot.gameObject);
                 });
         }
+
+        private void HandleSlotClicked(int seatIndex) => _onJoinClicked?.Invoke(seatIndex);
 
         private bool IsDisplaced(JoinSlot slot)
         {

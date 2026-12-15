@@ -120,7 +120,7 @@ namespace YARG.Menu.Overshell
                     IgnoreDevice();
                     break;
                 case RowActionKind.DropOut:
-                    _session.Disconnect(Model);
+                    _session.DropOut(Model);
                     break;
                 case RowActionKind.PushScreen:
                     PushScreenAction(action);
@@ -139,10 +139,10 @@ namespace YARG.Menu.Overshell
                     Expand();
                     break;
                 case RowActionKind.PickInstrument:
-                    ShowPickResult(_session.PickInstrument(Model, action.TargetInstrument.Value));
+                    ShowPickResult(_session.ApplyInstrumentPick(Model, action.TargetInstrument.Value));
                     break;
                 case RowActionKind.PickVocalChart:
-                    ShowPickResult(_session.PickInstrument(
+                    ShowPickResult(_session.ApplyInstrumentPick(
                         Model, Instrument.PartyVocals, action.TargetChart));
                     break;
                 case RowActionKind.PickDifficulty:
@@ -267,7 +267,7 @@ namespace YARG.Menu.Overshell
 
         private void MoveSeat(int direction)
         {
-            if (!_session.MoveCard(Model, direction))
+            if (!_session.MoveSeat(Model, direction))
             {
                 return;
             }
@@ -276,7 +276,7 @@ namespace YARG.Menu.Overshell
             bool movedLeft = direction < 0;
             var sameWay = movedLeft ? RowId.MoveLeft : RowId.MoveRight;
             var otherWay = movedLeft ? RowId.MoveRight : RowId.MoveLeft;
-            View.Select(_session.CanMoveCard(Model, direction) ? sameWay : otherWay);
+            View.Select(_session.CanMoveSeat(Model, direction) ? sameWay : otherWay);
         }
 
         private void StepStepper(RowAction action)
@@ -452,7 +452,7 @@ namespace YARG.Menu.Overshell
             {
                 case Screen.ProfilePicker:
                 case Screen.Instrument when Model.IsAtHome:
-                    _session.Disconnect(Model);
+                    _session.DropOut(Model);
                     break;
                 case Screen.Main:
                     BackFromMain();
@@ -590,7 +590,7 @@ namespace YARG.Menu.Overshell
 
                 if (Model.Screen == Screen.ProfilePicker)
                 {
-                    _session.Disconnect(Model);
+                    _session.DropOut(Model);
                 }
                 else
                 {
@@ -650,7 +650,7 @@ namespace YARG.Menu.Overshell
 
         private void LeaveMicrophones()
         {
-            _session.FinishMicrophoneSetup(Model);
+            _session.FinishMicSetup(Model);
             CloseScreen();
         }
     }

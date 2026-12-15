@@ -45,8 +45,14 @@ namespace YARG.Tests.EditMode
             return list;
         }
 
-        private static object Call(object target, string method, params object[] args) =>
-            target.GetType().GetMethod(method).Invoke(target, args);
+        private static object Call(object target, string method, params object[] args)
+        {
+            var candidates = target.GetType().GetMethods()
+                .Where(candidate => candidate.Name == method &&
+                    candidate.GetParameters().Length == args.Length)
+                .ToArray();
+            return candidates.Single().Invoke(target, args);
+        }
 
         private static object Get(object target, string name)
         {
@@ -182,6 +188,73 @@ namespace YARG.Tests.EditMode
             Assert.That(popped, Is.True);
             Assert.That(Get(card, "IsAtHome"), Is.True);
             Assert.That(Get(card, "Screen").ToString(), Is.EqualTo("Main"));
+        }
+
+        [Test]
+        public void CardModelScreenStackProjectsFramesAndTopScreen()
+        {
+            var card = NewCard(NewPlayer());
+            Call(card, "PushScreen", ParseEnum(CardScreenType, "Settings"), null);
+
+            Assert.That(Get(card, "TopScreen").ToString(), Is.EqualTo("Settings"));
+
+            var stack = (IEnumerable) Get(card, "ScreenStack");
+            var frames = new List<object>();
+            foreach (var frame in stack)
+            {
+                frames.Add(frame);
+            }
+
+            Assert.That(frames.Count, Is.EqualTo(1));
+            Assert.That(Get(frames[0], "Kind").ToString(), Is.EqualTo("Settings"));
+            Assert.That(Get(frames[0], "OpenerRowId"), Is.Null);
+        }
+
+        [Test]
+        public void SeatingArrangementHelpersFindNearestAndGuardSpareSeat()
+        {
+            var firstCard = NewCard(NewPlayer());
+            var secondCard = NewCard(NewPlayer());
+            var arrangementType = Production("YARG.Menu.Overshell.SeatArrangement");
+            var assignmentType = Production("YARG.Menu.Overshell.SeatAssignment");
+            var assignments = Array.CreateInstance(assignmentType, 2);
+            assignments.SetValue(Activator.CreateInstance(assignmentType, firstCard, 0), 0);
+            assignments.SetValue(Activator.CreateInstance(assignmentType, secondCard, 2), 1);
+            var timingType = Production("YARG.Menu.Overshell.SeatTiming");
+            var timing = Activator.CreateInstance(timingType, 0f, null, false);
+            var changeType = Production("YARG.Menu.Overshell.SeatChange");
+            var arrangement = Activator.CreateInstance(
+                arrangementType,
+                assignments,
+                new int[0],
+                new[] { 4 },
+                5,
+                null,
+                timing,
+                Enum.Parse(changeType, "Opened"));
+
+            var nearest = SeatsType.GetMethod("NearestOccupiedSeat")
+                .Invoke(null, new object[] { arrangement, 0, 1 });
+            Assert.That(nearest, Is.SameAs(secondCard));
+
+            var canMove = SeatsType.GetMethod("CanMoveSeat");
+            Assert.That(canMove.Invoke(null, new object[] { arrangement, 3, 1 }), Is.False);
+            Assert.That(canMove.Invoke(null, new object[] { arrangement, 3, -1 }), Is.True);
+            Assert.That(canMove.Invoke(null, new object[] { arrangement, 0, -1 }), Is.False);
+        }
+
+        [Test]
+        public void CanStartFromCardInfosMatchesSeatedBand()
+        {
+            var card = NewCard(NewPlayer(new YargProfile()));
+            Call(card, "ToggleReady", true);
+            var rules = SeatedRules(card, isEverywhere: true);
+
+            var infos = Activator.CreateInstance(typeof(List<>).MakeGenericType(CardInfoType));
+            ((IList) infos).Add(InfoFor(card));
+
+            Assert.That(Call(rules, "CanStart", infos), Is.True);
+            Assert.That(Call(rules, "ConfirmEnabled", infos), Is.True);
         }
 
         private static object NewRules(object seats, bool isEverywhere, bool isCareer)

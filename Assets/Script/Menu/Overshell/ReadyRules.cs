@@ -110,32 +110,50 @@ namespace YARG.Menu.Overshell
 
         public ReadyStatus GetReadyStatus(CardInfo card) => Classify(card);
 
-        public bool CanStart()
+        public bool CanStart() => CanStart(InfosForSeats());
+
+        public bool ConfirmEnabled() => ConfirmEnabled(InfosForSeats());
+
+        public bool CanStart(IReadOnlyList<CardInfo> cards)
         {
-            ComputeBand(out bool anyCardReady, out bool everyOccupiedCardDecided, out _);
+            ComputeBand(
+                cards: cards,
+                anyCardReady: out bool anyCardReady,
+                everyOccupiedCardDecided: out bool everyOccupiedCardDecided,
+                anyCardCanStillConfirm: out _);
             return everyOccupiedCardDecided && anyCardReady;
         }
 
-        public bool ConfirmEnabled()
+        public bool ConfirmEnabled(IReadOnlyList<CardInfo> cards)
         {
-            ComputeBand(out _, out _, out bool anyCardCanStillConfirm);
+            ComputeBand(
+                cards: cards,
+                anyCardReady: out _,
+                everyOccupiedCardDecided: out _,
+                anyCardCanStillConfirm: out bool anyCardCanStillConfirm);
             return anyCardCanStillConfirm;
         }
 
-        private void ComputeBand(out bool anyCardReady, out bool everyOccupiedCardDecided,
-            out bool anyCardCanStillConfirm)
+        private List<CardInfo> InfosForSeats()
+        {
+            var infos = new List<CardInfo>();
+            foreach (var card in _seats.OccupiedCards())
+            {
+                infos.Add(CardInfo.For(card));
+            }
+
+            return infos;
+        }
+
+        private void ComputeBand(IReadOnlyList<CardInfo> cards, out bool anyCardReady,
+            out bool everyOccupiedCardDecided, out bool anyCardCanStillConfirm)
         {
             anyCardReady = false;
-            everyOccupiedCardDecided = _seats.OccupiedCount > 0;
+            everyOccupiedCardDecided = cards.Count > 0;
             anyCardCanStillConfirm = false;
-            foreach (var card in _seats)
+            foreach (var card in cards)
             {
-                if (card == null)
-                {
-                    continue;
-                }
-
-                var status = Classify(CardInfo.For(card));
+                var status = Classify(card);
                 if (status is not (ReadyStatus.Stuck or ReadyStatus.LockedSittingOut))
                 {
                     anyCardCanStillConfirm = true;

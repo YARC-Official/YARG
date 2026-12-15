@@ -16,6 +16,27 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// What picking a profile does: the outcome, the profile the picker gives up, and — for a swap —
+    /// the holder card that takes that profile over.
+    /// </summary>
+    internal readonly struct ProfilePick
+    {
+        public readonly ProfilePickOutcome Outcome;
+        public readonly YargProfile PickerOldProfile;
+        public readonly CardState HolderCard;
+        public readonly YargProfile HolderNewProfile;
+
+        public ProfilePick(ProfilePickOutcome outcome, YargProfile pickerOldProfile,
+            CardState holderCard, YargProfile holderNewProfile)
+        {
+            Outcome = outcome;
+            PickerOldProfile = pickerOldProfile;
+            HolderCard = holderCard;
+            HolderNewProfile = holderNewProfile;
+        }
+    }
+
+    /// <summary>
     /// Which profiles a joining card may choose: every profile not held by another seated card's
     /// controller.
     /// </summary>
@@ -100,6 +121,30 @@ namespace YARG.Menu.Overshell
 
             bool holderLeaves = holder.Player.Profile.IsBot || holder.Player.IsReplay;
             return holderLeaves ? ProfilePickOutcome.HolderLeaves : ProfilePickOutcome.Swap;
+        }
+
+        public ProfilePick ProfilePickFor(CardInfo picker, IReadOnlyList<CardInfo> cards, YargProfile target)
+        {
+            var outcome = ProfilePickFor(
+                picker: picker,
+                target: target);
+            CardState holderCard = null;
+            foreach (var card in cards)
+            {
+                if (card.Card != picker.Card && card.Player.Profile == target)
+                {
+                    holderCard = card.Card;
+                    break;
+                }
+            }
+
+            var holderNewProfile =
+                outcome == ProfilePickOutcome.Swap ? picker.Player.Profile : null;
+            return new ProfilePick(
+                outcome: outcome,
+                pickerOldProfile: picker.Player.Profile,
+                holderCard: holderCard,
+                holderNewProfile: holderNewProfile);
         }
     }
 }

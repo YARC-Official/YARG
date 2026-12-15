@@ -40,7 +40,11 @@ namespace YARG.Menu.Overshell
 
         public bool HasFreeMicrophones => _levels.Any(level => level.IsFree);
 
-        public bool IsTapOwner(CardState card) => _tapOwnerCard == card;
+        public CardState TapOwnerCard => _tapOwnerCard;
+
+        public bool IsListening => _tapOwnerCard != null;
+
+        public bool IsTapOwner(CardState card) => TapOwnerCard == card;
 
         public MicLevel LevelOf(MicDevice device)
         {

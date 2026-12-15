@@ -64,6 +64,8 @@ namespace YARG.Menu.Overshell
 
         public event Action SlideOutFinished;
 
+        public event Action<int> JoinSlotClicked;
+
         public bool HasCards => _cardsByModel.Count > 0;
 
         internal DifficultyRing RingTemplate => _ringTemplate;
@@ -116,7 +118,7 @@ namespace YARG.Menu.Overshell
             Refit();
         }
 
-        public void Initialize(StripSession session, InputRouter inputRouter, RectTransform footerBackground)
+        public void Bind(StripSession session, InputRouter inputRouter, RectTransform footerBackground)
         {
             _session = session;
             _footerBackground = footerBackground;
@@ -124,7 +126,8 @@ namespace YARG.Menu.Overshell
                 parent: transform,
                 template: _joinSlotTemplate,
                 session: session,
-                destroyNow: DestroyNow);
+                destroyNow: DestroyNow,
+                onJoinClicked: seatIndex => JoinSlotClicked?.Invoke(seatIndex));
             _inputRouter = inputRouter;
             _inputRouter.ControlActivity += OnControlActivity;
             _inputRouter.HoldChanged += OnControlHoldChanged;
