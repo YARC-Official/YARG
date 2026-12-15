@@ -56,10 +56,10 @@ namespace YARG.Career
 
         public static int SongFans(CareerTier tier, CareerSong song, CareerSongCompletions row)
         {
-            var stars = row.IsGold ? 1.25 : row.BandStars switch
+            var stars = row.IsGold ? 1.5 : row.BandStars switch
             {
-                5      => 1,
-                4      => 0.75,
+                5      => 1.25,
+                4      => 1,
                 3      => 0.5,
                 1 or 2 => 0.25,
                 _      => 0,
