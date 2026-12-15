@@ -29,6 +29,23 @@ namespace YARG.Menu.Overshell
         public DeviceActivity(Band band)
         {
             _band = band;
+            _band.CardsChanged += PruneHeldCards;
+        }
+
+        private void PruneHeldCards()
+        {
+            if (_heldButtons.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var card in _heldButtons.Keys.ToList())
+            {
+                if (!_band.CardsInSeatOrder.Contains(card))
+                {
+                    EndHold(card);
+                }
+            }
         }
 
         public event Action<Card> ButtonPressed;

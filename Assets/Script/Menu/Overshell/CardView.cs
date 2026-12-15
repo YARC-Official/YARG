@@ -143,6 +143,7 @@ namespace YARG.Menu.Overshell
         private RowView _defaultRow;
         private RowView _editing;
         private Tween _collapse;
+        private Tween _fallTween;
         private bool _isLeaving;
         private bool _selectionFromMouse;
 
@@ -376,12 +377,16 @@ namespace YARG.Menu.Overshell
             }
             else
             {
-                Fall(
+                _fallTween = Fall(
                         card: _card,
                         viewportLayout: _viewportLayout,
                         offset: offset)
                     .OnUpdate(UpdateScrollFade)
-                    .OnComplete(ScrollToSelection);
+                    .OnComplete(() =>
+                    {
+                        _fallTween = null;
+                        ScrollToSelection();
+                    });
             }
         }
 
@@ -549,6 +554,8 @@ namespace YARG.Menu.Overshell
             float contentHeight = LayoutUtility.GetPreferredHeight(Rows);
             float maxCardHeight = ((RectTransform) transform.parent).rect.height;
             float maxHeight = Mathf.Max(ROW_HEIGHT, maxCardHeight - _cardLayout.padding.vertical);
+            _fallTween?.Kill();
+            _fallTween = null;
             _viewportLayout.preferredHeight = Mathf.Min(contentHeight, maxHeight);
             FitScrollbar(
                 contentHeight: contentHeight,
@@ -975,6 +982,9 @@ namespace YARG.Menu.Overshell
                 kind: RowKind.Profile,
                 template: _profilePrefab.gameObject);
             var item = row.Item;
+            item.Initialize(
+                body: shown.Body,
+                action: () => row.PointerDown());
             EnableItem(
                 item: item,
                 enabled: true);

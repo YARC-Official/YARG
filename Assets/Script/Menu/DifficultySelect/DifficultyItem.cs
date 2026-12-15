@@ -22,7 +22,40 @@ namespace YARG.Menu.DifficultySelect
         [SerializeField]
         private Image _avatar;
 
-        private Color? _bodyColor;
+        private Color _defaultHeaderColor;
+        private Color _defaultBodyColor;
+        private TextFitDefaults _defaultHeaderFit;
+        private TextFitDefaults _defaultBodyFit;
+        private bool _defaultsCaptured;
+
+        private struct TextFitDefaults
+        {
+            public float FontSizeMin;
+            public TextWrappingModes WrappingMode;
+            public TextOverflowModes OverflowMode;
+            public bool AutoSizing;
+
+            public static TextFitDefaults Capture(TextMeshProUGUI label) => new()
+            {
+                FontSizeMin = label.fontSizeMin,
+                WrappingMode = label.textWrappingMode,
+                OverflowMode = label.overflowMode,
+                AutoSizing = label.enableAutoSizing,
+            };
+
+            public void Apply(TextMeshProUGUI label)
+            {
+                label.fontSizeMin = FontSizeMin;
+                label.textWrappingMode = WrappingMode;
+                label.overflowMode = OverflowMode;
+                label.enableAutoSizing = AutoSizing;
+            }
+        }
+
+        private void Awake()
+        {
+            CaptureDefaults();
+        }
 
         [field: SerializeField]
         public NavigatableButton Button { get; private set; }
@@ -114,8 +147,22 @@ namespace YARG.Menu.DifficultySelect
 
         public void SetBodyColor(Color? color)
         {
-            _bodyColor ??= _body.color;
-            _body.color = color ?? _bodyColor.Value;
+            CaptureDefaults();
+            _body.color = color ?? _defaultBodyColor;
+        }
+
+        public void ResetColors()
+        {
+            CaptureDefaults();
+            _header.color = _defaultHeaderColor;
+            _body.color = _defaultBodyColor;
+        }
+
+        public void ResetTextFit()
+        {
+            CaptureDefaults();
+            _defaultHeaderFit.Apply(_header);
+            _defaultBodyFit.Apply(_body);
         }
 
 
@@ -158,6 +205,20 @@ namespace YARG.Menu.DifficultySelect
             rect.sizeDelta = new Vector2(rect.sizeDelta.x, size - rowHeight);
             rect.anchoredPosition = new Vector2(margin, rect.anchoredPosition.y);
             AllowTinyText();
+        }
+
+        private void CaptureDefaults()
+        {
+            if (_defaultsCaptured || _header == null || _body == null)
+            {
+                return;
+            }
+
+            _defaultsCaptured = true;
+            _defaultHeaderColor = _header.color;
+            _defaultBodyColor = _body.color;
+            _defaultHeaderFit = TextFitDefaults.Capture(_header);
+            _defaultBodyFit = TextFitDefaults.Capture(_body);
         }
 
         private static void ShrinkToFit(TextMeshProUGUI label, float fontSize)

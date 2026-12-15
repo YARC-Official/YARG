@@ -135,8 +135,11 @@ namespace YARG.Menu.Overshell
             KillTweens();
             if (Item != null)
             {
-                Item.SetBodyColor(null);
+                Item.ResetColors();
+                Item.ResetTextFit();
             }
+
+            MeterFill?.SetLevel(0f);
 
             var layout = Root.GetComponent<LayoutElement>();
             if (layout != null)

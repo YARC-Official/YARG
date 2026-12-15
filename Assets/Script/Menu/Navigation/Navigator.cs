@@ -516,6 +516,24 @@ namespace YARG.Menu.Navigation
             PushSchemeImmediate(scheme);
         }
 
+        public void RemoveScheme(NavigationScheme scheme)
+        {
+            if (scheme == null || !_schemeStack.Contains(scheme))
+            {
+                return;
+            }
+
+            var kept = _schemeStack.Where(other => !ReferenceEquals(other, scheme)).ToArray();
+            _schemeStack.Clear();
+            for (int i = kept.Length - 1; i >= 0; i--)
+            {
+                _schemeStack.Push(kept[i]);
+            }
+
+            scheme.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+        }
+
         public void PopScheme()
         {
             if (_schemeStack.Count == 0)

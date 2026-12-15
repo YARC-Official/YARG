@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.InputSystem;
@@ -331,7 +332,20 @@ namespace YARG.Menu.Overshell
             {
                 AllowsRestrictedPlayers = true,
             };
-            _ = Navigator.Instance.PushScheme(_songScheme);
+            PushSongSchemeWhenDialogClosed(_songScheme).Forget();
+        }
+
+        private async UniTaskVoid PushSongSchemeWhenDialogClosed(NavigationScheme scheme)
+        {
+            while (ReferenceEquals(_songScheme, scheme) && DialogShowing)
+            {
+                await UniTask.Yield();
+            }
+
+            if (ReferenceEquals(_songScheme, scheme))
+            {
+                Navigator.Instance.PushSchemeImmediate(scheme);
+            }
         }
 
         public void InstallMenuKeyInterceptor(Func<StripKey, bool> onKey)
@@ -362,7 +376,7 @@ namespace YARG.Menu.Overshell
 
             if (_songScheme != null)
             {
-                navigator.PopScheme();
+                navigator.RemoveScheme(_songScheme);
                 _songScheme = null;
             }
         }

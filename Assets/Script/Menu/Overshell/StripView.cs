@@ -109,12 +109,7 @@ namespace YARG.Menu.Overshell
             _metering = metering;
             _activity = activity;
             _screenRows = rows;
-            _bound = true;
-            _band.CardAdded += OnCardAdded;
-            _band.CardRemoved += OnCardRemoved;
-            _band.SeatingChanged += OnSeatingChanged;
-            _band.CardsChanged += OnCardsChanged;
-            _band.FocusChanged += UpdateCardFocus;
+            SubscribeBand();
             _activity.ButtonPressed += OnControlActivity;
             _activity.ButtonHeld += OnControlHeld;
             _activity.HeldCleared += OnControlHeldCleared;
@@ -122,8 +117,23 @@ namespace YARG.Menu.Overshell
 
         public void Show(DifficultyRing ringTemplate)
         {
+            if (!_bound)
+            {
+                SubscribeBand();
+            }
+
             _ringTemplate = ringTemplate;
             gameObject.SetActive(true);
+        }
+
+        private void SubscribeBand()
+        {
+            _bound = true;
+            _band.CardAdded += OnCardAdded;
+            _band.CardRemoved += OnCardRemoved;
+            _band.SeatingChanged += OnSeatingChanged;
+            _band.CardsChanged += OnCardsChanged;
+            _band.FocusChanged += UpdateCardFocus;
         }
 
         public void SetVisible(bool visible) => gameObject.SetActive(visible);

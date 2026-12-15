@@ -169,6 +169,7 @@ namespace YARG.Menu.Overshell
             }
 
             _joinQueue.Clear();
+            _pendingSongKeys.Clear();
             _strip.SetVisible(false);
             SetHelpBarOffset(stripVisible: false);
             SetActivityFeedback(false);
@@ -188,6 +189,7 @@ namespace YARG.Menu.Overshell
 
         public void CloseStrip()
         {
+            _pendingSongKeys.Clear();
             if (!_band.IsOpen)
             {
                 return;
@@ -279,7 +281,7 @@ namespace YARG.Menu.Overshell
 
         private void RouteSongKey(StripKey key)
         {
-            if (_band.IsSongStarting)
+            if (!_band.IsOpen || _band.IsSongStarting)
             {
                 return;
             }

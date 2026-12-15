@@ -222,7 +222,11 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        internal void ResetScreen() => ShowNavigatedScreen(focus: null);
+        internal void ResetScreen()
+        {
+            ShowResetScreen();
+            Band.SyncMicrophoneListening();
+        }
 
         public bool HandleKey(StripKey key)
         {

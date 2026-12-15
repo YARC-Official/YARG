@@ -1369,6 +1369,11 @@ namespace YARG.Menu.Overshell
             var player = _outside.CreatePlayer(
                 profile: profile,
                 resolveDevices: liveDevice == null);
+            if (player == null)
+            {
+                return;
+            }
+
             _outside.AttachJoinDevice(
                 player: player,
                 device: liveDevice);
