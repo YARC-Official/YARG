@@ -41,6 +41,11 @@ namespace YARG.Menu.Career
         private const float X_JITTER = 0.12f;
         private const float BOB_SPEED = 3f;
         private const float BOB_HEIGHT = 0.045f;
+        private const float ARRIVAL_DELAY = 0.7f;
+        private const float ARRIVAL_DURATION = 3f;
+        private const float FAN_RISE_DURATION = 0.3f;
+
+        private static readonly Dictionary<Guid, int> _lastShownFansByBand = new();
 
         private GameObject _textColumn;
         private ILookup<string, Sprite> _fanSpritesByPart;
@@ -62,6 +67,11 @@ namespace YARG.Menu.Career
         private float _crowdWidth;
         private int _crowdSize;
         private int _crowdSeed;
+
+        private int _fansBeforeArrival;
+        private int _totalFans;
+        private int _shownFans;
+        private float _arrivalStartTime;
 
         public static CareerBandPanel Create(TextMeshProUGUI title, TextMeshProUGUI body, Sprite[] fanSprites)
         {
@@ -144,8 +154,8 @@ namespace YARG.Menu.Career
 
             ChooseLogoOnTileClick(band, subtitle);
             ShowBandNameAndMembers(band, subtitle);
-            ShowRankProgress(totalFans);
-            ShowTotals(totalStars, totalFans);
+            _stars.text = Localize.KeyFormat("Menu.Career.Band.Stars", totalStars.ToString("N0"));
+            StartFanArrival(band.Id, totalFans);
             UpdateCrowdIfChanged(band.Id, totalFans);
             ShowLogoOrBandName(band.Id);
         }
@@ -166,6 +176,22 @@ namespace YARG.Menu.Career
             _members.gameObject.SetActive(memberNames.Count > 0);
         }
 
+        private void StartFanArrival(Guid bandId, int totalFans)
+        {
+            _totalFans = totalFans;
+            _fansBeforeArrival = Math.Min(_lastShownFansByBand.GetValueOrDefault(bandId, totalFans), totalFans);
+            _lastShownFansByBand[bandId] = totalFans;
+            _arrivalStartTime = Time.unscaledTime + ARRIVAL_DELAY;
+            ShowFanCountAndRank(_fansBeforeArrival);
+        }
+
+        private void ShowFanCountAndRank(int fans)
+        {
+            _shownFans = fans;
+            _fanCount.text = Localize.KeyFormat("Menu.Career.Band.Fans", fans.ToString("N0"));
+            ShowRankProgress(fans);
+        }
+
         private void ShowRankProgress(int totalFans)
         {
             var (nextRank, fansNeeded) = CareerFans.NextRank(totalFans);
@@ -176,16 +202,9 @@ namespace YARG.Menu.Career
             _nextRank.gameObject.SetActive(fansNeeded > 0);
         }
 
-        private void ShowTotals(int totalStars, int totalFans)
-        {
-            _stars.text = Localize.KeyFormat("Menu.Career.Band.Stars", totalStars.ToString("N0"));
-            _fanCount.text = Localize.KeyFormat("Menu.Career.Band.Fans", totalFans.ToString("N0"));
-        }
-
         private void UpdateCrowdIfChanged(Guid bandId, int totalFans)
         {
-            var crowdSize = (int) Math.Round(MAX_CROWD *
-                Math.Pow(totalFans / (double) CareerFans.MAX_FANS, CROWD_CURVE));
+            var crowdSize = CrowdSize(totalFans);
             if (crowdSize == _crowdSize && bandId.GetHashCode() == _crowdSeed)
             {
                 return;
@@ -194,6 +213,11 @@ namespace YARG.Menu.Career
             _crowdSize = crowdSize;
             _crowdSeed = bandId.GetHashCode();
             LayoutCrowd();
+        }
+
+        private static int CrowdSize(int totalFans)
+        {
+            return (int) Math.Round(MAX_CROWD * Math.Pow(totalFans / (double) CareerFans.MAX_FANS, CROWD_CURVE));
         }
 
         private void ShowLogoOrBandName(Guid bandId)
@@ -230,11 +254,24 @@ namespace YARG.Menu.Career
                 LayoutCrowd();
             }
 
+            var arrivalElapsed = Mathf.Max(0f, Time.unscaledTime - _arrivalStartTime);
+            if (_shownFans != _totalFans)
+            {
+                var arrivalProgress = Math.Min(1d, arrivalElapsed / ARRIVAL_DURATION);
+                ShowFanCountAndRank(_fansBeforeArrival + (int) ((_totalFans - _fansBeforeArrival) * arrivalProgress));
+            }
+
+            var crowdSizeBeforeArrival = CrowdSize(_fansBeforeArrival);
+            var secondsPerNewFan = ARRIVAL_DURATION / Mathf.Max(1, _fans.Count - crowdSizeBeforeArrival);
             for (var i = 0; i < _fans.Count; i++)
             {
                 var (rect, position) = _fans[i];
                 var bob = Mathf.Abs(Mathf.Sin(Time.unscaledTime * BOB_SPEED + i));
-                rect.anchoredPosition = position + Vector2.up * (bob * BOB_HEIGHT * rect.sizeDelta.y);
+                var rise = i < crowdSizeBeforeArrival
+                    ? 1f
+                    : Mathf.Clamp01((arrivalElapsed - (i - crowdSizeBeforeArrival) * secondsPerNewFan) / FAN_RISE_DURATION);
+                rect.gameObject.SetActive(rise > 0f);
+                rect.anchoredPosition = position + Vector2.up * ((bob * BOB_HEIGHT + rise - 1f) * rect.sizeDelta.y);
             }
         }
 
