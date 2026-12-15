@@ -46,6 +46,7 @@ namespace YARG.Menu.Overshell
         private DifficultyRing _ringTemplate;
         private Tween _slideOut;
         private bool _needsRefit;
+        private bool _hasRehearsedCardBuild;
         private bool _bound;
 
         public event Action SlideOutFinished;
@@ -118,6 +119,25 @@ namespace YARG.Menu.Overshell
 
             _ringTemplate = ringTemplate;
             gameObject.SetActive(true);
+        }
+
+        public void RehearseCardBuild()
+        {
+            if (_hasRehearsedCardBuild)
+            {
+                return;
+            }
+
+            _hasRehearsedCardBuild = true;
+            var card = _band.CreateRehearsalCard();
+            var view = Instantiate(_cardPrefab, transform);
+            view.BindCard(card, _metering, _pools, _screenRows, _ringTemplate);
+            card.Refresh();
+            Canvas.ForceUpdateCanvases();
+            view.DisposeView();
+            view.gameObject.SetActive(false);
+            Destroy(view.gameObject);
+            card.Player.Dispose();
         }
 
         private void SubscribeBand()

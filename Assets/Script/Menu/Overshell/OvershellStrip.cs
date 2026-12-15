@@ -132,6 +132,7 @@ namespace YARG.Menu.Overshell
             _strip.Show(ringTemplate);
             SetHelpBarOffset(stripVisible: true);
             _band.Open(songs, ringTemplateAvailable: ringTemplate != null);
+            _strip.RehearseCardBuild();
             Subscribe();
             SetActivityFeedback(true);
         }
@@ -143,6 +144,7 @@ namespace YARG.Menu.Overshell
             _strip.Show(ringTemplate: null);
             SetHelpBarOffset(stripVisible: true);
             _band.Open(songs: SongChoice.NONE, ringTemplateAvailable: false);
+            _strip.RehearseCardBuild();
             Subscribe();
             SetActivityFeedback(true);
         }

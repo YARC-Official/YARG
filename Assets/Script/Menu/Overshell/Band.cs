@@ -324,6 +324,8 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public Card CreateRehearsalCard() => new(this, Game.CreateRehearsalPlayer(), joinDevice: null);
+
         public bool ClickJoinSeat(int seatIndex)
         {
             if (!CanAcceptJoins || !Seating.IsEmptySeat(seatIndex))

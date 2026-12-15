@@ -185,6 +185,12 @@ namespace YARG.Menu.Overshell
             return player;
         }
 
+        public YargPlayer CreateRehearsalPlayer()
+        {
+            var profile = new YargProfile { Name = "Rehearsal", GameMode = GameMode.FiveFretGuitar };
+            return new YargPlayer(profile, new PlayerDeviceInfo(profile));
+        }
+
         public void AttachJoinDevice(YargPlayer player, InputDevice device)
         {
             if (device == null || PlayerContainer.IsControllerTaken(device))
