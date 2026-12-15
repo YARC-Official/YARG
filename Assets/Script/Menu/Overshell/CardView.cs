@@ -1213,19 +1213,14 @@ namespace YARG.Menu.Overshell
             int rightPadding = centered ? inset.NameStart : Mathf.CeilToInt(inset.Edge);
             float nameWidth = innerWidth - inset.NameStart - rightPadding;
             float sharedSize = centered ? centeredSize : SharedNameSize(sizingRows, nameWidth);
-            int besideAvatarPadding = Mathf.CeilToInt(inset.Edge);
-            float besideAvatarWidth = innerWidth - inset.NameStart - besideAvatarPadding;
             foreach (var row in profileRows)
             {
-                bool isPrompt = row.Shown.BodyColor.HasValue;
-                int rowRightPadding = isPrompt ? besideAvatarPadding : rightPadding;
-                float rowNameWidth = isPrompt ? besideAvatarWidth : nameWidth;
                 row.AvatarLayout.padding = new RectOffset(
                     left: inset.NameStart,
-                    right: rowRightPadding,
+                    right: rightPadding,
                     top: 0,
                     bottom: 0);
-                float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, rowNameWidth));
+                float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, nameWidth));
                 row.Item.FixBodySize(Mathf.Min(sharedSize, ownSize));
             }
         }
