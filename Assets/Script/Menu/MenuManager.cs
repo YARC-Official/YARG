@@ -90,6 +90,11 @@ namespace YARG.Menu
             // Always push the main menu
             PushMenu(Menu.MainMenu);
 
+            if (_lastOpenMenu == Menu.Career)
+            {
+                PushMenu(Menu.CareerList, false);
+            }
+
             if (_lastOpenMenu != Menu.None)
             {
                 PushMenu(_lastOpenMenu);
