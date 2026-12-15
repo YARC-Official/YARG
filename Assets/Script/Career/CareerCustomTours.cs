@@ -10,7 +10,6 @@ namespace YARG.Career
         public const int SONGS_TO_ADD_SHOW = 5;
         public const int MAX_SONGS = 10;
         public const int MAX_SHOWS = 10;
-        public const int STARS_PER_SHOW = 25;
 
         private static readonly (int Min, int Max)[] INTENSITIES =
         {
@@ -34,14 +33,14 @@ namespace YARG.Career
             return tour.CreateYourOwn && show.Songs.Length < MAX_SONGS && (show.IsBonus || show == tour.Tiers.Last());
         }
 
-        public static bool CanAddShow(CareerPreset tour, bool bonus)
+        public static bool CanAddShow(CareerPreset tour, int completedSongsInLastShow, bool bonus)
         {
             if (!tour.CreateYourOwn || LastShow(tour) is not { } last)
             {
                 return false;
             }
 
-            return last.Songs.Length >= SONGS_TO_ADD_SHOW && (bonus
+            return completedSongsInLastShow >= SONGS_TO_ADD_SHOW && (bonus
                 ? !tour.Tiers.SkipWhile(tier => tier != last).Any(tier => tier.IsBonus)
                 : tour.Tiers.Count(tier => !tier.IsBonus) < MAX_SHOWS);
         }
@@ -80,12 +79,12 @@ namespace YARG.Career
 
         public static void UpdateUnlocks(CareerPreset tour)
         {
-            var shows = 0;
+            var songsInEarlierShows = 0;
             foreach (var tier in tour.Tiers)
             {
-                tier.UnlockType = UnlockType.StarCount;
-                tier.UnlockCriteria = shows * STARS_PER_SHOW;
-                shows += tier.IsBonus ? 0 : 1;
+                tier.UnlockType = UnlockType.CompletionCount;
+                tier.UnlockCriteria = songsInEarlierShows;
+                songsInEarlierShows += tier.IsBonus ? 0 : tier.Songs.Length;
             }
         }
     }
