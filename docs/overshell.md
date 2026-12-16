@@ -247,9 +247,8 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - No presses are handled while the song is starting.
 - **Menu-strip input** intercepts menu actions before the menu sees them. Nothing is intercepted while the strip is hidden or a dialog is open.
   - A press only reaches the presser's own card, and only if they may control the Overshell. Keyboard/mouse presses reach no card.
-  - **Start** always goes to the card (toggling it).
+  - **Start** always goes to the card (toggling it). It is the only button that expands a collapsed card, even for a player who cannot control menus.
   - An expanded card consumes the press if it uses it.
-  - A collapsed card belonging to a player who cannot control menus expands on Confirm.
   - Otherwise, Confirm and Back are swallowed while any **controller card is open** (expanded, not sitting out, with a controller assigned), so they cannot leave the menu.
 - **Correction — mouse focus moves**: a keyboard/mouse Left/Right press never moves focus between cards. It goes to the focused card (stepping a selected stepper), because a focused card always exists whenever any card does.
 

@@ -325,12 +325,6 @@ namespace YARG.Menu.Overshell
                 return _strip.Press(card, key: key);
             }
 
-            if (ShouldExpandForRestrictedPlayer(key))
-            {
-                card.Expand();
-                return true;
-            }
-
             return BlocksMenuExit(key.Kind);
         }
 
@@ -339,11 +333,6 @@ namespace YARG.Menu.Overshell
             bool canControl = player == null || player.Profile.CanControlOvershell;
             return canControl ? _band.CardFor(player) : null;
         }
-
-        private bool ShouldExpandForRestrictedPlayer(StripKey key) =>
-            key.Player != null &&
-            !key.Player.Profile.CanControlMenus &&
-            key.Kind == KeyAction.Confirm;
 
         private bool BlocksMenuExit(KeyAction kind)
         {
