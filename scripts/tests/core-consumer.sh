@@ -10,9 +10,25 @@ trap 'rm -rf "$consumer"' EXIT
 cd "$consumer"
 dotnet new console --no-restore --name Consumer --output .
 dotnet add package YARG.Core --version "$version" --no-restore
-dotnet restore --packages "$consumer/packages" --source "$output" --source https://api.nuget.org/v3/index.json
-# Confirm the consumer installed this build even if the version exists online.
-cmp "$output/YARG.Core.$version.nupkg" "$consumer"/packages/yarg.core/*/*.nupkg
+# Keep the feed URL out of Windows shell path conversion. Resolve Core only
+# from the package under test, even if the same version exists on NuGet.org.
+mkdir feed
+cp "$output/YARG.Core.$version.nupkg" feed/
+cat > NuGet.Config <<'XML'
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="local" value="./feed" />
+    <add key="nuget" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="local"><package pattern="YARG.Core" /></packageSource>
+    <packageSource key="nuget"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+XML
+dotnet restore --packages ./packages --configfile NuGet.Config
+git diff --no-index --quiet -- feed/*.nupkg packages/yarg.core/*/*.nupkg
 cat > Program.cs <<'CS'
 using YARG.Core;
 using YARG.Core.Chart;
