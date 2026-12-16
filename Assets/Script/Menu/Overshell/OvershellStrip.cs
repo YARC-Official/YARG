@@ -376,6 +376,7 @@ namespace YARG.Menu.Overshell
         {
             _songStartBlocker?.Dispose();
             _songStartBlocker = null;
+            SetHelpBarOffset(stripVisible: false);
             _band.FinalizeSongStart();
             _openSong?.StartSong?.Invoke();
         }

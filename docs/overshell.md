@@ -173,7 +173,7 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
 - **Starting the song**:
   1. Input is blocked.
   2. Every card and join slot slides down off screen.
-  3. When the slide ends, each player is marked sitting out or not, from their card.
+  3. When the slide ends, the empty strip footer is hidden and the help bar drops back to the bottom, then each player is marked sitting out or not, from their card.
   4. The first singer's modifiers are shared for this session with the other vocal players who are not sitting out.
   5. The screen's start action runs (gameplay loads).
   
