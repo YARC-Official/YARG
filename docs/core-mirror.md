@@ -83,3 +83,22 @@ STB2CSharp build now lives in YARG. After the export, a Core administrator
 should select **Settings → Actions → General → Disable actions** and save.
 This also prevents workflows on older branches from running. The mirror
 push runs entirely in YARG.
+
+## NuGet distribution
+
+From the YARG root, run `bash scripts/pack-core.sh 0.1.0-preview.1` with the
+.NET 10 SDK to build a local example. The script uses the native binaries
+from YARG, installs the package in a temporary app and decodes a PNG.
+Use a supported native platform listed in [the package README](../YARG.Core/NUGET.md).
+The resulting package is under `YARG.Core/.artifacts/packages/`.
+
+For the first release, configure [NuGet Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+for `YARC-Official/YARG`, workflow `core-nuget.yml`, environment `nuget`.
+Set the environment secret `NUGET_USER` to the relevant NuGet username.
+Restrict the environment to `core-v*` tags and require release approval.
+Protect those tags so only maintainers can create them.
+
+Push a tag such as `core-v0.1.0-preview.1` on the reviewed YARG revision
+to release that version. The workflow tests, packs, and publishes the
+tested artifact to NuGet.org after approval. Pull requests only build and
+test a preview package. Mirror updates do not trigger package releases.

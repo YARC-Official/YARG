@@ -1,0 +1,68 @@
+name: YARG.Core NuGet
+
+on:
+  pull_request:
+    paths:
+      - 'YARG.Core/**'
+      - 'Assets/Plugins/STB2CSharp/**'
+      - 'scripts/pack-core.sh'
+      - '.github/workflows/core-nuget.yml'
+  push:
+    tags: ['core-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            YARG.Core
+            Assets/Plugins/STB2CSharp
+            scripts
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test release configuration
+        if: github.event_name == 'push'
+        run: dotnet test YARG.Core/YARG.Core.sln -c Release
+      - name: Pack and test a standalone consumer
+        run: |
+          version="0.0.0-pr.$GITHUB_RUN_ID"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#core-v}"
+          fi
+          bash scripts/pack-core.sh "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-nuget
+          path: YARG.Core/.artifacts/packages/*.nupkg
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: github.repository == 'YARC-Official/YARG' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/core-v')
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-nuget
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Publish the tested package
+        env:
+          API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push ./*.nupkg --api-key "$API_KEY" --source https://api.nuget.org/v3/index.json
