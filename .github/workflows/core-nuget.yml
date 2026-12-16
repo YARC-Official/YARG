@@ -1,18 +1,6 @@
 name: YARG.Core NuGet
 
 on:
-  pull_request:
-    paths:
-      - 'YARG.Core/**'
-      - 'Assets/Plugins/STB2CSharp/**'
-      - 'scripts/pack-core.sh'
-      - 'scripts/core-package-version.sh'
-      - '.github/workflows/core-nuget.yml'
-  push:
-    branches: [dev]
-    paths:
-      - 'YARG.Core/**'
-      - 'Assets/Plugins/STB2CSharp/**'
   release:
     types: [published]
 
@@ -21,7 +9,7 @@ permissions:
 
 jobs:
   pack:
-    if: github.event_name != 'release' || !github.event.release.prerelease
+    if: github.repository == 'YARC-Official/YARG' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -35,25 +23,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Test release configuration
-        if: github.event_name != 'pull_request'
         run: dotnet test YARG.Core/YARG.Core.sln -c Release
-      - name: Determine package version
-        id: version
+      - name: Pack and test the stable package
         env:
-          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          tag="$RELEASE_TAG"
-          if [[ "$GITHUB_EVENT_NAME" != release ]]; then
-            tag=$(gh api repos/YARC-Official/YARG/releases/latest --jq .tag_name)
-          fi
-          version=$(bash scripts/core-package-version.sh "$tag")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Pack and test a standalone consumer
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: bash scripts/pack-core.sh "$VERSION"
+          version=$(bash scripts/core-package-version.sh "$RELEASE_TAG")
+          bash scripts/pack-core.sh "$version"
       - uses: actions/upload-artifact@v4
         with:
           name: core-nuget
@@ -63,10 +39,6 @@ jobs:
 
   publish:
     needs: pack
-    if: >-
-      github.repository == 'YARC-Official/YARG' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/dev') ||
-       (github.event_name == 'release' && !github.event.release.prerelease))
     runs-on: ubuntu-latest
     environment: nuget
     permissions:
