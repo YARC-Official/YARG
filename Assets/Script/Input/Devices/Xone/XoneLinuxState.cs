@@ -95,11 +95,16 @@ namespace YARG.Input.Devices
         /// <summary>
         /// Verifies that the descriptor matches the expected layout, so that devices
         /// with different report formats fail loudly instead of being mis-mapped.
+        /// Virtual devices created without a description (for example, to inspect a
+        /// layout's controls) have no native descriptor and are skipped.
         /// </summary>
-        public static void Verify(string capabilities, string deviceName,
+        public static void Verify(InputDeviceDescription description, string deviceName,
             int buttonCount, params (int offset, int usage, bool hat)[] analogControls)
         {
-            if (!TryParse(capabilities, out var descriptor))
+            if (string.IsNullOrEmpty(description.interfaceName))
+                return;
+
+            if (!TryParse(description.capabilities, out var descriptor))
                 throw new NotSupportedException($"Missing or invalid descriptor on xone {deviceName}.");
 
             var controls = descriptor.controls;
