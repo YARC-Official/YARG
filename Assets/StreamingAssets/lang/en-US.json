@@ -2196,7 +2196,7 @@
             },
             "FretworkScoring": {
                 "Name": "Calculated Difficulty Scale",
-                "Description": "",
+                "Description": "There are two scales offered by Fretwork. RemapDiff is an attempt to remap values to the original Guitar Hero scale, while CalcTier is unbounded and goes beyond the original scale.",
                 "Dropdown": {
                     "RemapDiff": "RemapDiff: 0-6",
                     "CalcTier": "CalcTier: 0-10+"
@@ -2204,7 +2204,7 @@
             },
             "UseFretworkDifficulties": {
                 "Name": "Use Calculated Difficulties",
-                "Description": ""
+                "Description": "Uses the calculated difficulties from Fretwork instead of the difficulties provided in the chart file."
             },
             "Genrelizer": {
                 "Name": "Standardize Genre Metadata",
