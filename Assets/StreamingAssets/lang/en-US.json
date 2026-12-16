@@ -1086,6 +1086,10 @@
                             "Title": "Use Cymbal Models",
                             "Text": "Toggles whether 5-Lane Drums uses cymbal gem models for cymbal notes. If disabled, cymbals use the same models as toms."
                         },
+						"ProKeysChordNames": {
+                            "Title": "Show Chord Names",
+                            "Text": "Show chord names next to chords on the Pro Keys highway."
+                        },
                         "StarPowerActivationType": {
                             "Title": "Star Power Activation Type",
                             "Text": "Choose how you want to activate star power during drums gameplay.\n\n<b>Note:</b> the \"Rightmost Gem\" option applies to the rightmost gem in terms of the default highway ordering, not your custom ordering. If <b>Lefty Flip</b> is enabled, it applies to the leftmost gem instead."
@@ -2904,10 +2908,6 @@
             "ReduceNoteSpeedByDifficulty": {
                 "Name": "Reduce Note Speed by Difficulty",
                 "Description": "Reduces the note speed if playing on a lower difficulty than Expert. The specified note speed is applied to Expert, and lower difficulties receive a reduction in speed. This setting does not affect vocal tracks."
-            },
-            "LearningGuides": {
-                "Name": "Learning Guides",
-                "Description": "Adds some musical theory guides for Pro Keys to help learn the instrument."
             },
             "ShowPlayerNameWhenStartingSong": {
                 "Name": "Show Player Name When Starting Song",

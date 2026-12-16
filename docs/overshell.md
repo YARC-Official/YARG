@@ -335,11 +335,9 @@ Scope: refactor-in-place mode. Behavior is pinned for every flow the refactor to
   - In menu-strip mode every card counts as focused.
   - When a keyboard player is connected, song-mode focus is not shown.
 - **Activity feedback** ("lit"):
-  - When lit, the border shows the full player color and the name tints 60% toward it.
-  - **Lit** means a recent control press (0.1 s hold), a control held down, or the player's mic level ≥ 0.25.
-  - Unlighting fades over 0.08 s, out-cubic.
-  - The header **punch** scales to 1.05: out over 0.08 s and back over 0.14 s (out-cubic). It stays out while a control is held.
-  - The mic level also scales the header by up to half the punch, rising from 0.25 to 0.9 level.
+  - When lit, the border shows the full player color and the name tints 25% toward it.
+  - **Lit** means a recent control press (0.5 s hold), a control held down, or the player's mic level ≥ 0.25.
+  - Lighting fades in over 0.15 s and unlighting over 0.25 s, out-cubic. A press while already lit only extends the hold; it does not relight the card. The header never scales.
 - **Text sizes**: label 18, value 28, small text 20.
 - **Rows**: row height 52; two-line row 72; a wrapped long row adds 20; each extra Adjustments line adds 34. The instrument row adds the ring row height for its ring count. Difficulty picker rows are plain 52-high rows; instrument and vocal chart picker rows are two-line rows.
 - **Header**:
@@ -520,9 +518,9 @@ Hard-coded: the stepper arrows "<" and ">". Instrument, difficulty, mode, modifi
 | Settle tolerance | 0.5 |
 | Open-card sorting order | 107 |
 | Border brightness focused / unfocused | 0.75 / 0.5 |
-| Punch scale / out / back / hold / fade | 1.05 / 0.08 s / 0.14 s / 0.1 s / 0.08 s |
-| Mic glow level / full-scale level / max punch share | 0.25 / 0.9 / 0.5 |
-| Name tint | 0.6 |
+| Press hold / fade in / fade out | 0.5 s / 0.15 s / 0.25 s |
+| Mic glow level | 0.25 |
+| Name tint | 0.25 |
 | Note speed min / max / step | 0 / 100 / 0.5 |
 | Track length step-min / max / step | 0.1 / 10 / 0.1 |
 | Stepper rounding | 3 decimals; number format "0.0###" |
