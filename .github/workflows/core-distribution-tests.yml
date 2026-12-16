@@ -1,0 +1,79 @@
+name: Core distribution tests
+
+on:
+  pull_request:
+    paths:
+      - 'YARG.Core/**'
+      - 'Assets/Plugins/STB2CSharp/**'
+      - 'scripts/*core*.sh'
+      - 'scripts/tests/**'
+      - '.github/workflows/core-distribution-tests.yml'
+      - '.github/workflows/core-nuget.yml'
+      - '.github/workflows/yarg-core.yml'
+  push:
+    branches: ["**"]
+    paths:
+      - 'YARG.Core/**'
+      - 'Assets/Plugins/STB2CSharp/**'
+      - 'scripts/*core*.sh'
+      - 'scripts/tests/**'
+      - '.github/workflows/core-distribution-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - run: bash scripts/tests/core-package-version.sh
+      - run: bash scripts/tests/mirror-core.sh
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            YARG.Core
+            Assets/Plugins/STB2CSharp
+            scripts
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: bash scripts/pack-core.sh 0.0.0-smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consumer-test-package
+          path: YARG.Core/.artifacts/packages/YARG.Core.0.0.0-smoke.nupkg
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  consumer:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts/tests
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: consumer-test-package
+          path: packages
+      - run: bash scripts/tests/core-consumer.sh packages 0.0.0-smoke
+        shell: bash
