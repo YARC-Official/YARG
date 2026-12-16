@@ -15,12 +15,12 @@ jobs:
 
             - name: "Build"
               run: |
-                  cd STB2CSharp
+                  cd YARG.Core/STB2CSharp
                   clang -arch arm64 -arch x86_64 -O3 -dynamiclib STB2CSharp.cpp -o STB2CSharp.dylib
 
             - name: "Upload to artifacts"
               uses: actions/upload-artifact@v4
               with:
                   name: "STB2CSharp - MacOS"
-                  path: STB2CSharp/STB2CSharp.dylib
+                  path: YARG.Core/STB2CSharp/STB2CSharp.dylib
 

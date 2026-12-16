@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\YARG.Core\YARG.Core.csproj" />
+    <None Include="../YARG.Core/YARG.Core.asmdef" Link="YARG.Core.asmdef" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Replays/Fixtures/Vocals/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

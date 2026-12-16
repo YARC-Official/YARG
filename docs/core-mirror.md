@@ -7,17 +7,53 @@ or run `dotnet test YARG.Core/YARG.Core.sln` with the .NET 10 SDK.
 
 ## Updating an existing clone
 
-Close Unity before updating. If you're still on a revision with the submodule,
-check `git -C YARG.Core status` and save any local work, including unpushed
-commits and ignored files you want to keep. Move the old submodule checkout
-outside the game directory as a backup before pulling the migration.
-Keep the original Git metadata under `.git/modules/`. A fresh clone is
-also an option if you need to keep working on pre-migration branches.
+YARG now tracks the files in `YARG.Core/` directly. New clones need no
+submodule setup. Existing clones need a one-time update **before pulling
+this change**. Close Unity and start from the root of a clean YARG checkout
+on the old `dev` branch.
 
-After updating, `git -C YARG.Core rev-parse --show-toplevel` should print
-the game repository root. A leftover `YARG.Core/.git` file can make Git
-and IDEs treat the folder as a separate checkout. Back up the old checkout
-before moving that file aside.
+1. Run `git status` and `git -C YARG.Core status`. Save local work first.
+   Push or back up any Core commits you want to keep, including detached
+   commits. Copy out ignored files you care about. Deinitializing removes
+   the submodule working directory, including ignored files.
+2. If you initialized the submodule, run `git submodule deinit -- YARG.Core`.
+   If Git refuses, stop and save the reported changes. Do not force it.
+3. Run `git pull --ff-only upstream dev` (use `origin` if it points directly
+   to YARC-Official/YARG). If your branch has diverged, integrate that work
+   separately or start from a fresh clone.
+4. Run `git -C YARG.Core rev-parse --show-toplevel`. It should print the
+   YARG root. Reopen Unity. The local package path has not changed.
+
+If you already pulled and Git reports conflicts or still treats Core as a
+separate repository, keep that checkout intact and clone YARG's `dev`
+branch into a new directory. Use separate checkouts for older game branches
+that still use a submodule.
+
+### Open pull requests
+
+Submit new Core changes to YARG's `dev` branch. For an existing Core PR,
+create a branch from updated YARG dev. To port a linear series of commits,
+run these commands from the new YARG root, replacing the path and branch
+with your own. Here `upstream/master` is the original Core base.
+
+```sh
+git switch -c port-core-change
+git -C ../YARG.Core format-patch --stdout upstream/master..my-core-branch > ../core-change.patch
+git am --directory=YARG.Core ../core-change.patch
+dotnet test YARG.Core/YARG.Core.sln
+```
+
+Check the diff, include any related game edits, and link the original Core
+PR in the new YARG PR so reviewers can find earlier discussion. Drop any
+old submodule pointer update when porting the game changes.
+
+### Tools that read the Core revision
+
+The SHA at `YARG.Core` changes from a standalone commit ID to a directory
+tree ID. For an exact game revision, extract `git archive <game-ref>:YARG.Core`
+from a YARG clone. To find an equivalent snapshot in a full mirror clone,
+compare that tree ID with the first column of `git log --format="%T %H"`.
+Some intermediate game revisions may have no corresponding mirror commit.
 
 ## Enabling the mirror
 
@@ -42,5 +78,8 @@ the mirror or force-pushes. It stops on an unexpected destination commit.
 Review that commit, port any wanted changes to YARG, and update the allowed
 base in the script through review before retrying.
 
-Files under `YARG.Core/.github/workflows/` run in the standalone repository
-after publication. Review changes to those files as CI changes.
+The first export removes the standalone workflow files. The manual
+STB2CSharp build now lives in YARG. After the export, a Core administrator
+should select **Settings → Actions → General → Disable actions** and save.
+This also prevents workflows on older branches from running. The mirror
+push runs entirely in YARG.
