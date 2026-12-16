@@ -210,8 +210,10 @@ namespace YARG.Input.Bindings
                 pressed.Remove(button);
             }
 
-            // Only the first press and the last release of an action are passed on
-            if (pressed.Count > 0 == wasPressed)
+            bool isRetriggeredPress = input.Button && button is RuntimeRetriggerBinding;
+
+            // Only the first press and the last release of an action are passed on, plus every retriggered press
+            if (pressed.Count > 0 == wasPressed && !isRetriggeredPress)
             {
                 return;
             }

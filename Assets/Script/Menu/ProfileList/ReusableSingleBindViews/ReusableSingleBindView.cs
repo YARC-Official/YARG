@@ -16,6 +16,9 @@ namespace YARG.Menu.ProfileList
 {
     public abstract class ReusableSingleBindView : MonoBehaviour
     {
+        [SerializeField]
+        protected GameObject _dummyControllerWarning;
+
         public ReusableBindGroup BindGroup { get; protected set; }
     }
 
@@ -104,6 +107,7 @@ namespace YARG.Menu.ProfileList
             _controlDropdown.interactable = _interactable;
             _deleteButton.interactable = _interactable;
             _recordButton.interactable = _interactable && _centerPane.DummyController is not null;
+            _dummyControllerWarning?.SetActive(_centerPane.DummyController is null);
 
             _centerPane.DummyControllerChanged += OnDummyControllerChanged;
         }
@@ -172,6 +176,7 @@ namespace YARG.Menu.ProfileList
         private void OnDummyControllerChanged()
         {
             _recordButton.interactable = _interactable && _centerPane.DummyController is not null;
+            _dummyControllerWarning?.SetActive(_centerPane.DummyController is null);
             UpdateDummyInputControl();
         }
 

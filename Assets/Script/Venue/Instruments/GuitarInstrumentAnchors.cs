@@ -19,6 +19,12 @@ namespace YARG.Venue.Instruments
         public Transform LeftElbowHint;
         public Transform RightElbowHint;
 
+        [Header("Closeup Camera Anchors (optional)")]
+        [Tooltip("Anchor for the closeup camera to look at. If empty, a point will be computed above the headstock.")]
+        public Transform CloseupLookAt;
+        [Tooltip("Anchor for the closeup camera to follow. If empty, a point will be computed behind the bridge, based on the fretboard length.")]
+        public Transform CloseupFollow;
+
         [Header("Torso Scaling Reference")]
         [Tooltip("Hip-to-upper-chest height of the avatar these anchors were authored against, in meters. " +
                  "Leave at 0 to use the shipped reference height.")]
@@ -193,6 +199,35 @@ namespace YARG.Venue.Instruments
             float f1 = FretRatio(1f);
             float f20 = FretRatio(20f);
             return (FretRatio(clamped) - f1) / (f20 - f1);
+        }
+
+        public (Transform lookAtTarget, Transform followTarget) GetCloseupCamTargets()
+        {
+            const float fretboardLengthScaleForCamera = 3f; // 3f was revealed to me in a dream
+            var zChange = Fret20.localPosition.z - Fret1.localPosition.z;
+
+            if (CloseupLookAt == null)
+            {
+                CloseupLookAt = DuplicateWithoutRotation(Fret1);
+                CloseupLookAt.localPosition += new Vector3(0f, 0f, -0.4f);
+                CloseupLookAt.name = "Closeup Camera LookAt Target";
+            }
+
+            if (CloseupFollow == null)
+            {
+                CloseupFollow = DuplicateWithoutRotation(Fret20);
+                CloseupFollow.localPosition += new Vector3(0.1f, 0.5f, zChange * fretboardLengthScaleForCamera);
+                CloseupFollow.name = "Closeup Camera Follow Target";
+            }
+
+            return (CloseupLookAt, CloseupFollow);
+        }
+
+        private static Transform DuplicateWithoutRotation(Transform original)
+        {
+            var duplicate = Instantiate(original, original.position, original.rotation, original.parent);
+            duplicate.localRotation = Quaternion.identity;
+            return duplicate;
         }
     }
 }

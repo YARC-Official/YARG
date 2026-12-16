@@ -24,11 +24,11 @@ using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Player;
 using YARG.Song;
+using UnityEngine.SceneManagement;
 using Random = UnityEngine.Random;
 
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
-using UnityEngine.SceneManagement;
 #endif
 
 namespace YARG.Gameplay
@@ -55,12 +55,10 @@ namespace YARG.Gameplay
         private BackgroundType _type;
         private VenueSource _source;
 
-        private bool _videoStarted = false;
-        private bool _videoSeeking = false;
-        private bool _videoSeekWaitForPause = false;
-        private bool _videoWasPausedBeforeSeek = false;
+        // Set once a video background is loaded.
+        private BackgroundVideoController _video;
 
-        private const float FADE_DURATION = 0.5f;
+        internal const float FADE_DURATION = 0.5f;
 
         private float YARGROUND_OFFSET = 50f;
 
@@ -70,19 +68,16 @@ namespace YARG.Gameplay
         // Survives across songs so the random rotation doesn't play the same global venue twice in a row
         private static string _mostRecentGlobal;
 
-        // These values are relative to the video, not to song time!
-        // A negative start time will delay when the video starts, a positive one will set the video position
-        // to that value when starting playback at the start of a song.
-        private double _videoStartTime;
-        // End time cannot be negative; a negative value means it is not set.
-        private double _videoEndTime;
-
         private AssetBundle _characterBundle;
 
         private BundleBackgroundManager _bundleBackgroundManager;
 
         // Null until the venue's BundleBackgroundManager exists: custom instruments register their bundles with it
         private CustomInstrumentResolver _customInstrumentResolver;
+
+        private bool _charactersReady;
+
+        private bool IsGameplaySceneGone => this == null || !gameObject.scene.isLoaded;
 
 #if UNITY_EDITOR
         private          bool             _usingEditorVenue;
@@ -196,7 +191,7 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -211,7 +206,7 @@ namespace YARG.Gameplay
                 }
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -223,7 +218,7 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -236,7 +231,7 @@ namespace YARG.Gameplay
                     return;
                 }
 
-                if (this == null)
+                if (IsGameplaySceneGone)
                 {
                     return;
                 }
@@ -246,7 +241,7 @@ namespace YARG.Gameplay
                     return;
                 }
 
-                if (this == null)
+                if (IsGameplaySceneGone)
                 {
                     return;
                 }
@@ -487,10 +482,10 @@ namespace YARG.Gameplay
                 handle = Addressables.LoadAssetAsync<GameObject>(key);
                 await handle.Task;
 
-                if (this == null || handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null
+                if (IsGameplaySceneGone || handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null
                     || handle.Result.GetComponent<BundleBackgroundManager>() == null)
                 {
-                    if (this != null)
+                    if (!IsGameplaySceneGone)
                     {
                         YargLogger.LogFormatWarning("Failed to load addressable venue {0}", key);
                     }
@@ -505,7 +500,7 @@ namespace YARG.Gameplay
             }
             catch (Exception ex)
             {
-                if (this != null)
+                if (!IsGameplaySceneGone)
                 {
                     YargLogger.LogWarning($"Failed to load addressable venue {key}: {ex.Message}");
                 }
@@ -524,7 +519,10 @@ namespace YARG.Gameplay
             _source = VenueSource.Addressable;
 
             await LoadCustomAudioAssetsAddressable(key);
-            await LoadYargroundPrefab(handle.Result, gender);
+            if (!await LoadYargroundPrefab(handle.Result, gender))
+            {
+                return false;
+            }
 
             GameManager.CrowdEventHandler?.Start();
             return true;
@@ -558,9 +556,9 @@ namespace YARG.Gameplay
                 var bg = (GameObject) await bundle.LoadAssetAsync<GameObject>(
                     BackgroundHelper.BACKGROUND_PREFAB_PATH.ToLowerInvariant());
 
-                if (this == null || bg == null || bg.GetComponent<BundleBackgroundManager>() == null)
+                if (IsGameplaySceneGone || bg == null || bg.GetComponent<BundleBackgroundManager>() == null)
                 {
-                    if (this != null)
+                    if (!IsGameplaySceneGone)
                     {
                         YargLogger.LogFormatWarning("Venue bundle {0} is missing its background prefab", bundle.name);
                     }
@@ -577,39 +575,47 @@ namespace YARG.Gameplay
                 await LoadCustomAudioAssets(bg, bundle);
 
                 var gender = GameManager.Song.VocalGender;
-                await LoadYargroundPrefab(bg, gender, manager =>
+                var loaded = await LoadYargroundPrefab(bg, gender, manager =>
                 {
                     bundleTransferred = true;
                     manager.Bundle = bundle;
                     manager.ShaderBundles.Add(shaderBundle);
                     manager.BundleSection = section;
                 });
+
+                if (loaded)
+                {
+                    return true;
+                }
             }
             catch (Exception ex)
             {
                 YargLogger.LogWarning($"Failed to load venue bundle: {ex.Message}");
+            }
 
-                // Once the prefab manager holds the bundles, unloading here would free assets it is still using
-                if (!bundleTransferred)
+            // Once the prefab manager holds the bundles, unloading here would free assets it is still using
+            if (!bundleTransferred)
+            {
+                if (shaderBundle != null)
                 {
-                    if (shaderBundle != null)
-                    {
-                        shaderBundle.Unload(true);
-                    }
-
-                    bundle.Unload(true);
-                    section?.Dispose();
+                    shaderBundle.Unload(true);
                 }
 
+                bundle.Unload(true);
+                section?.Dispose();
+            }
+
+            return false;
+        }
+
+        private async UniTask<bool> LoadYargroundPrefab(GameObject bg, VocalGender gender,
+            Action<BundleBackgroundManager> callback = null)
+        {
+            if (IsGameplaySceneGone)
+            {
                 return false;
             }
 
-            return true;
-        }
-
-        private async UniTask LoadYargroundPrefab(GameObject bg, VocalGender gender,
-            Action<BundleBackgroundManager> callback = null)
-        {
             ShowVenue();
 
             var renderers = bg.GetComponentsInChildren<Renderer>(true);
@@ -626,6 +632,7 @@ namespace YARG.Gameplay
             }
 
             var bgInstance = Instantiate(bg);
+            SceneManager.MoveGameObjectToScene(bgInstance, gameObject.scene);
             var bundleBackgroundManager = bgInstance.GetComponent<BundleBackgroundManager>();
 
             callback?.Invoke(bundleBackgroundManager);
@@ -652,6 +659,7 @@ namespace YARG.Gameplay
 
             var hint = GameManager.Song.VocalCharacterHint;
             var customSlots = await LoadCharacters(bgInstance, hint, gender);
+            _charactersReady = true;
 
             // Initialize CharacterManager, if it exists (must happen after every slot has been swapped)
             var characterManager = bgInstance.GetComponentInChildren<CharacterManager>();
@@ -659,6 +667,8 @@ namespace YARG.Gameplay
             {
                 characterManager.Initialize(customSlots);
             }
+
+            return true;
         }
 
         // Loads all audio assets from the given locations
@@ -779,7 +789,7 @@ namespace YARG.Gameplay
             var token = this.GetCancellationTokenOnDestroy();
             await UniTask
                 .WaitUntil(
-                    () => VenueCameraRenderer.IsRendered,
+                    () => VenueCameraRenderer.IsRendered && _charactersReady,
                     cancellationToken: token
                 )
                 .SuppressCancellationThrow();
@@ -816,206 +826,58 @@ namespace YARG.Gameplay
             }
 
             _videoPlayer.playerEnabled = true;
+            _video = new BackgroundVideoController(GameManager, _videoPlayer,
+                followsSong: _source == VenueSource.Song,
+                curtain: _type == BackgroundType.Video ? _venueFadeOverlay : null);
             _videoPlayer.prepareCompleted += OnVideoPrepared;
-            _videoPlayer.seekCompleted += OnVideoSeeked;
             _videoPlayer.Prepare();
             enabled = true;
         }
 
         private void Update()
         {
-            if (_videoSeeking)
-                return;
-
-            double time = GameManager.GetAudioPlaybackTime(GameManager.SongTime);
-            // Start video
-            if (!_videoStarted)
-            {
-                // Don't start playing the video until the start of the song
-                if (time < 0.0)
-                    return;
-
-                // Delay until the start time is reached
-                if (_source == VenueSource.Song && time < -_videoStartTime)
-                    return;
-
-                if (_videoEndTime == 0)
-                    return;
-
-                _videoStarted = true;
-                _videoPlayer.Play();
-
-                // Disable after starting the video if it's not from the song folder
-                // or if video end time is not specified
-                if (_source != VenueSource.Song || double.IsNaN(_videoEndTime))
-                {
-                    enabled = false;
-                    return;
-                }
-            }
-
-            // End video when reaching the specified end time
-            if (time + _videoStartTime >= _videoEndTime)
-            {
-                _videoPlayer.Stop();
-                _videoPlayer.playerEnabled = false;
-                enabled = false;
-            }
+            _video?.Update();
         }
 
-        // Some video player properties don't work correctly until
-        // it's finished preparing, such as the length
+        // Binds the video once it is prepared; BackgroundVideoController's own handler, subscribed
+        // first, has already positioned and paused it.
         private void OnVideoPrepared(YargVideoPlayer player)
         {
-            // Start time is considered set if it is greater than 25 ms in either direction
-            // End time is only set if it is greater than 0
-            // Video will only loop if its length is less than 85% of the song's length
-            const double startTimeThreshold = 0.025;
-            const double endTimeThreshold = 0;
-            const double dontLoopThreshold = 0.85;
-
-            bool isSongVideo = _source == VenueSource.Song;
-            bool songForcesLoop = isSongVideo && GameManager.Song.VideoLoop == true;
-            bool songForbidsLoop = isSongVideo && GameManager.Song.VideoLoop == false;
-
-            if (isSongVideo && !songForcesLoop)
-            {
-                _videoStartTime = GameManager.Song.VideoStartTimeSeconds;
-                _videoEndTime = GameManager.Song.VideoEndTimeSeconds;
-
-                // Seeking a freshly prepared Unity video by only a few milliseconds leaves it frozen on its first frame
-                bool startTimeIsSet = Math.Abs(_videoStartTime) >= startTimeThreshold;
-                if (startTimeIsSet)
-                {
-                    player.time = _videoStartTime;
-                }
-                else
-                {
-                    _videoStartTime = 0;
-                }
-                player.playbackSpeed = GameManager.SongSpeed;
-
-                // Only loop the video if it's not around the same length as the song
-                if (!songForbidsLoop &&
-                    Math.Abs(_videoStartTime) < startTimeThreshold &&
-                    _videoEndTime <= endTimeThreshold &&
-                    player.length < GameManager.SongLength * dontLoopThreshold)
-                {
-                    player.isLooping = true;
-                    _videoEndTime = double.NaN;
-                }
-                else
-                {
-                    player.isLooping = false;
-                    if (_videoEndTime <= 0)
-                    {
-                        _videoEndTime = player.length;
-                    }
-                }
-            }
-            else
-            {
-                _videoStartTime = 0;
-                _videoEndTime = double.NaN;
-                player.isLooping = true;
-            }
-
             GetComponent<TextureManager>().SetVideoTexture(_videoPlayer.targetTexture);
             if (_type == BackgroundType.Video)
             {
+                // Bound and live, but behind the curtain until the controller reveals it.
                 _venueOutput.texture = _videoPlayer.targetTexture;
                 _venueOutput.gameObject.SetActive(true);
-                _venueFadeOverlay.CrossFadeAlpha(0f, FADE_DURATION, true);
             }
         }
 
         public void SetTime(double songTime, bool waitForSeek = true)
         {
-            switch (_type)
-            {
-                case BackgroundType.Video:
-                    // Don't seek videos that aren't from the song
-                    if (_source != VenueSource.Song)
-                        return;
-
-                    double videoTime = songTime + _videoStartTime;
-                    if (videoTime < 0f) // Seeking before video start
-                    {
-                        enabled = true;
-                        _videoPlayer.playerEnabled = true;
-                        _videoStarted = false;
-                        _videoPlayer.Stop();
-                    }
-                    else if (videoTime >= _videoPlayer.length) // Seeking after video end
-                    {
-                        enabled = false;
-                        _videoPlayer.playerEnabled = false;
-                        _videoPlayer.Stop();
-                    }
-                    else
-                    {
-                        enabled = false; // Temp disable
-                        _videoPlayer.playerEnabled = true;
-
-                        // Hack to ensure the video stays synced to the audio
-                        _videoSeeking = true; // Signaling flag; must come first
-                        _videoSeekWaitForPause = waitForSeek;
-                        _videoWasPausedBeforeSeek = _videoPlayer.isPaused;
-
-                        if (waitForSeek && SettingsManager.Settings.WaitForSongVideo.Value)
-                            GameManager.OverridePause();
-
-                        _videoPlayer.time = videoTime;
-                    }
-                    break;
-            }
-        }
-
-        private void OnVideoSeeked(YargVideoPlayer player)
-        {
-            if (!_videoSeeking)
-                return;
-
-            if (!_videoSeekWaitForPause ||
-                !SettingsManager.Settings.WaitForSongVideo.Value ||
-                GameManager.OverrideResume())
-            {
-                if (!_videoWasPausedBeforeSeek)
-                    player.Play();
-            }
-
-            enabled = !double.IsNaN(_videoEndTime);
-            _videoSeeking = false;
-            _videoSeekWaitForPause = false;
-            _videoWasPausedBeforeSeek = false;
+            if (_type == BackgroundType.Video)
+                _video?.SetTime(songTime, waitForSeek);
         }
 
         public void SetSpeed(float speed)
         {
-            switch (_type)
-            {
-                case BackgroundType.Video:
-                    _videoPlayer.playbackSpeed = speed;
-                    break;
-            }
+            if (_type == BackgroundType.Video)
+                _video?.SetSpeed(speed);
         }
 
-        public void SetPaused(bool paused)
+        /// <inheritdoc cref="BackgroundVideoController.SetPaused"/>
+        public void SetPaused(bool paused, double? parkAtPlaybackTime = null)
         {
-            // Pause/unpause video
-            if (_videoPlayer.playerEnabled && _videoStarted && !_videoSeeking)
-            {
-                if (paused)
-                {
-                    _videoPlayer.Pause();
-                }
-                else
-                {
-                    _videoPlayer.Play();
-                }
-            }
+            _video?.SetPaused(paused, parkAtPlaybackTime);
 
             // The venue is dealt with in the GameManager via Time.timeScale
+        }
+
+        /// <summary>
+        /// Re-aligns the video on the first frame the song runs after a rewinding resume.
+        /// </summary>
+        public void ResyncVideoWhenSongResumes()
+        {
+            _video?.ResyncWhenSongResumes();
         }
 
         private async UniTask<GameObject> GetAddressableCharacter(string hint)
@@ -1290,6 +1152,7 @@ namespace YARG.Gameplay
             }
 
             ReplaceReferences(venueRoot, existingSlot.gameObject, newCharacter.gameObject);
+            FixGuitarCloseupCameras(venueRoot, newCharacter);
             existingSlot.gameObject.SetActive(false);
             Destroy(existingSlot.gameObject);
 
@@ -1493,6 +1356,71 @@ namespace YARG.Gameplay
                         cinemachine.LookAt = newObject.transform;
                     }
                 }
+            }
+        }
+
+        private static void FixGuitarCloseupCameras(GameObject venueRoot, VenueCharacter newCharacter)
+        {
+            if (newCharacter.Type is not VenueCharacter.CharacterType.Guitar and not VenueCharacter.CharacterType.Bass)
+            {
+                return;
+            }
+            var cinemachines = venueRoot.GetComponentsInChildren<CinemachineVirtualCamera>(true);
+            var anchors = newCharacter.GetComponentInChildren<InstrumentAnchors>(true);
+            if (anchors is not GuitarInstrumentAnchors guitarAnchors)
+            {
+                return;
+            }
+
+            var targetName = newCharacter.Type == VenueCharacter.CharacterType.Guitar ? "Guitar Closeup" : "Bass Closeup";
+
+            foreach (var cinemachine in cinemachines)
+            {
+                if (cinemachine.gameObject.name != targetName)
+                {
+                    continue;
+                }
+
+                var follow = cinemachine.Follow;
+                if (follow == null || !follow.IsChildOf(newCharacter.transform))
+                {
+                    continue;
+                }
+
+                var composer = cinemachine.GetCinemachineComponent<CinemachineComposer>();
+                if (composer == null)
+                {
+                    continue;
+                }
+
+                var transposer = cinemachine.GetCinemachineComponent<CinemachineTransposer>();
+                if (transposer == null)
+                {
+                    continue;
+                }
+
+                var (lookAtTarget, followTarget) = guitarAnchors.GetCloseupCamTargets();
+
+                cinemachine.LookAt = lookAtTarget;
+                //composer.m_TrackedObjectOffset = new Vector3(0.2f, -0.05f, 0.05f);
+                composer.m_TrackedObjectOffset = Vector3.zero;
+
+                cinemachine.Follow = followTarget;
+                // transposer.m_FollowOffset = new Vector3(0.1f, 0.4f, zChange * 2.7f);
+                transposer.m_FollowOffset = Vector3.zero;
+
+                var parentConstraint = cinemachine.GetComponent<ParentConstraint>();
+                var parentTransform = guitarAnchors.gameObject.GetComponentInParent<Transform>();
+                if (parentConstraint != null && parentTransform != null)
+                {
+                    // What is this used for?
+                    parentConstraint.SetSource(0, new ConstraintSource
+                    {
+                        sourceTransform = parentTransform,
+                        weight = 1f
+                    });
+                }
+                return;
             }
         }
 

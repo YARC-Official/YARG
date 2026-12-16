@@ -136,6 +136,12 @@ namespace YARG.Menu.ProfileList
 
         public async void ShowQuickBind()
         {
+            bool canEdit = !BindingSet.IsHardcoded && !_settingsPanel.Locked;
+            if (!canEdit)
+            {
+                return;
+            }
+
             if (BindingSet.Mode.IsQuickBindable())
             {
                 var dialog = DialogManager.Instance.ShowFriendlyBindingDialog(BindingSet, DummyController, _showLeftyNames);
@@ -242,6 +248,9 @@ namespace YARG.Menu.ProfileList
 
             DestroyBindsList();
 
+            // Update the lock state before building the bind groups, since they read it when created
+            _settingsPanel.Refresh();
+
             var template = ReusableBindingSetTemplates.GetTemplate(bindingSet.Mode);
             var controls = LayoutHelper.GetAllControlsForControllerFamily(_profilesMenu.CurrentBindingSetFilter);
 
@@ -249,7 +258,7 @@ namespace YARG.Menu.ProfileList
             {
                 switch (info.Type)
                 {
-                    case BindingType.Button or BindingType.Impulse:
+                    case BindingType.Button or BindingType.Impulse or BindingType.Retrigger:
                         var buttonGroup = Instantiate(_buttonGroupPrefab, _bindsList);
                         buttonGroup.Init(
                             _profilesMenu,
@@ -289,7 +298,6 @@ namespace YARG.Menu.ProfileList
             }
 
             _name.text = bindingSet.Name;
-            _settingsPanel.Refresh();
         }
 
         public void RefreshDummyControllers()

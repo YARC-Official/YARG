@@ -17,21 +17,15 @@ namespace YARG.Menu.ScoreScreen
     // The embedded "Leaderboard" tab of the stats box. Its UI is built at runtime, like the offset histogram.
     public abstract partial class ScoreCard<T> where T : BaseStats
     {
-        // Rows have a fixed height: a name that doesn't fit is cut off with an ellipsis, never wrapped.
         private const float LEADERBOARD_ROW_HEIGHT = 36f;
         private const float LEADERBOARD_FONT_SIZE = 22f;
         private const float LEADERBOARD_ROW_SPACING = 12f;
 
-        // The row's layout spacing; wider gaps are made with spacers on top of it.
         private const float LEADERBOARD_ROW_INNER_SPACING = 4f;
         private const float LEADERBOARD_ROW_OUTER_SPACING = 8f;
-        // Total gap between the difficulty/percent badge and the score.
         private const float LEADERBOARD_PERCENT_SCORE_SPACING = 8f;
         private const float LEADERBOARD_ICON_SIZE = 28f;
 
-        // The difficulty icon and percent sit in a badge like the music library's song rows, with
-        // the percent right-aligned. As in the library, the dark pill only shows on the highlighted
-        // row (your own entry).
         private const float LEADERBOARD_BADGE_HEIGHT = 32f;
         private const int LEADERBOARD_BADGE_CORNER_RADIUS = (int) (LEADERBOARD_BADGE_HEIGHT / 2f);
         private const int LEADERBOARD_BADGE_ICON_PADDING = 2;
@@ -39,39 +33,26 @@ namespace YARG.Menu.ScoreScreen
         private const float LEADERBOARD_BADGE_ICON_TEXT_SPACING = 4f;
         private static readonly Color LEADERBOARD_BADGE_COLOR = new Color32(7, 8, 16, 255);
 
-        // Slack added to the measured column widths so sub-pixel rounding never clips text.
         private const float LEADERBOARD_COLUMN_WIDTH_PADDING = 2f;
 
-        // The percent and score columns are never narrower than these sample values, so the badge
-        // and score line up across cards (a vocals card with low scores matches a guitar card with
-        // six-figure ones). Longer values still widen the columns.
         private const float LEADERBOARD_MIN_PERCENT_SAMPLE = 1f;
         private const int LEADERBOARD_MIN_SCORE_SAMPLE = 999999;
         private const float LEADERBOARD_SECTION_PADDING_HORIZONTAL = 24f;
 
-        // Matches the "PERFORMANCE" header's top padding and top-aligned text so both titles sit on
-        // the same pixel. The box is 13px shorter than that header's 50px (the difference is empty
-        // space below the text) to keep the first row's position.
         private const float LEADERBOARD_SECTION_PADDING_TOP = 25f;
         private const float LEADERBOARD_HEADER_HEIGHT = 37f;
 
-        // The title doesn't scroll away with the rows: once they reach it, it stays this far from the top.
         private const float LEADERBOARD_TITLE_PINNED_TOP = 8f;
 
-        // Matches the card's other section headers ("PERFORMANCE", "NOTE OFFSETS").
         private const float SECTION_HEADER_FONT_SIZE = 20f;
         private static readonly Color SECTION_HEADER_COLOR = new Color(0.8509804f, 0.8509804f, 1f, 1f);
 
-        // Your own entry gets white text on a translucent slate-blue box that fades out to the
-        // right. A full combo uses gold text and a gold box instead.
         private static readonly Color LEADERBOARD_HIGHLIGHT_TEXT_COLOR = Color.white;
         private static readonly Color LEADERBOARD_HIGHLIGHT_START_COLOR =
             new Color(0x3A / 255f, 0x44 / 255f, 0x56 / 255f, 0.75f);
         private static readonly Color LEADERBOARD_HIGHLIGHT_END_COLOR =
             new Color(0x1E / 255f, 0x24 / 255f, 0x2E / 255f, 0.35f);
 
-        // The project blends in linear color space, so a gold alpha looks much brighter on screen
-        // than its value suggests. These keep the gold text above roughly 4.5:1 contrast.
         private static readonly Color LEADERBOARD_HIGHLIGHT_FC_COLOR = InstrumentDifficultyView.FcGold;
         private static readonly Color LEADERBOARD_HIGHLIGHT_FC_START_COLOR =
             new Color(LEADERBOARD_HIGHLIGHT_FC_COLOR.r, LEADERBOARD_HIGHLIGHT_FC_COLOR.g,
@@ -80,15 +61,10 @@ namespace YARG.Menu.ScoreScreen
             new Color(LEADERBOARD_HIGHLIGHT_FC_COLOR.r, LEADERBOARD_HIGHLIGHT_FC_COLOR.g,
                 LEADERBOARD_HIGHLIGHT_FC_COLOR.b, 0.03f);
 
-        // The box extends past the row on every side so text never touches its edges, staying
-        // inside the section padding and half the row spacing so highlighted and plain rows' text
-        // lines up exactly.
         private const int LEADERBOARD_HIGHLIGHT_CORNER_RADIUS = 10;
         private const float LEADERBOARD_HIGHLIGHT_HORIZONTAL_OUTSET = 10f;
         private const float LEADERBOARD_HIGHLIGHT_VERTICAL_OUTSET = 4f;
 
-        // Another player's just-played entry (e.g. same instrument this session): light lavender
-        // text and no box, so it's never mistaken for your own row or the gold full-combo accent.
         private static readonly Color LEADERBOARD_SESSION_HIGHLIGHT_COLOR = new Color32(0xB4, 0xB4, 0xD2, 0xFF);
 
         private GameObject _leaderboardSectionObject;
@@ -100,14 +76,6 @@ namespace YARG.Menu.ScoreScreen
         private bool _leaderboardFocusPending;
         private RectMask2D _statsViewportMask;
 
-        /// <summary>
-        /// Populates this card's embedded Leaderboard tab with every local score saved
-        /// for this card's song/instrument. Not called for replays, since those aren't saved to the database.
-        /// </summary>
-        /// <param name="sessionBotEntries">
-        /// Display-only entries for bots that just played (never saved to the database); only the
-        /// ones for this card's instrument are shown.
-        /// </param>
         public void SetLeaderboardData(HashWrapper songChecksum, IReadOnlyCollection<Guid> highlightedPlayerIds,
             IReadOnlyList<LeaderboardEntryRecord> sessionBotEntries)
         {
@@ -136,8 +104,6 @@ namespace YARG.Menu.ScoreScreen
                 }
             }
 
-            // The section's layout isn't computed until the frame after it's activated, so the
-            // scroll to the card's own entry happens in LateUpdate.
             _leaderboardFocusPending = shown;
         }
 
@@ -151,8 +117,6 @@ namespace YARG.Menu.ScoreScreen
 
             EnsureLeaderboardLayout(sectionContainer, insertIndex);
 
-            // A player can appear many times (one row per past play), so only each highlighted
-            // player's newest entry (highest auto-increment ID) counts as this session's.
             var latestEntryIdByPlayer = new Dictionary<Guid, int>();
             foreach (var entry in entries)
             {
@@ -167,9 +131,6 @@ namespace YARG.Menu.ScoreScreen
                 }
             }
 
-            // Collapse the history to one row per player (their best), except for whoever just
-            // played: they keep their just-played entry plus their previous best, so the
-            // comparison shows whether or not they beat it.
             var idsToShowByPlayer = new Dictionary<Guid, HashSet<int>>();
             foreach (var group in entries.GroupBy(e => e.PlayerId))
             {
@@ -180,8 +141,6 @@ namespace YARG.Menu.ScoreScreen
                 {
                     idsToShow.Add(latestId);
 
-                    // Entries are ordered best-first, so the first one that isn't the just-played
-                    // entry is the previous best.
                     var previousBest = group.FirstOrDefault(e => e.Id != latestId);
                     if (previousBest != null)
                     {
@@ -205,7 +164,6 @@ namespace YARG.Menu.ScoreScreen
                 var entry = displayedEntries[i];
                 bool isLatestEntry = latestEntryIdByPlayer.TryGetValue(entry.PlayerId, out int latestEntryId) &&
                     entry.Id == latestEntryId;
-                // Your own entry gets a box; another player's just-played entry only gets light text.
                 bool isOwnHighlight = isLatestEntry && entry.PlayerId == Player.Profile.Id;
                 bool isOtherSessionHighlight = isLatestEntry && !isOwnHighlight;
                 var row = GetOrCreateLeaderboardRow(i);
@@ -230,7 +188,6 @@ namespace YARG.Menu.ScoreScreen
                 string percentText = FormatPercent(entry.GetPercent());
                 row.Label.text = $"{Style($"{i + 1}.")} {Style(entry.PlayerName)}";
                 row.Score.text = Style(entry.Score.ToString("N0"));
-                // A full combo reads gold on every row; on your own row that's already the text color.
                 row.Percent.text = entry.IsFc && !isOwnHighlight
                     ? $"<color=#{ColorUtility.ToHtmlStringRGB(InstrumentDifficultyView.FcGold)}>{percentText}</color>"
                     : Style(percentText);
@@ -248,13 +205,6 @@ namespace YARG.Menu.ScoreScreen
             _leaderboardEmptyLabel.gameObject.SetActive(displayedEntries.Count == 0);
         }
 
-        /// <summary>
-        /// Sizes the percent and score columns to the widest text being shown, but never below a
-        /// typical value's width (see LEADERBOARD_MIN_*_SAMPLE). The width is shared by every row
-        /// so the columns line up, and by default by every card so their badges and scores do too.
-        /// Sizing for a theoretical worst case instead would leave dead space between the percent
-        /// and score and steal room from names.
-        /// </summary>
         private void ApplyLeaderboardColumnWidths(int rowCount)
         {
             if (rowCount == 0)
@@ -262,7 +212,6 @@ namespace YARG.Menu.ScoreScreen
                 return;
             }
 
-            // The sample is measured in the widest style a row uses.
             var firstRow = _leaderboardRowPool[0];
             float percentWidth = MeasureLabelWidth(firstRow.Percent,
                 ColorizeHighlight(FormatPercent(LEADERBOARD_MIN_PERCENT_SAMPLE), Color.white));
@@ -289,10 +238,6 @@ namespace YARG.Menu.ScoreScreen
             }
         }
 
-        /// <summary>
-        /// The width <paramref name="label"/> would need for <paramref name="text"/>, leaving the
-        /// label showing what it was showing before.
-        /// </summary>
         private static float MeasureLabelWidth(TextMeshProUGUI label, string text)
         {
             string original = label.text;
@@ -312,7 +257,6 @@ namespace YARG.Menu.ScoreScreen
                 return false;
             }
 
-            // A sibling of the Basic and Advanced sections.
             sectionContainer = _basicStatsRect.parent;
             insertIndex = _basicStatsRect.GetSiblingIndex() + 1;
             return true;
@@ -335,8 +279,6 @@ namespace YARG.Menu.ScoreScreen
                 typeof(VerticalLayoutGroup), typeof(LayoutElement), typeof(ContentSizeFitter));
             _leaderboardSectionRect = (RectTransform) _leaderboardSectionObject.transform;
 
-            // Stretch to the parent's full width and pin to the top, like the Basic/Advanced
-            // sections; a section inserted at runtime doesn't get this from the layout above it.
             _leaderboardSectionRect.anchorMin = new Vector2(0f, 1f);
             _leaderboardSectionRect.anchorMax = new Vector2(1f, 1f);
             _leaderboardSectionRect.pivot = new Vector2(0.5f, 1f);
@@ -350,8 +292,6 @@ namespace YARG.Menu.ScoreScreen
             var layoutGroup = _leaderboardSectionObject.GetComponent<VerticalLayoutGroup>();
             layoutGroup.childAlignment = TextAnchor.UpperLeft;
             layoutGroup.spacing = LEADERBOARD_ROW_SPACING;
-            // The title isn't part of the section (see UpdateLeaderboardTitle), so the top padding
-            // also reserves its space and the gap below it.
             layoutGroup.padding = new RectOffset((int) LEADERBOARD_SECTION_PADDING_HORIZONTAL,
                 (int) LEADERBOARD_SECTION_PADDING_HORIZONTAL,
                 (int) (LEADERBOARD_SECTION_PADDING_TOP + LEADERBOARD_HEADER_HEIGHT + LEADERBOARD_ROW_SPACING),
@@ -361,7 +301,6 @@ namespace YARG.Menu.ScoreScreen
             layoutGroup.childForceExpandWidth = true;
             layoutGroup.childForceExpandHeight = false;
 
-            // A sibling of the viewport, so it isn't scrolled or clipped with the section.
             _leaderboardTitleLabel = CreateSectionHeaderLabel(_statsRect.transform, "Leaderboard Title",
                 LEADERBOARD_HEADER_HEIGHT);
             _leaderboardTitleLabel.text = Localize.Key("Menu.ScoreScreen.Leaderboard");
@@ -391,7 +330,6 @@ namespace YARG.Menu.ScoreScreen
                 var rowRect = (RectTransform) rowObject.transform;
                 rowRect.SetParent(_leaderboardSectionRect, false);
 
-                // Same top-stretch fallback as the section root.
                 rowRect.anchorMin = new Vector2(0f, 1f);
                 rowRect.anchorMax = new Vector2(1f, 1f);
                 rowRect.pivot = new Vector2(0.5f, 1f);
@@ -408,8 +346,6 @@ namespace YARG.Menu.ScoreScreen
                 rowLayoutGroup.childForceExpandWidth = false;
                 rowLayoutGroup.childForceExpandHeight = true;
 
-                // The own-entry box ignores the layout group and extends past the row, so it never
-                // moves the text. It's created first so it renders behind the other children.
                 var highlightObject = new GameObject("Highlight", typeof(RectTransform), typeof(Image),
                     typeof(LayoutElement), typeof(HorizontalGradientEffect));
                 var highlightRect = (RectTransform) highlightObject.transform;
@@ -427,7 +363,6 @@ namespace YARG.Menu.ScoreScreen
                 highlight.raycastTarget = false;
                 highlight.enabled = false;
 
-                // Rank + name. It takes whatever width the badge and score columns leave over.
                 var label = CreateHistogramLabel(rowRect, "Label", TextAlignmentOptions.Left);
                 label.fontSize = LEADERBOARD_FONT_SIZE;
                 label.overflowMode = TextOverflowModes.Ellipsis;
@@ -452,7 +387,6 @@ namespace YARG.Menu.ScoreScreen
                 badgeLayoutGroup.childForceExpandWidth = false;
                 badgeLayoutGroup.childForceExpandHeight = true;
 
-                // A fixed-height pill centered in the row, created first so it renders behind the icon and percent.
                 var pillObject = new GameObject("Pill", typeof(RectTransform), typeof(Image),
                     typeof(LayoutElement));
                 var pillRect = (RectTransform) pillObject.transform;
@@ -480,8 +414,6 @@ namespace YARG.Menu.ScoreScreen
                 iconLayoutElement.minWidth = LEADERBOARD_ICON_SIZE;
                 iconLayoutElement.flexibleWidth = 0f;
 
-                // Right-aligned, so every row's percent ends on the same edge; its width is set in
-                // ApplyLeaderboardColumnWidths.
                 var percent = CreateHistogramLabel(badgeRect, "Percent", TextAlignmentOptions.Right);
                 percent.fontSize = LEADERBOARD_FONT_SIZE;
                 var percentLayoutElement = percent.gameObject.AddComponent<LayoutElement>();
@@ -511,11 +443,6 @@ namespace YARG.Menu.ScoreScreen
             return _leaderboardRowPool[index];
         }
 
-        /// <summary>
-        /// A fixed-width invisible spacer. A HorizontalLayoutGroup's spacing is uniform, so wider
-        /// gaps (e.g. between the name and the badge) are made with a spacer; note the group's own
-        /// spacing still applies on both sides of it.
-        /// </summary>
         private static void CreateRowSpacer(Transform parent, float width)
         {
             var spacerObject = new GameObject("Spacer", typeof(RectTransform), typeof(LayoutElement));
@@ -526,8 +453,6 @@ namespace YARG.Menu.ScoreScreen
             spacerLayoutElement.flexibleWidth = 0f;
         }
 
-        // The player name's font, uppercase, centered and top-aligned, like the card's other
-        // section headers ("PERFORMANCE", "NOTE OFFSETS").
         private TextMeshProUGUI CreateSectionHeaderLabel(Transform parent, string name, float height)
         {
             var labelObject = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI),
@@ -550,8 +475,6 @@ namespace YARG.Menu.ScoreScreen
             label.richText = true;
             label.raycastTarget = false;
 
-            // Set both min and preferred height, like the card's other section headers; otherwise
-            // the layout group uses the label's own, shorter auto-computed height.
             var headerLayoutElement = labelObject.GetComponent<LayoutElement>();
             headerLayoutElement.minHeight = height;
             headerLayoutElement.preferredHeight = height;
@@ -581,9 +504,6 @@ namespace YARG.Menu.ScoreScreen
             UpdateLeaderboardTitle();
         }
 
-        // Pins the title while the rows scroll. It starts at the section's top padding, then stops
-        // LEADERBOARD_TITLE_PINNED_TOP from the top, and the viewport clips the rows right below it
-        // so they scroll out of sight under the title.
         private void UpdateLeaderboardTitle()
         {
             if (_leaderboardSectionObject == null || !_leaderboardSectionObject.activeSelf)
@@ -595,7 +515,6 @@ namespace YARG.Menu.ScoreScreen
             float top = Mathf.Max(LEADERBOARD_SECTION_PADDING_TOP - scrolled, LEADERBOARD_TITLE_PINNED_TOP);
             float bottom = top + LEADERBOARD_HEADER_HEIGHT;
 
-            // Copy the viewport's horizontal extent, which narrows to make room for the scrollbar.
             var viewport = _statsRect.viewport;
             var titleRect = _leaderboardTitleLabel.rectTransform;
             titleRect.offsetMin = new Vector2(viewport.offsetMin.x, -bottom);
@@ -604,7 +523,6 @@ namespace YARG.Menu.ScoreScreen
             SetLeaderboardClipTop(bottom);
         }
 
-        // Clips everything in the viewport above this distance from its top.
         private void SetLeaderboardClipTop(float top)
         {
             if (_statsViewportMask == null)
@@ -616,7 +534,6 @@ namespace YARG.Menu.ScoreScreen
                 }
             }
 
-            // The padding is (left, bottom, right, top).
             var padding = _statsViewportMask.padding;
             if (!Mathf.Approximately(padding.w, top))
             {
@@ -625,13 +542,8 @@ namespace YARG.Menu.ScoreScreen
             }
         }
 
-        /// <summary>
-        /// Scrolls the leaderboard so the card's own entry is centered in the view. Near either end
-        /// of the list it stops at that end: a top rank stays at the top, a last place sits at the bottom.
-        /// </summary>
         private void ScrollLeaderboardOwnRowIntoView()
         {
-            // Make sure the freshly activated section has its final size before measuring it.
             Canvas.ForceUpdateCanvases();
 
             float viewportHeight = _statsRect.viewport.rect.height;
@@ -641,13 +553,10 @@ namespace YARG.Menu.ScoreScreen
                 return;
             }
 
-            // The bounds include the highlight box, which extends evenly past the row.
             var rowBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(
                 _leaderboardSectionRect, _leaderboardOwnRow);
             float rowCenterFromTop = _leaderboardSectionRect.rect.yMax - rowBounds.center.y;
 
-            // The section is anchored to the top, so its position is how far it has scrolled down.
-            // Rows scroll under the pinned title, so the visible area starts below it.
             float pinnedTitleHeight = LEADERBOARD_TITLE_PINNED_TOP + LEADERBOARD_HEADER_HEIGHT;
             float targetOffset = Mathf.Clamp(rowCenterFromTop - (viewportHeight + pinnedTitleHeight) / 2f,
                 0f, scrollableHeight);
@@ -679,10 +588,6 @@ namespace YARG.Menu.ScoreScreen
         private static readonly Dictionary<int, Sprite> _roundedRects = new();
         private static readonly Dictionary<Difficulty, Sprite> _difficultyIcons = new();
 
-        /// <summary>
-        /// A white rounded rectangle with the given corner radius, 9-sliced so it fits any size and
-        /// tinted through <see cref="Image.color"/>. It's generated, so no art asset is needed.
-        /// </summary>
         public static Sprite GetRoundedRect(int radius)
         {
             if (!_roundedRects.TryGetValue(radius, out var sprite) || sprite == null)
@@ -713,8 +618,6 @@ namespace YARG.Menu.ScoreScreen
             {
                 for (int x = 0; x < size; x++)
                 {
-                    // Distance from this pixel to the nearest point of the inner (non-rounded)
-                    // rectangle; anything farther than the radius is outside the rounded corner.
                     var pixelCenter = new Vector2(x + 0.5f, y + 0.5f);
                     var nearest = new Vector2(Mathf.Clamp(pixelCenter.x, radius, size - radius),
                         Mathf.Clamp(pixelCenter.y, radius, size - radius));

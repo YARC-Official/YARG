@@ -9,6 +9,7 @@ using UnityEngine.InputSystem.LowLevel;
 using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Input.Bindings;
+using YARG.Menu.ProfileList;
 using YARG.Player;
 
 namespace YARG.Input
@@ -57,16 +58,13 @@ namespace YARG.Input
         // B) whether it is currently being actuated
         private Func<InputControl, bool> _quickBindScreener;
 
-        private HashSet<string> _allowedControlPaths = new();
+        private HashSet<string> _allowedControlPaths;
 
         public async UniTask<List<InputControl>> GetControl(InputDevice controller, CancellationToken token, BindingType bindingType)
         {
             _quickBindScreener = BindingSetHelper.GetQuickBindScreener(bindingType);
             _dummyController = controller;
-            _allowedControlPaths = BindingSetHelper.GetAllowedControlPaths(
-                LayoutHelper.InputDeviceToControllerFamily(controller),
-                bindingType
-            );
+            _allowedControlPaths = GetAllowedControlPaths(controller, bindingType);
 
             _state = State.Waiting;
             _possibleControls.Clear();
@@ -131,7 +129,7 @@ namespace YARG.Input
                 var controlPath = BindingSetHelper.TrimControllerName(control, controller);
 
                 // Ignore controls that are disallowed for this binding type
-                if (!_allowedControlPaths.Contains(controlPath))
+                if (_allowedControlPaths is not null && !_allowedControlPaths.Contains(controlPath))
                 {
                     continue;
                 }
@@ -150,6 +148,18 @@ namespace YARG.Input
                 // Reset timer
                 _bindGroupingTimer = GROUP_TIME_THRESHOLD;
             }
+        }
+
+        private static HashSet<string> GetAllowedControlPaths(InputDevice controller, BindingType bindingType)
+        {
+            var family = LayoutHelper.InputDeviceToControllerFamily(controller);
+
+            if (family is ControllerFamily.Other)
+            {
+                return null;
+            }
+
+            return BindingSetHelper.GetAllowedControlPaths(family, bindingType);
         }
 
         private bool ControlAllowed(InputControl control)

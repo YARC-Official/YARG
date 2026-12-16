@@ -402,17 +402,20 @@ namespace YARG.Menu.Content.InstrumentSelect
             {
                 entries.Add(new NavigationScheme.Entry(MenuAction.Green,
                     "Menu.Content.InstrumentSelect.Actions.Assign", AssignSelected));
+            }
 
-                // Nothing to unset: omit the action rather than opening an empty popup
+            entries.Add(new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true));
+            entries.Add(new NavigationScheme.Entry(MenuAction.Yellow,
+                "Menu.Content.InstrumentSelect.Actions.OpenFolder", OpenInstrumentFolder));
+
+            if (selected != null)
+            {
                 if (InstrumentRegistry.CanUnset(selected.Info, selected.Role))
                 {
                     entries.Add(new NavigationScheme.Entry(MenuAction.Orange,
                         "Menu.Content.InstrumentSelect.Actions.Unset", UnsetSelected));
                 }
             }
-            entries.Add(new NavigationScheme.Entry(MenuAction.Yellow,
-                "Menu.Content.InstrumentSelect.Actions.OpenFolder", OpenInstrumentFolder));
-            entries.Add(new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back));
 
             _ = navigator.PushScheme(new NavigationScheme(entries, true));
             _schemePushed = true;

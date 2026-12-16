@@ -196,15 +196,10 @@ namespace YARG.Menu.ScoreScreen
             Navigator.Instance.PopScheme();
         }
 
-        /// <summary>
-        /// Bot scores are never saved to the database, so when the user opts into bot scores, this
-        /// session's bot results are shown on the leaderboards as display-only entries.
-        /// </summary>
         private static List<LeaderboardEntryRecord> CreateSessionBotEntries(ScoreScreenStats scoreScreenStats)
         {
             var entries = new List<LeaderboardEntryRecord>();
 
-            // Negative IDs can't collide with the database's auto-increment IDs.
             int nextEntryId = -1;
             foreach (var botScore in scoreScreenStats.PlayerScores.Where(score => score.Player.Profile.IsBot))
             {
@@ -232,7 +227,6 @@ namespace YARG.Menu.ScoreScreen
             int fcCount = 0;
             int highScoreCount = 0;
 
-            // Replays aren't recorded to the score database, so there's nothing to show a leaderboard for
             _leaderboardAvailable = !GlobalVariables.State.IsReplay;
             var songHash = GlobalVariables.State.CurrentSong.Hash;
 
@@ -242,8 +236,6 @@ namespace YARG.Menu.ScoreScreen
             {
                 bool showBotScores = SettingsManager.Settings.SaveScoresWithBots.Value;
 
-                // Highlight only players whose run was actually saved (e.g. not when slowed down or
-                // with bots disabled); otherwise their newest saved entry is from an earlier play.
                 var songSpeed = GlobalVariables.State.SongSpeed;
                 bool bandScoreSaved = ScoreContainer.IsBandScoreValid(songSpeed,
                     scoreScreenStats.PlayerScores.Select(score => score.Player));
@@ -684,8 +676,6 @@ namespace YARG.Menu.ScoreScreen
 
         private void UpdateShowAdvancedButton()
         {
-            // Always label the button after the tab it's about to switch to, so the
-            // Basic -> Leaderboard -> Advanced -> Basic cycle reads consistently.
             var key = GetNextStatsView(_statsView) switch
             {
                 ScoreCardStatsView.Basic       => "Menu.ScoreScreen.ShowBasic",

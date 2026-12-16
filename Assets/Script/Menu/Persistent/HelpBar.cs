@@ -27,9 +27,12 @@ namespace YARG.Menu.Persistent
         private HelpBarButton _directionButton;
         private MenuAction? _verticalDirectionsModifier;
         private NavigationScheme _scheme;
+        private Canvas _canvas;
 
         protected override void SingletonAwake()
         {
+            _canvas = GetComponentInParent<Canvas>();
+
             // Cache help bar buttons
             foreach (var _ in EnumExtensions<MenuAction>.Values)
             {
@@ -56,11 +59,23 @@ namespace YARG.Menu.Persistent
             }
         }
 
-        public void SetBottomOffset(float offset)
+        public float HeightPixels
         {
+            get
+            {
+                float scale = _canvas != null ? _canvas.scaleFactor : 1f;
+
+                return ((RectTransform) transform).rect.height * scale;
+            }
+        }
+
+        public void SetBottomOffsetPixels(float pixels)
+        {
+            float scale = _canvas != null ? _canvas.scaleFactor : 1f;
+
             var rect = (RectTransform) transform;
             var position = rect.anchoredPosition;
-            position.y = offset;
+            position.y = pixels / Mathf.Max(scale, 0.0001f);
             rect.anchoredPosition = position;
         }
 

@@ -690,6 +690,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3567074299516960832}
   - component: {fileID: 584736421257197273}
+  - component: {fileID: 7922042145015206468}
   m_Layer: 0
   m_Name: Content
   m_TagString: Untagged
@@ -3261,3 +3262,17 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 1884127958822208383, guid: 39d10333b1c21384fa99cee4bf5e6ddc, type: 3}
   m_PrefabInstance: {fileID: 5306291478641238906}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &7922042145015206468
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3128450687431109578}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b46f8774e1b00d48b64c431be076fba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Overshell.OvershellInset
+  _margin: 0
+  _reserveHelpBar: 1

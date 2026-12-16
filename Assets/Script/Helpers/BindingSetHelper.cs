@@ -60,7 +60,7 @@ namespace YARG.Helpers
         {
             return bindingType switch
             {
-                BindingType.Button or BindingType.Impulse => IsButtonBeingQuickBound,
+                BindingType.Button or BindingType.Impulse or BindingType.Retrigger => IsButtonBeingQuickBound,
                 BindingType.Axis => IsAxisBeingQuickBound,
                 BindingType.Integer => IsIntegerBeingQuickBound,
                 _ => throw new ArgumentOutOfRangeException("Unexpected binding type")
@@ -105,7 +105,7 @@ namespace YARG.Helpers
 
             var controls = LayoutHelper.GetAllControlsForControllerFamily(family);
 
-            if (bindingType is BindingType.Button or BindingType.Impulse)
+            if (bindingType is BindingType.Button or BindingType.Impulse or BindingType.Retrigger)
             {
                 paths = controls
                     .Where(control => IsControlValidForButton(control))

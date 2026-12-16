@@ -5,6 +5,7 @@ using UnityEngine;
 using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Chart.Events;
+using YARG.Core.IO;
 using YARG.Core.Logging;
 using YARG.Gameplay;
 using AnimationEvent = YARG.Core.Chart.AnimationEvent;
@@ -31,13 +32,6 @@ namespace YARG.Venue.Characters
 
         private Dictionary<CharacterType, List<PerformerEvent>> SingalongEventsByCharacter { get; } = new();
         private Dictionary<CharacterType, List<LipsyncEvent>>   LipsyncDataByCharacter     { get; } = new();
-        private readonly CharacterType[] _lipsyncAssignmentPriority = {
-            CharacterType.Vocals,
-            CharacterType.Guitar,
-            CharacterType.Bass,
-            CharacterType.Drums,
-            CharacterType.Keys // In RB, keys just replaces either guitar or bass, so we'll just assign it last if no other characters are available
-        };
 
         private DrumCharacterHelper _drumCharacterHelper = new();
 
@@ -55,7 +49,9 @@ namespace YARG.Venue.Characters
         private List<AnimationEvent> _bassAnimationEvents;
         private List<AnimationEvent> _drumAnimationEvents;
 
-        private List<List<LipsyncEvent>> LipsyncEventsByPart { get; } = new();
+        #nullable enable
+        private List<LipsyncEvent>?[] LipsyncEventsByPart { get; set; } = new List<LipsyncEvent>?[MiloLipsync.LIPSYNC_PART_COUNT];
+        #nullable disable
 
         private int _guitarNoteIndex;
         private int _bassNoteIndex;
@@ -168,7 +164,7 @@ namespace YARG.Venue.Characters
                 GenerateDrumsAnimations();
             }
 
-            LipsyncEventsByPart.AddRange(chart.LipsyncEventsByPart);
+            LipsyncEventsByPart = chart.LipsyncEventsByPart.ToArray();
 
             // This will eventually be combined into the animation events stuff, but for now the text events from the
             // individual instrument difficulties are separate
@@ -244,45 +240,29 @@ namespace YARG.Venue.Characters
 
         private void InitializeLipsync()
         {
-            YargLogger.LogFormatDebug("Initializing lipsync for {0} characters and {1} parts", _characters.Count, LipsyncEventsByPart.Count);
+            YargLogger.LogFormatDebug("Initializing lipsync for {0} characters and {1} parts", _characters.Count, LipsyncEventsByPart.Count(x => x is not null));
             YargLogger.LogFormatDebug("Singer Preference: {0}", string.Join(", ", GameManager.Chart.SingerPreference.Select(x => x.ToString())));
-            var unassignedLipsyncEventIndices = new List<int>();
-            for (int i = 0; i < LipsyncEventsByPart.Count; i++)
+            for (int i = 0; i < MiloLipsync.LIPSYNC_PART_COUNT; i++)
             {
-                if (i > GameManager.Chart.SingerPreference.Length - 1)
-                {
-                    unassignedLipsyncEventIndices.Add(i);
-                    continue;
-                }
 
                 var singerPreference = GameManager.Chart.SingerPreference[i];
-                if (singerPreference is Performer.None)
+
+                if (singerPreference == Performer.None)
                 {
-                    unassignedLipsyncEventIndices.Add(i);
+                    YargLogger.LogFormatDebug("Singer preference for part {0} is None, skipping assignment", i);
                     continue;
                 }
 
                 var characterType = VenueCharacter.CharacterTypeFromPerformer(singerPreference)!.Value;
                 var lipsyncEvents = LipsyncEventsByPart[i];
+                if (lipsyncEvents is null || lipsyncEvents.Count < 1)
+                {
+                    YargLogger.LogFormatDebug("No lipsync events found for part {0}, skipping assignment to character {1}", i, characterType);
+                    continue;
+                }
                 YargLogger.LogFormatDebug("Assigning lipsync events for part {0} to preferred character {1}", i,
                     characterType);
                 LipsyncDataByCharacter[characterType] = lipsyncEvents;
-            }
-
-            foreach (var lipsyncEventIndex in unassignedLipsyncEventIndices)
-            {
-                YargLogger.LogFormatDebug("Assigning unassigned lipsync events for part {0}", lipsyncEventIndex);
-                var lipsyncEvents = LipsyncEventsByPart[lipsyncEventIndex];
-                var characterType = GetFirstCharacterTypeWithoutLipsync();
-                if (characterType is null)
-                {
-                    YargLogger.LogWarning("No available character to assign unassigned lipsync events to");
-                    return;
-                }
-
-                YargLogger.LogFormatDebug("Assigning unassigned lipsync events for part {0} to character {1}",
-                    lipsyncEventIndex, characterType);
-                LipsyncDataByCharacter[characterType.Value] = lipsyncEvents;
             }
 
             foreach (var (characterType, character) in _characters)
@@ -345,13 +325,13 @@ namespace YARG.Venue.Characters
                 return;
             }
 
-            if (LipsyncDataByCharacter.TryGetValue(character.Type, out var lipsyncEvents))
+            if (LipsyncDataByCharacter.TryGetValue(character.Type, out var lipsyncEvents) && lipsyncEvents is not null)
             {
                 YargLogger.LogFormatDebug("Assigning {1} lipsync events to character {0}",
                     character.Type, lipsyncEvents.Count);
                 vrmCharacter.InitializeLipsync(lipsyncEvents, SingalongEventsByCharacter[character.Type]);
             }
-            else if (LipsyncEventsByPart.Count >= 1 && SingalongEventsByCharacter.TryGetValue(character.Type, out var singalongEvents) && singalongEvents.Count > 0)
+            else if (LipsyncEventsByPart[0] != null && LipsyncEventsByPart[0].Count > 0 && SingalongEventsByCharacter.TryGetValue(character.Type, out var singalongEvents) && singalongEvents.Count > 0)
             {
                 YargLogger.LogFormatDebug(
                     "Assigning {1} singalong lipsync events from Vocals to character {0}",
@@ -359,18 +339,6 @@ namespace YARG.Venue.Characters
                 vrmCharacter.InitializeLipsync(LipsyncEventsByPart[0],
                     SingalongEventsByCharacter[character.Type]);
             }
-        }
-
-        private CharacterType? GetFirstCharacterTypeWithoutLipsync()
-        {
-            foreach (var characterType in _lipsyncAssignmentPriority)
-            {
-                if (!LipsyncDataByCharacter.ContainsKey(characterType))
-                {
-                    return characterType;
-                }
-            }
-            return null;
         }
 
         private void Update()

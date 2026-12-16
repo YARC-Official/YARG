@@ -18,6 +18,8 @@ namespace YARG.Gameplay.HUD
 {
     public class VocalsPlayerHUD : GameplayBehaviour
     {
+        public const float COMBO_METER_EASE_SPEED = 20f;
+
         [SerializeField]
         private Image _comboMeterFill;
         [SerializeField]
@@ -112,7 +114,7 @@ namespace YARG.Gameplay.HUD
             else
             {
                 _comboMeterFill.fillAmount = Mathf.Lerp(_comboMeterFill.fillAmount,
-                    _comboMeterFillTarget, Time.deltaTime * 12f);
+                    _comboMeterFillTarget, Time.deltaTime * COMBO_METER_EASE_SPEED);
             }
 
             // Update pulse

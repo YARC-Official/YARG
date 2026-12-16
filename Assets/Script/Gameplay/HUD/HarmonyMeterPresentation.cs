@@ -1,4 +1,5 @@
-﻿// pattern: Functional Core
+﻿using UnityEngine;
+
 namespace YARG.Gameplay.HUD
 {
     public readonly struct HarmonyMeterState
@@ -37,11 +38,14 @@ namespace YARG.Gameplay.HUD
         public static float AdvanceFill(float previousFill, bool previouslyActive,
             HarmonyMeterState state, float deltaTime)
         {
-            if (!state.Active) return state.Fill;
+            if (!state.Active || Mathf.Approximately(state.Fill, 0))
+            {
+                return state.Fill;
+            }
 
             // A countdown is not earned credit. Discard it before easing into live progress.
             float start = previouslyActive ? Clamp01(previousFill) : 0;
-            float amount = Clamp01(deltaTime * 12);
+            float amount = Clamp01(deltaTime * VocalsPlayerHUD.COMBO_METER_EASE_SPEED);
             return start + (state.Fill - start) * amount;
         }
 
