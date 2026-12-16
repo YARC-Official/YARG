@@ -233,7 +233,7 @@ namespace YARG.Menu.Overshell
 
         private void OnCardChangedSorting(Card card, CardUpdate update) => UpdateSortingOrder();
 
-        private void OnControlActivity(Card card) => CardViewOf(card)?.Punch();
+        private void OnControlActivity(Card card) => CardViewOf(card)?.ControlPressed();
 
         private void OnControlHeld(Card card) => CardViewOf(card)?.SetControlHeld(isHeld: true);
 
