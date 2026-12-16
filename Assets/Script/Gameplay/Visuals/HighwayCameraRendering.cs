@@ -29,15 +29,14 @@ namespace YARG.Gameplay.Visuals
         //In single player, allow more height
         private const float MAX_LANE_HEIGHT_SP = 0.72f;
 
+        private const float MAX_ORTHOGRAPHIC_LANE_HEIGHT_PERCENT = 0.7f;
+
         //This controls padding between lanes for multiple lanes by shrinking each lane from its full width
         //1.0f = no padding (full width), 0.9f means 90% of full width
         private const float MULTI_LANE_SCALE_FACTOR = 0.90f;
 
-        private const float PLAYABLE_AREA_MARGIN = 0.4f;
-        private const float TRACK_BOTTOM_DISTANCE = 0.72f;
-
         private static readonly HighwayLaneLayout DefaultLayout =
-            new(MULTI_LANE_SCALE_FACTOR, MAX_LANE_SCREEN_HEIGHT_PERCENT, 0f, 0f);
+            new(MULTI_LANE_SCALE_FACTOR, MAX_LANE_SCREEN_HEIGHT_PERCENT, 0f, 0f, 0f);
 
         [SerializeField]
         private RawImage _highwaysOutput;
@@ -45,7 +44,6 @@ namespace YARG.Gameplay.Visuals
         private readonly List<Camera> _cameras = new();
         private readonly List<Vector3> _highwayPositions = new();
         private readonly List<float> _raisedRotations = new();
-        private readonly List<HighwayOccluder> _occluders = new();
         private readonly float[] _trackBottomExtensions = new float[MAX_MATRICES];
 
         private Camera _renderCamera;
@@ -181,6 +179,12 @@ namespace YARG.Gameplay.Visuals
             return _cameras.Count - (_vocalTrack != null ? 1 : 0);
         }
 
+        private bool IsOrthographicHighway(int index)
+        {
+            var camera = _cameras[index];
+            return camera.orthographic && !(_vocalTrack != null && camera == _vocalTrack.GetTrackCamera());
+        }
+
         public void RecalculateScaleFactors()
         {
             if (_cameras.Count == 0)
@@ -215,11 +219,14 @@ namespace YARG.Gameplay.Visuals
                 float trackWidth = trackBounds.width;
                 float trackHeight = trackBounds.height;
 
+                bool orthographicHighway = UsingOverlap && IsOrthographicHighway(i);
+                float widthFactor = orthographicHighway ? Math.Min(layout.ScaleFactor, 1f) : layout.ScaleFactor;
+
                 float targetScreenWidth = HighwayCount() == 1
                     // Special case for single non-vocals highway
                     ? Math.Min(Screen.width, trackWidth)
                     // For multiple lanes, cap to a percentage of screen width and the scale factor to ensure padding
-                    : Math.Min(Screen.width * MAX_LANE_SCREEN_WIDTH_PERCENT, (float)Screen.width / HighwayCount() * layout.ScaleFactor);
+                    : Math.Min(Screen.width * MAX_LANE_SCREEN_WIDTH_PERCENT, (float)Screen.width / HighwayCount() * widthFactor);
 
                 //Factor in scale multiplier (from hud scaling)
                 targetScreenWidth = Math.Min(Screen.width, targetScreenWidth * _scaleMultiplier);
@@ -233,6 +240,11 @@ namespace YARG.Gameplay.Visuals
                     // Track height can be taller if there is only one player
                     : Screen.height * layout.HeightPercent;
 
+                if (orthographicHighway)
+                {
+                    targetScreenHeight = Screen.height * MAX_ORTHOGRAPHIC_LANE_HEIGHT_PERCENT;
+                }
+
                 //Factor in scale multiplier (from hud scaling)
                 targetScreenHeight = Math.Min(Screen.height, targetScreenHeight * _scaleMultiplier);
 
@@ -245,7 +257,7 @@ namespace YARG.Gameplay.Visuals
 
             if (UsingOverlap)
             {
-                SeparateHighways();
+                ApplyMultiplayerOffsets();
             }
         }
 
@@ -309,21 +321,11 @@ namespace YARG.Gameplay.Visuals
 
             _appliedReadabilityMode = mode;
             _needsCameraReset = true;
-            RefreshOccluders();
         }
 
-        private void RefreshOccluders()
+        private void ApplyMultiplayerOffsets()
         {
-            bool enabled = UsingOverlap;
-            foreach (var highwayOccluder in _occluders)
-            {
-                highwayOccluder.gameObject.SetActive(enabled);
-            }
-        }
-
-        private void SeparateHighways()
-        {
-            var cameraIndices = new List<int>();
+            int highwayIndex = 0;
             for (int i = 0; i < _cameras.Count; i++)
             {
                 if (IsVocalCamera(i))
@@ -331,52 +333,9 @@ namespace YARG.Gameplay.Visuals
                     continue;
                 }
 
-                ApplyMultiplayerOffset(i, cameraIndices.Count);
-                cameraIndices.Add(i);
+                ApplyMultiplayerOffset(i, highwayIndex);
+                highwayIndex++;
             }
-
-            var extents = new HighwayOverlap.Extent?[cameraIndices.Count];
-            var factors = new float[cameraIndices.Count];
-            for (int pass = 0; pass < HighwayOverlap.MAX_SEPARATION_PASSES; pass++)
-            {
-                UpdateCameraProjectionMatrices();
-
-                for (int h = 0; h < cameraIndices.Count; h++)
-                {
-                    extents[h] = GetPlayableExtent(cameraIndices[h]);
-                }
-
-                if (!HighwayOverlap.TryGetShrinkFactors(extents, factors))
-                {
-                    return;
-                }
-
-                for (int h = 0; h < cameraIndices.Count; h++)
-                {
-                    _laneScales[cameraIndices[h]] *= factors[h];
-                }
-            }
-        }
-
-        private HighwayOverlap.Extent? GetPlayableExtent(int cameraIndex)
-        {
-            float strikeLineToTop = _zeroFadePositions[cameraIndex] - TrackPlayer.STRIKE_LINE_POS;
-            if (strikeLineToTop <= 0f)
-            {
-                return null;
-            }
-
-            float y = -PLAYABLE_AREA_MARGIN / strikeLineToTop;
-            var leftEdge = GetTrackPositionScreenSpaceRaised(cameraIndex, 0f, y);
-            var rightEdge = GetTrackPositionScreenSpaceRaised(cameraIndex, 1f, y);
-            if (!leftEdge.HasValue || !rightEdge.HasValue)
-            {
-                return null;
-            }
-
-            return new HighwayOverlap.Extent(
-                left: Mathf.Min(leftEdge.Value.x, rightEdge.Value.x),
-                right: Mathf.Max(leftEdge.Value.x, rightEdge.Value.x));
         }
 
         private Matrix4x4 GetViewMatrix(int index)
@@ -393,7 +352,7 @@ namespace YARG.Gameplay.Visuals
         private float GetTrackBottom(int index)
         {
             return UsingCameraAdjustments && !IsVocalCamera(index)
-                ? TrackPlayer.STRIKE_LINE_POS - TRACK_BOTTOM_DISTANCE
+                ? TrackPlayer.STRIKE_LINE_POS - CurrentLayout.BottomDistance
                 : FindTrackBottom(_cameras[index], _highwayPositions[index]);
         }
 
@@ -475,14 +434,6 @@ namespace YARG.Gameplay.Visuals
             var cameraData = trackPlayer.TrackCamera.GetUniversalAdditionalCameraData();
             cameraData.renderType = CameraRenderType.Overlay;
             AddPlayerParams(trackPlayer.transform.position, trackPlayer.TrackCamera, trackPlayer.Player.CameraPreset.CurveFactor, trackPlayer.ZeroFadePosition, trackPlayer.FadeSize, trackPlayer.Player.CameraPreset.Rotation);
-
-            var occluder = HighwayOccluder.Create(trackPlayer);
-            if (occluder != null)
-            {
-                _occluders.Add(occluder);
-            }
-
-            RefreshOccluders();
         }
 
         public void AddVocalTrack(VocalTrack vocalTrack, int highwayIndex)
@@ -617,8 +568,9 @@ namespace YARG.Gameplay.Visuals
                 }
                 else
                 {
+                    float taperReduction = camera.orthographic ? 0f : layout.TaperReduction;
                     projMatrix = GetModifiedProjectionMatrix(GetBaseProjectionMatrix(camera),
-                        highwayIndex, HighwayCount(), _laneScales[i], horizontalOffsetNdc, layout.TaperReduction,
+                        highwayIndex, HighwayCount(), _laneScales[i], horizontalOffsetNdc, taperReduction,
                         _trackBottomExtensions[i]);
                     highwayIndex++;
                 }

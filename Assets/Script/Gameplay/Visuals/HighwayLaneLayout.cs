@@ -8,24 +8,27 @@ namespace YARG.Gameplay.Visuals
 
         private static readonly Keyframe[] Keyframes =
         {
-            new(3, new HighwayLaneLayout(0.95f, 0.60f, 6f, 0.02f)),
-            new(4, new HighwayLaneLayout(1.00f, 0.75f, 11f, 0.02f)),
-            new(5, new HighwayLaneLayout(1.00f, 0.80f, 14.5f, 0.035f)),
-            new(8, new HighwayLaneLayout(1.04f, 0.80f, 36f, 0.043f)),
-            new(10, new HighwayLaneLayout(1.03f, 0.80f, 45f, 0.006f)),
+            new(3, new HighwayLaneLayout(0.95f, 0.60f, 6f, 0.02f, 0.72f)),
+            new(4, new HighwayLaneLayout(1.00f, 0.75f, 11f, 0.02f, 0.72f)),
+            new(5, new HighwayLaneLayout(1.00f, 0.80f, 14.5f, 0.035f, 0.75f)),
+            new(8, new HighwayLaneLayout(1.04f, 0.80f, 36f, 0.043f, 0.85f)),
+            new(10, new HighwayLaneLayout(1.04f, 0.80f, 45f, 0.043f, 0.85f)),
         };
 
         public readonly float ScaleFactor;
         public readonly float HeightPercent;
         public readonly float PitchDegrees;
         public readonly float TaperReduction;
+        public readonly float BottomDistance;
 
-        public HighwayLaneLayout(float scaleFactor, float heightPercent, float pitchDegrees, float taperReduction)
+        public HighwayLaneLayout(float scaleFactor, float heightPercent, float pitchDegrees, float taperReduction,
+            float bottomDistance)
         {
             ScaleFactor = scaleFactor;
             HeightPercent = heightPercent;
             PitchDegrees = pitchDegrees;
             TaperReduction = taperReduction;
+            BottomDistance = bottomDistance;
         }
 
         public static HighwayLaneLayout GetAdjusted(int highwayCount)
@@ -48,7 +51,7 @@ namespace YARG.Gameplay.Visuals
 
         public HighwayLaneLayout WithScaleFactor(float scaleFactor)
         {
-            return new HighwayLaneLayout(scaleFactor, HeightPercent, PitchDegrees, TaperReduction);
+            return new HighwayLaneLayout(scaleFactor, HeightPercent, PitchDegrees, TaperReduction, BottomDistance);
         }
 
         public Matrix4x4 GetPitchMatrix(Vector3 pivot)
@@ -68,7 +71,8 @@ namespace YARG.Gameplay.Visuals
                 Mathf.Lerp(a.ScaleFactor, b.ScaleFactor, t),
                 Mathf.Lerp(a.HeightPercent, b.HeightPercent, t),
                 Mathf.Lerp(a.PitchDegrees, b.PitchDegrees, t),
-                Mathf.Lerp(a.TaperReduction, b.TaperReduction, t));
+                Mathf.Lerp(a.TaperReduction, b.TaperReduction, t),
+                Mathf.Lerp(a.BottomDistance, b.BottomDistance, t));
         }
 
         private readonly struct Keyframe
