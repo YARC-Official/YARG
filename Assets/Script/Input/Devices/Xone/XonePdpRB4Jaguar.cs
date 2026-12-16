@@ -56,7 +56,7 @@ namespace YARG.Input.Devices
         {
             base.FinishSetup();
 
-            XoneSdlDescriptor.Verify(description.capabilities, "PDP Rock Band 4 Jaguar",
+            XoneSdlDescriptor.Verify(description, "PDP Rock Band 4 Jaguar",
                 buttonCount: 13,
                 (offset: 4, usage: XoneSdlDescriptor.YUsage, hat: false),
                 (offset: 8, usage: XoneSdlDescriptor.ZUsage, hat: false),
