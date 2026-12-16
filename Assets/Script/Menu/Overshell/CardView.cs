@@ -962,19 +962,13 @@ namespace YARG.Menu.Overshell
             return row;
         }
 
-        private static void SetBodyColor(DifficultyItem item, Color? color)
-        {
-            bool isWarning = color == Card.WARNING_COLOR;
-            item.SetBodyColor(color: color, selectedColor: isWarning ? Card.WARNING_ON_HIGHLIGHT_COLOR : null);
-        }
-
         private RowView RenderProfile(ShownRow shown)
         {
             var profile = shown.Pick.Profile;
             var row = RentRow(template: _profilePrefab.gameObject);
             var item = row.Item;
             item.Initialize(body: shown.Body, action: () => row.Pick());
-            SetBodyColor(item, shown.BodyColor);
+            item.SetBodyColor(shown.BodyColor);
             EnableItem(item, enabled: true);
             var avatarSprite = _game.AvatarSpriteFor(profile);
             row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
@@ -1027,7 +1021,7 @@ namespace YARG.Menu.Overshell
             }
 
             EnableItem(item, shown.IsEnabled);
-            SetBodyColor(item, shown.BodyColor);
+            item.SetBodyColor(shown.BodyColor);
 
             if (shown.AllowTinyText)
             {
