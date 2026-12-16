@@ -81,12 +81,12 @@ namespace YARG.Career
 
         public static void UpdateUnlocks(CareerPreset tour)
         {
-            var songsInEarlierShows = 0;
+            var requiredSongsInEarlierShows = 0;
             foreach (var tier in tour.Tiers)
             {
                 tier.UnlockType = UnlockType.CompletionCount;
-                tier.UnlockCriteria = songsInEarlierShows;
-                songsInEarlierShows += tier.IsBonus ? 0 : tier.Songs.Length;
+                tier.UnlockCriteria = requiredSongsInEarlierShows;
+                requiredSongsInEarlierShows += tier.IsBonus ? 0 : Math.Min(tier.Songs.Length, SONGS_TO_ADD_SHOW);
             }
         }
     }
