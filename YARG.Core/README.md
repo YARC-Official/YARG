@@ -8,7 +8,7 @@ If you are looking for YARG itself, [you may find it here](https://github.com/YA
 
 ## ✍️ Contributing
 
-If you want to contribute, please feel free! Please join [our Discord](https://discord.gg/sqpu4R552r) for easier communication and discussion.
+This repository mirrors [YARG.Core in YARG](https://github.com/YARC-Official/YARG/tree/dev/YARG.Core). Submit changes to the `dev` branch of [YARG](https://github.com/YARC-Official/YARG), including any related game changes in the same pull request. Please join [our Discord](https://discord.gg/sqpu4R552r) for easier communication and discussion.
 
 ## 🛡️ License
 

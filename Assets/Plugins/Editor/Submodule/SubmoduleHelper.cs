@@ -63,14 +63,14 @@ namespace YARG.Editor.Submodules
                 return false;
             }
 
-            // Check the current commit hash
-            string currentHash = GetCurrentCommitHash(progTitle, progress);
+            // Check the current tree hash
+            string currentHash = GetCurrentTreeHash(progTitle, progress);
             if (File.Exists(HASH_PATH) && File.ReadAllText(HASH_PATH) == currentHash)
             {
                 return false;
             }
 
-            // Store new commit hash
+            // Store new tree hash
             if (!string.IsNullOrEmpty(currentHash))
             {
                 File.WriteAllText(HASH_PATH, currentHash);
@@ -79,23 +79,23 @@ namespace YARG.Editor.Submodules
             return true;
         }
 
-        private static string GetCurrentCommitHash(string progTitle, float progress)
+        private static string GetCurrentTreeHash(string progTitle, float progress)
         {
             // Ask Git what the current YARG.Core hash is
             var output = RunCommandWithOutput(
                 "git",
-                "rev-parse HEAD",
+                "rev-parse HEAD:YARG.Core",
                 progTitle,
-                "Checking Git commit hash",
+                "Checking Git tree hash",
                 progress,
-                cwd: SubmoduleRoot
+                cwd: ProjectRoot
             );
 
             // The hash is output directly
             string hash = output.ReadToEnd();
             if (string.IsNullOrEmpty(hash))
             {
-                throw new Exception($"Failed to get commit hash! Command output:\n{output.ReadToEnd()}");
+                throw new Exception($"Failed to get tree hash! Command output:\n{output.ReadToEnd()}");
             }
 
             return hash;
