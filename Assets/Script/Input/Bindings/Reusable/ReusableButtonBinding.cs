@@ -14,13 +14,6 @@ namespace YARG.Input.Bindings
 {
     public class ReusableButtonBinding : ReusableControlBinding<ReusableSingleButtonBinding, float>
     {
-        public bool IsImpulse => Info.Type switch
-        {
-            BindingType.Button => false,
-            BindingType.Impulse => true,
-            _ => throw new ArgumentOutOfRangeException($"Unexpected button binding type {Info.Type}")
-        };
-
         private const long DEBOUNCE_THRESHOLD_DEFAULT = 5;
 
         private long _debounceThreshold = DEBOUNCE_THRESHOLD_DEFAULT;

@@ -15,33 +15,14 @@ namespace YARG.Menu.DifficultySelect
 {
     /// <summary>
     /// Song-aware rules for what a player can pick: playable instruments and difficulties, modifiers, and the
-    /// summary text shown for each choice. Shared by the difficulty select menu and the overshell.
+    /// summary text shown for each choice.
     /// </summary>
     public static class PlayerSelectionRules
     {
         // Modifiers relocated from the Modifiers menu to the Accessibility menu.
         // RangeCompress is folded into the "No Range Shifts" toggle there.
-        public const Modifier ACCESSIBILITY_MODIFIERS =
+        private const Modifier ACCESSIBILITY_MODIFIERS =
             Modifier.OpensToGreens | Modifier.NoKicks | Modifier.UnpitchedOnly | Modifier.RangeCompress;
-
-        private const int HIGH_TIER_INTENSITY = 5;
-        private const int TOP_TIER_INTENSITY = 6;
-        private const string HIGH_TIER_COLOR = "#FF8400";
-        private const string TOP_TIER_COLOR = "#FB443F";
-        private const int TIER_LINE_FONT_SIZE = 18;
-        private const string TIER_LINE_COLOR = "#FFFFFF80";
-
-        // Instruments that use the (X-Fret) suffix and not the (X-Lane) suffix when in 6-fret mode
-        private static readonly Instrument[] _fretInstruments = {
-            Instrument.FiveFretGuitar,
-            Instrument.FiveFretBass,
-            Instrument.FiveFretCoopGuitar,
-            Instrument.FiveFretRhythm,
-            Instrument.SixFretGuitar,
-            Instrument.SixFretBass,
-            Instrument.SixFretRhythm,
-            Instrument.SixFretCoopGuitar,
-        };
 
         /// <summary>
         /// Switches the profile to <paramref name="instrument"/>, updating the preferred instrument when the old
@@ -159,52 +140,13 @@ namespace YARG.Menu.DifficultySelect
         public static bool SupportsRangeShifts(GameMode mode)
             => mode is GameMode.FiveFretGuitar or GameMode.ProKeys;
 
-        /// <summary>
-        /// Returns true if the profile has anything to show in the Accessibility menu.
-        /// </summary>
-        public static bool HasAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
-            => SupportsLeftyFlip(profile.GameMode) || HasCardAccessibilityOptions(profile, possibleModifiers);
-
         public static bool HasCardAccessibilityOptions(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
             => SupportsRangeShifts(profile.GameMode) || possibleModifiers.Any(IsAccessibilityModifier);
 
         /// <summary>
-        /// Returns the instrument's localized name, appending a mode tag when <paramref name="gameMode"/> differs
-        /// from the instrument's native mode.
-        /// </summary>
-        public static string GetInstrumentDisplayName(Instrument instrument, GameMode gameMode)
-        {
-            var name = instrument.ToLocalizedName();
-            // When in 6-fret mode, indicate when a 5-fret instrument is being used
-            // (i.e., a 5-fret chart loaded in 6-fret mode)
-            if (gameMode == GameMode.SixFretGuitar && !instrument.IsSixFret())
-            {
-                //TODO: localise this
-                if (_fretInstruments.Contains(instrument))
-                {
-                    return $"{name} (5-Fret)";
-                }
-                return $"{name} (5-Lane)";
-            }
-            return name;
-        }
-
-        /// <summary>
-        /// Instrument name with its charted tier on a smaller, dimmed
-        /// second line (mirroring the header text style).
-        /// </summary>
-        public static string GetInstrumentLabelWithTier(SongEntry song, Instrument instrument, GameMode gameMode)
-        {
-            var tierValues = GetTierValues(song, instrument);
-            string tierLabel = GetTierLabel(tierValues);
-            string name = GetInstrumentDisplayName(instrument, gameMode);
-            return name + $"\n<size={TIER_LINE_FONT_SIZE}><color={TIER_LINE_COLOR}>{tierLabel}</color></size>";
-        }
-
-        /// <summary>
         /// Returns true for the solo, harmony, and party vocals instruments.
         /// </summary>
-        public static bool IsVocalsInstrument(Instrument instrument)
+        private static bool IsVocalsInstrument(Instrument instrument)
         {
             return instrument is Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals;
         }
@@ -213,36 +155,20 @@ namespace YARG.Menu.DifficultySelect
         /// Returns true if the song has a chart for the instrument, counting drum charts that convert between
         /// 4-lane and 5-lane.
         /// </summary>
-        public static bool SongHasInstrument(SongEntry entry, Instrument instrument)
+        private static bool SongHasInstrument(SongEntry entry, Instrument instrument)
         {
             if (instrument == Instrument.PartyVocals)
-                return VocalChartSelector.TryResolve(entry, VocalChartSelection.Harmonies, out _);
-
-            return entry.HasInstrument(instrument) || instrument switch
             {
-                // Allow 5 -> 4-lane conversions to be played on 4-lane
-                Instrument.FourLaneDrums or
-                Instrument.ProDrums      => entry.HasInstrument(Instrument.FiveLaneDrums),
-                // Allow 4 -> 5-lane conversions to be played on 5-lane
-                Instrument.FiveLaneDrums => entry.HasInstrument(Instrument.ProDrums),
-                _ => false
-            };
-        }
+                return VocalChartSelector.TryResolve(entry, VocalChartSelection.Harmonies, out _);
+            }
 
-        /// <summary>
-        /// Summary body for the main menu's Adjustments row: the active options
-        /// from both nested menus (Modifiers and Accessibility) combined.
-        /// optionCount lets the caller pick a font size for the list.
-        /// </summary>
-        public static string BuildAdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
-            Modifier excusableModifiers, out int optionCount)
-        {
-            var lines = new List<string>();
-            AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
-            AddLeftyFlipLine(profile, lines);
-            AddAccessibilityLines(profile, possibleModifiers, lines);
-            optionCount = lines.Count;
-            return JoinOrNone(lines);
+            if (entry.HasInstrument(instrument))
+            {
+                return true;
+            }
+
+            var source = GetDrumConversionSource(instrument);
+            return source.HasValue && entry.HasInstrument(source.Value);
         }
 
         public static string BuildCardAdjustmentsSummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
@@ -266,17 +192,6 @@ namespace YARG.Menu.DifficultySelect
         {
             var lines = new List<string>();
             AddModifierLines(profile, possibleModifiers, excusableModifiers, lines);
-            return JoinOrNone(lines);
-        }
-
-        /// <summary>
-        /// Summary body for the Adjustments menu's Accessibility row.
-        /// </summary>
-        public static string BuildAccessibilitySummary(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers)
-        {
-            var lines = new List<string>();
-            AddLeftyFlipLine(profile, lines);
-            AddAccessibilityLines(profile, possibleModifiers, lines);
             return JoinOrNone(lines);
         }
 
@@ -320,14 +235,6 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        private static void AddLeftyFlipLine(YargProfile profile, List<string> lines)
-        {
-            if (SupportsLeftyFlip(profile.GameMode) && profile.LeftyFlip)
-            {
-                lines.Add(LocalizeHeader("LeftyFlip"));
-            }
-        }
-
         private static void AddAccessibilityLines(YargProfile profile, IReadOnlyList<Modifier> possibleModifiers,
             List<string> lines)
         {
@@ -350,25 +257,6 @@ namespace YARG.Menu.DifficultySelect
         private static string JoinOrNone(List<string> lines)
         {
             return lines.Count == 0 ? Modifier.None.ToLocalizedName() : string.Join("\n", lines);
-        }
-
-        /// <summary>
-        /// Get the charter-rated tier values for an instrument. Harmony and party
-        /// vocals read from HarmonyVocals, which is empty on solo-only songs (no
-        /// harmony chart) — fall back to the lead vocals tier so the ring still
-        /// shows meaningful data instead of the dimmed state.
-        /// </summary>
-        public static PartValues GetTierValues(SongEntry song, Instrument instrument)
-        {
-            var tierValues = song[instrument];
-
-            bool readsHarmonyVocals = instrument is Instrument.Harmony or Instrument.PartyVocals;
-            if (readsHarmonyVocals && !tierValues.IsActive())
-            {
-                tierValues = song[Instrument.Vocals];
-            }
-
-            return tierValues;
         }
 
         /// <summary>
@@ -419,14 +307,6 @@ namespace YARG.Menu.DifficultySelect
             => !player.Profile.IsBot && !player.IsReplay &&
                 player.DeviceInfo.Microphones.Count + player.DeviceInfo.UnresolvedMicrophones.Count >
                 VocalsEngineParameters.MAX_PARTY_MIC_COUNT;
-
-        public static string GetVocalChartLabel(SongEntry song, VocalChartSelection chart, bool available)
-        {
-            string tier = available && VocalChartSelector.TryResolve(song, chart, out var effective)
-                ? GetTierLabel(GetTierValues(song, effective.ToSourceInstrument()))
-                : LocalizeHeader("ChartUnavailable");
-            return chart.ToLocalizedName() + $"\n<size={TIER_LINE_FONT_SIZE}><color={TIER_LINE_COLOR}>{tier}</color></size>";
-        }
 
         /// <summary>
         /// Fills <paramref name="destination"/> with every instrument the current song offers that all setlist
@@ -492,31 +372,37 @@ namespace YARG.Menu.DifficultySelect
         {
             var profile = player.Profile;
             var deviceInfo = player.DeviceInfo;
+            var mode = profile.GameMode;
+            string modeName = mode.ToLocalizedName();
+            string noModePartsText = Localize.KeyFormat(
+                key: "Menu.DifficultySelect.Band.NoModeParts",
+                f1: modeName);
 
-            if (!profile.IsBot)
+            if (profile.IsBot)
             {
-                if (profile.GameMode == GameMode.Vocals)
-                {
-                    if (!deviceInfo.HasMicrophoneAssigned)
-                    {
-                        return Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
-                    }
-                }
-                else if (!deviceInfo.HasControllerAssigned)
-                {
-                    return Localize.Key("Menu.DifficultySelect.Band.NoController");
-                }
-                else if (!deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
-                {
-                    return Localize.KeyFormat(
-                        "Menu.DifficultySelect.Band.NoBindingsForMode",
-                        profile.GameMode.ToLocalizedName());
-                }
+                return noModePartsText;
             }
 
-            return Localize.KeyFormat(
-                "Menu.DifficultySelect.Band.NoModeParts",
-                profile.GameMode.ToLocalizedName());
+            if (mode == GameMode.Vocals)
+            {
+                return deviceInfo.HasMicrophoneAssigned
+                    ? noModePartsText
+                    : Localize.Key("Menu.DifficultySelect.Band.NoMicrophone");
+            }
+
+            if (!deviceInfo.HasControllerAssigned)
+            {
+                return Localize.Key("Menu.DifficultySelect.Band.NoController");
+            }
+
+            if (!deviceInfo.HasGameplayBindingsForMode(mode))
+            {
+                return Localize.KeyFormat(
+                    key: "Menu.DifficultySelect.Band.NoBindingsForMode",
+                    f1: modeName);
+            }
+
+            return noModePartsText;
         }
 
         /// <summary>
@@ -585,37 +471,25 @@ namespace YARG.Menu.DifficultySelect
                 return false;
             }
 
-            return entry[instrument][difficulty] || instrument switch
+            if (entry[instrument][difficulty])
+            {
+                return true;
+            }
+
+            var source = GetDrumConversionSource(instrument);
+            return source.HasValue && entry[source.Value][difficulty];
+        }
+
+        private static Instrument? GetDrumConversionSource(Instrument instrument)
+        {
+            return instrument switch
             {
                 // Allow 5 -> 4-lane conversions to be played on 4-lane
                 Instrument.FourLaneDrums or
-                Instrument.ProDrums      => entry[Instrument.FiveLaneDrums][difficulty],
+                Instrument.ProDrums      => Instrument.FiveLaneDrums,
                 // Allow 4 -> 5-lane conversions to be played on 5-lane
-                Instrument.FiveLaneDrums => entry[Instrument.ProDrums][difficulty],
-                _ => false
-            };
-        }
-
-        // "5 - Nightmare"-style tier text for the instrument menu, using the
-        // filters menu's localized tier names. "No Part" can't come up here —
-        // the menu only lists playable instruments.
-        private static string GetTierLabel(PartValues values)
-        {
-            if (!values.IsActive() || values.Intensity < 0)
-            {
-                return "? - " + Localize.Key("Menu.Filters.Intensities.Unknown");
-            }
-
-            // The label clamps at the top tier; the number stays exact.
-            string text = $"{values.Intensity} - {IntensityLabels.GetLabelByIndex(values.Intensity)}";
-
-            // Top-tier colors (matching the web export's tier palette): orange
-            // at 5, the ring segments' red at 6+.
-            return values.Intensity switch
-            {
-                >= TOP_TIER_INTENSITY => $"<color={TOP_TIER_COLOR}>{text}</color>",
-                HIGH_TIER_INTENSITY   => $"<color={HIGH_TIER_COLOR}>{text}</color>",
-                _                     => text,
+                Instrument.FiveLaneDrums => Instrument.ProDrums,
+                _ => null
             };
         }
 

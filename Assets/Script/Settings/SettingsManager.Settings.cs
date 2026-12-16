@@ -46,13 +46,6 @@ namespace YARG.Settings
         Pages,
     }
 
-    public enum OvershellMode
-    {
-        Everywhere,
-        DifficultySelect,
-        Off,
-    }
-
     public enum HighwayReadabilityMode
     {
         Off,
@@ -384,8 +377,6 @@ namespace YARG.Settings
             public ToggleSetting MemoryStats { get; } = new(false, MemoryStatsCallback);
             public ToggleSetting ShowActivePlayers { get; } = new(false, ShowActivePlayersCallback);
             public ToggleSetting ShowActiveBots { get; } = new(false, ShowActiveBotsCallback);
-
-            public ToggleSetting ReconnectProfiles  { get; } = new(true);
 
             public ToggleSetting ReduceNoteSpeedByDifficulty { get; } = new(true);
 
@@ -1011,12 +1002,6 @@ namespace YARG.Settings
                     HighwayReadabilityMode.Overlap,
                     HighwayReadabilityMode.OverlapAndCameraAdjustments,
                 };
-            public DropdownSetting<OvershellMode> ShowOvershell { get; } = new(OvershellMode.Off)
-            {
-                OvershellMode.Everywhere,
-                OvershellMode.DifficultySelect,
-                OvershellMode.Off,
-            };
             public SliderSetting FontScaling { get; } = new(0f, 0f, 100f, FontScalingCallback);
 
             public DropdownSetting<AudioOutputMode> OutputMode { get; } = new(AudioOutputMode.Shared,

@@ -35,8 +35,7 @@ namespace YARG.Helpers.Extensions
         // come with override text, for settings that should have different names between profile
         // types
         #nullable enable
-        public static List<(string setting, string? overrideText)> PossibleProfileSettings(
-            this GameMode gameMode, Dictionary<string, object> dependencyNamesAndValues)
+        public static List<(string setting, string? overrideText)> PossibleProfileSettings(this GameMode gameMode)
         {
             List<(string setting, string? overrideText)> unconditionallyValidInAllModes = new()
             {
@@ -115,42 +114,7 @@ namespace YARG.Helpers.Extensions
 
             possibleOptions.AddRange(unconditionalOptionsPerGameMode);
 
-            // Split into a private method for readability
-            possibleOptions.AddRange(ConditionalGameModeSettings(gameMode, dependencyNamesAndValues));
-
             return possibleOptions;
-        }
-
-        private static List<(string setting, string? overrideText)> ConditionalGameModeSettings(GameMode gameMode, Dictionary<string, object> dependencyNamesAndValues)
-        {
-            var conditionalSettings = new List<(string setting, string? overrideText)>();
-
-            // This is empty because the only things we ever conditionalized were the old drum highway settings, which have been superseded by the new highway ordering interface.
-            // The infrastructure remains in case we have another need for conditionalized game mode settings.
-            Dictionary<string, (string dependencyName, Func<object, bool> dependencyCondition, string overrideText)> conditionalGameModeOptions = gameMode switch
-            {
-                _ => new()
-            };
-
-            // Some settings should only show if a different setting's value meets some condition. For each one of those...
-            foreach ((var dependentSetting, var dependencyData) in conditionalGameModeOptions)
-            {
-                // ...if we received information about the dependency...
-                if (dependencyNamesAndValues.ContainsKey(dependencyData.dependencyName))
-                {
-                    (var dependencyName, var dependencyCondition) = (dependencyData.dependencyName, dependencyData.dependencyCondition);
-                    var dependencyValue = dependencyNamesAndValues[dependencyName];
-
-                    // ...and the dependency's value satisfies the condition...
-                    if (dependencyCondition(dependencyValue))
-                    {
-                        // ...then add the dependent setting as a possible option!
-                        conditionalSettings.Add((dependentSetting, dependencyData.overrideText));
-                    }
-                }
-            }
-
-            return conditionalSettings;
         }
 #nullable disable
 

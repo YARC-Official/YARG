@@ -13,15 +13,10 @@ namespace YARG.Menu.DifficultySelect
         [SerializeField]
         private GameObject _checkedToggle;
 
-        private bool _active;
         public bool Active
         {
-            get => _active;
-            set
-            {
-                _active = value;
-                _checkedToggle.SetActive(_active);
-            }
+            get => _checkedToggle.activeSelf;
+            set => _checkedToggle.SetActive(value);
         }
 
         private Action<bool> _activeChangedCallback;
