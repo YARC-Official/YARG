@@ -116,6 +116,8 @@ namespace YARG.Gameplay
 
             _videoPlayer.prepareCompleted += OnVideoPrepared;
             _videoPlayer.seekCompleted += OnVideoSeeked;
+
+            SetVideoStarted(false);
         }
 
         // The only videos a pause parks or a resume resyncs: a plain song-folder background that
@@ -184,7 +186,7 @@ namespace YARG.Gameplay
             if (_followsSong && VideoTargetFor(time) < 0.0)
                 return false;
 
-            _videoStarted = true;
+            SetVideoStarted(true);
 
             // At non-100% speed, never re-seek here: a re-seek would take the rate while playing.
             // Release the video from where it is parked instead -- by OnVideoPrepared's seek, or a
@@ -305,7 +307,7 @@ namespace YARG.Gameplay
                 // reaches it.
                 EndHeldSeek();
                 _videoPlayer.playerEnabled = true;
-                _videoStarted = false;
+                SetVideoStarted(false);
                 _videoPlayer.Stop();
                 return;
             }
@@ -400,6 +402,12 @@ namespace YARG.Gameplay
         }
 
         private bool IsWithinVideo(double target) => target >= 0.0 && target < _videoPlayer.length;
+
+        private void SetVideoStarted(bool started)
+        {
+            _videoStarted = started;
+            _videoPlayer.pictureHidden = !started;
+        }
 
         // Lifts the curtain once the decoder has delivered pictures, so a slow spin-up is hidden
         // rather than shown. Latched.

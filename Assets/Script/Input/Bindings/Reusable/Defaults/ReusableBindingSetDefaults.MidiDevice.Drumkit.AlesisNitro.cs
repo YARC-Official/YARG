@@ -10,6 +10,8 @@ namespace YARG.Input.Bindings
 {
     // Source: https://www.alesis.com/rscdn/1886/documents/Nitro%20Drum%20Module%20-%20User%20Guide%20-%20v1.2.pdf
     // Appendix, page 38
+    // Cymbal rim and ride bell notes: https://cdn.inmusicbrands.com/alesis/nitro-ultimate-xl/Nitro_Ultimate_XL_Drum_Module_-_User_Guide_-_v1.0.pdf
+    // Appendix, page 18
 
     public static partial class ReusableBindingSetDefaults
     {
@@ -21,26 +23,43 @@ namespace YARG.Input.Bindings
             new (ControllerFamily.MidiDevice, "note040"), // "Snare Rim"
         };
 
-        private static ReusableSingleButtonBindingConfig ALESIS_NITRO_CLOSED_HAT = new(ControllerFamily.MidiDevice, "note042"); // "Hi-Hat Closed"
-        private static ReusableSingleButtonBindingConfig ALESIS_NITRO_SIZZLE_HAT = new(ControllerFamily.MidiDevice, "note023"); // "Hi-Hat Half-Open"
-        private static ReusableSingleButtonBindingConfig ALESIS_NITRO_OPEN_HAT = new(ControllerFamily.MidiDevice, "note046"); // "Hi-Hat Open"
-        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_HI_HATS = new()
+        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_CLOSED_HATS = new()
         {
-            ALESIS_NITRO_CLOSED_HAT,
-            ALESIS_NITRO_SIZZLE_HAT,
-            ALESIS_NITRO_OPEN_HAT,
+            new (ControllerFamily.MidiDevice, "note042"), // "Hi-Hat Closed"
+            new (ControllerFamily.MidiDevice, "note022"), // "Hi-Hat Closed - Rim"
         };
+
+        private static ReusableSingleButtonBindingConfig ALESIS_NITRO_SIZZLE_HAT = new(ControllerFamily.MidiDevice, "note023"); // "Hi-Hat Half-Open"
+
+        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_OPEN_HATS = new()
+        {
+            new (ControllerFamily.MidiDevice, "note046"), // "Hi-Hat Open"
+            new (ControllerFamily.MidiDevice, "note026"), // "Hi-Hat Open - Rim"
+        };
+
+        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_HI_HATS = ALESIS_NITRO_CLOSED_HATS
+            .Append(ALESIS_NITRO_SIZZLE_HAT)
+            .Concat(ALESIS_NITRO_OPEN_HATS)
+            .ToList();
 
         private static ReusableSingleButtonBindingConfig ALESIS_NITRO_STOMP = new(ControllerFamily.MidiDevice, "note044"); // "Hi-Hat Pedal"
         private static ReusableSingleButtonBindingConfig ALESIS_NITRO_SPLASH = new(ControllerFamily.MidiDevice, "note021"); // "Splash"
 
-        private static ReusableSingleButtonBindingConfig ALESIS_NITRO_LEFT_CRASH = new(ControllerFamily.MidiDevice, "note049"); // "Crash 1"
-        private static ReusableSingleButtonBindingConfig ALESIS_NITRO_RIGHT_CRASH = new(ControllerFamily.MidiDevice, "note057"); // "Crash 2"
-        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_CRASHES = new()
+        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_LEFT_CRASHES = new()
         {
-            ALESIS_NITRO_LEFT_CRASH,
-            ALESIS_NITRO_RIGHT_CRASH,
-        };  
+            new (ControllerFamily.MidiDevice, "note049"), // "Crash 1"
+            new (ControllerFamily.MidiDevice, "note055"), // "Crash 1 Rim"
+        };
+
+        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_RIGHT_CRASHES = new()
+        {
+            new (ControllerFamily.MidiDevice, "note057"), // "Crash 2"
+            new (ControllerFamily.MidiDevice, "note052"), // "Crash 2 Rim"
+        };
+
+        private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_CRASHES = ALESIS_NITRO_LEFT_CRASHES
+            .Concat(ALESIS_NITRO_RIGHT_CRASHES)
+            .ToList();
 
         private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_TOM_1S = new() {
             new (ControllerFamily.MidiDevice, "note048"), // "Tom 1"
@@ -60,7 +79,9 @@ namespace YARG.Input.Bindings
         };
 
         private static List<ReusableSingleButtonBindingConfig> ALESIS_NITRO_RIDE = new() {
-            new(ControllerFamily.MidiDevice, "note053"), // "Ride"
+            new (ControllerFamily.MidiDevice, "note051"), // "Ride"
+            new (ControllerFamily.MidiDevice, "note053"), // "Ride Bell"
+            new (ControllerFamily.MidiDevice, "note059"), // "Ride Rim"
         };
 
 
@@ -100,7 +121,7 @@ namespace YARG.Input.Bindings
                 ActionStrings.ELITE_DRUMS_CLOSED_HI_HAT,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.ELITE_DRUMS[ActionStrings.ELITE_DRUMS_CLOSED_HI_HAT],
-                    ALESIS_NITRO_CLOSED_HAT
+                    ALESIS_NITRO_CLOSED_HATS
                 )
             },
             {
@@ -114,14 +135,14 @@ namespace YARG.Input.Bindings
                 ActionStrings.ELITE_DRUMS_OPEN_HI_HAT,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.ELITE_DRUMS[ActionStrings.ELITE_DRUMS_OPEN_HI_HAT],
-                    ALESIS_NITRO_OPEN_HAT
+                    ALESIS_NITRO_OPEN_HATS
                 )
             },
             {
                 ActionStrings.ELITE_DRUMS_LEFT_CRASH,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.ELITE_DRUMS[ActionStrings.ELITE_DRUMS_LEFT_CRASH],
-                    ALESIS_NITRO_LEFT_CRASH
+                    ALESIS_NITRO_LEFT_CRASHES
                 )
             },
             {
@@ -156,7 +177,7 @@ namespace YARG.Input.Bindings
                 ActionStrings.ELITE_DRUMS_RIGHT_CRASH,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.ELITE_DRUMS[ActionStrings.ELITE_DRUMS_RIGHT_CRASH],
-                    ALESIS_NITRO_RIGHT_CRASH
+                    ALESIS_NITRO_RIGHT_CRASHES
                 )
             },
             {

@@ -110,6 +110,31 @@ namespace YARG.Scores
                 YargLogger.LogFormatDebug("Successfully updated the percentage field on {0} rows.", amountFilled);
             }
 
+            // Older vocal scores were saved under their chart family instead of a vocal chart selection
+            int amountMigrated = _db.Execute(
+                @"UPDATE PlayerScores
+                SET VocalChartSource = Instrument, Instrument = ?
+                WHERE Instrument IN (?, ?)",
+                (int) Instrument.PartyVocals,
+                (int) Instrument.Vocals,
+                (int) Instrument.Harmony
+            );
+            amountMigrated += _db.Execute(
+                @"UPDATE PlayerScores
+                SET VocalChartSelection = CASE VocalChartSource WHEN ? THEN ? ELSE ? END
+                WHERE Instrument = ? AND VocalChartSelection IS NULL AND VocalChartSource IN (?, ?)",
+                (int) Instrument.Vocals,
+                (int) VocalChartSelection.Solo,
+                (int) VocalChartSelection.Harmonies,
+                (int) Instrument.PartyVocals,
+                (int) Instrument.Vocals,
+                (int) Instrument.Harmony
+            );
+            if (amountMigrated > 0)
+            {
+                YargLogger.LogFormatDebug("Successfully migrated {0} legacy vocal score rows.", amountMigrated);
+            }
+
             // Default missing IsReplay values to false
             int amountUpdated = _db.Execute(
                 @"UPDATE PlayerScores
@@ -235,12 +260,8 @@ namespace YARG.Scores
 
         // Keep the SQL category identical to PlayerScoreRecord.GetEffectiveVocalChartSelection.
         private static string GetVocalSelectionSql(string table) => $@"CASE
-            WHEN {table}.Instrument <> {(int) Instrument.PartyVocals} THEN NULL
-            WHEN {table}.VocalChartSelection IS NULL THEN CASE {table}.VocalChartSource
-                WHEN {(int) Instrument.Vocals} THEN {(int) VocalChartSelection.Solo}
-                WHEN {(int) Instrument.Harmony} THEN {(int) VocalChartSelection.Harmonies}
-            END
-            WHEN {table}.VocalChartSelection BETWEEN {(int) VocalChartSelection.Harmonies} AND {(int) VocalChartSelection.Harm3}
+            WHEN {table}.Instrument = {(int) Instrument.PartyVocals}
+                AND {table}.VocalChartSelection BETWEEN {(int) VocalChartSelection.Harmonies} AND {(int) VocalChartSelection.Harm3}
                 THEN {table}.VocalChartSelection
             END";
 
@@ -365,6 +386,35 @@ namespace YARG.Scores
             );
         }
 
+        public List<PlayerScoreWithChecksum> QueryUnclassifiedVocalScores()
+        {
+            return Query<PlayerScoreWithChecksum>(
+                @"SELECT ps.*, gr.SongChecksum
+                FROM PlayerScores ps
+                INNER JOIN GameRecords gr
+                    ON ps.GameRecordId = gr.Id
+                WHERE ps.Instrument = ?
+                    AND ps.VocalChartSelection IS NULL
+                    AND ps.VocalChartSource IS NULL",
+                (int) Instrument.PartyVocals
+            );
+        }
+
+        public void UpdateVocalChartSelections(IReadOnlyDictionary<int, VocalChartSelection> selectionsByScoreId)
+        {
+            _db.RunInTransaction(() =>
+            {
+                foreach (var pair in selectionsByScoreId)
+                {
+                    _db.Execute(
+                        "UPDATE PlayerScores SET VocalChartSelection = ? WHERE Id = ?",
+                        (int) pair.Value,
+                        pair.Key
+                    );
+                }
+            });
+        }
+
         public List<PlayerScoreWithChecksum> QueryPlayerScoresInCurrentLibrary(
             Guid playerId,
             IEnumerable<HashWrapper> currentLibrarySongHashes,
@@ -485,17 +535,6 @@ namespace YARG.Scores
             return result;
         }
 
-        public PlayerScoreRecord QueryPlayerSongHighScore(
-            HashWrapper songChecksum,
-            Guid playerId,
-            Instrument instrument,
-            bool highestDifficultyOnly,
-            bool currentDifficultyOnly,
-            Difficulty currentDifficulty,
-            Instrument? vocalChartSource = null
-        ) => QueryPlayerSongHighScoreForSelection(songChecksum, playerId, instrument, highestDifficultyOnly,
-            currentDifficultyOnly, currentDifficulty, PlayerScoreRecord.SelectionForSource(vocalChartSource));
-
         public PlayerScoreRecord QueryPlayerSongHighScoreForSelection(
             HashWrapper songChecksum,
             Guid playerId,
@@ -544,17 +583,6 @@ namespace YARG.Scores
 
             return FindWithQuery<PlayerScoreRecord>(query, args.ToArray());
         }
-
-        public PlayerScoreRecord QueryPlayerSongHighestPercentage(
-            HashWrapper songChecksum,
-            Guid playerId,
-            Instrument instrument,
-            bool highestDifficultyOnly,
-            bool currentDifficultyOnly,
-            Difficulty currentDifficulty,
-            Instrument? vocalChartSource = null
-        ) => QueryPlayerSongHighestPercentageForSelection(songChecksum, playerId, instrument, highestDifficultyOnly,
-            currentDifficultyOnly, currentDifficulty, PlayerScoreRecord.SelectionForSource(vocalChartSource));
 
         public PlayerScoreRecord QueryPlayerSongHighestPercentageForSelection(
             HashWrapper songChecksum,

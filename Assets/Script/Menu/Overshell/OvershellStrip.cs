@@ -1,469 +1,405 @@
+using System;
 using System.Collections.Generic;
-using DG.Tweening;
 using UnityEngine;
-using YARG.Core.Game;
-using YARG.Localization;
+using YARG.Input;
 using YARG.Menu.MusicLibrary;
+using YARG.Menu.Navigation;
+using YARG.Menu.Persistent;
 using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// Owns the band strip's card views, empty join slots, and seat-shift animations, and refits them when the
-    /// strip is resized.
+    /// Hosts the band strip: Unity lifecycle, input routing, footer status, and the song-start
+    /// transition. Song mode routes through a navigation scheme, where Back at a card's top level
+    /// exits the setup screen; menu-strip mode intercepts menu input, where an expanded card
+    /// consumes input and other actions are blocked from exiting while a controller card is open.
+    /// Both modes share the band's card dispatch.
     /// </summary>
-    internal sealed class OvershellStrip : MonoBehaviour
+    public sealed class OvershellStrip : MonoBehaviour
     {
-        internal const float SLIDE_DISTANCE = 900f;
-        internal const float SLIDE_SECONDS = 0.3f;
+        public const float JOIN_STRIP_HEIGHT = 54f;
 
-        private const float MAX_CARD_WIDTH = 460f;
-        private const float CARD_SPACING = 8f;
-        private const int OPEN_CARD_SORTING_ORDER = 107;
-        private const float SETTLE_TOLERANCE = 0.5f;
-
+        [Header("Band Strip")]
         [SerializeField]
-        private CardView _cardPrefab;
+        private StripView _strip;
+
+        [Header("Footer")]
         [SerializeField]
-        private JoinSlot _joinSlotTemplate;
+        private RectTransform _footerBackground;
 
-        private readonly Dictionary<CardModel, CardController> _cardsByModel = new();
-        private readonly List<JoinSlot> _joinSlots = new();
-        private readonly List<CardView> _dismissingViews = new();
-
-        private OvershellSession _session;
         private Canvas _canvas;
-        private int _baseSortingOrder;
-        private DifficultyRing _ringTemplate;
-        private bool _needsRefit;
+        private Band _band;
+        private Game _game;
+        private StripInput _input;
+        private MicMetering _metering;
+        private DeviceActivity _activity;
+        private JoinQueue _joinQueue;
+        private readonly List<StripKey> _pendingSongKeys = new();
+        private OpenSongActions? _openSong;
+        private IDisposable _songStartBlocker;
 
-        public bool HasCards => _cardsByModel.Count > 0;
+        public bool IsEverywhere => _band != null && _band.IsEverywhere;
 
-        private float CardWidth
+        /// <summary>Whether the strip (and its footer) currently takes space at the bottom of the screen.</summary>
+        public bool IsStripVisible => _footerBackground.gameObject.activeSelf;
+
+        /// <summary>Strip height in screen pixels (its canvas may be scaled).</summary>
+        public float StripHeightPixels => _footerBackground.rect.height * CanvasScaleFactor(_canvas);
+
+        public static float CanvasScaleFactor(Canvas canvas) =>
+            canvas != null ? canvas.scaleFactor : 1f;
+
+        private readonly struct OpenSongActions
         {
-            get
+            public readonly Action StartSong;
+            public readonly Action ExitMenu;
+
+            public OpenSongActions(Action startSong, Action exitMenu)
             {
-                int seatCount = _session.Seats.Count;
-                float available = ((RectTransform) transform).rect.width - CARD_SPACING * (seatCount - 1);
-                return Mathf.Min(MAX_CARD_WIDTH, available / seatCount);
+                StartSong = startSong;
+                ExitMenu = exitMenu;
             }
         }
 
         private void Awake()
         {
-            _canvas = GetComponent<Canvas>();
-            _baseSortingOrder = _canvas.sortingOrder;
+            _game = new Game();
+            _input = new StripInput();
+            var rules = new OptionRules(_game);
+            _band = new Band(_game, rules);
+            _metering = new MicMetering(_band, _game);
+            _activity = new DeviceActivity(_band);
+            var rows = new ScreenRows(_game, _band);
+            _joinQueue = new JoinQueue(_game, _band);
+
+            _footerBackground.sizeDelta = new Vector2(x: _footerBackground.sizeDelta.x, y: JOIN_STRIP_HEIGHT);
+            _canvas = _footerBackground.GetComponentInParent<Canvas>();
+            _strip.Bind(
+                band: _band,
+                game: _game,
+                metering: _metering,
+                activity: _activity,
+                rows: rows,
+                footerBackground: _footerBackground);
+            _strip.JoinClicked += HandleJoinSlotClicked;
+            _strip.SlideOutFinished += OnStripSlidOut;
+            _metering.MicTaken += _band.SaveTakenMicrophone;
+            _metering.ListeningChanged += _band.RefreshMicrophoneListeners;
+            _band.CardsChanged += OnBandCardsChanged;
         }
 
         private void OnDestroy()
         {
-            _session.CardChanged -= OnCardChanged;
-            _session.SeatingChanged -= Sync;
-            foreach (var card in _cardsByModel.Values)
-            {
-                _session.StopMicrophoneListening(card.Model);
-            }
+            _game.SetHelpBarLift(0f);
+            Unsubscribe();
+            ClearSongStart();
+            _input.Remove();
+            _metering.MicTaken -= _band.SaveTakenMicrophone;
+            _metering.ListeningChanged -= _band.RefreshMicrophoneListeners;
+            _band.CardsChanged -= OnBandCardsChanged;
+            _strip.JoinClicked -= HandleJoinSlotClicked;
+            _strip.SlideOutFinished -= OnStripSlidOut;
+            _band.DisposeAllCards();
+            _metering.StopAll();
+            _game.ReleaseAvatars();
+            SetActivityFeedback(false);
         }
-
-        private void OnEnable() => _needsRefit = true;
-
-        private void OnRectTransformDimensionsChange() => _needsRefit = true;
 
         private void Update()
         {
-            if (!_needsRefit)
+            if (_pendingSongKeys.Count > 0)
+            {
+                var pending = _pendingSongKeys.ToArray();
+                _pendingSongKeys.Clear();
+                foreach (var key in pending)
+                {
+                    RouteSongKey(key);
+                }
+            }
+
+            _joinQueue.Drain();
+            if (_band.IsOpen)
+            {
+                _metering.UpdateMetering(Time.unscaledDeltaTime);
+            }
+        }
+
+        public void OpenSong(SongChoice songs, DifficultyRing ringTemplate, Action startSong, Action exitMenu)
+        {
+            CloseStrip();
+            _openSong = new OpenSongActions(startSong, exitMenu);
+            _input.InstallSongNavigation(HandleSongKey);
+            _strip.Show(ringTemplate);
+            SetHelpBarOffset(stripVisible: true);
+            _band.Open(songs, ringTemplateAvailable: ringTemplate != null);
+            _strip.RehearseCardBuild();
+            Subscribe();
+            SetActivityFeedback(true);
+        }
+
+        public void OpenMenuStrip()
+        {
+            CloseStrip();
+            _input.InstallMenuInterceptor(HandleMenuKey);
+            _strip.Show(ringTemplate: null);
+            SetHelpBarOffset(stripVisible: true);
+            _band.Open(songs: SongChoice.NONE, ringTemplateAvailable: false);
+            _strip.RehearseCardBuild();
+            Subscribe();
+            SetActivityFeedback(true);
+        }
+
+        public void Hide()
+        {
+            if (!_band.Hide())
             {
                 return;
             }
 
-            _needsRefit = false;
-            Refit();
+            _joinQueue.Clear();
+            _pendingSongKeys.Clear();
+            _strip.SetVisible(false);
+            SetHelpBarOffset(stripVisible: false);
+            SetActivityFeedback(false);
         }
 
-        public void Initialize(OvershellSession session)
+        public void Unhide()
         {
-            _session = session;
-            _session.CardChanged += OnCardChanged;
-            _session.SeatingChanged += Sync;
-        }
-
-        public void Show(DifficultyRing ringTemplate)
-        {
-            _ringTemplate = ringTemplate;
-            gameObject.SetActive(true);
-        }
-
-        public void SetVisible(bool visible) => gameObject.SetActive(visible);
-
-        public void Clear()
-        {
-            while (_joinSlots.Count > 0)
-            {
-                DestroyJoinSlot(_joinSlots[0]);
-            }
-
-            foreach (var card in _cardsByModel.Values)
-            {
-                card.Rebuilt -= OnCardRebuilt;
-                _session.StopMicrophoneListening(card.Model);
-                Destroy(card.View.gameObject);
-            }
-
-            _cardsByModel.Clear();
-            _dismissingViews.Clear();
-            _canvas.sortingOrder = _baseSortingOrder;
-            gameObject.SetActive(false);
-        }
-
-        public void TickMicrophones()
-        {
-            foreach (var card in _cardsByModel.Values)
-            {
-                card.TickMicrophones();
-            }
-        }
-
-        public CardController CardOf(CardModel model)
-        {
-            return model != null && _cardsByModel.TryGetValue(model, out var card) ? card : null;
-        }
-
-        private void Sync(SeatingChange change)
-        {
-            var arrivedCards = CreateMissingCards();
-            var newSlots = AssignJoinSlots(change);
-            UpdateJoinSlotPrompts();
-            UpdateCardFocus();
-            bool removedAnyCard = RemoveUnseatedCards();
-
-            if (change != SeatingChange.None || removedAnyCard)
-            {
-                ShiftToSeats(change, removedAnyCard, newSlots);
-            }
-
-            RaiseArrivedCards(arrivedCards, change);
-            UpdateSortingOrder();
-        }
-
-        public void SlideOut()
-        {
-            foreach (var card in _cardsByModel.Values)
-            {
-                card.View.SlideOut();
-            }
-
-            foreach (var slot in _joinSlots)
-            {
-                slot.Card.DOAnchorPosY(-SLIDE_DISTANCE, SLIDE_SECONDS)
-                    .SetEase(Ease.InCubic)
-                    .SetUpdate(true)
-                    .SetLink(slot.Card.gameObject);
-            }
-        }
-
-        private List<CardController> CreateMissingCards()
-        {
-            var arrived = new List<CardController>();
-            var seats = _session.Seats;
-            float width = CardWidth;
-            for (int i = 0; i < seats.Count; i++)
-            {
-                var model = seats[i];
-                if (model == null || _cardsByModel.ContainsKey(model))
-                {
-                    continue;
-                }
-
-                var view = Instantiate(_cardPrefab, transform);
-                var root = (RectTransform) view.transform;
-                var replacedSlot = FindJoinSlot(i);
-                if (replacedSlot != null)
-                {
-                    root.anchoredPosition = replacedSlot.Root.anchoredPosition;
-                    root.sizeDelta = replacedSlot.Root.sizeDelta;
-                    DestroyJoinSlot(replacedSlot);
-                }
-                else
-                {
-                    Place(root, i, width);
-                }
-
-                var card = new CardController(_session, model, view, _ringTemplate);
-                card.Rebuilt += OnCardRebuilt;
-                _cardsByModel[model] = card;
-                card.Rebuild();
-                arrived.Add(card);
-            }
-
-            return arrived;
-        }
-
-        private List<JoinSlot> AssignJoinSlots(SeatingChange change)
-        {
-            var seats = _session.Seats;
-            var displaced = new Queue<JoinSlot>(
-                _joinSlots.FindAll(slot => slot.Seat >= seats.Count || seats[slot.Seat] != null));
-            var newSlots = new List<JoinSlot>();
-            float width = CardWidth;
-
-            for (int i = 0; i < seats.Count; i++)
-            {
-                if (seats[i] != null || FindJoinSlot(i) != null)
-                {
-                    continue;
-                }
-
-                if (change == SeatingChange.Moved && displaced.Count > 0)
-                {
-                    displaced.Dequeue().Seat = i;
-                    continue;
-                }
-
-                var created = CreateJoinSlot(i);
-                Place(created.Root, i, width);
-                newSlots.Add(created);
-            }
-
-            while (displaced.Count > 0)
-            {
-                DismissJoinSlot(displaced.Dequeue());
-            }
-
-            return newSlots;
-        }
-
-        private void UpdateJoinSlotPrompts()
-        {
-            string joinText = _session.IsFull
-                ? Localize.KeyFormat("Menu.DifficultySelect.Band.Full", OvershellSession.MAX_PLAYERS)
-                : Localize.Key("Menu.DifficultySelect.Band.JoinPrompt");
-
-            foreach (var slot in _joinSlots)
-            {
-                slot.SetPrompt(joinText);
-            }
-        }
-
-        private void UpdateCardFocus()
-        {
-            var highlighted = PlayerContainer.HasConnectedKeyboardProfile() ? null : _session.FocusedCard;
-            foreach (var card in _cardsByModel.Values)
-            {
-                card.View.SetFocused(_session.IsEverywhere || card.Model == highlighted);
-            }
-        }
-
-        private bool RemoveUnseatedCards()
-        {
-            var seated = new HashSet<CardModel>(_session.Seats);
-            var unseated = new List<CardController>();
-            foreach (var card in _cardsByModel.Values)
-            {
-                if (!seated.Contains(card.Model))
-                {
-                    unseated.Add(card);
-                }
-            }
-
-            foreach (var card in unseated)
-            {
-                _cardsByModel.Remove(card.Model);
-                card.Rebuilt -= OnCardRebuilt;
-                _session.StopMicrophoneListening(card.Model);
-                card.View.transform.DOKill();
-                var view = card.View;
-                _dismissingViews.Add(view);
-                view.DismissAndDestroy(() =>
-                {
-                    _dismissingViews.Remove(view);
-                    UpdateSortingOrder();
-                });
-            }
-
-            return unseated.Count > 0;
-        }
-
-        private void ShiftToSeats(SeatingChange change, bool removedAnyCard, List<JoinSlot> newSlots)
-        {
-            float shiftDelay = removedAnyCard || change is SeatingChange.Joined or SeatingChange.Left
-                ? SLIDE_SECONDS
-                : 0f;
-            float width = CardWidth;
-            for (int i = 0; i < _session.Seats.Count; i++)
-            {
-                Shift(SeatRoot(i), i, width, shiftDelay);
-            }
-
-            float? riseDelay = removedAnyCard ? SLIDE_SECONDS : change switch
-            {
-                SeatingChange.Joined         => SLIDE_SECONDS * 2f,
-                SeatingChange.Left           => SLIDE_SECONDS,
-                SeatingChange.ProfileChanged => SLIDE_SECONDS,
-                _                            => null,
-            };
-            if (!riseDelay.HasValue)
+            if (!_band.Unhide())
             {
                 return;
             }
 
-            foreach (var slot in newSlots)
-            {
-                slot.Card.anchoredPosition = new Vector2(0f, -SLIDE_DISTANCE);
-                slot.Card.DOAnchorPosY(0f, SLIDE_SECONDS)
-                    .SetDelay(riseDelay.Value)
-                    .SetEase(Ease.OutCubic)
-                    .SetUpdate(true)
-                    .SetLink(slot.Card.gameObject);
-            }
+            _strip.SetVisible(true);
+            SetHelpBarOffset(stripVisible: true);
+            SetActivityFeedback(true);
         }
 
-        private void Refit()
+        public void CloseStrip()
         {
-            float width = CardWidth;
-            for (int i = 0; i < _session.Seats.Count; i++)
-            {
-                var root = SeatRoot(i);
-                root.DOKill();
-                Place(root, i, width);
-            }
-
-            foreach (var card in _cardsByModel.Values)
-            {
-                card.FitRows();
-            }
-        }
-
-        private RectTransform SeatRoot(int seat)
-        {
-            var model = _session.Seats[seat];
-            return model == null
-                ? FindJoinSlot(seat).Root
-                : (RectTransform) _cardsByModel[model].View.transform;
-        }
-
-        private float SeatX(int seat, float width)
-        {
-            float centerOffset = seat - (_session.Seats.Count - 1) / 2f;
-            return centerOffset * (width + CARD_SPACING);
-        }
-
-        private void Place(RectTransform root, int seat, float width)
-        {
-            root.anchoredPosition = new Vector2(SeatX(seat, width), root.anchoredPosition.y);
-            root.sizeDelta = new Vector2(width, root.sizeDelta.y);
-        }
-
-        private void Shift(RectTransform root, int seat, float width, float delaySeconds)
-        {
-            root.DOKill();
-
-            float x = SeatX(seat, width);
-            bool moves = Mathf.Abs(root.anchoredPosition.x - x) >= SETTLE_TOLERANCE;
-            bool resizes = Mathf.Abs(root.sizeDelta.x - width) >= SETTLE_TOLERANCE;
-            if (!moves && !resizes)
-            {
-                Place(root, seat, width);
-                return;
-            }
-
-            DOTween.Sequence()
-                .SetTarget(root)
-                .SetDelay(delaySeconds)
-                .Join(root.DOAnchorPosX(x, SLIDE_SECONDS).SetEase(Ease.OutCubic))
-                .Join(root.DOSizeDelta(new Vector2(width, root.sizeDelta.y), SLIDE_SECONDS).SetEase(Ease.OutCubic))
-                .SetUpdate(true)
-                .SetLink(root.gameObject);
-        }
-
-        private void OnCardChanged(CardModel model)
-        {
-            if (_cardsByModel.TryGetValue(model, out var card))
-            {
-                card.Rebuild();
-            }
-        }
-
-        private void OnCardRebuilt() => UpdateSortingOrder();
-
-        private void RaiseArrivedCards(List<CardController> arrivedCards, SeatingChange change)
-        {
-            foreach (var card in arrivedCards)
-            {
-                if (change == SeatingChange.Joined)
-                {
-                    card.View.AnimateFromTopEdge(_joinSlotTemplate.Card.rect.height);
-                }
-                else if (!_session.IsEverywhere || change == SeatingChange.Added)
-                {
-                    card.View.RiseFromBelowScreen();
-                }
-            }
-        }
-
-        private JoinSlot CreateJoinSlot(int seat)
-        {
-            var slot = Instantiate(_joinSlotTemplate, transform);
-            slot.Seat = seat;
-            slot.Clicked += _session.JoinAtSeat;
-            slot.gameObject.SetActive(true);
-            _joinSlots.Add(slot);
-            return slot;
-        }
-
-        private void DestroyJoinSlot(JoinSlot slot)
-        {
-            _joinSlots.Remove(slot);
-            Destroy(slot.gameObject);
-        }
-
-        private void DismissJoinSlot(JoinSlot slot)
-        {
-            _joinSlots.Remove(slot);
-            slot.Clicked -= _session.JoinAtSeat;
-            slot.Card.DOKill();
-            slot.Card.DOAnchorPosY(-SLIDE_DISTANCE, SLIDE_SECONDS)
-                .SetEase(Ease.InCubic)
-                .SetUpdate(true)
-                .SetLink(slot.gameObject)
-                .OnComplete(() => Destroy(slot.gameObject));
-        }
-
-        private JoinSlot FindJoinSlot(int seat)
-        {
-            foreach (var slot in _joinSlots)
-            {
-                if (slot.Seat == seat)
-                {
-                    return slot;
-                }
-            }
-
-            return null;
-        }
-
-        private void UpdateSortingOrder()
-        {
-            if (!_session.IsEverywhere)
+            _pendingSongKeys.Clear();
+            if (!_band.IsOpen)
             {
                 return;
             }
 
-            _dismissingViews.RemoveAll(view => view == null);
-            bool anyCardOpen = _dismissingViews.Count > 0 || IsAnyCardOpen();
-            _canvas.sortingOrder = anyCardOpen ? OPEN_CARD_SORTING_ORDER : _baseSortingOrder;
+            ClearSongStart();
+            Unsubscribe();
+            _joinQueue.Clear();
+            _band.Close();
+            _strip.ShutdownViews();
+            _input.Remove();
+            SetHelpBarOffset(stripVisible: false);
+            SetActivityFeedback(false);
+            _openSong = null;
         }
 
-        private bool IsAnyCardOpen()
+        internal void HandleSongKey(StripKey key)
         {
-            foreach (var card in _cardsByModel.Values)
+            if (_band.IsSongStarting)
             {
-                if (card.Model.IsExpanded || card.View.IsCollapsing)
-                {
-                    return true;
-                }
+                return;
+            }
+
+            _pendingSongKeys.Add(key);
+        }
+
+        public void HandleJoinSlotClicked(int seatIndex) => _band.ClickJoinSeat(seatIndex);
+
+        public void CheckSongStart()
+        {
+            if (_band.IsEverywhere || !_openSong.HasValue)
+            {
+                return;
+            }
+
+            _input.SetConfirmEnabled(_band.ConfirmEnabled);
+            if (_band.CanStart)
+            {
+                StartSong();
+            }
+        }
+
+        public void CancelSongStart() => ClearSongStart();
+
+        private void OnBandCardsChanged()
+        {
+            _metering.SyncListening();
+            CheckSongStart();
+        }
+
+        private void SetHelpBarOffset(bool stripVisible)
+        {
+            bool visibilityChanged = stripVisible != IsStripVisible;
+            _strip.SetFooterVisible(stripVisible);
+            if (visibilityChanged)
+            {
+                _game.SetHelpBarLift(stripVisible ? StripHeightPixels : 0f);
+            }
+        }
+
+        private void Subscribe()
+        {
+            InputManager.AddUnclaimedDeviceHandler(HandleUnclaimedDevice);
+            PlayerContainer.PlayerAdded += _band.AddExternalPlayer;
+            PlayerContainer.PlayerRemoved += _band.RemoveExternalPlayer;
+            MicrophoneWatcher.MicrophonesChanged += _band.RefreshMicrophones;
+            PlayerDeviceInfo.MicrophonesAttached += OnMicrophonesAttached;
+        }
+
+        private void Unsubscribe()
+        {
+            InputManager.RemoveUnclaimedDeviceHandler(HandleUnclaimedDevice);
+            PlayerContainer.PlayerAdded -= _band.AddExternalPlayer;
+            PlayerContainer.PlayerRemoved -= _band.RemoveExternalPlayer;
+            MicrophoneWatcher.MicrophonesChanged -= _band.RefreshMicrophones;
+            PlayerDeviceInfo.MicrophonesAttached -= OnMicrophonesAttached;
+        }
+
+        private void OnMicrophonesAttached(PlayerDeviceInfo deviceInfo) => _band.RefreshMicrophones();
+
+        private bool HandleUnclaimedDevice(UnityEngine.InputSystem.InputDevice device)
+        {
+            var joinableDevice = _game.JoinableDevice(device);
+            if (joinableDevice != null)
+            {
+                _joinQueue.EnqueueDevice(joinableDevice);
             }
 
             return false;
+        }
+
+        private void RouteSongKey(StripKey key)
+        {
+            if (!_band.IsOpen || _band.IsSongStarting)
+            {
+                return;
+            }
+
+            var entryCard = _band.CardFor(key.Player);
+            bool canControl = key.Player == null ||
+                entryCard == null ||
+                entryCard.Player.Profile.CanControlOvershell;
+            var card = canControl ? entryCard : null;
+            bool isMenuExit = key.Kind == KeyAction.Back &&
+                (card == null || (entryCard != null && entryCard.IsAtTopLevel));
+            if (isMenuExit || card == null)
+            {
+                ExitMenuOnBack(key);
+                return;
+            }
+
+            _strip.Press(card, key: key);
+        }
+
+        private void ExitMenuOnBack(StripKey key)
+        {
+            if (key.Kind == KeyAction.Back)
+            {
+                ExitMenuIfPlayerAllowed(key.Player);
+            }
+        }
+
+        private bool HandleMenuKey(StripKey key)
+        {
+            if (_band.IsHidden || _game.DialogShowing)
+            {
+                return false;
+            }
+
+            var card = ResolveMenuCard(key.Player);
+            if (card == null)
+            {
+                return BlocksMenuExit(key.Kind);
+            }
+
+            if (key.Kind == KeyAction.Start)
+            {
+                _strip.Press(card, key: key);
+                return true;
+            }
+
+            if (card.IsExpanded)
+            {
+                return _strip.Press(card, key: key);
+            }
+
+            if (ShouldExpandForRestrictedPlayer(key))
+            {
+                card.Expand();
+                return true;
+            }
+
+            return BlocksMenuExit(key.Kind);
+        }
+
+        private Card ResolveMenuCard(YargPlayer player)
+        {
+            bool canControl = player == null || player.Profile.CanControlOvershell;
+            return canControl ? _band.CardFor(player) : null;
+        }
+
+        private bool ShouldExpandForRestrictedPlayer(StripKey key) =>
+            key.Player != null &&
+            !key.Player.Profile.CanControlMenus &&
+            key.Kind == KeyAction.Confirm;
+
+        private bool BlocksMenuExit(KeyAction kind)
+        {
+            bool actionCanExitMenu = kind is KeyAction.Confirm or KeyAction.Back;
+            return actionCanExitMenu && _band.AnyControllerCardOpen();
+        }
+
+        private void ExitMenuIfPlayerAllowed(YargPlayer player)
+        {
+            bool playerCanControlMenus = player == null || player.Profile.CanControlMenus;
+            if (playerCanControlMenus)
+            {
+                _openSong?.ExitMenu?.Invoke();
+            }
+        }
+
+        private void StartSong()
+        {
+            if (_band.IsSongStarting)
+            {
+                return;
+            }
+
+            _band.BeginSongStart();
+            _songStartBlocker = _input.BlockInput();
+            _strip.BeginSongSlideOut();
+        }
+
+        private void OnStripSlidOut()
+        {
+            _songStartBlocker?.Dispose();
+            _songStartBlocker = null;
+            _band.FinalizeSongStart();
+            _openSong?.StartSong?.Invoke();
+        }
+
+        private void ClearSongStart()
+        {
+            if (_songStartBlocker == null)
+            {
+                return;
+            }
+
+            _band.CancelSongStart();
+            _strip.CancelSongSlideOut();
+            _songStartBlocker.Dispose();
+            _songStartBlocker = null;
+        }
+
+        private void SetActivityFeedback(bool stripVisible)
+        {
+            bool active = stripVisible &&
+                _band.IsShowingCards &&
+                _strip.gameObject.activeInHierarchy;
+            _metering.SetStripShowingCards(active);
+            _activity.SetListening(active);
         }
     }
 }

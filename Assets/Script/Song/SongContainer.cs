@@ -1,7 +1,6 @@
 using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UniRx;
 using YARG.Core;
 using YARG.Core.Chart;
@@ -155,7 +154,19 @@ namespace YARG.Song
         public static IReadOnlyDictionary<string, List<SongEntry>> SongsByShortName => _songsByShortName;
         public static SongEntry[]                                       Songs       => _songs;
 
-        public static SongEntry[] UnfilteredSongs => _songCache.Entries.Values.SelectMany(e => e).ToArray();
+        public static SongEntry[] UnfilteredSongs
+        {
+            get
+            {
+                var songs = new List<SongEntry>();
+                foreach (var entries in _songCache.Entries.Values)
+                {
+                    songs.AddRange(entries);
+                }
+
+                return songs.ToArray();
+            }
+        }
 
         public static SongRating GetEffectiveSongRating(SongEntry song)
         {
@@ -222,6 +233,7 @@ namespace YARG.Song
             }
             SongSorting.SortEntries(_songCache, _sortedSongs);
             FillContainers();
+            ScoreContainer.ClassifyFreeHarmonyScores();
             // After FillContainers, so Setlist.Changed subscribers resolve songs against the new library
             Setlist.ReplaceUpdatedSongHashes(updatedSongHashes);
             stopwatch.Stop();
@@ -276,18 +288,21 @@ namespace YARG.Song
             var songsByLocation = new Dictionary<string, SongEntry>(StringComparer.OrdinalIgnoreCase);
             var duplicateLocations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var song in songCache.Entries.Values.SelectMany(entries => entries))
+            foreach (var entries in songCache.Entries.Values)
             {
-                string location = song.ActualLocation;
-                if (duplicateLocations.Contains(location))
+                foreach (var song in entries)
                 {
-                    continue;
-                }
+                    string location = song.ActualLocation;
+                    if (duplicateLocations.Contains(location))
+                    {
+                        continue;
+                    }
 
-                if (!songsByLocation.TryAdd(location, song))
-                {
-                    songsByLocation.Remove(location);
-                    duplicateLocations.Add(location);
+                    if (!songsByLocation.TryAdd(location, song))
+                    {
+                        songsByLocation.Remove(location);
+                        duplicateLocations.Add(location);
+                    }
                 }
             }
 
@@ -463,6 +478,19 @@ namespace YARG.Song
             _runtimeStars.Clear();
         }
 
+        private static YargPlayer GetFirstNonBotPlayer()
+        {
+            foreach (var player in PlayerContainer.Players)
+            {
+                if (!player.Profile.IsBot)
+                {
+                    return player;
+                }
+            }
+
+            return null;
+        }
+
         // Play count sorting is intentionally not cached, as it must be regenerated after
         // every play, when profiles change, and probably a bunch of other stuff
         private static SongCategory[] GetPlaycounts()
@@ -475,7 +503,7 @@ namespace YARG.Song
                 return _sortTitles;
             }
 
-            var player = PlayerContainer.Players.FirstOrDefault(e => !e.Profile.IsBot);
+            var player = GetFirstNonBotPlayer();
 
             if (player == null)
             {
@@ -562,16 +590,20 @@ namespace YARG.Song
             if (count < 10)
                 return count;
 
-            long magnitude = 10;
-            while (count >= magnitude * 10)
+            return GetMagnitudeBucket(count, 10);
+        }
+
+        private static int GetMagnitudeBucket(int value, long magnitude)
+        {
+            while (value >= magnitude * 10)
             {
                 magnitude *= 10;
             }
 
-            long interval = count < magnitude * 5
+            long interval = value < magnitude * 5
                 ? magnitude / 2
                 : magnitude;
-            return (int) (count / interval * interval);
+            return (int) (value / interval * interval);
         }
 
         private static SongCategory[] GetStars()
@@ -590,7 +622,7 @@ namespace YARG.Song
                 return _sortTitles;
             }
 
-            YargPlayer player = PlayerContainer.Players.FirstOrDefault(e => !e.Profile.IsBot);
+            YargPlayer player = GetFirstNonBotPlayer();
             if (player == null)
             {
                 // This case should have been caught above, but just in case
@@ -608,7 +640,7 @@ namespace YARG.Song
                 _starsCacheProfileId == profile.Id &&
                 _starsCacheInstrument == cacheInstrument &&
                 _starsCacheDifficulty == profile.CurrentDifficulty &&
-                _starsCacheHighScoreHistoryMode == SettingsManager.Settings.HighScoreHistory.Value &&
+                _starsCacheHighScoreHistoryMode == SettingsManager.Settings.HighScoreHistory &&
                 _starsCacheUsesBandScores == useBandScores &&
                 _starsCacheVocalPreference == vocalPreference)
             {
@@ -666,7 +698,7 @@ namespace YARG.Song
                 list.Insert(~index, song);
             }
 
-            List<StarAmount> sortedKeys = grouped.Keys.ToList();
+            var sortedKeys = new List<StarAmount>(grouped.Keys);
             sortedKeys.Sort((a, b) => b.GetSortWeight().CompareTo(a.GetSortWeight()));
 
             SongCategory[] starCategories = new SongCategory[sortedKeys.Count];
@@ -682,7 +714,7 @@ namespace YARG.Song
             _starsCacheProfileId = profile.Id;
             _starsCacheInstrument = cacheInstrument;
             _starsCacheDifficulty = profile.CurrentDifficulty;
-            _starsCacheHighScoreHistoryMode = SettingsManager.Settings.HighScoreHistory.Value;
+            _starsCacheHighScoreHistoryMode = SettingsManager.Settings.HighScoreHistory;
             _starsCacheUsesBandScores = useBandScores;
             _starsCacheVocalPreference = vocalPreference;
             _starsCacheValid = true;
@@ -725,8 +757,11 @@ namespace YARG.Song
                 categories[index++] = new SongCategory(label, songs.ToArray(), label);
             }
 
-            foreach (var intensity in intensities.Where(pair => pair.Key < 0 || pair.Key > 6))
+            foreach (var intensity in intensities)
             {
+                if (intensity.Key is >= 0 and <= 6)
+                    continue;
+
                 string label = YARG.Menu.Filters.FiltersMenu.GetIntensityLabel(intensity.Key);
                 categories[index++] = new SongCategory(label, intensity.Value.ToArray(), label);
             }
@@ -755,7 +790,7 @@ namespace YARG.Song
                 return GetFallbackScoreSort();
             }
 
-            YargPlayer player = PlayerContainer.Players.FirstOrDefault(e => !e.Profile.IsBot);
+            YargPlayer player = GetFirstNonBotPlayer();
             if (player == null)
             {
                 return _sortTitles;
@@ -768,24 +803,12 @@ namespace YARG.Song
             IComparer<SongEntry> comparer = drumInstruments != null
                 ? new AggregateDrumsIntensityComparer(drumInstruments)
                 : GetSortIntensityComparer(instrument, vocalPreference);
-            string[] bucketKeys =
-            {
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.FullCombo"),
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.100"),
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.90"),
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.80"),
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.70"),
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.60"),
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.50"),
-                Localize.Key("Menu.MusicLibrary.Sort.Percentage.Below50"),
-                Localize.Key("Menu.MusicLibrary.Sort.Unplayed"),
-                Localize.Key("Menu.MusicLibrary.Sort.NoPart"),
-            };
-            var buckets = new List<SongEntry>[bucketKeys.Length];
-            for (int i = 0; i < buckets.Length; i++)
-            {
-                buckets[i] = new List<SongEntry>();
-            }
+            const int fullComboBucket = 1001;
+            const int perfectBucket = 1000;
+            bool showDecimals = SettingsManager.Settings.ShowPercentDecimals.Value;
+            var buckets = new Dictionary<int, List<SongEntry>>();
+            var unplayed = new List<SongEntry>();
+            var noPart = new List<SongEntry>();
             var percentageRecords = new Dictionary<SongEntry, PlayerScoreRecord>();
 
             // Prime the cache once. Its validity criteria include the profile,
@@ -793,112 +816,10 @@ namespace YARG.Song
             if (_songs.Length > 0)
             {
                 if (drumInstruments != null)
-                    ScoreContainer.GetBestPercentageScoreForInstruments(
+                    ScoreContainer.GetPreferredHighScoreForInstruments(
                         _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true);
                 else
-                    ScoreContainer.GetBestPercentageScore(
-                        _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true);
-            }
-
-            foreach (SongEntry song in _songs)
-            {
-                var selection = ResolveSortVocalSelection(song, instrument, vocalPreference);
-                var hasPart = drumInstruments != null
-                    ? MidiDrumkitHelper.GetPreferredInstrumentForSong(song, drumInstruments) is { } preferredInstrument &&
-                        song[preferredInstrument].IsActive()
-                    : HasSortPart(song, instrument, selection);
-                if (!hasPart)
-                {
-                    InsertSorted(buckets[^1], song, comparer);
-                    continue;
-                }
-
-                PlayerScoreRecord record = drumInstruments != null
-                    ? ScoreContainer.GetBestPercentageScoreForInstruments(
-                        song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false)
-                    : ScoreContainer.GetBestPercentageScoreForSelection(
-                        song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false);
-                if (record == null || record.GetPercent() <= 0f)
-                {
-                    InsertSorted(buckets[^2], song, comparer);
-                    continue;
-                }
-
-                float percent = record.GetPercent() * 100f;
-                int bucketIndex = record.IsFc ? 0 : percent switch
-                {
-                    >= 100f => 1,
-                    >= 90f  => 2,
-                    >= 80f  => 3,
-                    >= 70f  => 4,
-                    >= 60f  => 5,
-                    >= 50f  => 6,
-                    _       => 7,
-                };
-                percentageRecords[song] = record;
-                buckets[bucketIndex].Add(song);
-            }
-
-            for (int i = 0; i < buckets.Length - 2; i++)
-            {
-                buckets[i].Sort((x, y) =>
-                {
-                    PlayerScoreRecord xRecord = percentageRecords[x];
-                    PlayerScoreRecord yRecord = percentageRecords[y];
-                    int comparison = yRecord.GetPercent().CompareTo(xRecord.GetPercent());
-
-                    // For equal percentages, show full combos first. Then break
-                    // remaining ties by instrument intensity and title.
-                    if (comparison == 0)
-                    {
-                        comparison = yRecord.IsFc.CompareTo(xRecord.IsFc);
-                    }
-
-                    return comparison != 0 ? comparison : comparer.Compare(x, y);
-                });
-            }
-
-            return CreateScoreCategories(bucketKeys, buckets);
-        }
-
-        private static SongCategory[] GetScore()
-        {
-            if (PlayerContainer.OnlyHasBotsActive())
-            {
-                return GetFallbackScoreSort();
-            }
-
-            YargPlayer player = PlayerContainer.Players.FirstOrDefault(e => !e.Profile.IsBot);
-            if (player == null)
-            {
-                return _sortTitles;
-            }
-
-            YargProfile profile = player.Profile;
-            Instrument instrument = profile.CurrentInstrument;
-            var drumInstruments = MidiDrumkitHelper.GetInstruments(profile.GameMode);
-            var vocalPreference = ScoreContainer.GetRequestedVocalChartSelection();
-            IComparer<SongEntry> comparer = drumInstruments != null
-                ? new AggregateDrumsIntensityComparer(drumInstruments)
-                : GetSortIntensityComparer(instrument, vocalPreference);
-            int[] thresholds = { 500000, 400000, 300000, 200000, 150000, 100000, 75000, 50000, 30000, 10000, 1 };
-            var categorySongs = new List<SongEntry>[thresholds.Length];
-            for (int i = 0; i < categorySongs.Length; i++)
-            {
-                categorySongs[i] = new List<SongEntry>();
-            }
-
-            var unplayed = new List<SongEntry>();
-            var noPart = new List<SongEntry>();
-            var scoreRecords = new Dictionary<SongEntry, PlayerScoreRecord>();
-
-            if (_songs.Length > 0)
-            {
-                if (drumInstruments != null)
-                    ScoreContainer.GetHighScoreForInstruments(
-                        _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true);
-                else
-                    ScoreContainer.GetHighScore(
+                    ScoreContainer.GetPreferredHighScore(
                         _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true);
             }
 
@@ -916,9 +837,140 @@ namespace YARG.Song
                 }
 
                 PlayerScoreRecord record = drumInstruments != null
-                    ? ScoreContainer.GetHighScoreForInstruments(
+                    ? ScoreContainer.GetPreferredHighScoreForInstruments(
                         song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false)
-                    : ScoreContainer.GetHighScoreForSelection(
+                    : ScoreContainer.GetPreferredHighScoreForSelection(
+                        song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false);
+                if (record == null || record.GetPercent() <= 0f)
+                {
+                    InsertSorted(unplayed, song, comparer);
+                    continue;
+                }
+
+                float percent = record.GetPercent();
+                int bucket = record.IsFc ? fullComboBucket :
+                    percent >= 1f ? perfectBucket : GetPercentageBucket(percent, showDecimals);
+                if (!buckets.TryGetValue(bucket, out var songs))
+                {
+                    buckets.Add(bucket, songs = new List<SongEntry>());
+                }
+
+                percentageRecords[song] = record;
+                songs.Add(song);
+            }
+
+            var result = new List<SongCategory>();
+            var sortedBuckets = new List<int>(buckets.Keys);
+            sortedBuckets.Sort();
+            for (int index = sortedBuckets.Count - 1; index >= 0; index--)
+            {
+                int bucket = sortedBuckets[index];
+                var songs = buckets[bucket];
+                songs.Sort((x, y) =>
+                {
+                    PlayerScoreRecord xRecord = percentageRecords[x];
+                    PlayerScoreRecord yRecord = percentageRecords[y];
+                    int comparison = yRecord.GetPercent().CompareTo(xRecord.GetPercent());
+
+                    // For equal percentages, show full combos first. Then break
+                    // remaining ties by instrument intensity and title.
+                    if (comparison == 0)
+                    {
+                        comparison = yRecord.IsFc.CompareTo(xRecord.IsFc);
+                    }
+
+                    return comparison != 0 ? comparison : comparer.Compare(x, y);
+                });
+
+                string label = bucket switch
+                {
+                    fullComboBucket => Localize.Key("Menu.MusicLibrary.Sort.Percentage.FullCombo"),
+                    perfectBucket => Localize.Key("Menu.MusicLibrary.Sort.Percentage.100"),
+                    _ => (bucket / 10f).ToString(showDecimals ? "0.0" : "0") +
+                        (bucket >= (showDecimals ? 990 : 900) ? "%" : "%+"),
+                };
+                AddScoreCategory(result, songs, label);
+            }
+
+            AddScoreCategory(result, unplayed, Localize.Key("Menu.MusicLibrary.Sort.Unplayed"));
+            AddScoreCategory(result, noPart, Localize.Key("Menu.MusicLibrary.Sort.NoPart"));
+            return result.ToArray();
+        }
+
+        private static int GetPercentageBucket(float percent, bool showDecimals)
+        {
+            // Work in tenths of a percent, truncating the same way as the song rows.
+            int tenths = percent > 0f ? Math.Min((int) (percent * 1000f), 999) : 0;
+            int interval = tenths switch
+            {
+                >= 990 => 1,
+                >= 950 => 5,
+                >= 900 => 10,
+                >= 500 => 50,
+                _      => 100,
+            };
+            if (!showDecimals)
+            {
+                interval = Math.Max(interval, 10);
+            }
+
+            return tenths / interval * interval;
+        }
+
+        private static SongCategory[] GetScore()
+        {
+            if (PlayerContainer.OnlyHasBotsActive())
+            {
+                return GetFallbackScoreSort();
+            }
+
+            YargPlayer player = GetFirstNonBotPlayer();
+            if (player == null)
+            {
+                return _sortTitles;
+            }
+
+            YargProfile profile = player.Profile;
+            Instrument instrument = profile.CurrentInstrument;
+            var drumInstruments = MidiDrumkitHelper.GetInstruments(profile.GameMode);
+            var vocalPreference = ScoreContainer.GetRequestedVocalChartSelection();
+            IComparer<SongEntry> comparer = drumInstruments != null
+                ? new AggregateDrumsIntensityComparer(drumInstruments)
+                : GetSortIntensityComparer(instrument, vocalPreference);
+            const int minimumBucketMagnitude = 10_000;
+            var categorySongs = new Dictionary<int, List<SongEntry>>();
+
+            var unplayed = new List<SongEntry>();
+            var noPart = new List<SongEntry>();
+            var scoreRecords = new Dictionary<SongEntry, PlayerScoreRecord>();
+
+            if (_songs.Length > 0)
+            {
+                if (drumInstruments != null)
+                    ScoreContainer.GetPreferredHighScoreForInstruments(
+                        _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true);
+                else
+                    ScoreContainer.GetPreferredHighScore(
+                        _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true);
+            }
+
+            foreach (SongEntry song in _songs)
+            {
+                var selection = ResolveSortVocalSelection(song, instrument, vocalPreference);
+                var hasPart = drumInstruments != null
+                    ? MidiDrumkitHelper.GetPreferredInstrumentForSong(song, drumInstruments) is { } preferredInstrument &&
+                        song[preferredInstrument].IsActive()
+                    : HasSortPart(song, instrument, selection);
+                if (!hasPart)
+                {
+                    InsertSorted(noPart, song, comparer);
+                    continue;
+                }
+
+                PlayerScoreRecord record = drumInstruments != null
+                    ? ScoreContainer.GetPreferredHighScoreForInstruments(
+                        song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false)
+                    : ScoreContainer.GetPreferredHighScoreForSelection(
                         song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false);
                 if (record == null || record.Score <= 0)
                 {
@@ -926,35 +978,34 @@ namespace YARG.Song
                     continue;
                 }
 
-                int bucketIndex = thresholds.Length - 1;
-                for (int i = 0; i < thresholds.Length; i++)
+                int bucket = record.Score < minimumBucketMagnitude
+                    ? 1
+                    : GetMagnitudeBucket(record.Score, minimumBucketMagnitude);
+                if (!categorySongs.TryGetValue(bucket, out var songs))
                 {
-                    if (record.Score >= thresholds[i])
-                    {
-                        bucketIndex = i;
-                        break;
-                    }
+                    categorySongs.Add(bucket, songs = new List<SongEntry>());
                 }
 
                 scoreRecords[song] = record;
-                categorySongs[bucketIndex].Add(song);
+                songs.Add(song);
             }
 
             var result = new List<SongCategory>();
-            for (int i = 0; i < thresholds.Length; i++)
+            var sortedBuckets = new List<int>(categorySongs.Keys);
+            sortedBuckets.Sort();
+            for (int index = sortedBuckets.Count - 1; index >= 0; index--)
             {
-                if (categorySongs[i].Count > 0)
+                int bucket = sortedBuckets[index];
+                var songs = categorySongs[bucket];
+                songs.Sort((x, y) =>
                 {
-                    categorySongs[i].Sort((x, y) =>
-                    {
-                        int comparison = scoreRecords[y].Score.CompareTo(scoreRecords[x].Score);
+                    int comparison = scoreRecords[y].Score.CompareTo(scoreRecords[x].Score);
 
-                        // Break equal scores by instrument intensity, then title.
-                        return comparison != 0 ? comparison : comparer.Compare(x, y);
-                    });
-                    string label = Localize.Key($"Menu.MusicLibrary.Sort.Score.{thresholds[i]}");
-                    result.Add(new SongCategory(label, categorySongs[i].ToArray(), label));
-                }
+                    // Break equal scores by instrument intensity, then title.
+                    return comparison != 0 ? comparison : comparer.Compare(x, y);
+                });
+                string label = Localize.KeyFormat("Menu.MusicLibrary.Sort.Score.Bucket", bucket);
+                AddScoreCategory(result, songs, label);
             }
 
             AddScoreCategory(result, unplayed, Localize.Key("Menu.MusicLibrary.Sort.Unplayed"));
@@ -973,16 +1024,6 @@ namespace YARG.Song
             }
 
             return _sortTitles;
-        }
-
-        private static SongCategory[] CreateScoreCategories(string[] labels, List<SongEntry>[] buckets)
-        {
-            var result = new List<SongCategory>();
-            for (int i = 0; i < labels.Length; i++)
-            {
-                AddScoreCategory(result, buckets[i], labels[i]);
-            }
-            return result.ToArray();
         }
 
         private static void AddScoreCategory(List<SongCategory> result, List<SongEntry> songs, string label)
@@ -1087,7 +1128,15 @@ namespace YARG.Song
             {
                 try
                 {
-                    var noPart = _songs.Where(song => !song[instrument.Key].IsActive()).ToList();
+                    var noPart = new List<SongEntry>();
+                    foreach (var song in _songs)
+                    {
+                        if (!song[instrument.Key].IsActive())
+                        {
+                            noPart.Add(song);
+                        }
+                    }
+
                     noPart.Sort(new IntensityComparer(instrument.Key));
 
                     var arr = new SongCategory[instrument.Value.Count + (noPart.Count > 0 ? 1 : 0)];
@@ -1102,7 +1151,15 @@ namespace YARG.Song
                 }
             }
 
-            var noAggregateDrumsPart = _songs.Where(song => !MidiDrumkitHelper.HasAnyDrumPart(song)).ToList();
+            var noAggregateDrumsPart = new List<SongEntry>();
+            foreach (var song in _songs)
+            {
+                if (!MidiDrumkitHelper.HasAnyDrumPart(song))
+                {
+                    noAggregateDrumsPart.Add(song);
+                }
+            }
+
             noAggregateDrumsPart.Sort(new AggregateDrumsIntensityComparer(MidiDrumkitHelper.Instruments));
             _sortAggregateDrums = new SongCategory[
                 _sortedSongs.AggregateDrums.Count + (noAggregateDrumsPart.Count > 0 ? 1 : 0)];
@@ -1125,8 +1182,11 @@ namespace YARG.Song
                     categories[index++] = new SongCategory(label, songs.ToArray(), label);
                 }
 
-                foreach (var intensity in intensities.Where(pair => pair.Key < 0 || pair.Key > 6))
+                foreach (var intensity in intensities)
                 {
+                    if (intensity.Key is >= 0 and <= 6)
+                        continue;
+
                     string label = YARG.Menu.Filters.FiltersMenu.GetIntensityLabel(intensity.Key);
                     categories[index++] = new SongCategory(label, intensity.Value.ToArray(), label);
                 }

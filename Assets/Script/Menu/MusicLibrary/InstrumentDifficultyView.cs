@@ -24,11 +24,14 @@ namespace YARG.Menu.MusicLibrary
         private static readonly Color FcGold = new(1, 208 / 255f, 41 / 255f);
 
 
+        public static float GetDisplayWidth(bool showPercent) =>
+            !showPercent ? 70f : SettingsManager.Settings.ShowPercentDecimals.Value ? 150f : 130f;
+
         public void SetInfo(ViewType.ScoreInfo scoreInfo)
         {
             // Set width
             var rect = GetComponent<RectTransform>();
-            var length = SettingsManager.Settings.ShowPercentDecimals.Value ? 150 : 130;
+            float length = GetDisplayWidth(true);
             GetComponent<RectTransform>().sizeDelta = new Vector2(length, rect.sizeDelta.y);
 
             // Set instrument icon
@@ -51,17 +54,18 @@ namespace YARG.Menu.MusicLibrary
             _percentText.color = scoreInfo.IsFc ? FcGold : Color.white;
         }
 
-        public void SetHeaderMode(bool headerMode)
+        public void SetHeaderMode(bool headerMode, bool showPercent = true)
         {
             // Header FC badges only need the overlapping instrument/difficulty circles.
             // Keep the backing object active because it also owns the difficulty icon.
-            _difficultyIcon.transform.parent.GetComponent<Image>().enabled = !headerMode;
-            _percentText.gameObject.SetActive(!headerMode);
+            showPercent &= !headerMode;
+            _difficultyIcon.transform.parent.GetComponent<Image>().enabled = showPercent;
+            _percentText.gameObject.SetActive(showPercent);
 
-            if (headerMode)
+            if (!showPercent)
             {
                 var rect = GetComponent<RectTransform>();
-                rect.sizeDelta = new Vector2(70, rect.sizeDelta.y);
+                rect.sizeDelta = new Vector2(GetDisplayWidth(false), rect.sizeDelta.y);
             }
         }
 

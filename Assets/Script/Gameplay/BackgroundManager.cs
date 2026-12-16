@@ -75,6 +75,8 @@ namespace YARG.Gameplay
         // Null until the venue's BundleBackgroundManager exists: custom instruments register their bundles with it
         private CustomInstrumentResolver _customInstrumentResolver;
 
+        private bool _charactersReady;
+
         private bool IsGameplaySceneGone => this == null || !gameObject.scene.isLoaded;
 
 #if UNITY_EDITOR
@@ -657,6 +659,7 @@ namespace YARG.Gameplay
 
             var hint = GameManager.Song.VocalCharacterHint;
             var customSlots = await LoadCharacters(bgInstance, hint, gender);
+            _charactersReady = true;
 
             // Initialize CharacterManager, if it exists (must happen after every slot has been swapped)
             var characterManager = bgInstance.GetComponentInChildren<CharacterManager>();
@@ -786,7 +789,7 @@ namespace YARG.Gameplay
             var token = this.GetCancellationTokenOnDestroy();
             await UniTask
                 .WaitUntil(
-                    () => VenueCameraRenderer.IsRendered,
+                    () => VenueCameraRenderer.IsRendered && _charactersReady,
                     cancellationToken: token
                 )
                 .SuppressCancellationThrow();
@@ -1149,6 +1152,7 @@ namespace YARG.Gameplay
             }
 
             ReplaceReferences(venueRoot, existingSlot.gameObject, newCharacter.gameObject);
+            FixGuitarCloseupCameras(venueRoot, newCharacter);
             existingSlot.gameObject.SetActive(false);
             Destroy(existingSlot.gameObject);
 
@@ -1352,6 +1356,71 @@ namespace YARG.Gameplay
                         cinemachine.LookAt = newObject.transform;
                     }
                 }
+            }
+        }
+
+        private static void FixGuitarCloseupCameras(GameObject venueRoot, VenueCharacter newCharacter)
+        {
+            if (newCharacter.Type is not VenueCharacter.CharacterType.Guitar and not VenueCharacter.CharacterType.Bass)
+            {
+                return;
+            }
+            var cinemachines = venueRoot.GetComponentsInChildren<CinemachineVirtualCamera>(true);
+            var anchors = newCharacter.GetComponentInChildren<InstrumentAnchors>(true);
+            if (anchors is not GuitarInstrumentAnchors guitarAnchors)
+            {
+                return;
+            }
+
+            var targetName = newCharacter.Type == VenueCharacter.CharacterType.Guitar ? "Guitar Closeup" : "Bass Closeup";
+
+            foreach (var cinemachine in cinemachines)
+            {
+                if (cinemachine.gameObject.name != targetName)
+                {
+                    continue;
+                }
+
+                var follow = cinemachine.Follow;
+                if (follow == null || !follow.IsChildOf(newCharacter.transform))
+                {
+                    continue;
+                }
+
+                var composer = cinemachine.GetCinemachineComponent<CinemachineComposer>();
+                if (composer == null)
+                {
+                    continue;
+                }
+
+                var transposer = cinemachine.GetCinemachineComponent<CinemachineTransposer>();
+                if (transposer == null)
+                {
+                    continue;
+                }
+
+                var (lookAtTarget, followTarget) = guitarAnchors.GetCloseupCamTargets();
+
+                cinemachine.LookAt = lookAtTarget;
+                //composer.m_TrackedObjectOffset = new Vector3(0.2f, -0.05f, 0.05f);
+                composer.m_TrackedObjectOffset = Vector3.zero;
+
+                cinemachine.Follow = followTarget;
+                // transposer.m_FollowOffset = new Vector3(0.1f, 0.4f, zChange * 2.7f);
+                transposer.m_FollowOffset = Vector3.zero;
+
+                var parentConstraint = cinemachine.GetComponent<ParentConstraint>();
+                var parentTransform = guitarAnchors.gameObject.GetComponentInParent<Transform>();
+                if (parentConstraint != null && parentTransform != null)
+                {
+                    // What is this used for?
+                    parentConstraint.SetSource(0, new ConstraintSource
+                    {
+                        sourceTransform = parentTransform,
+                        weight = 1f
+                    });
+                }
+                return;
             }
         }
 

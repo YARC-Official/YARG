@@ -56,7 +56,6 @@ namespace YARG.Settings
                 nameof(Settings.ShowActiveBots),
 
                 new HeaderMetadata("Other"),
-                nameof(Settings.ReconnectProfiles),
                 nameof(Settings.ShowCursorTimer),
                 nameof(Settings.PauseOnDeviceDisconnect),
                 nameof(Settings.PauseOnFocusLoss),
@@ -77,8 +76,11 @@ namespace YARG.Settings
                 nameof(Settings.ShowFavoriteButton),
                 nameof(Settings.DifficultyRings),
                 nameof(Settings.NavigationJumpDistance),
-                nameof(Settings.HighScoreInfo),
-                nameof(Settings.HighScoreHistory),
+                nameof(Settings.ShowHighScorePercent),
+                nameof(Settings.ShowHighScore),
+                nameof(Settings.ShowHighScoreStars),
+                nameof(Settings.BestPlayBy),
+                nameof(Settings.BestPlayFrom),
                 nameof(Settings.ShowPercentDecimals),
                 new HeaderMetadata("SortingAndFiltering"),
                 nameof(Settings.MaxSongRating),
@@ -257,6 +259,7 @@ namespace YARG.Settings
 
             },
             new ToastHistoryTab("ToastHistory", icon: "History"),
+            new IgnoredDevicesTab("IgnoredDevices"),
             new MetadataTab("Debug", icon: "Debug")
             {
                 nameof(Settings.InputDeviceLogging),
@@ -269,7 +272,6 @@ namespace YARG.Settings
                 nameof(Settings.BandComboTypeSetting),
                 nameof(Settings.DataStreamEnable),
                 nameof(Settings.SaveScoresWithBots),
-                nameof(Settings.ShowOvershell),
                 new HeaderMetadata("Accessibility"),
                 nameof(Settings.FontScaling),
                 new HeaderMetadata("OutputConfiguration"),
