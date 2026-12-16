@@ -92,10 +92,8 @@ from YARG, installs the package in a temporary app and decodes a PNG.
 Use a supported native platform listed in [the package README](../YARG.Core/NUGET.md).
 The resulting package is under `YARG.Core/.artifacts/packages/`.
 
-For the first release, configure [NuGet Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
-for `YARC-Official/YARG`, workflow `core-nuget.yml`, environment `nuget`.
-Set the environment secret `NUGET_USER` to the relevant NuGet username.
-Restrict deployments to protected `v*` tags. Publishing a stable YARG release
+Before the first upload, follow the [NuGet publishing setup guide](nuget-publishing.md)
+for both repositories. Publishing a stable YARG release
 such as `v0.16.0` publishes `YARG.Core` version `0.16.0` from that revision.
 Drafts, prereleases, tag pushes alone, pull requests and pushes to dev
 do not publish packages from this repository.
