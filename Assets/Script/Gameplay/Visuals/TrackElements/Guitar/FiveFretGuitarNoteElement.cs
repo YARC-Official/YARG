@@ -214,7 +214,7 @@ namespace YARG.Gameplay.Visuals
             // Fullwidth Open HOPO/Tap notes use a dedicated color (the prefab's
             // EmissionAddition: 1 washes to white by default), unless Random Colors is
             // active, in which case they use their random slot like every other note.
-            if (!Player.Player.Profile.IsModifierActive(Modifier.RandomColors) &&
+            if (!Player.Player.Profile.RandomColors &&
                 !Player.UsingOpenLane &&
                 NoteRef.Fret is (int) FiveFretGuitarFret.Open &&
                 NoteRef.Type is GuitarNoteType.Hopo or GuitarNoteType.Tap)

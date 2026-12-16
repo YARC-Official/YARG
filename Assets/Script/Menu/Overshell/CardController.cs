@@ -956,6 +956,14 @@ namespace YARG.Menu.Overshell
                     toggled: on => profile.LeftyFlip = on);
             }
 
+            if (profile.GameMode == GameMode.FiveFretGuitar)
+            {
+                View.AddToggle(
+                    label: Localize.Key("Menu.DifficultySelect.RandomColors"),
+                    isOn: () => profile.RandomColors,
+                    toggled: on => profile.RandomColors = on);
+            }
+
             if (profile.GameMode != GameMode.Vocals)
             {
                 AddNumberStepper(

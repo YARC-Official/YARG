@@ -488,7 +488,7 @@ namespace YARG.Gameplay.Player
             var element = (FiveFretGuitarNoteElement) poolable;
             element.NoteRef = note;
 
-            if (Player.Profile.IsModifierActive(Modifier.RandomColors))
+            if (Player.Profile.RandomColors)
             {
                 var slots = ColorProfile.FiveFretGuitarColors.RandomColorSlots;
                 element.ColorSlot = slots[_colorRandom.Next(slots.Length)];
@@ -610,7 +610,7 @@ namespace YARG.Gameplay.Player
 
             if (GameManager.Paused) return;
 
-            bool randomColors = Player.Profile.IsModifierActive(Modifier.RandomColors);
+            bool randomColors = Player.Profile.RandomColors;
 
             foreach (var note in chordParent.AllNotes)
             {

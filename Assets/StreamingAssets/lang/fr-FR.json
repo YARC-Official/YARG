@@ -65,8 +65,7 @@
             "NoDynamics": "Sans dynamiques",
             "NoVocalPercussion": "Sans percussion",
             "RangeCompress": "Sans gamme",
-            "OpensToGreens": "Toutes Notes ouvertes",
-            "RandomColors": "Couleurs aléatoires"
+            "OpensToGreens": "Toutes Notes ouvertes"
         },
         "SortAttribute": {
             "Album": "Album",
