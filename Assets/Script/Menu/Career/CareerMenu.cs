@@ -10,6 +10,7 @@ using UnityEngine.UI;
 using UnityEngine.Video;
 using YARG.Audio;
 using YARG.Career;
+using YARG.Core.Audio;
 using YARG.Core.IO;
 using YARG.Core.Input;
 using YARG.Core.Logging;
@@ -21,6 +22,7 @@ using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Scores;
+using YARG.Settings;
 using YARG.Settings.Customization;
 using YARG.Song;
 
@@ -31,6 +33,8 @@ namespace YARG.Menu.Career
         protected override int ExtraListViewPadding => 16;
 
         private const float RESET_HOLD_SECONDS = 1f;
+        private const double PREVIEW_SCROLL_DELAY_SECONDS = 0.6;
+        private const double PREVIEW_FADE_SECONDS = 1.25;
 
         private static int _lastSelectedIndex;
         private static Guid? _selectedTier;
@@ -61,6 +65,9 @@ namespace YARG.Menu.Career
         private CareerMap _map;
         private CareerBandPanel _bandPanel;
 
+        private readonly PreviewPlayer _previewPlayer = new();
+        private double _previewDelay;
+
         private VideoPlayer   _videoPlayer;
         private VideoPlayerSampleConsumer _videoPlayerConsumer;
         private RenderTexture _renderTex;
@@ -76,6 +83,9 @@ namespace YARG.Menu.Career
             base.OnEnable();
 
             SetMenuNavigation();
+
+            StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
+            _previewDelay = 0;
 
             // TODO: Consider whether _career and _sessionCareer should be static
             if (_career is null)
@@ -108,12 +118,40 @@ namespace YARG.Menu.Career
             base.OnDisable();
 
             StopVideo();
+            _ = _previewPlayer.StopPreview();
 
             Navigator.Instance.PopScheme();
 
             _backgroundCts?.Cancel();
             _backgroundCts?.Dispose();
             _backgroundCts = null;
+        }
+
+        private void OnDestroy()
+        {
+            _previewPlayer.Dispose();
+            StemSettings.ApplySettings = true;
+        }
+
+        protected override void OnSelectedIndexChanged()
+        {
+            base.OnSelectedIndexChanged();
+            PreviewSelectedSong();
+        }
+
+        private void PreviewSelectedSong()
+        {
+            _ = _previewPlayer.StopPreview();
+
+            var previewVolume = SettingsManager.Settings.PreviewVolume.Value;
+            if (_videoPlaying || previewVolume == 0 || CurrentSelection is not SongViewType { SongEntry: { } song })
+            {
+                return;
+            }
+
+            _ = _previewPlayer.StartPreview(song, previewVolume, GlobalVariables.State.SongSpeed, _previewDelay,
+                PREVIEW_FADE_SECONDS, SettingsManager.Settings.CensorMatureContent.Value);
+            _previewDelay = PREVIEW_SCROLL_DELAY_SECONDS;
         }
 
         private void SetMenuNavigation(bool pop = false)
@@ -254,6 +292,7 @@ namespace YARG.Menu.Career
             _career.SyncProgress(ScoreContainer.Careers, _careerSaveId);
             ApplyProgress(Evaluate(_career, _careerSaveId));
             RequestViewListUpdate();
+            PreviewSelectedSong();
             CheckUnlocks();
         }
 
@@ -392,8 +431,8 @@ namespace YARG.Menu.Career
             ApplyProgress(Evaluate(_career, 0));
             _lastSelectedIndex = 0;
             _selectedTier = null;
-            SelectedIndex = 0;
             RequestViewListUpdate();
+            SelectedIndex = 0;
 
             ToastManager.ToastSuccess(Localize.Key("Menu.Career.ResetDone"));
         }
@@ -597,6 +636,7 @@ namespace YARG.Menu.Career
                 _videoPreparePending = true;
                 _videoPlayer.Prepare();
                 _videoPlaying = true;
+                _ = _previewPlayer.StopPreview();
             }
 
             _videoStopped = new UniTaskCompletionSource<bool>();
@@ -648,6 +688,7 @@ namespace YARG.Menu.Career
                 _videoPlayer.Stop();
                 _videoTexture.gameObject.SetActive(false);
                 _videoPlaying = false;
+                PreviewSelectedSong();
             }
 
             if (_renderTex != null)

@@ -10,7 +10,7 @@ namespace YARG.Menu.Career
     public class SongViewType : ViewType
     {
         public override BackgroundType Background => BackgroundType.Normal;
-        public bool HasSongEntry => _songEntry != null;
+        public SongEntry SongEntry => _songEntry;
 
         private readonly CareerSong _song;
         private readonly SongEntry  _songEntry;
