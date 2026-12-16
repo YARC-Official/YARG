@@ -86,7 +86,7 @@ push runs entirely in YARG.
 
 ## NuGet distribution
 
-From the YARG root, run `bash scripts/pack-core.sh 0.1.0-preview.1` with the
+From the YARG root, run `bash scripts/pack-core.sh 0.15.1-nightly.20261216.1` with the
 .NET 10 SDK to build a local example. The script uses the native binaries
 from YARG, installs the package in a temporary app and decodes a PNG.
 Use a supported native platform listed in [the package README](../YARG.Core/NUGET.md).
@@ -95,10 +95,21 @@ The resulting package is under `YARG.Core/.artifacts/packages/`.
 For the first release, configure [NuGet Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
 for `YARC-Official/YARG`, workflow `core-nuget.yml`, environment `nuget`.
 Set the environment secret `NUGET_USER` to the relevant NuGet username.
-Restrict the environment to `core-v*` tags and require release approval.
-Protect those tags so only maintainers can create them.
+Allow the protected `dev` branch and protected `v*` release tags to deploy
+to this environment. Required reviewers would also pause nightly publishes.
 
-Push a tag such as `core-v0.1.0-preview.1` on the reviewed YARG revision
-to release that version. The workflow tests, packs, and publishes the
-tested artifact to NuGet.org after approval. Pull requests only build and
-test a preview package. Mirror updates do not trigger package releases.
+| Event | Example with v0.15.0 as the latest stable release | Destination |
+| --- | --- | --- |
+| PR touching Core, native image binaries or packaging | `0.15.1-pr.1855.42` | Actions artifact only |
+| Push to dev changing Core or native image binaries | `0.15.1-nightly.20261216.43` | NuGet.org |
+| Stable YARG release published with tag v0.16.0 | `0.16.0` | NuGet.org |
+
+Development versions use the next patch after GitHub's latest stable YARG
+release. The final number is the workflow run number. Nightlies use the
+UTC build date and run on each qualifying push, with no daily schedule.
+Stable packages use the released tag's source and version, even if Core
+has not changed. Drafts, GitHub prereleases and tag pushes alone do not
+publish packages. The workflow does not backfill existing releases.
+
+Install the latest stable version with `dotnet add package YARG.Core`, or
+include development builds with `dotnet add package YARG.Core --prerelease`.

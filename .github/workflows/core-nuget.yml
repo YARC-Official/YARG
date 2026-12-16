@@ -6,15 +6,22 @@ on:
       - 'YARG.Core/**'
       - 'Assets/Plugins/STB2CSharp/**'
       - 'scripts/pack-core.sh'
+      - 'scripts/core-package-version.sh'
       - '.github/workflows/core-nuget.yml'
   push:
-    tags: ['core-v*']
+    branches: [dev]
+    paths:
+      - 'YARG.Core/**'
+      - 'Assets/Plugins/STB2CSharp/**'
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   pack:
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -28,15 +35,25 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Test release configuration
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: dotnet test YARG.Core/YARG.Core.sln -c Release
-      - name: Pack and test a standalone consumer
+      - name: Determine package version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          version="0.0.0-pr.$GITHUB_RUN_ID"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            version="${GITHUB_REF_NAME#core-v}"
+          tag="$RELEASE_TAG"
+          if [[ "$GITHUB_EVENT_NAME" != release ]]; then
+            tag=$(gh api repos/YARC-Official/YARG/releases/latest --jq .tag_name)
           fi
-          bash scripts/pack-core.sh "$version"
+          version=$(bash scripts/core-package-version.sh "$tag")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Pack and test a standalone consumer
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash scripts/pack-core.sh "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: core-nuget
@@ -46,7 +63,10 @@ jobs:
 
   publish:
     needs: pack
-    if: github.repository == 'YARC-Official/YARG' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/core-v')
+    if: >-
+      github.repository == 'YARC-Official/YARG' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/dev') ||
+       (github.event_name == 'release' && !github.event.release.prerelease))
     runs-on: ubuntu-latest
     environment: nuget
     permissions:
