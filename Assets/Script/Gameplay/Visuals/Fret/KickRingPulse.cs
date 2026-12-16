@@ -101,9 +101,7 @@ namespace YARG.Gameplay.Visuals
         /// <summary>
         /// Expands from a small starting radius up to <paramref name="maxRadius"/> while fading
         /// out, over <paramref name="duration"/> seconds. Safe to call again before a previous
-        /// pulse finishes - it simply restarts. <paramref name="intensity"/> scales this pulse's
-        /// brightness (not its alpha) - the pulse is additive, so it needs more over a bright
-        /// background than over a dark one to read the same.
+        /// pulse finishes - it simply restarts.
         /// </summary>
         public void PlayPulse(float duration, float maxRadius, float intensity = 1f)
         {
