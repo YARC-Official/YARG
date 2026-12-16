@@ -46,7 +46,12 @@ namespace YARG.Song
             using var context = new LoadingContext();
             context.SetLoadingText("Calculating chart difficulties...");
 
-            var songs = SongContainer.UnfilteredSongs.GroupBy(song => song.Hash).Select(group => group.First()).ToArray();
+            _scores = Load();
+            var songs = SongContainer.UnfilteredSongs
+                .GroupBy(song => song.Hash)
+                .Select(group => group.First())
+                .Where(song => !_scores.ContainsKey(song.Hash) && Instruments.Any(song.HasInstrument))
+                .ToArray();
             var results = new ConcurrentDictionary<HashWrapper, double[]>();
             int processed = 0;
 
@@ -56,7 +61,8 @@ namespace YARG.Song
             {
                 var task = UniTask.RunOnThreadPool(() =>
                 {
-                    Parallel.ForEach(songs, song =>
+                    var options = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
+                    Parallel.ForEach(songs, options, song =>
                     {
                         try
                         {
@@ -64,6 +70,10 @@ namespace YARG.Song
                             if (chart != null)
                             {
                                 results[song.Hash] = Instruments.Select(instrument => song.HasInstrument(instrument) ? FretworkDifficulty.GetD(chart, instrument) : -1).ToArray();
+                            }
+                            else
+                            {
+                                YargLogger.LogError($"No chart: {song.ActualLocation}");
                             }
                         }
                         catch (Exception ex)
@@ -86,7 +96,10 @@ namespace YARG.Song
                 YargLogger.MinimumLogLevel = logLevel;
             }
 
-            _scores = new Dictionary<HashWrapper, double[]>(results);
+            foreach (var pair in results)
+            {
+                _scores[pair.Key] = pair.Value;
+            }
             Save();
             Refresh();
         }
