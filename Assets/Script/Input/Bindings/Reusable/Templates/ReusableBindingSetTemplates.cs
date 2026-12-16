@@ -12,6 +12,7 @@ namespace YARG.Input.Bindings
     {
         Button,
         Impulse,
+        Retrigger,
         Axis,
         Integer
     }

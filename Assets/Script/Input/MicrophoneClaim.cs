@@ -23,7 +23,8 @@ namespace YARG.Input
         public static MicrophoneClaimResult TryClaim(YargPlayer player, InputDeviceInfo device, bool matchSavedBinding)
         {
             var claimant = PlayerContainer.GetMicrophoneUser(device, matchSavedBinding, out var claimedMic);
-            if (claimant == player)
+            bool playerHoldsIt = claimant == player && claimedMic != null;
+            if (playerHoldsIt)
             {
                 return MicrophoneClaimResult.AlreadyHeld;
             }

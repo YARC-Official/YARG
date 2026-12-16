@@ -165,11 +165,6 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            if (MenuManager.NeedsPlayers)
-            {
-                return;
-            }
-
             // Reset library's main index so we don't return to the index set by play a show
             MusicLibraryMenu.ResetMainLibraryIndex();
             MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial);

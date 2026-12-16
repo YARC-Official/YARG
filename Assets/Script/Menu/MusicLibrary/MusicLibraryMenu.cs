@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -141,13 +141,9 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         protected Sidebar _sidebar;
         [SerializeField]
-        private GameObject _noPlayerWarning;
-        [SerializeField]
         private MusicLibraryPopupMenu _popupMenu;
         [SerializeField]
         private LayoutElement _helpBarSpacer;
-
-        private bool _isOvershellLayoutActive;
 
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.gameObject.activeSelf;
@@ -238,9 +234,8 @@ namespace YARG.Menu.MusicLibrary
             // Set navigation scheme
             SetNavigationScheme();
 
-            SettingsManager.Settings.ShowOvershell.OnChange += OnOvershellSettingChanged;
-            _isOvershellLayoutActive = MenuManager.IsOvershellEverywhere;
-            SetOvershellLayout(_isOvershellLayoutActive);
+            float helpBarHeight = ((RectTransform) HelpBar.Instance.transform).rect.height;
+            _helpBarSpacer.preferredHeight = helpBarHeight + OvershellStrip.JOIN_STRIP_HEIGHT;
 
             // Restore search
             if (SearchAllowed)
@@ -345,9 +340,6 @@ namespace YARG.Menu.MusicLibrary
             GlobalVariables.State.CurrentReplay = null;
             GlobalVariables.State.PlayingWithReplay = false;
 
-            // Show no player warning
-            _noPlayerWarning.SetActive(MenuManager.NeedsPlayers);
-
             // Make sure sort is not by play count if there are only bots
             if (PlayerContainer.OnlyHasBotsActive() &&
                 IsDynamicScoreSort(SettingsManager.Settings.LibrarySort))
@@ -359,8 +351,8 @@ namespace YARG.Menu.MusicLibrary
             // Fill in sort information
             UpdateSortInformationHeader();
 
-            PlayerContainer.PlayerAdded += OnPlayerAdded;
-            PlayerContainer.PlayerRemoved += OnPlayerRemoved;
+            PlayerContainer.PlayerAdded += OnPlayersChanged;
+            PlayerContainer.PlayerRemoved += OnPlayersChanged;
 
             _setlistHadSongs = ShowPlaylist.Count > 0;
             Setlist.Changed += OnSetlistChanged;
@@ -550,12 +542,6 @@ namespace YARG.Menu.MusicLibrary
                 : "Menu.MusicLibrary.PlayHoldAddToSet";
             return new NavigationScheme.Entry(MenuAction.Green, key, OnGreenTap,
                 holdSeconds: GREEN_HOLD_SECONDS, onHoldHandler: OnGreenHold, hide: true);
-        }
-
-        private void SetOvershellLayout(bool visible)
-        {
-            float helpBarHeight = ((RectTransform) HelpBar.Instance.transform).rect.height;
-            _helpBarSpacer.preferredHeight = helpBarHeight + (visible ? OvershellMenu.JOIN_STRIP_HEIGHT : 0f);
         }
 
         protected override void OnSelectedIndexChanged()
@@ -1111,21 +1097,6 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
-        private void OnOvershellSettingChanged(OvershellMode _)
-        {
-            _noPlayerWarning.SetActive(MenuManager.NeedsPlayers);
-
-            if (MenuManager.IsOvershellEverywhere == _isOvershellLayoutActive)
-            {
-                return;
-            }
-
-            _isOvershellLayoutActive = MenuManager.IsOvershellEverywhere;
-            SetOvershellLayout(_isOvershellLayoutActive);
-            _sidebar.UpdatePlayButtonLabel(ShowPlaylist.Count > 0);
-            _needsNavigationSchemeRefresh = true;
-        }
-
         protected void Update()
         {
             if (_needsNavigationSchemeRefresh && !IsNavigationSchemeBlocked())
@@ -1174,9 +1145,8 @@ namespace YARG.Menu.MusicLibrary
             // Unsubscribe before the early-out below, or the static player events keep calling into a
             // destroyed menu when the Navigator is already gone at shutdown.
             _searchField.OnSearchQueryUpdated -= UpdateSearch;
-            SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
-            PlayerContainer.PlayerAdded -= OnPlayerAdded;
-            PlayerContainer.PlayerRemoved -= OnPlayerRemoved;
+            PlayerContainer.PlayerAdded -= OnPlayersChanged;
+            PlayerContainer.PlayerRemoved -= OnPlayersChanged;
 
             if (Navigator.Instance == null) return;
 
@@ -1712,15 +1682,8 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
-        private void OnPlayerAdded(YargPlayer player)
+        private void OnPlayersChanged(YargPlayer player)
         {
-            _noPlayerWarning.SetActive(MenuManager.NeedsPlayers);
-            _needsReload = true;
-        }
-
-        private void OnPlayerRemoved(YargPlayer player)
-        {
-            _noPlayerWarning.SetActive(MenuManager.NeedsPlayers);
             _needsReload = true;
         }
 
