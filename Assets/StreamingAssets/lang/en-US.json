@@ -385,27 +385,27 @@
             "DedicatedOpenLane": "Open Note Lane",
             "OpenLaneAlways": "Open Lane Always",
             "OpenLaneWhenCharted": "Open Lane When Charted",
-            "Ready": "Ready",
-            "SitOut": "Sit Out",
-            "Disconnect": "Disconnect",
             "Done": "Done",
-            "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu.",
             "Band": {
                 "Title": "Select Difficulty",
                 "JoinPrompt": "Press to Join",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
+                "BotsAvailable": "{0} available",
+                "ConfirmTakeProfile": "Take {0}?",
+                "Highway": "Highway",
+                "NoteSpeedSummary": "{0} speed",
+                "HighwaySummary": "{0}, {1}",
+                "IgnoreDevice": "Ignore This Device",
+                "DeviceIgnored": "Device ignored. You can see and restore ignored devices in Settings",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
                 "Microphones": "Microphones",
                 "MicrophoneCount": "{0} connected",
                 "NoMicrophones": "No microphones",
-                "MissingMicrophone": "Missing",
-                "TapMicrophone": "Tap on mics to add them",
-                "ListeningForTaps": "Listening for taps...",
+                "TapMicrophone": "Tap the top of your mic to add it",
                 "OtherPlayerAddingMicrophones": "Another player is adding mics",
-                "SelectMicrophone": "Select a mic to remove it",
+                "ConfirmRemoveMicrophone": "Remove {0}?",
                 "NoMicrophonesConnected": "No microphones connected",
                 "NoController": "No controller assigned",
                 "NoBindingsForMode": "No bindings for {0}",
@@ -413,7 +413,8 @@
                 "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
-                "SitOut": "Skip This Song",
+                "SittingOutHeader": "{0} · Sitting Out",
+                "SitOut": "Sit Out",
                 "SittingOut": "Skipping This Song",
                 "DropOut": "Drop Out",
                 "Position": "Position",
@@ -771,6 +772,16 @@
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",
             "Overview": "Overview",
+            "BorderColors": {
+                "Blue": "Blue",
+                "Orange": "Orange",
+                "Magenta": "Magenta",
+                "Lime": "Lime",
+                "Violet": "Violet",
+                "Yellow": "Yellow",
+                "Red": "Red",
+                "Mint": "Mint"
+            },
             "ImportBindingSet": "Import Binding Set",
             "ExportBindingSet": "Export",
             "Bots": "Bots",
@@ -1011,6 +1022,10 @@
                             "Title": "Menu Control",
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
+                        "BorderColor": {
+                            "Title": "Color",
+                            "Text": "The color of this profile's card in the overshell."
+                        },
                         "OvershellControl": {
                             "Title": "Overshell Control",
                             "Text": "Allow this profile's controllers to open and use their overshell. When off, the overshell can still be used with a mouse."
@@ -1156,7 +1171,8 @@
                                 "Title": "{0}",
                                 "Text": "{0}",
                                 "Regular": "This is a button action; its state is either \"on\" or \"off\", representing the logical OR of all the controls bound to it. If at least one of them is on, then this action is considered on. Otherwise, it is off.",
-                                "Impulse": "This is an impulse action; it fires \"pressed\" events whenever you press any of its bound controls. It supports velocity information, but can also be bound with digital buttons; they will be treated as always sending maximum velocity."
+                                "Impulse": "This is an impulse action; it fires \"pressed\" events whenever you press any of its bound controls. It supports velocity information, but can also be bound with digital buttons; they will be treated as always sending maximum velocity.",
+                                "Retrigger": "This is a retrigger action; it fires a \"pressed\" event whenever you press any of its bound controls, even if another one is already held. It stays on until all of its bound controls are released."
                             },
                             "Settings": {
                                 "Title": "Configure/Test Effective Value",
@@ -1949,6 +1965,7 @@
             "Debug": "Debug and Developer",
             "FileManagement": "File Management",
             "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices",
             "Experimental": "Experimental"
         },
         "Header": {
@@ -1993,7 +2010,11 @@
             "CareerInformation": "Career Information",
             "CareerSetlist": "Career Setlist",
             "NoTiers": "  (No tiers created. Click '+ Add Tier' above)",
-            "ToastHistory": "Toast History"
+            "ToastHistory": "Toast History",
+            "IgnoredDevices": "Ignored Devices"
+        },
+        "Text": {
+            "NoIgnoredDevices": "No controllers are ignored. To ignore one, pick \"Ignore This Device\" on its Overshell."
         },
         "Button": {
             "CopyCurrentSongJsonFilePath": "Copy Current Song Json File Path",
@@ -2513,15 +2534,6 @@
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
             },
-            "ShowOvershell": {
-                "Name": "Show Overshell",
-                "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
-                "Dropdown": {
-                    "Everywhere": "Everywhere",
-                    "DifficultySelect": "Difficulty Select",
-                    "Off": "Off"
-                }
-            },
             "SfxVolume": {
                 "Name": "SFX Volume",
                 "PauseName": "SFX",
@@ -2869,10 +2881,6 @@
                 "Name": "sACN Local IP",
                 "Description": "The local IPv4 address used to send sACN packets. Leave blank to automatically select the first available Ethernet or Wi-Fi address."
             },
-            "ReconnectProfiles": {
-                "Name": "Reconnect Profiles",
-                "Description": "At startup, reconnect previously connected profiles."
-            },
             "DMXDimmerValues": {
                 "Name": "DMX Master Dimmer Values",
                 "Description": "These are the respective values that the Master Dimmer channels will be set to when YARG starts."
@@ -2948,6 +2956,10 @@
             "CareerContainer": "Career Presets"
         },
         "PresetSetting": {
+            "IgnoredDevice": {
+                "Name": "Ignored Device",
+                "Description": "This controller can't join the Overshell or connect a profile. Untick it to let it join again."
+            },
             "CareerEditor": {
                 "AddTier": "Add Tier",
                 "AddSong": "Add Song",

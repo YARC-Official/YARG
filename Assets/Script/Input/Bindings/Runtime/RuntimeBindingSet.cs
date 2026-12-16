@@ -44,9 +44,7 @@ namespace YARG.Input.Bindings
             {
                 RuntimeControlBinding newBind = binding switch
                 {
-                    ReusableButtonBinding button => button.IsImpulse ?
-                        new RuntimeImpulseBinding(controller, button) :
-                        new RuntimeButtonBinding(controller, button),
+                    ReusableButtonBinding button => CreateButtonBinding(controller, button),
                     ReusableAxisBinding axis => new RuntimeAxisBinding(controller, axis),
                     ReusableIntegerBinding integer => throw new NotImplementedException(), // Unused since Protar was removed; implement when needed
                     _ => throw new ArgumentOutOfRangeException("Unrecognized reusable binding type")
@@ -78,6 +76,16 @@ namespace YARG.Input.Bindings
                         throw new NotImplementedException();
                 }
             }
+        }
+
+        private static RuntimeButtonBinding CreateButtonBinding(InputDevice controller, ReusableButtonBinding button)
+        {
+            return button.Info.Type switch
+            {
+                BindingType.Impulse   => new RuntimeImpulseBinding(controller, button),
+                BindingType.Retrigger => new RuntimeRetriggerBinding(controller, button),
+                _                     => new RuntimeButtonBinding(controller, button)
+            };
         }
 
         public void EnableInputs()

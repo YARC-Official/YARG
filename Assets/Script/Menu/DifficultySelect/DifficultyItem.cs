@@ -18,13 +18,20 @@ namespace YARG.Menu.DifficultySelect
         private TextMeshProUGUI _body;
 
         [SerializeField]
-        private Image _selectionFill;
-        [SerializeField]
         private CanvasGroup _canvasGroup;
         [SerializeField]
         private Image _avatar;
 
-        private Color? _bodyColor;
+        private Color _defaultBodyColor;
+        private bool _defaultsCaptured;
+        private Color _bodyColor;
+        private Color? _selectedBodyColor;
+        private bool _bodyFollowsSelection;
+
+        private void Awake()
+        {
+            CaptureDefaults();
+        }
 
         [field: SerializeField]
         public NavigatableButton Button { get; private set; }
@@ -83,15 +90,6 @@ namespace YARG.Menu.DifficultySelect
         }
 
         /// <summary>
-        /// Shrinks the body text to the header's font size. Used by rows whose
-        /// body lists several settings and would otherwise dominate the menu.
-        /// </summary>
-        public void UseSmallBodyText()
-        {
-            _body.fontSize = _header.fontSize;
-        }
-
-        /// <summary>
         /// Dims the item and disables interaction (used to show a fixed, non-editable choice).
         /// </summary>
         public void SetInteractable(bool interactable)
@@ -99,18 +97,6 @@ namespace YARG.Menu.DifficultySelect
             _canvasGroup.alpha = interactable ? 1f : 0.3f;
             _canvasGroup.interactable = interactable;
             _canvasGroup.blocksRaycasts = interactable;
-        }
-
-        /// <summary>
-        /// Fills the entire button background with the given color while the item
-        /// is selected, behind the selected text color. The colored variant's
-        /// selection background carries no sprite — a sprite-less Image draws a
-        /// plain full-rect quad — so the color alone paints an edge-to-edge
-        /// ready/sit-out style fill, without a per-color sprite.
-        /// </summary>
-        public void SetSelectionFill(Color fillColor)
-        {
-            _selectionFill.color = fillColor;
         }
 
         public void SetTextColor(Color color)
@@ -135,28 +121,48 @@ namespace YARG.Menu.DifficultySelect
             _body.text = body;
         }
 
-        public void SetBodyColor(Color? color)
+        public void SetBodyColor(Color? color, Color? selectedColor = null)
         {
-            _bodyColor ??= _body.color;
-            _body.color = color ?? _bodyColor.Value;
+            CaptureDefaults();
+            _bodyColor = color ?? _defaultBodyColor;
+            _selectedBodyColor = selectedColor;
+            if (!_bodyFollowsSelection)
+            {
+                _bodyFollowsSelection = true;
+                Button.SelectionStateChanged += (_, selected, _) => FollowSelection(selected);
+            }
+
+            ApplyBodyColor(Button.Selected);
         }
+
+        private void FollowSelection(bool selected)
+        {
+            bool hasSelectedColor = _selectedBodyColor.HasValue;
+            bool returnsToOwnColor = !selected && _bodyColor != _defaultBodyColor;
+            if (hasSelectedColor || returnsToOwnColor)
+            {
+                ApplyBodyColor(selected);
+            }
+        }
+
+        private void ApplyBodyColor(bool selected)
+        {
+            bool useSelectedColor = selected && _selectedBodyColor.HasValue;
+            _body.color = useSelectedColor ? _selectedBodyColor.Value : _bodyColor;
+        }
+
+        public bool IsSingleLine => MainLabel.textWrappingMode == TextWrappingModes.NoWrap;
+
+        private TextMeshProUGUI MainLabel => _body.gameObject.activeSelf ? _body : _header;
 
         public bool WrapIfLong()
         {
-            var label = _body.gameObject.activeSelf ? _body : _header;
-            if (label.textWrappingMode != TextWrappingModes.NoWrap)
-            {
-                return false;
-            }
-
+            var label = MainLabel;
             float width = label.rectTransform.rect.width;
-            if (width <= 0f || label.GetPreferredValues(label.text).x <= width)
-            {
-                return false;
-            }
-
-            label.textWrappingMode = TextWrappingModes.Normal;
-            return true;
+            float oneLineWidth = label.GetPreferredValues(label.text, float.PositiveInfinity, float.PositiveInfinity).x;
+            bool wrap = width > 0f && oneLineWidth > width;
+            label.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            return wrap;
         }
 
         public void AllowTinyText()
@@ -183,7 +189,30 @@ namespace YARG.Menu.DifficultySelect
             var rect = (RectTransform) _avatar.rectTransform.parent;
             rect.sizeDelta = new Vector2(rect.sizeDelta.x, size - rowHeight);
             rect.anchoredPosition = new Vector2(margin, rect.anchoredPosition.y);
-            AllowTinyText();
+        }
+
+        public float BodyWidth => _body.rectTransform.rect.width;
+
+        public float OneLineBodyWidth =>
+            _body.GetPreferredValues(_body.text, float.PositiveInfinity, float.PositiveInfinity).x;
+
+        public void FixBodySize(float fontSize)
+        {
+            _body.enableAutoSizing = false;
+            _body.fontSize = fontSize;
+            _body.textWrappingMode = TextWrappingModes.NoWrap;
+            _body.overflowMode = TextOverflowModes.Ellipsis;
+        }
+
+        private void CaptureDefaults()
+        {
+            if (_defaultsCaptured || _header == null || _body == null)
+            {
+                return;
+            }
+
+            _defaultsCaptured = true;
+            _defaultBodyColor = _body.color;
         }
 
         private static void ShrinkToFit(TextMeshProUGUI label, float fontSize)

@@ -72,7 +72,8 @@ namespace YARG.Input.Bindings
                     ReusableControlBinding newBinding = info.Type switch
                     {
                         BindingType.Button or
-                        BindingType.Impulse => new ReusableButtonBinding(binding, info),
+                        BindingType.Impulse or
+                        BindingType.Retrigger => new ReusableButtonBinding(binding, info),
                         BindingType.Axis => new ReusableAxisBinding(binding, info),
                         BindingType.Integer => new ReusableIntegerBinding(binding, info),
                         _ => null
