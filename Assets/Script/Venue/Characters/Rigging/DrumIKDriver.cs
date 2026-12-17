@@ -110,7 +110,8 @@ namespace YARG.Venue.Characters.Rigging
             var target = animator.GetComponentsInChildren<TwoBoneIKConstraint>()
                 .Where(constraint => constraint.data.tip == handBone)
                 .Select(constraint => constraint.data.target)
-                .FirstOrDefault();
+                // A custom character can have constraints of its own, which come before those of its rig controller
+                .LastOrDefault();
 
             if (target == null || !target.IsChildOf(animator.transform))
             {

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
 using YARG.Core.Logging;
@@ -36,6 +37,7 @@ namespace YARG.Venue.Characters.Rigging
         private RigBuilder _rigBuilder;
         private Rig        _instrumentMountRig;
         private Rig        _limbIKRig;
+        private Rig        _hipsOffsetRig;
 
         private readonly List<MountSpec> _mountSpecs = new();
 
@@ -43,6 +45,8 @@ namespace YARG.Venue.Characters.Rigging
         private LimbRigSlot _rightArm;
         private LimbRigSlot _leftLeg;
         private LimbRigSlot _rightLeg;
+
+        private Avatar _scaledAvatar;
 
         private bool _initialized;
 
@@ -206,6 +210,87 @@ namespace YARG.Venue.Characters.Rigging
             {
                 AttachSlotTargetsToParent(_rightLeg, targetParent);
             }
+        }
+
+        /// <summary>
+        /// Scales the body without scaling this transform. Animations and rigs ignore the scale of humanoid bones and
+        /// only know the one in the avatar, so this gives the character an avatar of its own.
+        /// Must be called in T-pose, before <see cref="BuildRig"/>.
+        /// </summary>
+        public void ScaleBody(float bodyScale, float armScale, float legScale)
+        {
+            var boneScales = new Dictionary<Transform, float>
+            {
+                { _animator.GetBoneTransform(HumanBodyBones.Hips), bodyScale },
+                { _animator.GetBoneTransform(HumanBodyBones.LeftUpperArm), armScale / bodyScale },
+                { _animator.GetBoneTransform(HumanBodyBones.RightUpperArm), armScale / bodyScale },
+                { _animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg), legScale / bodyScale },
+                { _animator.GetBoneTransform(HumanBodyBones.RightUpperLeg), legScale / bodyScale },
+            };
+
+            _scaledAvatar = BuildScaledAvatar(boneScales);
+            foreach (var (bone, scale) in boneScales)
+            {
+                bone.localScale *= scale;
+            }
+
+            if (_scaledAvatar != null)
+            {
+                _animator.avatar = _scaledAvatar;
+            }
+
+            _animator.Rebind();
+        }
+
+        private Avatar BuildScaledAvatar(Dictionary<Transform, float> boneScales)
+        {
+            var description = _animator.avatar.humanDescription;
+            var skeleton = description.skeleton;
+            foreach (var (bone, scale) in boneScales)
+            {
+                int index = Array.FindIndex(skeleton, skeletonBone => skeletonBone.name == bone.name);
+                if (index < 0)
+                {
+                    YargLogger.LogWarning(
+                        $"The avatar of '{name}' does not describe {bone.name}; its limbs will miss their targets");
+                    return null;
+                }
+
+                skeleton[index].scale *= scale;
+            }
+
+            description.skeleton = skeleton;
+            var avatar = AvatarBuilder.BuildHumanAvatar(gameObject, description);
+            if (!avatar.isValid)
+            {
+                YargLogger.LogWarning(
+                    $"No scaled avatar could be built for '{name}'; its limbs will miss their targets");
+                Destroy(avatar);
+                return null;
+            }
+
+            return avatar;
+        }
+
+        /// <summary>
+        /// Moves the hips away from where the animation puts them, and the whole body with them, before the limbs reach
+        /// for their targets. Call <see cref="BuildRig"/> afterward.
+        /// </summary>
+        public void OffsetHips(Vector3 worldOffset)
+        {
+            _hipsOffsetRig = CreateChildRig("HipsOffsetRig");
+
+            var hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+            var constraint = _hipsOffsetRig.gameObject.AddComponent<MultiPositionConstraint>();
+            var data = constraint.data;
+            data.constrainedObject = hips;
+            // The hips are their own source, so that they keep the movement of the animation
+            data.sourceObjects = new WeightedTransformArray { new WeightedTransform(hips, 1f) };
+            data.offset = Quaternion.Inverse(hips.parent.rotation) * worldOffset;
+            data.constrainedXAxis = true;
+            data.constrainedYAxis = true;
+            data.constrainedZAxis = true;
+            constraint.data = data;
         }
 
         /// <summary>
@@ -492,7 +577,7 @@ namespace YARG.Venue.Characters.Rigging
         }
 
         /// <summary>
-        /// Populates <see cref="RigBuilder.layers"/> in order [InstrumentMountRig, LimbIKRig] and builds the PlayableGraph.
+        /// Populates <see cref="RigBuilder.layers"/> in order [HipsOffsetRig, InstrumentMountRig, LimbIKRig] and builds the PlayableGraph.
         /// Must be called AFTER <see cref="Animator.Rebind"/> because Rebind invalidates existing RigBuilder PlayableGraphs.
         /// </summary>
         public void BuildRig()
@@ -508,6 +593,11 @@ namespace YARG.Venue.Characters.Rigging
             layers.Clear();
 
             RealignMountedInstruments();
+
+            if (_hipsOffsetRig != null)
+            {
+                layers.Add(new RigLayer(_hipsOffsetRig, true));
+            }
 
             if (_mountSpecs.Count > 0 && _instrumentMountRig != null)
             {
@@ -721,6 +811,14 @@ namespace YARG.Venue.Characters.Rigging
             var data = slot.Constraint.data;
             slot.Constraint.weight =
                 (data.targetPositionWeight > 0f || data.targetRotationWeight > 0f || data.hintWeight > 0f) ? 1f : 0f;
+        }
+
+        private void OnDestroy()
+        {
+            if (_scaledAvatar != null)
+            {
+                Destroy(_scaledAvatar);
+            }
         }
 
         private void OnDrawGizmosSelected()

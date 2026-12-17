@@ -33,7 +33,8 @@ namespace YARG.Venue.Characters
         /// <summary>
         /// Assembles a custom character prefab into a venue band slot: instantiate, role assignment,
         /// T-pose calibration, default controller, instrument mount, settled-pose reach scaling,
-        /// and the single rig build. The venue slot itself is left untouched.
+        /// and the single rig build. The venue slot stays in place for the caller to remove, but a drummer's animator is
+        /// reset and posed, since the character is fitted to it.
         /// </summary>
         /// <param name="instrumentPrefabOverride">
         /// Replaces the role's shipped Resources instrument - the authoring tool mounts an in-progress prefab this way.
@@ -55,17 +56,16 @@ namespace YARG.Venue.Characters
             }
 
             // Read-only prefab check, so an unusable character is never instantiated: every role-agnostic character
-            // runs on the YARG-owned default controller for its slot.
-            if (!UsesCustomAnimations(prefabCharacter, slot.Type) &&
-                CharacterAnimationDefaults.LoadController(slot.Type, CharacterAnimationDefaults.GENRE, out _) == null)
+            // runs on the YARG-owned default controller for its slot, or on the venue's own in the case of a drummer.
+            if (!UsesCustomAnimations(prefabCharacter, slot.Type) && !HasAnimationsForSlot(slot))
             {
                 YargLogger.LogDebug(
-                    $"No default animation controller exists for {slot.Type}, keeping the venue's character");
+                    $"No usable animation controller exists for {slot.Type}, keeping the venue's character");
                 return null;
             }
 
             var instance = InstantiateIntoSlot(characterPrefab, slot);
-            return AssembleInstance(instance, slot.Type, instrumentPrefabOverride, forceDefaultAnimations: false,
+            return AssembleInstance(instance, slot.Type, slot, instrumentPrefabOverride, forceDefaultAnimations: false,
                 layerName: VENUE_LAYER_NAME);
         }
 
@@ -97,12 +97,12 @@ namespace YARG.Venue.Characters
 
             var instance = Object.Instantiate(characterPrefab, parent);
             instance.SetActive(true);
-            return AssembleInstance(instance, role, instrumentPrefabOverride, forceDefaultAnimations: true,
+            return AssembleInstance(instance, role, slot: null, instrumentPrefabOverride, forceDefaultAnimations: true,
                 layerName: PREVIEW_LAYER_NAME);
         }
 
         private static VenueCharacter AssembleInstance(GameObject instance, VenueCharacter.CharacterType type,
-            GameObject instrumentPrefabOverride, bool forceDefaultAnimations, string layerName)
+            VenueCharacter slot, GameObject instrumentPrefabOverride, bool forceDefaultAnimations, string layerName)
         {
             var character = FindCharacter(instance);
             if (character == null)
@@ -140,7 +140,18 @@ namespace YARG.Venue.Characters
                 return DestroyInstance(instance);
             }
 
-            if (rig != null)
+            if (rig != null && type == VenueCharacter.CharacterType.Drums && slot != null)
+            {
+                if (!DrummerAssembler.HasFittedBones(character.GetComponent<Animator>()))
+                {
+                    YargLogger.LogDebug(
+                        $"'{character.name}' has no bones to fit to the drum kit, keeping the venue's character");
+                    return DestroyInstance(instance);
+                }
+
+                DrummerAssembler.Assemble(character, slot, rig, InstrumentRegistry.GetShippedDefaultPrefab(type));
+            }
+            else if (rig != null)
             {
                 CharacterAnimationDefaults.Load(instance, CharacterAnimationDefaults.GENRE);
             }
@@ -169,6 +180,11 @@ namespace YARG.Venue.Characters
 
         private static bool UsesCustomAnimations(VenueCharacter character, VenueCharacter.CharacterType slotType) =>
             character is VRMCharacter { UseCustomAnimations: true } && character.Type == slotType;
+
+        private static bool HasAnimationsForSlot(VenueCharacter slot) =>
+            slot.Type == VenueCharacter.CharacterType.Drums
+                ? DrummerAssembler.CanReplace(slot)
+                : CharacterAnimationDefaults.LoadController(slot.Type, CharacterAnimationDefaults.GENRE, out _) != null;
 
         /// <summary>
         /// Finds the character component on a prefab or live instance: on the root first, then on the shallowest
@@ -297,6 +313,9 @@ namespace YARG.Venue.Characters
                     return MountGuitar(character, rig, slotType, instrumentPrefabOverride);
                 case VenueCharacter.CharacterType.Vocals:
                     MountMicrophone(character, rig, instrumentPrefabOverride);
+                    return null;
+                case VenueCharacter.CharacterType.Drums:
+                    // The kit belongs to the venue, and the sticks are already in the hands
                     return null;
                 default:
                     // No runtime consumer for this role yet, so the character still assembles - just without an

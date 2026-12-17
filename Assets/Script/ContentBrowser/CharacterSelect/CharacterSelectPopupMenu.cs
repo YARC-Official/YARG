@@ -12,13 +12,14 @@ namespace YARG.ContentBrowser.CharacterSelect
     /// </summary>
     public class CharacterSelectPopupMenu : AssignToTargetPopupMenu
     {
-        // Only the slots the character select screen currently exposes. Vocals only for now,
-        // as we do not yet have necessary animations or instruments for other types.
+        // Only the slots the character select screen currently exposes. No keys for now,
+        // as we do not yet have necessary animations or instruments for them.
         private static readonly VenueCharacter.CharacterType[] Slots =
         {
             VenueCharacter.CharacterType.Guitar,
             VenueCharacter.CharacterType.Vocals,
             VenueCharacter.CharacterType.Bass,
+            VenueCharacter.CharacterType.Drums,
         };
 
         [SerializeField]

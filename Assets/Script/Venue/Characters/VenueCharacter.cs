@@ -238,6 +238,17 @@ namespace YARG.Venue.Characters
             set => _framesToFirstHit = value;
         }
 
+        public void CopyAnimationSetup(VenueCharacter other)
+        {
+            _actionsPerAnimationCycle = other._actionsPerAnimationCycle;
+            _enableAnimationStates = other._enableAnimationStates;
+            _idleAnimationName = other._idleAnimationName;
+            _playingAnimationName = other._playingAnimationName;
+            _framesToFirstHit = other._framesToFirstHit;
+            LayerStates = other.LayerStates;
+            AnimationStates = other.AnimationStates;
+        }
+
         public IInstrumentIKDriver    IKDriver      { get; set; }
         public CharacterRigController RigController { get; set; }
 
