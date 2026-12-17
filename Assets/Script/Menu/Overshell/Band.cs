@@ -489,7 +489,6 @@ namespace YARG.Menu.Overshell
 
             SyncSeating(change: SeatChange.Moved);
             NotifyBandChange(change: BandChange.Seats, source: card);
-            Game.SaveProfiles();
             return true;
         }
 

@@ -514,7 +514,11 @@ namespace YARG.Menu.Overshell
                     SlideDownAndCollapse(() => Redraw(update));
                     break;
                 default:
-                    Redraw(update);
+                    if (!TryRefreshPositionRows(update))
+                    {
+                        Redraw(update);
+                    }
+
                     break;
             }
         }
@@ -550,6 +554,54 @@ namespace YARG.Menu.Overshell
 
             EndContent(restore, update.NewScreen);
             Fit();
+        }
+
+        private bool TryRefreshPositionRows(CardUpdate update)
+        {
+            if (_cardModel.Screen != ScreenId.Position || update.NewScreen || _editing != null)
+            {
+                return false;
+            }
+
+            var content = _screenRows.For(_cardModel);
+            if (content.Rows.Count != _rows.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var existing = _rows[i].Shown;
+                var shown = content.Rows[i];
+                bool sameKey = existing != null && existing.Key.HasValue == shown.Key.HasValue &&
+                    (!existing.Key.HasValue || existing.Key.Value.Equals(shown.Key.Value));
+                if (!sameKey || existing.Kind != shown.Kind || _rows[i].Item == null || _rows[i].Toggle != null)
+                {
+                    return false;
+                }
+            }
+
+            var selectedKey = update.SelectRow ?? SelectedRowKey;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                _rows[i].BindRow(
+                    row: content.Rows[i],
+                    cardWidth: Width);
+            }
+
+            _nav.ClearNavigatables();
+            foreach (var row in _rows)
+            {
+                row.Item.SetInteractable(row.Shown.IsEnabled);
+                if (row.Shown.IsEnabled)
+                {
+                    _nav.AddNavigatable(row.Item.Button);
+                }
+            }
+
+            SelectRowInternal(FindRow(selectedKey) ?? _defaultRow);
+            UpdateDividers(_rows, _nav.SelectedBehaviour);
+            return true;
         }
 
         private RowsToRestore ChooseRowsToRestore(CardUpdate update)

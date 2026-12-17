@@ -315,19 +315,19 @@ namespace YARG.Menu.Overshell
 
         private void ShowSeats(SeatChange change, bool hadRemoval)
         {
-            if (change != SeatChange.Opened)
+            if (change != SeatChange.Opened && change != SeatChange.Moved)
             {
                 _metering.SyncListening();
             }
 
-            bool removedAnyCard = RemoveUnseatedCards();
+            bool removedAnyCard = change == SeatChange.Moved ? false : RemoveUnseatedCards();
             var frames = MeasureSeats(_band.Seating.Seats, stripWidth: ((RectTransform) transform).rect.width);
             var newSlots = AssignJoinSlots(change, frames);
             UpdateJoinSlotPrompts();
             UpdateCardFocus();
             if (change != SeatChange.Opened || removedAnyCard)
             {
-                ShiftToSeats(newSlots, frames, ComputeTiming(change, hadRemoval));
+                ShiftToSeats(newSlots, frames, ComputeTiming(change, hadRemoval), animateResize: change != SeatChange.Moved);
             }
 
             RaiseArrivedCards(_arrivedViews, change);
@@ -410,7 +410,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void ShiftToSeats(List<JoinSlotView> newSlots, List<SeatFrame> frames, SeatTiming timing)
+        private void ShiftToSeats(List<JoinSlotView> newSlots, List<SeatFrame> frames, SeatTiming timing, bool animateResize)
         {
             for (int seatIndex = 0; seatIndex < frames.Count; seatIndex++)
             {
@@ -420,7 +420,7 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                Shift(seatRoot, frame: frames[seatIndex], delaySeconds: timing.ShiftDelay);
+                Shift(seatRoot, frame: frames[seatIndex], delaySeconds: timing.ShiftDelay, animateResize: animateResize);
             }
 
             if (!timing.SlotRiseDelay.HasValue)
@@ -514,26 +514,34 @@ namespace YARG.Menu.Overshell
             return -1;
         }
 
-        private static void Shift(RectTransform root, SeatFrame frame, float delaySeconds)
+        private static void Shift(RectTransform root, SeatFrame frame, float delaySeconds, bool animateResize)
         {
             root.DOKill();
             bool cardNeedsToMove = Mathf.Abs(root.anchoredPosition.x - frame.CenterX) >= SETTLE_TOLERANCE;
-            bool cardNeedsResize = Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE;
+            bool cardNeedsResize = animateResize &&
+                Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE;
             if (!cardNeedsToMove && !cardNeedsResize)
             {
-                frame.PlaceOn(root);
+                if (animateResize || Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE)
+                {
+                    frame.PlaceOn(root);
+                }
+
                 return;
             }
 
-            var size = new Vector2(frame.Width, root.sizeDelta.y);
             var moveTween = root.DOAnchorPosX(frame.CenterX, SLIDE_SECONDS).SetEase(Ease.OutCubic);
-            var resizeTween = root.DOSizeDelta(size, SLIDE_SECONDS).SetEase(Ease.OutCubic);
-            DOTween.Sequence()
+            var sequence = DOTween.Sequence()
                 .SetTarget(root)
                 .Insert(delaySeconds, moveTween)
-                .Insert(delaySeconds, resizeTween)
                 .SetUpdate(true)
                 .SetLink(root.gameObject);
+            if (cardNeedsResize)
+            {
+                var size = new Vector2(frame.Width, root.sizeDelta.y);
+                var resizeTween = root.DOSizeDelta(size, SLIDE_SECONDS).SetEase(Ease.OutCubic);
+                sequence.Insert(delaySeconds, resizeTween);
+            }
         }
 
         private Tween SongSlideOut()
