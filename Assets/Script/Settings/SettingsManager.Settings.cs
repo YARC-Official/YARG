@@ -741,6 +741,7 @@ namespace YARG.Settings
             public SliderSetting HighwayTiltMultiplier { get; } = new(0.5f, 0f, 0.85f);
 
             public ToggleSetting ShowHitWindow { get; } = new(false, ShowHitWindowCallback);
+            public ToggleSetting ShowNoteOffset { get; } = new(false);
             public ToggleSetting DisableTextNotifications { get; } = new(false);
 
             public DropdownSetting<NoteStreakFrequencyMode> NoteStreakFrequency { get; }

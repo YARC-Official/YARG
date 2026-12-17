@@ -2581,6 +2581,10 @@
                 "Name": "Show Hit Window",
                 "Description": "If enabled, a box will be shown on your track that represents the \"window\" in which notes can be hit."
             },
+            "ShowNoteOffset": {
+                "Name": "Show Note Offset",
+                "Description": "Show the last note offset and the recent median."
+            },
             "SongTimeOnScoreBox": {
                 "Name": "Song Time On Score Box",
                 "Description": "Change the song time displayed above the score box. In the examples provided, the song is 5 minutes and 30 seconds long, and you are 1 minute and 10 seconds into the song.",
