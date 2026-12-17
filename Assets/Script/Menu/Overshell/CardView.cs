@@ -587,6 +587,11 @@ namespace YARG.Menu.Overshell
                 SelectRowInternal(FindRow(restore.Selected) ?? _defaultRow);
             }
 
+            if (_cardModel.IsCollapsed)
+            {
+                _nav.SelectLastNavGroup();
+            }
+
             var editing = FindRow(restore.Editing);
             if (editing != null && editing.IsStepper)
             {
