@@ -43,6 +43,7 @@ namespace YARG.Menu.Overshell
         private int _ownPlayerChanges;
         private readonly Dictionary<GameMode, UnityEngine.Sprite> _modeIcons = new();
         private readonly Dictionary<YARGImage, Sprite> _avatarThumbnails = new();
+        private readonly Dictionary<YargProfile, YARGImage> _avatarImages = new();
 
         public IReadOnlyList<YargProfile> Profiles => PlayerContainer.Profiles;
         public IReadOnlyList<YargPlayer> Players => PlayerContainer.Players;
@@ -100,6 +101,18 @@ namespace YARG.Menu.Overshell
         public Sprite AvatarSpriteFor(YargProfile profile)
         {
             var avatar = profile.Avatar;
+            var previousAvatar = _avatarImages.GetValueOrDefault(profile);
+            if (previousAvatar != avatar)
+            {
+                _avatarImages[profile] = avatar;
+                if (previousAvatar != null &&
+                    _avatarThumbnails.Remove(previousAvatar, out var replacedThumbnail))
+                {
+                    UnityEngine.Object.Destroy(replacedThumbnail.texture);
+                    UnityEngine.Object.Destroy(replacedThumbnail);
+                }
+            }
+
             if (avatar == null || !avatar.IsValid)
             {
                 return null;
@@ -123,6 +136,7 @@ namespace YARG.Menu.Overshell
             }
 
             _avatarThumbnails.Clear();
+            _avatarImages.Clear();
         }
 
         private static Sprite CreateAvatarThumbnail(YARGImage image)
@@ -232,7 +246,11 @@ namespace YARG.Menu.Overshell
             sprite = resourceName == null
                 ? null
                 : Addressables.LoadAssetAsync<Sprite>($"InstrumentIcons[{resourceName}]").WaitForCompletion();
-            _modeIcons[mode] = sprite;
+            if (sprite != null)
+            {
+                _modeIcons[mode] = sprite;
+            }
+
             return sprite;
         }
 

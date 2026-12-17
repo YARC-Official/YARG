@@ -415,6 +415,11 @@ namespace YARG.Menu.Overshell
             for (int seatIndex = 0; seatIndex < frames.Count; seatIndex++)
             {
                 var seatRoot = SeatRoot(seatIndex);
+                if (seatRoot == null)
+                {
+                    continue;
+                }
+
                 Shift(seatRoot, frame: frames[seatIndex], delaySeconds: timing.ShiftDelay);
             }
 

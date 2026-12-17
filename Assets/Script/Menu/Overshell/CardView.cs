@@ -460,6 +460,7 @@ namespace YARG.Menu.Overshell
         internal void DismissAndDestroy(Action onComplete = null)
         {
             _nav.SelectionChanged -= OnNavSelectionChanged;
+            _nav.RemoveNavGroupFromStack();
             Leave();
             SlideOffAndDestroy(_card, onComplete);
         }
@@ -589,7 +590,7 @@ namespace YARG.Menu.Overshell
 
             if (_cardModel.IsCollapsed)
             {
-                _nav.SelectLastNavGroup();
+                _nav.RemoveNavGroupFromStack();
             }
 
             var editing = FindRow(restore.Editing);
@@ -928,17 +929,18 @@ namespace YARG.Menu.Overshell
                 item.SetTextColor(shown.BodyColor.Value);
             }
 
-            if (shown.WrapIfLong)
-            {
-                item.UseWrappedText();
-            }
-
             if (shown.BaseHeight.HasValue)
             {
                 item.GetComponent<LayoutElement>().preferredHeight = shown.BaseHeight.Value;
             }
 
-            return Track(labelRow, shown);
+            var trackedRow = Track(labelRow, shown);
+            if (shown.WrapIfLong)
+            {
+                item.UseWrappedText();
+            }
+
+            return trackedRow;
         }
 
         private RowView RenderToggle(ShownRow shown)
@@ -1130,7 +1132,13 @@ namespace YARG.Menu.Overshell
             _avatarMask.SetActive(true);
         }
 
-        private void ReleaseHeaderAvatar() => _avatar.sprite = null;
+        private void ReleaseHeaderAvatar()
+        {
+            if (_avatar != null)
+            {
+                _avatar.sprite = null;
+            }
+        }
 
         private static void FitAvatar(RowView row, float cardWidth)
         {
