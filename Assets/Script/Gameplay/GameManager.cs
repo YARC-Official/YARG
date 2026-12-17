@@ -979,7 +979,15 @@ namespace YARG.Gameplay
                 !DialogManager.Instance.IsDialogShowing &&
                 !PlayerHasFailed)
             {
-                SetPaused(!_songRunner.Paused);
+                bool shouldOpenPauseMenuAtReplayEnd = IsReplay && _songRunner.Paused && _songRunner.SongTime >= SongLength && !_pauseMenu.IsOpen;
+                if (shouldOpenPauseMenuAtReplayEnd)
+                {
+                    Pause();
+                }
+                else
+                {
+                    SetPaused(!_songRunner.Paused);
+                }
             }
         }
 
