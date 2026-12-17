@@ -975,9 +975,20 @@ namespace YARG.Gameplay
                 SetEditHUD(on: false);
             }
 
-            if ((!IsPractice || PracticeManager.HasSelectedSection) &&
+            bool canTogglePause = (!IsPractice || PracticeManager.HasSelectedSection) &&
                 !DialogManager.Instance.IsDialogShowing &&
-                !PlayerHasFailed)
+                !PlayerHasFailed;
+            if (!canTogglePause)
+            {
+                return;
+            }
+
+            bool shouldOpenPauseMenuAtReplayEnd = IsReplay && _songRunner.Paused && _songRunner.SongTime >= SongLength && !_pauseMenu.IsOpen;
+            if (shouldOpenPauseMenuAtReplayEnd)
+            {
+                Pause();
+            }
+            else
             {
                 SetPaused(!_songRunner.Paused);
             }
