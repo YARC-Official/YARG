@@ -101,18 +101,7 @@ namespace YARG.Menu.Overshell
         public Sprite AvatarSpriteFor(YargProfile profile)
         {
             var avatar = profile.Avatar;
-            var previousAvatar = _avatarImages.GetValueOrDefault(profile);
-            if (previousAvatar != avatar)
-            {
-                _avatarImages[profile] = avatar;
-                if (previousAvatar != null &&
-                    _avatarThumbnails.Remove(previousAvatar, out var replacedThumbnail))
-                {
-                    UnityEngine.Object.Destroy(replacedThumbnail.texture);
-                    UnityEngine.Object.Destroy(replacedThumbnail);
-                }
-            }
-
+            ForgetReplacedAvatarThumbnail(profile, avatar);
             if (avatar == null || !avatar.IsValid)
             {
                 return null;
@@ -125,6 +114,30 @@ namespace YARG.Menu.Overshell
             }
 
             return sprite;
+        }
+
+        private void ForgetReplacedAvatarThumbnail(YargProfile profile, YARGImage currentAvatar)
+        {
+            var previousAvatar = _avatarImages.GetValueOrDefault(profile);
+            if (previousAvatar == currentAvatar)
+            {
+                return;
+            }
+
+            _avatarImages[profile] = currentAvatar;
+            if (previousAvatar == null)
+            {
+                return;
+            }
+
+            bool hadThumbnail = _avatarThumbnails.Remove(previousAvatar, out var replacedThumbnail);
+            if (!hadThumbnail)
+            {
+                return;
+            }
+
+            UnityEngine.Object.Destroy(replacedThumbnail.texture);
+            UnityEngine.Object.Destroy(replacedThumbnail);
         }
 
         public void ReleaseAvatars()

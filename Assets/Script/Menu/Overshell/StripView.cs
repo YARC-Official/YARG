@@ -315,19 +315,27 @@ namespace YARG.Menu.Overshell
 
         private void ShowSeats(SeatChange change, bool hadRemoval)
         {
-            if (change != SeatChange.Opened && change != SeatChange.Moved)
+            bool isSeatMove = change == SeatChange.Moved;
+            if (change != SeatChange.Opened && !isSeatMove)
             {
                 _metering.SyncListening();
             }
 
-            bool removedAnyCard = change == SeatChange.Moved ? false : RemoveUnseatedCards();
+            bool removedAnyCard = false;
+            if (!isSeatMove)
+            {
+                removedAnyCard = RemoveUnseatedCards();
+            }
+
             var frames = MeasureSeats(_band.Seating.Seats, stripWidth: ((RectTransform) transform).rect.width);
             var newSlots = AssignJoinSlots(change, frames);
             UpdateJoinSlotPrompts();
             UpdateCardFocus();
             if (change != SeatChange.Opened || removedAnyCard)
             {
-                ShiftToSeats(newSlots, frames, ComputeTiming(change, hadRemoval), animateResize: change != SeatChange.Moved);
+                var timing = ComputeTiming(change, hadRemoval);
+                bool shouldAnimateCardResize = !isSeatMove;
+                ShiftToSeats(newSlots, frames, timing, animateResize: shouldAnimateCardResize);
             }
 
             RaiseArrivedCards(_arrivedViews, change);
@@ -420,7 +428,11 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                Shift(seatRoot, frame: frames[seatIndex], delaySeconds: timing.ShiftDelay, animateResize: animateResize);
+                Shift(
+                    seatRoot,
+                    frame: frames[seatIndex],
+                    delaySeconds: timing.ShiftDelay,
+                    animateResize: animateResize);
             }
 
             if (!timing.SlotRiseDelay.HasValue)
@@ -517,12 +529,13 @@ namespace YARG.Menu.Overshell
         private static void Shift(RectTransform root, SeatFrame frame, float delaySeconds, bool animateResize)
         {
             root.DOKill();
-            bool cardNeedsToMove = Mathf.Abs(root.anchoredPosition.x - frame.CenterX) >= SETTLE_TOLERANCE;
-            bool cardNeedsResize = animateResize &&
-                Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE;
-            if (!cardNeedsToMove && !cardNeedsResize)
+            bool cardIsOffCenter = Mathf.Abs(root.anchoredPosition.x - frame.CenterX) >= SETTLE_TOLERANCE;
+            bool cardWidthIsWrong = Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE;
+            bool cardNeedsResize = animateResize && cardWidthIsWrong;
+            if (!cardIsOffCenter && !cardNeedsResize)
             {
-                if (animateResize || Mathf.Abs(root.sizeDelta.x - frame.Width) >= SETTLE_TOLERANCE)
+                bool cardIsAlreadyOnFrame = !animateResize && !cardWidthIsWrong;
+                if (!cardIsAlreadyOnFrame)
                 {
                     frame.PlaceOn(root);
                 }

@@ -558,7 +558,10 @@ namespace YARG.Menu.Overshell
 
         private bool TryRefreshPositionRows(CardUpdate update)
         {
-            if (_cardModel.Screen != ScreenId.Position || update.NewScreen || _editing != null)
+            bool isOnPositionScreen = _cardModel.Screen == ScreenId.Position;
+            bool isStayingOnSameScreen = !update.NewScreen;
+            bool isEditingRow = _editing != null;
+            if (!isOnPositionScreen || !isStayingOnSameScreen || isEditingRow)
             {
                 return false;
             }
@@ -569,39 +572,54 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            for (int i = 0; i < _rows.Count; i++)
+            for (int rowIndex = 0; rowIndex < _rows.Count; rowIndex++)
             {
-                var existing = _rows[i].Shown;
-                var shown = content.Rows[i];
-                bool sameKey = existing != null && existing.Key.HasValue == shown.Key.HasValue &&
-                    (!existing.Key.HasValue || existing.Key.Value.Equals(shown.Key.Value));
-                if (!sameKey || existing.Kind != shown.Kind || _rows[i].Item == null || _rows[i].Toggle != null)
+                var freshRow = content.Rows[rowIndex];
+                if (!IsSameRowSlot(_rows[rowIndex], freshRow))
                 {
                     return false;
                 }
             }
 
-            var selectedKey = update.SelectRow ?? SelectedRowKey;
-            for (int i = 0; i < _rows.Count; i++)
+            var selectedRowKey = update.SelectRow ?? SelectedRowKey;
+            for (int rowIndex = 0; rowIndex < _rows.Count; rowIndex++)
             {
-                _rows[i].BindRow(
-                    row: content.Rows[i],
-                    cardWidth: Width);
+                _rows[rowIndex].BindRow(content.Rows[rowIndex]);
             }
 
             _nav.ClearNavigatables();
             foreach (var row in _rows)
             {
-                row.Item.SetInteractable(row.Shown.IsEnabled);
-                if (row.Shown.IsEnabled)
+                bool rowIsEnabled = row.Shown.IsEnabled;
+                row.Item.SetInteractable(rowIsEnabled);
+                if (rowIsEnabled)
                 {
                     _nav.AddNavigatable(row.Item.Button);
                 }
             }
 
-            SelectRowInternal(FindRow(selectedKey) ?? _defaultRow);
+            var rowToSelect = FindRow(selectedRowKey) ?? _defaultRow;
+            SelectRowInternal(rowToSelect);
             UpdateDividers(_rows, _nav.SelectedBehaviour);
             return true;
+        }
+
+        private static bool IsSameRowSlot(RowView row, ShownRow freshRow)
+        {
+            var shown = row.Shown;
+            if (shown == null || row.Item == null || row.Toggle != null)
+            {
+                return false;
+            }
+
+            if (shown.Kind != freshRow.Kind)
+            {
+                return false;
+            }
+
+            bool keysMatch = shown.Key.HasValue == freshRow.Key.HasValue;
+            return keysMatch &&
+                (!shown.Key.HasValue || shown.Key.Value.Equals(freshRow.Key.Value));
         }
 
         private RowsToRestore ChooseRowsToRestore(CardUpdate update)
@@ -947,7 +965,7 @@ namespace YARG.Menu.Overshell
 
         private RowView Track(RowView row, ShownRow shown)
         {
-            row.BindRow(shown, Width);
+            row.BindRow(shown);
             if (_rows.Count == 0)
             {
                 row.Divider = null;
@@ -986,13 +1004,13 @@ namespace YARG.Menu.Overshell
                 item.GetComponent<LayoutElement>().preferredHeight = shown.BaseHeight.Value;
             }
 
-            var trackedRow = Track(labelRow, shown);
+            Track(labelRow, shown);
             if (shown.WrapIfLong)
             {
                 item.UseWrappedText();
             }
 
-            return trackedRow;
+            return labelRow;
         }
 
         private RowView RenderToggle(ShownRow shown)

@@ -1033,9 +1033,10 @@ namespace YARG.Menu.Overshell
 
             var bound = Game.ProfileForDevice(device);
             var latestDropOut = FreeDropOutsNewestFirst().FirstOrDefault();
-            bool boundPlayedThisSession = bound != null && SeatMemory.DropOutOf(bound) != null;
-            bool bindingStillCounts = bound != null && Game.IsFreeProfile(bound) &&
-                (latestDropOut == null || boundPlayedThisSession);
+            bool boundProfileIsFree = bound != null && Game.IsFreeProfile(bound);
+            bool boundProfilePlayedThisSession = bound != null && SeatMemory.DropOutOf(bound) != null;
+            bool bindingStillCounts = boundProfileIsFree &&
+                (latestDropOut == null || boundProfilePlayedThisSession);
             if (bindingStillCounts)
             {
                 return bound;

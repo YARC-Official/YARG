@@ -84,12 +84,11 @@ namespace YARG.Menu.Overshell
 
         public void Update(float deltaTime, bool trackTaps)
         {
-            var hitTimes = DrainTapTimes();
+            var loudTapTimes = DrainTapTimes();
             Decibels = Device.TakePeakDecibels();
             RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
             UpdateLevel(deltaTime);
-            bool isLoudTap = hitTimes != null && IsLoud && trackTaps;
-            UpdateTaps(isLoudTap, hitTimes);
+            UpdateTaps(loudTapTimes, trackTaps);
             PendingTapAge += deltaTime;
         }
 
@@ -106,23 +105,30 @@ namespace YARG.Menu.Overshell
             Level = Mathf.Max(target, Level - METER_FALL_PER_SECOND * deltaTime);
         }
 
-        private void UpdateTaps(bool isLoudTap, List<double> hitTimes)
+        private void UpdateTaps(List<double> loudTapTimes, bool trackTaps)
         {
-            if (!isLoudTap)
+            bool heardLoudTap = loudTapTimes != null && trackTaps && IsLoud;
+            if (!heardLoudTap)
             {
                 LastTap = MicTap.None;
                 return;
             }
 
-            bool inTapWindow = false;
-            for (int i = 1; i < hitTimes.Count; i++)
+            bool tappedTwiceInThisBatch = false;
+            for (int tapIndex = 1; tapIndex < loudTapTimes.Count; tapIndex++)
             {
-                inTapWindow |= IsInDoubleTapWindow(hitTimes[i] - hitTimes[i - 1]);
+                double secondsBetweenTaps = loudTapTimes[tapIndex] - loudTapTimes[tapIndex - 1];
+                if (IsInDoubleTapWindow(secondsBetweenTaps))
+                {
+                    tappedTwiceInThisBatch = true;
+                }
             }
 
-            double lastTapTime = hitTimes[hitTimes.Count - 1];
-            inTapWindow |= IsInDoubleTapWindow(lastTapTime - _lastLoudTapTime);
-            LastTap = inTapWindow ? MicTap.DoubleTap : MicTap.Tap;
+            double lastTapTime = loudTapTimes[loudTapTimes.Count - 1];
+            double secondsSincePreviousTap = lastTapTime - _lastLoudTapTime;
+            bool followsPreviousTapInWindow = IsInDoubleTapWindow(secondsSincePreviousTap);
+            bool isDoubleTap = tappedTwiceInThisBatch || followsPreviousTapInWindow;
+            LastTap = isDoubleTap ? MicTap.DoubleTap : MicTap.Tap;
             _lastLoudTapTime = lastTapTime;
         }
 
@@ -132,7 +138,7 @@ namespace YARG.Menu.Overshell
 
         private List<double> DrainTapTimes()
         {
-            List<double> hitTimes = null;
+            List<double> loudTapTimes = null;
             while (Device.DequeueOutputFrame(out var frame))
             {
                 if (!frame.IsHit)
@@ -140,11 +146,11 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                hitTimes ??= new List<double>();
-                hitTimes.Add(frame.Time);
+                loudTapTimes ??= new List<double>();
+                loudTapTimes.Add(frame.Time);
             }
 
-            return hitTimes;
+            return loudTapTimes;
         }
 
         private float TrackNoiseFloor(float decibels, float deltaTime)

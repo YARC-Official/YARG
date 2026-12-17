@@ -53,13 +53,12 @@ namespace YARG.Menu.Overshell
         public static string FormatStepper(string value) =>
             $"<noparse><</noparse>  {value}  <noparse>></noparse>";
 
-        public void BindRow(ShownRow row, float cardWidth)
+        public void BindRow(ShownRow row)
         {
             Shown = row;
             var layout = Root.GetComponent<LayoutElement>();
             BaseHeight = layout != null ? layout.preferredHeight : -1f;
             WrapIfLong = row.WrapIfLong && Item != null && Item.IsSingleLine;
-            _ = cardWidth;
         }
 
         public void SetEditing(bool editing)
