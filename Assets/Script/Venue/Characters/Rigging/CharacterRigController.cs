@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
 using YARG.Core.Logging;
@@ -45,8 +44,6 @@ namespace YARG.Venue.Characters.Rigging
         private LimbRigSlot _rightArm;
         private LimbRigSlot _leftLeg;
         private LimbRigSlot _rightLeg;
-
-        private Avatar _scaledAvatar;
 
         private bool _initialized;
 
@@ -210,66 +207,6 @@ namespace YARG.Venue.Characters.Rigging
             {
                 AttachSlotTargetsToParent(_rightLeg, targetParent);
             }
-        }
-
-        /// <summary>
-        /// Scales the body without scaling this transform. Animations and rigs ignore the scale of humanoid bones and
-        /// only know the one in the avatar, so this gives the character an avatar of its own.
-        /// Must be called in T-pose, before <see cref="BuildRig"/>.
-        /// </summary>
-        public void ScaleBody(float bodyScale, float armScale, float legScale)
-        {
-            var boneScales = new Dictionary<Transform, float>
-            {
-                { _animator.GetBoneTransform(HumanBodyBones.Hips), bodyScale },
-                { _animator.GetBoneTransform(HumanBodyBones.LeftUpperArm), armScale / bodyScale },
-                { _animator.GetBoneTransform(HumanBodyBones.RightUpperArm), armScale / bodyScale },
-                { _animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg), legScale / bodyScale },
-                { _animator.GetBoneTransform(HumanBodyBones.RightUpperLeg), legScale / bodyScale },
-            };
-
-            _scaledAvatar = BuildScaledAvatar(boneScales);
-            foreach (var (bone, scale) in boneScales)
-            {
-                bone.localScale *= scale;
-            }
-
-            if (_scaledAvatar != null)
-            {
-                _animator.avatar = _scaledAvatar;
-            }
-
-            _animator.Rebind();
-        }
-
-        private Avatar BuildScaledAvatar(Dictionary<Transform, float> boneScales)
-        {
-            var description = _animator.avatar.humanDescription;
-            var skeleton = description.skeleton;
-            foreach (var (bone, scale) in boneScales)
-            {
-                int index = Array.FindIndex(skeleton, skeletonBone => skeletonBone.name == bone.name);
-                if (index < 0)
-                {
-                    YargLogger.LogWarning(
-                        $"The avatar of '{name}' does not describe {bone.name}; its limbs will miss their targets");
-                    return null;
-                }
-
-                skeleton[index].scale *= scale;
-            }
-
-            description.skeleton = skeleton;
-            var avatar = AvatarBuilder.BuildHumanAvatar(gameObject, description);
-            if (!avatar.isValid)
-            {
-                YargLogger.LogWarning(
-                    $"No scaled avatar could be built for '{name}'; its limbs will miss their targets");
-                Destroy(avatar);
-                return null;
-            }
-
-            return avatar;
         }
 
         /// <summary>
@@ -811,14 +748,6 @@ namespace YARG.Venue.Characters.Rigging
             var data = slot.Constraint.data;
             slot.Constraint.weight =
                 (data.targetPositionWeight > 0f || data.targetRotationWeight > 0f || data.hintWeight > 0f) ? 1f : 0f;
-        }
-
-        private void OnDestroy()
-        {
-            if (_scaledAvatar != null)
-            {
-                Destroy(_scaledAvatar);
-            }
         }
 
         private void OnDrawGizmosSelected()

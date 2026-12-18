@@ -27,6 +27,19 @@ namespace YARG.Venue.Characters.Rigging
             HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot,
         };
 
+        private static readonly (HumanBodyBones UpperLeg, HumanBodyBones Foot)[] _legs =
+        {
+            (HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftFoot),
+            (HumanBodyBones.RightUpperLeg, HumanBodyBones.RightFoot),
+        };
+
+        // The seat of a venue's drum throne, when it is an object of its own that can move up and down
+        private const string THRONE_SEAT_NAME = "DrumThrone";
+
+        // How far a throne's seat can move from where the venue has it, in metres, before its post leaves the stand
+        private const float LARGEST_SEAT_RAISE = 0.14f;
+        private const float LARGEST_SEAT_DROP = 0.04f;
+
         private static readonly HumanBodyBones[] _leftGripBones =
         {
             HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal,
@@ -160,20 +173,70 @@ namespace YARG.Venue.Characters.Rigging
             // Both bodies are compared while they play the same animation, without any rig
             _venueAnimator.Update(0f);
             _animator.Update(0f);
-            float bodyScale = GetTorsoLength(_venueAnimator) / GetTorsoLength(_animator);
-            float armScale = GetArmLength(_venueAnimator) / GetArmLength(_animator);
-            float legScale = GetLegLength(_venueAnimator) / GetLegLength(_animator);
 
-            _animator.Rebind();
-            _rig.ScaleBody(bodyScale, armScale, legScale);
+            // The character keeps its own size and sits where the venue's drummer sits. The hip joints are what
+            // rests on the seat: the hips bone is at a different height above them in every rig.
+            var seatOffset = GetHipJointsCentre(_venueAnimator) - GetHipJointsCentre(_animator);
 
-            _animator.Update(0f);
-            _rig.OffsetHips(_venueAnimator.GetBoneTransform(HumanBodyBones.Hips).position -
-                _animator.GetBoneTransform(HumanBodyBones.Hips).position);
+            // A venue whose throne has a seat of its own gets it set to the height that suits the character's legs
+            var throneSeat = FindThroneSeat();
+            float seatRaise = throneSeat != null ? GetSeatRaiseForLegLength() : 0f;
+            if (throneSeat != null)
+            {
+                throneSeat.position += _character.transform.up * seatRaise;
+            }
+
+            seatOffset += _character.transform.up * seatRaise;
+            _rig.OffsetHips(seatOffset);
+            YargLogger.LogDebug($"Seat of '{_character.name}' raised by {seatRaise:0.###} " +
+                $"({(throneSeat != null ? "the venue's seat moves" : "the venue's seat is fixed")})");
 
             YargLogger.LogDebug(
-                $"Scaled '{_character.name}' to fit the drum kit: body {bodyScale:0.###}, arms {armScale:0.###}, " +
-                $"legs {legScale:0.###}");
+                $"Seated '{_character.name}' at the drum kit at its own size: torso " +
+                $"{GetTorsoLength(_animator):0.###} (venue {GetTorsoLength(_venueAnimator):0.###}), arms " +
+                $"{GetArmLength(_animator):0.###} (venue {GetArmLength(_venueAnimator):0.###}), legs " +
+                $"{GetLegLength(_animator):0.###} (venue {GetLegLength(_venueAnimator):0.###}), shoulders " +
+                $"{GetShoulderHeightAboveSeat(_animator):0.###} above the seat (venue " +
+                $"{GetShoulderHeightAboveSeat(_venueAnimator):0.###})");
+        }
+
+        private Transform FindThroneSeat() =>
+            _venueDrummer.transform.root.GetComponentsInChildren<Transform>(true)
+                .FirstOrDefault(venueObject => venueObject.name == THRONE_SEAT_NAME);
+
+        /// <summary>
+        /// How far the seat has to rise for the knees to bend as much as the venue drummer's do.
+        /// </summary>
+        private float GetSeatRaiseForLegLength()
+        {
+            float legScale = GetLegLength(_animator) / GetLegLength(_venueAnimator);
+            var up = _character.transform.up;
+            float seatRaise = 0f;
+            foreach (var (upperLeg, foot) in _legs)
+            {
+                var ankleToHip = _venueAnimator.GetBoneTransform(upperLeg).position -
+                    _venueAnimator.GetBoneTransform(foot).position;
+                float hipHeight = Vector3.Dot(ankleToHip, up);
+                float distanceAlongFloorSquared = ankleToHip.sqrMagnitude - hipHeight * hipHeight;
+                float raisedHipHeight = Mathf.Sqrt(Mathf.Max(0f,
+                    legScale * legScale * ankleToHip.sqrMagnitude - distanceAlongFloorSquared));
+                seatRaise += (raisedHipHeight - hipHeight) / _legs.Length;
+            }
+
+            return Mathf.Clamp(seatRaise, -LARGEST_SEAT_DROP, LARGEST_SEAT_RAISE);
+        }
+
+        private static Vector3 GetHipJointsCentre(Animator animator) =>
+            Vector3.Lerp(
+                animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg).position,
+                animator.GetBoneTransform(HumanBodyBones.RightUpperLeg).position, 0.5f);
+
+        private static float GetShoulderHeightAboveSeat(Animator animator)
+        {
+            var shoulders = Vector3.Lerp(
+                animator.GetBoneTransform(HumanBodyBones.LeftUpperArm).position,
+                animator.GetBoneTransform(HumanBodyBones.RightUpperArm).position, 0.5f);
+            return Vector3.Dot(shoulders - GetHipJointsCentre(animator), animator.transform.up);
         }
 
         private static float GetTorsoLength(Animator animator)
