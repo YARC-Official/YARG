@@ -2581,9 +2581,16 @@
                 "Name": "Show Hit Window",
                 "Description": "If enabled, a box will be shown on your track that represents the \"window\" in which notes can be hit."
             },
-            "ShowNoteOffset": {
+            "NoteOffset": {
                 "Name": "Show Note Offset",
-                "Description": "Show the last note offset and the recent median."
+                "Description": "Shows the offset of each note hit, plus a statistic. Overall means all notes are used, recent means the last few notes are used.",
+                "Dropdown": {
+                    "Off": "Off",
+                    "OverallAverage": "Overall Average",
+                    "OverallMedian": "Overall Median",
+                    "RollingAverage": "Recent Average",
+                    "RollingMedian": "Recent Median"
+                }
             },
             "SongTimeOnScoreBox": {
                 "Name": "Song Time On Score Box",

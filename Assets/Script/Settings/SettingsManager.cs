@@ -181,7 +181,7 @@ namespace YARG.Settings
 
                 new HeaderMetadata("HUD", showPreview: true),
                 nameof(Settings.ShowHitWindow),
-                nameof(Settings.ShowNoteOffset),
+                nameof(Settings.NoteOffset),
                 nameof(Settings.DisableTextNotifications),
                 nameof(Settings.NoteStreakFrequency),
                 nameof(Settings.VocalStreakFrequency),

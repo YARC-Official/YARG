@@ -315,10 +315,11 @@ namespace YARG.Gameplay.Player
             _startHold.OnClick += OnStartTapped;
             _startHold.OnHoldComplete += OnStartHeld;
 
-            if (SettingsManager.Settings.ShowNoteOffset.Value)
+            var noteOffsetMode = SettingsManager.Settings.NoteOffset.Value;
+            if (noteOffsetMode != NoteOffsetMode.Off)
             {
                 _noteOffsetDisplay = gameObject.AddComponent<NoteOffsetDisplay>();
-                _noteOffsetDisplay.Init(TrackView, HighwayIndex);
+                _noteOffsetDisplay.Init(TrackView, HighwayIndex, noteOffsetMode);
             }
         }
 
