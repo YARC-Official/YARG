@@ -694,6 +694,7 @@ namespace YARG.Venue.Characters
 
         public void OnDrumAnimation(AnimationType animation)
         {
+            animation = ReplaceMissingSoftHitWithHardHit(animation);
             AnimationStateType? animState = animation switch
             {
                 AnimationType.Kick => AnimationStateType.Kick,

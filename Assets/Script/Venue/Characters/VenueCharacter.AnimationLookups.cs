@@ -291,7 +291,7 @@ namespace YARG.Venue.Characters
 
         public bool TryGetAnimatorState(AnimationType type, out int stateHash, out int layer)
         {
-            if (_animationEvents.TryGet(type, out List<AnimationEventInfo> infos))
+            if (_animationEvents.TryGet(ReplaceMissingSoftHitWithHardHit(type), out List<AnimationEventInfo> infos))
             {
                 stateHash = infos[0].Hash;
                 layer = infos[0].Layer;
@@ -812,7 +812,12 @@ namespace YARG.Venue.Characters
                         CurrentHandPosition = state;
                     }
 
-                    ResetAllTriggers();
+                    // Kick, hi-hat and each hand play on layers of their own, so one drum hit must not cancel
+                    // another one's trigger set in the same frame
+                    if (!IsDrumState(state))
+                    {
+                        ResetAllTriggers();
+                    }
 
                     _animator.SetTrigger(hash);
                 }
@@ -1004,6 +1009,28 @@ namespace YARG.Venue.Characters
         private static bool IsLeftHandPositionState(AnimationStateType state)
         {
             return state is >= AnimationStateType.LeftHandPosition1 and <= AnimationStateType.LeftHandPosition20;
+        }
+
+        private static bool IsDrumState(AnimationStateType state)
+        {
+            return state is >= AnimationStateType.Kick and <= AnimationStateType.FloorTomRightHand;
+        }
+
+        private static readonly Dictionary<AnimationType, AnimationType> _hardHitsForSoftHits = new()
+        {
+            { AnimationType.SnareLhSoft, AnimationType.SnareLhHard },
+            { AnimationType.SnareRhSoft, AnimationType.SnareRhHard },
+            { AnimationType.Crash1LhSoft, AnimationType.Crash1LhHard },
+            { AnimationType.Crash1RhSoft, AnimationType.Crash1RhHard },
+            { AnimationType.Crash2LhSoft, AnimationType.Crash2LhHard },
+            { AnimationType.Crash2RhSoft, AnimationType.Crash2RhHard },
+        };
+
+        private AnimationType ReplaceMissingSoftHitWithHardHit(AnimationType drumHit)
+        {
+            return !_animationEvents.HasState(drumHit) && _hardHitsForSoftHits.TryGetValue(drumHit, out var hardHit)
+                ? hardHit
+                : drumHit;
         }
 
         // TODO: Extend this to more than just what happens to be needed for the test venue
