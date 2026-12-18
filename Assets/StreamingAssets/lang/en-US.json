@@ -392,6 +392,7 @@
                 "ChooseProfile": "Choose Profile",
                 "BotsAvailable": "{0} available",
                 "ConfirmTakeProfile": "Take {0}?",
+                "ProfileInUse": "In Use",
                 "Highway": "Highway",
                 "NoteSpeedSummary": "{0} speed",
                 "HighwaySummary": "{0}, {1}",

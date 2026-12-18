@@ -35,6 +35,8 @@ namespace YARG.Menu.Overshell
         private const string ENGINE_PRESET_LABEL = "EnginePreset";
         private const string NOTE_THEME_LABEL = "NoteTheme";
         private const string HIGHWAY_PRESET_LABEL = "HighwayPreset";
+        private const string IN_USE_TAG_SIZE = "75%";
+        private const string IN_USE_TAG_ALPHA = "#99";
 
         private readonly Game _game;
         private readonly Band _band;
@@ -257,14 +259,27 @@ namespace YARG.Menu.Overshell
         private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
         {
             bool isAsking = card.PendingProfileTake == profile;
-            string body = isAsking
-                ? _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name })
-                : profile.Name;
             rows.Add(ShownRow.Profile(
                 profile: profile,
-                body: body,
+                body: ProfileRowBody(card, profile, isAsking),
                 bodyColor: isAsking ? Card.WARNING_COLOR : null,
                 isDefault: profile == card.Player.Profile));
+        }
+
+        private string ProfileRowBody(Card card, YargProfile profile, bool isAsking)
+        {
+            if (isAsking)
+            {
+                return _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name });
+            }
+
+            if (!_band.TakingDisruptsHolder(card, profile))
+            {
+                return profile.Name;
+            }
+
+            string inUse = _game.Text("Menu.DifficultySelect.Band.ProfileInUse");
+            return $"{profile.Name} <size={IN_USE_TAG_SIZE}><alpha={IN_USE_TAG_ALPHA}>{inUse}</size>";
         }
 
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
