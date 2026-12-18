@@ -21,6 +21,8 @@ namespace YARG.Menu.DifficultySelect
         private CanvasGroup _canvasGroup;
         [SerializeField]
         private Image _avatar;
+        [SerializeField]
+        private TextMeshProUGUI _tag;
 
         private Color _defaultBodyColor;
         private bool _defaultsCaptured;
@@ -180,8 +182,22 @@ namespace YARG.Menu.DifficultySelect
 
         public void SetAvatar(Sprite sprite, bool flipped)
         {
+            bool showAvatar = sprite != null;
+            _avatar.transform.parent.gameObject.SetActive(showAvatar);
+            _avatar.gameObject.SetActive(showAvatar);
             _avatar.sprite = sprite;
             _avatar.rectTransform.localScale = new Vector3(1f, flipped ? -1f : 1f, 1f);
+        }
+
+        public void SetTag(string text)
+        {
+            _tag.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            _tag.text = text ?? string.Empty;
+        }
+
+        public void SetTagFontSize(float fontSize)
+        {
+            _tag.fontSize = fontSize;
         }
 
         public void FitAvatar(float rowHeight, float size, float margin)

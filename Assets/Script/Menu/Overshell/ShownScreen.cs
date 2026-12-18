@@ -44,6 +44,7 @@ namespace YARG.Menu.Overshell
         IgnoreDevice,
         SittingOut,
         Profile,
+        GuestProfile,
         Option,
         Toggle,
         Stepper,
@@ -97,6 +98,7 @@ namespace YARG.Menu.Overshell
     {
         None,
         Profile,
+        GuestProfile,
         IgnoreDevice,
         DropOut,
         OpenScreen,
@@ -127,6 +129,22 @@ namespace YARG.Menu.Overshell
     {
         MenuControl,
         LeftyFlip,
+    }
+
+    /// <summary>
+    /// The seat a profile row's holder sits in and the colour of its dot: the values the view
+    /// formats into the seat-tag text.
+    /// </summary>
+    internal readonly struct SeatTagInfo
+    {
+        public readonly int SeatNumber;
+        public readonly Color DotColor;
+
+        public SeatTagInfo(int seatNumber, Color dotColor)
+        {
+            SeatNumber = seatNumber;
+            DotColor = dotColor;
+        }
     }
 
     /// <summary>
@@ -164,6 +182,9 @@ namespace YARG.Menu.Overshell
 
         public static RowPick ChooseProfile(YargProfile profile) =>
             new(RowPickKind.Profile) { Profile = profile };
+
+        public static RowPick ChooseGuestProfile() =>
+            new(RowPickKind.GuestProfile);
 
         public static RowPick OpenScreen(ScreenId screen) =>
             new(RowPickKind.OpenScreen) { Screen = screen };
@@ -231,6 +252,7 @@ namespace YARG.Menu.Overshell
         public float? BaseHeight { get; private set; }
         public bool AllowTinyText { get; private set; }
         public string StepperText { get; private set; }
+        public SeatTagInfo? SeatTag { get; private set; }
         public bool ToggleOn { get; private set; }
         public IReadOnlyList<Instrument> RingInstruments { get; private set; }
         public Instrument RingSelected { get; private set; }
@@ -315,8 +337,18 @@ namespace YARG.Menu.Overshell
                 RingSong = ringSong,
             };
 
-        public static ShownRow Profile(YargProfile profile, string body, Color? bodyColor, bool isDefault) =>
+        public static ShownRow Profile(YargProfile profile, string body, Color? bodyColor, bool isDefault,
+            SeatTagInfo? seatTag = null) =>
             new(key: new RowKey(RowId.Profile, profile), kind: RowKind.Profile, pick: RowPick.ChooseProfile(profile))
+            {
+                Body = body,
+                BodyColor = bodyColor,
+                IsDefault = isDefault,
+                SeatTag = seatTag,
+            };
+
+        public static ShownRow GuestProfile(string body, Color? bodyColor, bool isDefault) =>
+            new(key: new RowKey(RowId.GuestProfile), kind: RowKind.Profile, pick: RowPick.ChooseGuestProfile())
             {
                 Body = body,
                 BodyColor = bodyColor,

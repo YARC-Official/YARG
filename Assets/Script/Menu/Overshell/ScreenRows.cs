@@ -27,6 +27,7 @@ namespace YARG.Menu.Overshell
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
+        private static readonly Color GUEST_COLOR = new Color32(0xFF, 0xC0, 0x2E, 0xFF);
         private const string INPUT_MODE_LABEL = "InputMode";
         private const string NOTE_SPEED_LABEL = "NoteSpeed";
         private const string HIGHWAY_LENGTH_LABEL = "HighwayLength";
@@ -200,6 +201,7 @@ namespace YARG.Menu.Overshell
             }
 
             var choosable = _band.ChoosableProfiles(card);
+            bool unassigned = _game.IsUnassignedProfile(card.Player.Profile);
             var people = choosable
                 .Where(profile => !profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
@@ -220,12 +222,27 @@ namespace YARG.Menu.Overshell
                     isDefault: card.Player.Profile.IsBot));
             }
 
+            rows.Add(ShownRow.GuestProfile(
+                _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
+                GUEST_COLOR,
+                isDefault: _game.IsGuestProfile(card.Player.Profile)));
+
             if (device != null)
             {
                 AddIgnoreDeviceRow(rows);
             }
 
-            AddDropOutRow(rows);
+            if (unassigned)
+            {
+                rows.Add(ShownRow.SmallButton(
+                    key: RowId.Cancel,
+                    body: _game.Text("Menu.Common.Cancel"),
+                    pick: RowPick.DROP_OUT));
+            }
+            else
+            {
+                AddDropOutRow(rows);
+            }
         }
 
         private void AddIgnoreDeviceRow(List<ShownRow> rows)
@@ -257,14 +274,50 @@ namespace YARG.Menu.Overshell
         private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
         {
             bool isAsking = card.PendingProfileTake == profile;
-            string body = isAsking
-                ? _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name })
-                : profile.Name;
+            var text = ProfileRowTextFor(card, profile, isAsking);
             rows.Add(ShownRow.Profile(
                 profile: profile,
-                body: body,
+                body: text.Body,
                 bodyColor: isAsking ? Card.WARNING_COLOR : null,
-                isDefault: profile == card.Player.Profile));
+                isDefault: profile == card.Player.Profile,
+                seatTag: text.SeatTag));
+        }
+
+        private ProfileRowText ProfileRowTextFor(Card card, YargProfile profile, bool isAsking)
+        {
+            if (isAsking)
+            {
+                return new ProfileRowText(
+                    _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name }),
+                    seatTag: null);
+            }
+
+            var holder = _band.FindHolder(card, profile);
+            int? seat = null;
+            if (holder != null && !holder.IsJoining)
+            {
+                seat = _band.Seating.SeatIndexOf(holder);
+            }
+
+            if (seat == null)
+            {
+                return new ProfileRowText(body: profile.Name, seatTag: null);
+            }
+
+            var seatTag = new SeatTagInfo(seatNumber: seat.Value + 1, ProfileBorderColors.ForProfile(profile.Id));
+            return new ProfileRowText(body: profile.Name, seatTag: seatTag);
+        }
+
+        private readonly struct ProfileRowText
+        {
+            public ProfileRowText(string body, SeatTagInfo? seatTag)
+            {
+                Body = body;
+                SeatTag = seatTag;
+            }
+
+            public string Body { get; }
+            public SeatTagInfo? SeatTag { get; }
         }
 
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
