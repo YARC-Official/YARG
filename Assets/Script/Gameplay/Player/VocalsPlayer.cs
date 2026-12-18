@@ -241,7 +241,7 @@ namespace YARG.Gameplay.Player
             EngineParams = (VocalsEngineParameters) engine.BaseParameters;
             HitWindow = EngineParams.HitWindow;
             EngineContainer = GameManager.EngineManager.Register(engine, construction.RegistrationTrack,
-                construction.RegistrationIndex, _chart, Player.RockMeterPreset);
+                construction.RegistrationIndex, _chart, Player.RockMeterPreset, InputCalibration);
 
             if (engine is PartyVocalsCoordinatorEngine coordinator)
                 coordinator.OnPartyVocalsPhrase += OnPartyVocalsPhrase;

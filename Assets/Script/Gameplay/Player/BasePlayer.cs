@@ -242,7 +242,8 @@ namespace YARG.Gameplay.Player
         {
             IsFc = true;
 
-            _replayInputIndex = BaseEngine.ProcessUpToTime(time, ReplayInputs);
+            // The engine was reset before the seek (see ReplayController.SetReplayTime)
+            UpdateEngine(time);
 
             SetStemMuteState(false);
 
@@ -272,9 +273,17 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
+            UpdateEngine(time);
+        }
+
+        /// <summary>
+        /// Queues this player's replay inputs up to the input time, then updates the engine to it.
+        /// </summary>
+        public void UpdateEngine(double inputTime)
+        {
             // Apply input offset
             // Video offset is already accounted for
-            time += InputCalibration;
+            double time = inputTime + InputCalibration;
 
             if (Player.IsReplay && GameManager.ReplayInfo != null)
             {
@@ -289,13 +298,25 @@ namespace YARG.Gameplay.Player
                     }
 
                     BaseEngine.QueueInput(ref input);
-                    OnInputQueued(input);
+                    if (!GameManager.IsSeekingReplay)
+                    {
+                        OnInputQueued(input);
+                    }
 
                     _replayInputIndex++;
                 }
             }
 
             BaseEngine.Update(time);
+        }
+
+        /// <summary>
+        /// Starts the engine over from the beginning of the song, for a replay seek.
+        /// </summary>
+        public void ResetEngineForReplaySeek()
+        {
+            BaseEngine.Reset();
+            _replayInputIndex = 0;
         }
 
         private void SubscribeToInputEvents()

@@ -295,6 +295,29 @@ namespace YARG.Gameplay
             Screen.sleepTimeout = _originalSleepTimeout;
         }
 
+        /// <summary>
+        /// Awards the bonus of every unison decided by the input time, bringing its participants up to
+        /// the moment it is decided first. Call before updating the players to the input time.
+        /// </summary>
+        public void AwardUnisonBonuses(double inputTime)
+        {
+            EngineManager.AwardUnisonBonuses(inputTime, (engineContainer, decisionTime) =>
+            {
+                var player = _players.Find(player => player.EngineContainer == engineContainer);
+                if (player is not { IsActive: true })
+                {
+                    return;
+                }
+
+                // A player can't go back in time, e.g. one whose engine already passed the unison
+                bool isBehind = player.BaseEngine.CurrentTime < decisionTime + player.InputCalibration;
+                if (isBehind)
+                {
+                    player.UpdateEngine(decisionTime);
+                }
+            });
+        }
+
         private void Update()
         {
             var keyboard = Keyboard.current;
@@ -326,14 +349,16 @@ namespace YARG.Gameplay
             BeatEventHandler.Update(_songRunner.SongTime, _songRunner.VisualTime);
             CrowdEventHandler?.Update(_songRunner.SongTime);
 
-            // Update players
+            // Update players, after awarding any unison bonus decided this frame
+            if (Started && !Paused && !Rewinding)
+            {
+                AwardUnisonBonuses(InputTime);
+            }
+
             foreach (var player in _players)
             {
                 player.GameplayUpdate();
             }
-
-            // Engines held at a unison while waiting for another player's engine can continue now
-            EngineManager.UpdateHeldEngines();
 
             int totalScore = 0;
             foreach (var player in _players)

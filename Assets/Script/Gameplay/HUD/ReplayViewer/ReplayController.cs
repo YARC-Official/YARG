@@ -274,11 +274,16 @@ namespace YARG.Gameplay.HUD
 
             foreach (var player in GameManager.Players)
             {
-                player.SetReplayTime(time);
+                player.ResetEngineForReplaySeek();
             }
 
-            // Each player was brought up to the time on its own, so some stopped at a unison to wait for others
-            GameManager.EngineManager.UpdateHeldEngines();
+            // Same as a normal frame: unison bonuses first, then every player up to the time
+            GameManager.AwardUnisonBonuses(time);
+
+            foreach (var player in GameManager.Players)
+            {
+                player.SetReplayTime(time);
+            }
 
             // Reset pause index
             _pauseIndex = 0;
