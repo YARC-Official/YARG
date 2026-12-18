@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Gameplay;
 
@@ -214,6 +215,7 @@ namespace YARG.Venue
 
         private VenueHashLibrary      _hashLib;
         private AnimatorCommandQueue  _queue;
+        private CymbalSwing           _cymbalSwing;
         private List<AnimatorCommand> _pendingBoolOffs;
         private List<IVenueChannel>   _channels;
 
@@ -364,7 +366,11 @@ namespace YARG.Venue
                 _channels.Add(new DrumChannel(_drumAnimator, _hashLib, _leadingFramesDrums));
 
             if (_drumAnimEnable && _drumAnimAnimator)
+            {
                 _channels.Add(new DrumAnimChannel(_drumAnimAnimator, _hashLib, _leadingFramesDrumAnim));
+                _cymbalSwing = new CymbalSwing(_drumAnimAnimator,
+                    chart.GetDrumsTrack(Instrument.ProDrums).Animations.CharacterStates);
+            }
 
             if (_keysNotesEnable && _keysAnimator)
                 _channels.Add(new KeysChannel(_keysAnimator, _hashLib, _leadingFramesKeys));
@@ -433,6 +439,11 @@ namespace YARG.Venue
             {
                 channel.Update(vt);
             }
+        }
+
+        private void LateUpdate()
+        {
+            _cymbalSwing?.MoveCymbals(GameManager.VisualTime, Time.deltaTime);
         }
     }
 }
