@@ -512,8 +512,8 @@ namespace YARG.Gameplay
 
                     int? lastHighScore = player.IsReplay ? null : isVocalist
                         ? ScoreContainer.GetHighScoreForSelection(Song.Hash, player.Profile.Id,
-                            player.VocalSession.ScoreInstrument, player.VocalSession.EffectiveSelection, false)?.Score
-                        : ScoreContainer.GetHighScore(Song.Hash, player.Profile.Id, player.Profile.CurrentInstrument, false)?.Score;
+                            player.VocalSession.ScoreInstrument, player.VocalSession.EffectiveSelection, false, ScoreContainer.GetPreferredEnginePresetId(player.Profile))?.Score
+                        : ScoreContainer.GetHighScore(Song.Hash, player.Profile.Id, player.Profile.CurrentInstrument, false, ScoreContainer.GetPreferredEnginePresetId(player.Profile))?.Score;
                     YargLogger.LogFormatInfo("Current high score for player {0} on {1}: {2}",
                         player.Profile.Name, player.Profile.CurrentInstrument, lastHighScore ?? 0);
 
