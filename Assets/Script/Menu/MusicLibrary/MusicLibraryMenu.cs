@@ -308,6 +308,11 @@ namespace YARG.Menu.MusicLibrary
                     SelectedIndex = _savedIndex;
                 }
             }
+            else if (_retailFiltered != RetailFilterActive || _pickFiltered != _songPickerFilter)
+            {
+                SetRecommendedSongs();
+                UpdateSearch(true);
+            }
             else if (_currentSong != null)
             {
                 UpdateSearch(true);
@@ -330,7 +335,7 @@ namespace YARG.Menu.MusicLibrary
             _reloadState = MusicLibraryReloadState.None;
 
             // Set proper text
-            _subHeader.text = LibraryMode switch
+            _subHeader.text = _songPicked is not null ? Localize.Key("Menu.Career.Theme.PickTitle") : LibraryMode switch
             {
                 MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
                 MusicLibraryMode.Practice  => Localize.Key("Menu.GameModes.Options.Practice"),
@@ -410,13 +415,15 @@ namespace YARG.Menu.MusicLibrary
             string jumpKey = SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages
                 ? "Menu.MusicLibrary.SkipPage"
                 : "Menu.MusicLibrary.SkipSection";
+            bool retailToggle = SettingsManager.Settings.RetailMode.Value && LibraryMode == MusicLibraryMode.QuickPlay &&
+                _songPicked is null;
             NavigationScheme.Entry leftEntry = MenuState == MenuState.Playlist
                 ? new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryUp)
-                : new NavigationScheme.Entry(MenuAction.Left, jumpKey, GoToPreviousSection);
+                : new NavigationScheme.Entry(MenuAction.Left, jumpKey, GoToPreviousSection, hide: retailToggle);
 
             NavigationScheme.Entry rightEntry = MenuState == MenuState.Playlist
                 ? new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryDown)
-                : new NavigationScheme.Entry(MenuAction.Right, jumpKey, GoToNextSection);
+                : new NavigationScheme.Entry(MenuAction.Right, jumpKey, GoToNextSection, hide: retailToggle);
 
             // Give yellow the same behaviour as green: press to add to set, hold to start the set
             NavigationScheme.Entry yellowEntry;
@@ -508,6 +515,18 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.SelectArtist, "Menu.MusicLibrary.SelectArtist",
                     () => CurrentSelection?.SecondaryTextClick(), hide: true),
             };
+
+            if (retailToggle)
+            {
+                entries.Add(new NavigationScheme.Entry(MenuAction.Select,
+                    _showAllSongs ? "Menu.MusicLibrary.ShowUnlockedSongs" : "Menu.MusicLibrary.ShowAllSongs",
+                    ToggleShowAllSongs));
+            }
+
+            if (IsPickingSong)
+            {
+                entries.RemoveAll(entry => entry.Action == MenuAction.Yellow);
+            }
 
             var scheme = new NavigationScheme(entries, false);
             if (MenuState == MenuState.Library)
@@ -629,7 +648,7 @@ namespace YARG.Menu.MusicLibrary
                 }
             }
 
-            if (!_searchField.IsSearching)
+            if (!_searchField.IsSearching && !IsPickingSong)
             {
                 list.Add(new ButtonViewType(
                     Localize.Key("Menu.MusicLibrary.Playlists"),
@@ -1127,6 +1146,8 @@ namespace YARG.Menu.MusicLibrary
         protected override void OnDisable()
         {
             base.OnDisable();
+            _songPicked = null;
+            _songPickerFilter = null;
             SetSidebarDifficultiesVisible(false);
             Setlist.Changed -= OnSetlistChanged;
 
@@ -1222,7 +1243,7 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            bool setListNotEmpty = ShowPlaylist.Count > 0;
+            bool setListNotEmpty = ShowPlaylist.Count > 0 && _songPicked is null;
 
             if (setListNotEmpty)
             {
@@ -1243,6 +1264,12 @@ namespace YARG.Menu.MusicLibrary
 
         public void ExecuteGreenHoldAction()
         {
+            if (IsPickingSong)
+            {
+                ExecuteGreenTapAction();
+                return;
+            }
+
             bool setListNotEmpty = ShowPlaylist.Count > 0;
 
             if (setListNotEmpty)

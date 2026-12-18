@@ -1,5 +1,6 @@
 ﻿using System;
 using SQLite;
+using YARG.Core;
 
 namespace YARG.Scores
 {
@@ -24,7 +25,10 @@ namespace YARG.Scores
         public int GameRecordId { get; set; }
 
         public int BandStars { get; set; }
+        public bool IsGold { get; set; }
         public int BandScore { get; set; }
+
+        public Difficulty? LowestDifficulty { get; set; }
 
         public DateTime CompletedAt { get; set; }
 

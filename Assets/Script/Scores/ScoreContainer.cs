@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using YARG.Career;
 using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Game;
@@ -200,6 +201,8 @@ namespace YARG.Scores
                 return;
             }
 
+            context.FansGained = 0;
+
             // Careers cannot be played with replays or bots.
             if (gameRecord.PlayedWithReplay || gameRecord.HasBots || playerEntries.Any(entry => entry.IsReplay))
             {
@@ -212,6 +215,12 @@ namespace YARG.Scores
                 participants.Any(id => PlayerContainer.GetProfileById(id)?.IsBot == true))
             {
                 YargLogger.LogInfo("Career: skipping completion, no valid human players.");
+                return;
+            }
+
+            if (!participants.Any(Careers.GetBandMembers(context.BandId).Contains))
+            {
+                YargLogger.LogInfo("Career: skipping completion, no band member played.");
                 return;
             }
 
@@ -245,8 +254,7 @@ namespace YARG.Scores
                 return;
             }
 
-            // The save belongs to the set of players who actually played this song.
-            var saveId = Careers.GetOrCreateSave(career.Id, career.Version, participants);
+            var saveId = Careers.GetOrCreateSave(career.Id, career.Version, context.BandId);
 
             var commit = new CareerSongCompletionCommit
             {
@@ -259,13 +267,18 @@ namespace YARG.Scores
                 SongChecksum = gameRecord.SongChecksum,
                 GameRecordId = gameRecord.Id,
                 BandStars = gameRecord.BandStars.GetStarCount(),
+                IsGold = gameRecord.BandStars == StarAmount.StarGold,
                 BandScore = gameRecord.BandScore,
+                LowestDifficulty = playerEntries.Min(entry => entry.Difficulty),
                 CompletedAt = DateTime.Now,
                 Source = CareerCompletionSource.SingleSong,
             };
 
+            int Fans() => CareerEvaluation.Evaluate(career, Careers.LoadProgressSnapshot(saveId)).TotalFans;
+            var fansBefore = Fans();
             Careers.CommitSongCompletion(commit);
             career.SyncProgress(Careers, saveId);
+            context.FansGained = Fans() - fansBefore;
         }
 
         private static void UpdateBandHighScore(HashWrapper songChecksum)

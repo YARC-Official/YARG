@@ -141,6 +141,13 @@ namespace YARG.Menu.ScoreScreen
                     ColoredPillElement.ColoredPillPreset.HarshRed);
                 _scoreStatusPill.gameObject.SetActive(true);
             }
+            else if (!isReplay && GlobalVariables.State.CurrentCareer?.FansGained is int fans and > 0)
+            {
+                var text = Localize.KeyFormat("Menu.Career.FansGained", fans.ToString("N0"));
+                _scoreStatusPill.SetValues(text,
+                    ColoredPillElement.ColoredPillPreset.Green);
+                _scoreStatusPill.gameObject.SetActive(true);
+            }
             else
             {
                 _scoreStatusPill.gameObject.SetActive(false);

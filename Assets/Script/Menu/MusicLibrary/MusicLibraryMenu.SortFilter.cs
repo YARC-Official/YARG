@@ -12,6 +12,7 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Playlists;
+using YARG.Scores;
 using YARG.Settings;
 using YARG.Song;
 
@@ -112,6 +113,66 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
+        private static bool _showAllSongs;
+        private static Action<SongEntry> _songPicked;
+        public static bool IsPickingSong => _songPicked is not null;
+        private static Func<SongEntry, bool> _songPickerFilter;
+        private bool _retailFiltered;
+        private Func<SongEntry, bool> _pickFiltered;
+
+        private static bool RetailFilterActive => SettingsManager.Settings.RetailMode.Value &&
+            LibraryMode == MusicLibraryMode.QuickPlay && !_showAllSongs && !IsPickingSong &&
+            ScoreContainer.Careers is not null;
+
+        public static void OpenSongPicker(Action<SongEntry> onPicked, Func<SongEntry, bool> filter)
+        {
+            _songPicked = onPicked;
+            _songPickerFilter = filter;
+            LibraryMode = MusicLibraryMode.QuickPlay;
+            MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary);
+        }
+
+        public bool TryPickSong(SongEntry song)
+        {
+            var onPicked = _songPicked;
+            if (onPicked is null)
+            {
+                return false;
+            }
+
+            ExitLibrary();
+            onPicked(song);
+            return true;
+        }
+
+        public static Func<SongEntry, bool> LibraryFilter()
+        {
+            if (!RetailFilterActive)
+            {
+                return _songPickerFilter;
+            }
+
+            var played = ScoreContainer.Careers.GetPlayedSongs();
+            return song => played.Contains(song.Hash);
+        }
+
+        public static Func<SongEntry, bool> LibraryAndActiveFilterPredicate()
+        {
+            var filters = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
+            var allowed = LibraryFilter();
+            return allowed is null
+                ? filters
+                : song => allowed(song) && filters?.Invoke(song) != false;
+        }
+
+        private void ToggleShowAllSongs()
+        {
+            _showAllSongs = !_showAllSongs;
+            SetRecommendedSongs();
+            UpdateSearch(true);
+            SetNavigationScheme(true);
+        }
+
         private void SetRecommendedSongs()
         {
             if (!SettingsManager.Settings.ShowRecommendedSongs.Value)
@@ -127,8 +188,8 @@ namespace YARG.Menu.MusicLibrary
                 : (int) recommendationSetting.Value;
             recommendationSetting.SetValueWithoutNotify(recommendationCount);
 
-            var recommendations = RecommendedSongs.GetRecommendedSongs(
-                YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate, recommendationCount);
+            var recommendations = RecommendedSongs.GetRecommendedSongs(LibraryAndActiveFilterPredicate(),
+                recommendationCount);
             _recommendedSongs = recommendations.Length > 0 ? recommendations : null;
         }
 
@@ -185,6 +246,13 @@ namespace YARG.Menu.MusicLibrary
 
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
+
+            _retailFiltered = RetailFilterActive;
+            _pickFiltered = _songPickerFilter;
+            if (LibraryFilter() is { } allowed)
+            {
+                _sortedSongs = ApplyFilterPredicate(_sortedSongs, allowed);
+            }
 
             if (shouldShowFilteredCounts)
             {

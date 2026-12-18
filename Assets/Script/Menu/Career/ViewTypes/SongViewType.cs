@@ -1,16 +1,16 @@
 using System;
-using Cysharp.Text;
 using YARG.Career;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Localization;
+using YARG.Menu.Persistent;
 
 namespace YARG.Menu.Career
 {
     public class SongViewType : ViewType
     {
         public override BackgroundType Background => BackgroundType.Normal;
-        public bool HasSongEntry => _songEntry != null;
+        public SongEntry SongEntry => _songEntry;
 
         private readonly CareerSong _song;
         private readonly SongEntry  _songEntry;
@@ -51,7 +51,7 @@ namespace YARG.Menu.Career
                 Kind        = CareerRowKind.Song,
                 Unlocked    = true, // songs are only listed once their tier is unlocked
                 Completed   = _result?.Completed ?? false,
-                BestStars   = _result?.BestStars ?? 0,
+                BestStars   = _result is { IsGold: true } ? STARS_PER_SONG + 1 : _result?.BestStars ?? 0,
                 Artist      = _songEntry?.Artist.ToString() ?? string.Empty,
                 Album       = _songEntry?.Album.ToString() ?? string.Empty,
             };
@@ -59,23 +59,13 @@ namespace YARG.Menu.Career
 
         public override string GetPrimaryText(bool selected)
         {
-            return AddStrikethrough(FormatAs(_songEntry?.Name ?? Localize.Key("Menu.Career.SongMissing"),
-                TextType.Primary, selected));
+            return FormatAs(_songEntry?.Name ?? Localize.Key("Menu.Career.SongMissing"),
+                TextType.Primary, selected);
         }
 
         public override string GetSecondaryText(bool selected)
         {
-            return AddStrikethrough(FormatAs(DetailLine(), TextType.Secondary, selected));
-        }
-
-        private string AddStrikethrough(string text)
-        {
-            if (_result is { CriteriaSatisfied: true })
-            {
-                return ZString.Format("<color=white><s>{0}</s></color>", text);
-            }
-
-            return text;
+            return FormatAs(DetailLine(), TextType.Secondary, selected);
         }
 
         /// <summary>
@@ -110,6 +100,12 @@ namespace YARG.Menu.Career
                 return;
             }
 
+            if (CareerBands.Active is not { } band || !CareerBands.HasMemberPlaying(band))
+            {
+                ToastManager.ToastWarning(Localize.Key("Menu.Career.Band.NeedMemberToast"));
+                return;
+            }
+
             GlobalVariables.State.SetPlaybackSong(_songEntry, new CareerContext
             {
                 CareerId = _careerId,
@@ -118,6 +114,7 @@ namespace YARG.Menu.Career
                 VenueHint = _tierVenueHint,
                 CareerSongId = _song.Id,
                 SongIndex = _songIndex,
+                BandId = band.Id,
             });
 
             _onPlay?.Invoke();

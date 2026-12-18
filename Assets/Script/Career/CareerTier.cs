@@ -70,6 +70,8 @@ namespace YARG.Career
         // Bonus is not counted towards other tier unlocks
         public bool IsBonus;
 
+        public CareerTheme Theme;
+
         [OnDeserialized]
         private void OnDeserialized(StreamingContext context)
         {
@@ -115,6 +117,7 @@ namespace YARG.Career
             UnlockCriteria = other.UnlockCriteria;
             CompletionMode = other.CompletionMode;
             IsBonus = other.IsBonus;
+            Theme = other.Theme?.Copy();
         }
 
         public void AddSong(CareerSong song)

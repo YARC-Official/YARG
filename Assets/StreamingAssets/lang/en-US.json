@@ -432,7 +432,7 @@
                 "History": "History",
                 "Back": "Main Menu"
             },
-            "MessageOfTheDay": "Check the careers menu for the included careers and any custom careers you have created or imported from the presets tab in the settings menu."
+            "MessageOfTheDay": "Check the careers menu for the included tours and any custom tours you have created or imported from the presets tab in the settings menu."
         },
         "History": {
             "Name": "History",
@@ -483,12 +483,70 @@
             "HeaderTier": "Current tier: {0}",
             "NoPlayers": "No eligible players",
             "Reset": "(Hold) Reset Progress",
-            "ResetDone": "Career progress has been reset.",
-            "NothingToReset": "This career has no progress to reset yet.",
-            "UnlockTitle": "Tier Unlocked",
-            "UnlockMessage": "New tier available: {0}",
-            "UnknownTier": "Unknown tier",
-            "BonusTier": "Bonus: {0}"
+            "ChangeTier": "Change Show",
+            "ResetDone": "Tour progress has been reset.",
+            "NothingToReset": "This tour has no progress to reset yet.",
+            "UnlockTitle": "Show Unlocked",
+            "UnlockMessage": "New show available: {0}",
+            "UnknownTier": "Unknown show",
+            "FansGained": "+{0} Fans",
+            "Band": {
+                "Members": "Members: {0}",
+                "NeedMemberToast": "Connect at least one band member first.",
+                "New": "New Band...",
+                "Rename": "Rename Band",
+                "Delete": "Delete Band",
+                "EditMembers": "Edit Members",
+                "PickMembers": "Members of {0}",
+                "NeedMember": "A band needs at least one member.",
+                "DeleteMessage": "This band's tour progress will be lost.",
+                "AskName": "Band Name",
+                "NewHint": "Careers are played as a band. Create one to get started.",
+                "Stars": "{0} Stars",
+                "Fans": "{0} Fans",
+                "NextRank": "{0} more fans to {1}"
+            },
+            "Rank": {
+                "GarageBand": "Garage Band",
+                "LocalAct": "Local Act",
+                "ClubRegulars": "Club Regulars",
+                "TouringBand": "Touring Band",
+                "Headliners": "Headliners",
+                "ArenaLegends": "Arena Legends",
+                "BiggestBand": "Biggest Band in the World"
+            },
+            "BonusTier": "Bonus: {0}",
+            "Theme": {
+                "Line": "Theme: {0}",
+                "Range": "{0}-{1}",
+                "Since": "{0} or later",
+                "Until": "{0} or earlier",
+                "Or": "or",
+                "Intensity": "Intensity {0}",
+                "PickTitle": "Pick a Song for the Show",
+                "NoSongs": "No song in your library fits this show's theme",
+                "Editor": {
+                    "Title": "Bonus Show Theme  ·  {0} songs",
+                    "Any": "Any",
+                    "Field": "{0}: {1}",
+                    "FromYear": "From Year",
+                    "ToYear": "To Year",
+                    "Genres": "Genres",
+                    "Sources": "Sources",
+                    "MinIntensity": "Min Intensity",
+                    "MaxIntensity": "Max Intensity",
+                    "Done": "Done"
+                }
+            },
+            "CreateTour": {
+                "Row": "Create Your Own",
+                "NameTitle": "Tour Name",
+                "ShowName": "Show {0}",
+                "BonusName": "Add Bonus Show {0}...",
+                "AddSong": "Add a Song...",
+                "EditTheme": "Edit Theme...",
+                "AddRegular": "Add Show {0}  ·  {1}"
+            }
         },
         "Main": {
             "MessageOfTheDay": "<align=center><size=32><b>Welcome to v0.15!</b></size></align>\n\nv0.15 is a major update that adds many highly requested and necessary gameplay features such as roll/trill lanes and Big \"YARG\" endings, as well as revamped user interface in the song selection and results screen, drum lane customization, automatic genre categorization, experimental custom vocalist characters in venues, and more.\n\n<b>If you have any feedback or find any bugs, please let us know on Discord or GitHub.</b>\n\nHappy YARGin'!",
@@ -580,6 +638,8 @@
             "CollapseHeaderHoldStartSet": "<align=left>Collapse Header<br><size=67%>(Hold) Start The Set</size></align>",
             "Search": "Search",
             "SelectArtist": "Select Current Artist",
+            "ShowAllSongs": "Show All Songs",
+            "ShowUnlockedSongs": "Show Unlocked Songs",
             "ExitSearchHold": "(Hold) Exit Search",
             "SkipSection": "<align=left>Navigate Sections</align>",
             "SkipPage": "<align=left>Navigate Pages</align>",
@@ -1324,10 +1384,10 @@
         "Settings": {
             "ShowAdvanced": "Show Advanced",
             "HideAdvanced": "Hide Advanced",
-            "HoldMoveTier": "(Hold) Move Tier",
+            "HoldMoveTier": "(Hold) Move Show",
             "HoldMoveSong": "(Hold) Move Song",
-            "MoveTier": "Move Tier",
-            "HoldDeleteTier": "(Hold) Delete Tier",
+            "MoveTier": "Move Show",
+            "HoldDeleteTier": "(Hold) Delete Show",
             "HoldDeleteSong": "(Hold) Delete Song",
             "NoFolder": "<i>No Folder</i>",
             "SearchHeader": {
@@ -2006,9 +2066,9 @@
             "CrowdFX": "Crowd FX",
             "OutputConfiguration": "Output Configuration",
             "Accessibility": "Accessibility",
-            "CareerInformation": "Career Information",
-            "CareerSetlist": "Career Setlist",
-            "NoTiers": "  (No tiers created. Click '+ Add Tier' above)",
+            "CareerInformation": "Tour Information",
+            "CareerSetlist": "Shows",
+            "NoTiers": "  (No shows created. Click '+ Add Show' above)",
             "ToastHistory": "Toast History",
             "IgnoredDevices": "Ignored Devices"
         },
@@ -2533,6 +2593,10 @@
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
             },
+            "RetailMode": {
+                "Name": "Retail Mode",
+                "Description": "Hides songs in Quickplay until they have been played in a career."
+            },
             "SfxVolume": {
                 "Name": "SFX Volume",
                 "PauseName": "SFX",
@@ -2948,7 +3012,7 @@
             "EnginePresetContainer": "Engine Presets",
             "HighwayPresetContainer": "Highway Presets",
 			"RockMeterPresetContainer" : "Rock Meter Presets",
-            "CareerContainer": "Career Presets"
+            "CareerContainer": "Tour Presets"
         },
         "PresetSetting": {
             "IgnoredDevice": {
@@ -2956,10 +3020,10 @@
                 "Description": "This controller can't join the Overshell or connect a profile. Untick it to let it join again."
             },
             "CareerEditor": {
-                "AddTier": "Add Tier",
+                "AddTier": "Add Show",
                 "AddSong": "Add Song",
                 "Clear": "Clear",
-                "TierTitle": "Tier {0}: {1}",
+                "TierTitle": "Show {0}: {1}",
                 "TierDetails": " [{0}{1} {2} | {3} | {4}]",
                 "BonusSummary": "Bonus | ",
                 "SongSummary": "      {0}. {1} - {2} [{3}]",
@@ -2972,7 +3036,7 @@
                     "UnlockCriteria": "Unlock Criteria",
                     "UnlockThreshold": "Unlock Threshold",
                     "UnlockText": "Unlock Text",
-                    "IsBonusTier": "Is Bonus Tier",
+                    "IsBonusTier": "Is Bonus Show",
                     "SessionLength": "Session Length",
                     "VenueSize": "Venue Size",
                     "VenueHint": "Venue Hint",
@@ -2993,8 +3057,8 @@
                     },
                     "CareerCompletionMode": {
                         "SingleSong": "Individual Songs",
-                        "FullTierPlaylist": "Tier Setlist",
-                        "FullCareerPlaylist": "Career Setlist"
+                        "FullTierPlaylist": "Show Setlist",
+                        "FullCareerPlaylist": "Tour Setlist"
                     },
                     "VenueSize": {
                         "NotSpecified": "Not Specified",
@@ -3103,15 +3167,15 @@
             "CareerPreset": {
                 "Description": {
                     "Name": "Description",
-                    "Description": "The long text description of the career."
+                    "Description": "The long text description of the tour."
                 },
                 "BackgroundImageName": {
                     "Name": "Background Image",
-                    "Description": "The filename of the background image for this career."
+                    "Description": "The filename of the background image for this tour."
                 },
                 "Source": {
                     "Name": "Source",
-                    "Description": "The source of the career, in the same format as an ini source tag"
+                    "Description": "The source of the tour, in the same format as an ini source tag"
                 }
             },
             "ColorProfile": {

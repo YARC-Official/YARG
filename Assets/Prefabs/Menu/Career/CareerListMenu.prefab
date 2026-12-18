@@ -599,6 +599,28 @@ MonoBehaviour:
   _scrollbar: {fileID: 2708410884314610634}
   _careerNameText: {fileID: 1482141624710670272}
   _careerDescriptionText: {fileID: 6003678467601476632}
+  _fanSprites:
+  - {fileID: 21300000, guid: d66f7a7547bb4f7f988ca0c50615cc4d, type: 3}
+  - {fileID: 21300000, guid: 71db02cf1784461a9affc7753c3fa701, type: 3}
+  - {fileID: 21300000, guid: 97256b5aac994f778f9f9a3fe390778f, type: 3}
+  - {fileID: 21300000, guid: 206f58a223a44bae9392bc3ae54e7794, type: 3}
+  - {fileID: 21300000, guid: d1325d42483a4eb5909a04430964a787, type: 3}
+  - {fileID: 21300000, guid: a5c8259c68e24f0a80c054f805faa2d6, type: 3}
+  - {fileID: 21300000, guid: 35590ff934ab4e36a7361848c9e5ca49, type: 3}
+  - {fileID: 21300000, guid: 95ea0ac587ea4180bdda69006f5e784c, type: 3}
+  - {fileID: 21300000, guid: fbd03efd9ce44e41903a045f0750e03d, type: 3}
+  - {fileID: 21300000, guid: 43bc4fa335b0409e8a9ba5822aa115c8, type: 3}
+  - {fileID: 21300000, guid: 5a1857d9ce794693851a8403f6bb33e3, type: 3}
+  - {fileID: 21300000, guid: 80b3020e78c94f149170ac56820e2668, type: 3}
+  - {fileID: 21300000, guid: 98eda16735ec42bd8e5b7d12fe1f1081, type: 3}
+  - {fileID: 21300000, guid: b28365a5c0404a669ea82b15c353630e, type: 3}
+  - {fileID: 21300000, guid: 807a3bfd8e194ed7a8faae9256ef08aa, type: 3}
+  - {fileID: 21300000, guid: 6542b51a6f8742e48ba32f4f401c4386, type: 3}
+  - {fileID: 21300000, guid: 252a131503a84163a3ce13d7a1aa7de4, type: 3}
+  - {fileID: 21300000, guid: 0f37e989af494a4cb59a51c1f36e0064, type: 3}
+  - {fileID: 21300000, guid: b22600094407450e9d4f8e89f7bfb4e1, type: 3}
+  - {fileID: 21300000, guid: c85b672337dd4caeace8351ae83e9162, type: 3}
+  - {fileID: 21300000, guid: de019d2ea4bc412d81f0e807e8efd274, type: 3}
 --- !u!1 &6090724060557193310
 GameObject:
   m_ObjectHideFlags: 0
@@ -926,7 +948,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1007955315980553718
 RectTransform:
   m_ObjectHideFlags: 0
@@ -1285,18 +1307,18 @@ PrefabInstance:
     - target: {fileID: 1424403399501945098, guid: 0dab2d5fd611fdb4bb5ca54e023d39b7, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
       value: 
-      objectReference: {fileID: 5185417695042828145}
+      objectReference: {fileID: 5044471357089755070}
     - target: {fileID: 1424403399501945098, guid: 0dab2d5fd611fdb4bb5ca54e023d39b7, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
       value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 1424403399501945098, guid: 0dab2d5fd611fdb4bb5ca54e023d39b7, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
-      value: CloseMenu
+      value: Back
       objectReference: {fileID: 0}
     - target: {fileID: 1424403399501945098, guid: 0dab2d5fd611fdb4bb5ca54e023d39b7, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: YARG.Menu.MenuObject, Assembly-CSharp
+      value: YARG.Menu.Career.CareerListMenu, Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 1424403399501945098, guid: 0dab2d5fd611fdb4bb5ca54e023d39b7, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_ObjectArgumentAssemblyTypeName

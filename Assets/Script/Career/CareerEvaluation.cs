@@ -15,6 +15,8 @@ namespace YARG.Career
             public int SongIndex;
             public bool Completed;
             public int BestStars;
+            public bool IsGold;
+            public int Fans;
             // Set when the song can no longer improve unlock criteria for its tier
             // (e.g. finished for CompletionCount, or 5+ stars for StarCount).
             public bool CriteriaSatisfied;
@@ -39,6 +41,7 @@ namespace YARG.Career
 
         public int CareerSaveId;
         public List<TierResult> Tiers = new();
+        public int TotalFans;
 
         public static CareerEvaluation Evaluate(CareerPreset career, CareerProgressSnapshot snapshot)
         {
@@ -57,6 +60,8 @@ namespace YARG.Career
                     bestStarsBySong[completion.CareerSongId] = completion.BandStars;
                 }
             }
+
+            var rowsBySong = snapshot.Completions.ToLookup(completion => completion.CareerSongId);
 
             TierResult previousRegularTier = null;
             var completedCount = 0;
@@ -83,6 +88,9 @@ namespace YARG.Career
                         SongIndex = songIndex,
                         Completed = completed,
                         BestStars = bestStars,
+                        IsGold = rowsBySong[song.Id].Any(row => row.IsGold),
+                        Fans = rowsBySong[song.Id].Select(row => CareerFans.SongFans(tier, song, row))
+                            .DefaultIfEmpty().Max(),
                         CriteriaSatisfied =
                             tier.UnlockType == UnlockType.CompletionCount && completed ||
                             tier.UnlockType == UnlockType.StarCount && bestStars >= 5,
@@ -139,6 +147,8 @@ namespace YARG.Career
                 evaluation.Tiers.Add(result);
             }
 
+            evaluation.TotalFans = CareerFans.Total(evaluation.Tiers.SelectMany(tier => tier.Songs)
+                .Select(song => song.Fans));
             return evaluation;
         }
     }

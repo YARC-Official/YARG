@@ -531,6 +531,29 @@ MonoBehaviour:
   _careerDescriptionText: {fileID: 6003678467601476632}
   _bgImage: {fileID: 4085216328061481734}
   _videoTexture: {fileID: 4239228005448508900}
+  _mapCircle: {fileID: 21300000, guid: 9cb16eda6bfc31f4fb4ad264387e59cd, type: 3}
+  _fanSprites:
+  - {fileID: 21300000, guid: d66f7a7547bb4f7f988ca0c50615cc4d, type: 3}
+  - {fileID: 21300000, guid: 71db02cf1784461a9affc7753c3fa701, type: 3}
+  - {fileID: 21300000, guid: 97256b5aac994f778f9f9a3fe390778f, type: 3}
+  - {fileID: 21300000, guid: 206f58a223a44bae9392bc3ae54e7794, type: 3}
+  - {fileID: 21300000, guid: d1325d42483a4eb5909a04430964a787, type: 3}
+  - {fileID: 21300000, guid: a5c8259c68e24f0a80c054f805faa2d6, type: 3}
+  - {fileID: 21300000, guid: 35590ff934ab4e36a7361848c9e5ca49, type: 3}
+  - {fileID: 21300000, guid: 95ea0ac587ea4180bdda69006f5e784c, type: 3}
+  - {fileID: 21300000, guid: fbd03efd9ce44e41903a045f0750e03d, type: 3}
+  - {fileID: 21300000, guid: 43bc4fa335b0409e8a9ba5822aa115c8, type: 3}
+  - {fileID: 21300000, guid: 5a1857d9ce794693851a8403f6bb33e3, type: 3}
+  - {fileID: 21300000, guid: 80b3020e78c94f149170ac56820e2668, type: 3}
+  - {fileID: 21300000, guid: 98eda16735ec42bd8e5b7d12fe1f1081, type: 3}
+  - {fileID: 21300000, guid: b28365a5c0404a669ea82b15c353630e, type: 3}
+  - {fileID: 21300000, guid: 807a3bfd8e194ed7a8faae9256ef08aa, type: 3}
+  - {fileID: 21300000, guid: 6542b51a6f8742e48ba32f4f401c4386, type: 3}
+  - {fileID: 21300000, guid: 252a131503a84163a3ce13d7a1aa7de4, type: 3}
+  - {fileID: 21300000, guid: 0f37e989af494a4cb59a51c1f36e0064, type: 3}
+  - {fileID: 21300000, guid: b22600094407450e9d4f8e89f7bfb4e1, type: 3}
+  - {fileID: 21300000, guid: c85b672337dd4caeace8351ae83e9162, type: 3}
+  - {fileID: 21300000, guid: de019d2ea4bc412d81f0e807e8efd274, type: 3}
 --- !u!223 &6917271421644407112
 Canvas:
   m_ObjectHideFlags: 0
