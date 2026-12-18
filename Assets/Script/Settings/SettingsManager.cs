@@ -44,7 +44,6 @@ namespace YARG.Settings
                 nameof(Settings.EnablePracticeSP),
                 nameof(Settings.PracticeRestartDelay),
                 nameof(Settings.NoFail),
-                nameof(Settings.LearningGuides),
                 nameof(Settings.ReduceNoteSpeedByDifficulty),
 
                 new HeaderMetadata("StatusBar"),
@@ -56,7 +55,6 @@ namespace YARG.Settings
                 nameof(Settings.ShowActiveBots),
 
                 new HeaderMetadata("Other"),
-                nameof(Settings.ReconnectProfiles),
                 nameof(Settings.ShowCursorTimer),
                 nameof(Settings.PauseOnDeviceDisconnect),
                 nameof(Settings.PauseOnFocusLoss),
@@ -275,7 +273,6 @@ namespace YARG.Settings
                 nameof(Settings.StreakCounter),
                 nameof(Settings.ShowPlayerGameplayDisplay),
                 nameof(Settings.SaveScoresWithBots),
-                nameof(Settings.ShowOvershell),
                 new HeaderMetadata("Accessibility"),
                 nameof(Settings.FontScaling),
                 new HeaderMetadata("OutputConfiguration"),

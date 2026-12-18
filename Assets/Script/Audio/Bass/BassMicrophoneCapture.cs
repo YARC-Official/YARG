@@ -23,6 +23,8 @@ namespace YARG.Audio.BASS
 
         private static readonly object SystemLock = new();
 
+        private static readonly Dictionary<int, string> _reportedFailures = new();
+
         private readonly int              _microphoneHandle;
         private readonly int              _deviceId;
         private readonly HashSet<int>     _claimedChannels = new();
@@ -156,6 +158,7 @@ namespace YARG.Audio.BASS
 #endif
                 if (capture != null)
                 {
+                    _reportedFailures.Remove(deviceId);
                     return capture;
                 }
 
@@ -166,8 +169,14 @@ namespace YARG.Audio.BASS
                 }
 
                 string deviceName = Bass.RecordGetDeviceInfo(deviceId, out var info) ? info.Name : "unknown";
-                YargLogger.LogFormatError("Failed to create recording for device [{0}] ({1}): {2}",
-                    deviceId, deviceName, error);
+                string failure = $"{deviceName}: {error}";
+                if (!_reportedFailures.TryGetValue(deviceId, out var reported) || reported != failure)
+                {
+                    _reportedFailures[deviceId] = failure;
+                    YargLogger.LogFormatError("Failed to create recording for device [{0}] ({1}): {2}",
+                        deviceId, deviceName, error);
+                }
+
                 return null;
             });
         }

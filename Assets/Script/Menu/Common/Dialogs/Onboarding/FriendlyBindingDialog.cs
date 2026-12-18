@@ -185,7 +185,7 @@ namespace YARG.Menu.Dialogs
 
                     switch (action.Type)
                     {
-                        case BindingType.Button or BindingType.Impulse:
+                        case BindingType.Button or BindingType.Impulse or BindingType.Retrigger:
                             var buttonBinding = _bindingSet.Bindings[action.Key] as ReusableButtonBinding;
                             buttonBinding.ClearBindings();
                             var buttonConfig = CreateButtonConfig(control);

@@ -122,7 +122,13 @@ namespace YARG.Audio.BASS
         public override MicId Id { get; }
 
         public override bool MatchesInputDevice(InputDeviceInfo input) =>
-            (Id.EndpointId != null || _deviceId == input.DeviceId) && base.MatchesInputDevice(input);
+            MatchesChannel(id: input.Id, deviceId: input.DeviceId);
+
+        internal bool IsSameChannel(BassMicDevice other) =>
+            MatchesChannel(id: other.Id, deviceId: other._deviceId);
+
+        private bool MatchesChannel(MicId id, int deviceId) =>
+            Id == id && (Id.EndpointId != null || _deviceId == deviceId);
 
         public override SerializedMic Serialize() => new(Id);
 

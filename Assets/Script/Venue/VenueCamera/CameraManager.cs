@@ -172,7 +172,7 @@ namespace YARG.Venue.VenueCamera
                     // Check that the list for this subject has been initialized
                     if (!_subjectToCameraMap.ContainsKey(subject))
                     {
-                        _subjectToCameraMap.Add(subject, new List<Camera> {camera} );
+                        _subjectToCameraMap.Add(subject, new List<Camera>());
                     }
 
                     _subjectToCameraMap[subject].Add(camera);
@@ -394,7 +394,7 @@ namespace YARG.Venue.VenueCamera
 
         private Camera GetRandomCamera()
         {
-            var index = Random.Range(0, _cameras.Count - 1);
+            var index = Random.Range(0, _cameras.Count);
             return _cameras[index];
         }
 
@@ -494,7 +494,7 @@ namespace YARG.Venue.VenueCamera
                     if (validCams.Count > 0)
                     {
                         YargLogger.LogDebug($"Filtering (random) cameras by constraint {cut.Constraint}");
-                        return validCams[Random.Range(0, validCams.Count - 1)];
+                        return validCams[Random.Range(0, validCams.Count)];
                     }
 
                     // fall through since the venue doesn't have near/far/front/behind set up
@@ -514,7 +514,7 @@ namespace YARG.Venue.VenueCamera
 
             if (filteredLocations.Count > 1)
             {
-                return filteredLocations[Random.Range(0, filteredLocations.Count - 1)];
+                return filteredLocations[Random.Range(0, filteredLocations.Count)];
             }
 
             return filteredLocations[0];
@@ -588,7 +588,7 @@ namespace YARG.Venue.VenueCamera
 
         private static CameraLocation PickOne(CameraLocation[] locations)
         {
-            return locations[Random.Range(0, locations.Length - 1)];
+            return locations[Random.Range(0, locations.Length)];
         }
     }
 }

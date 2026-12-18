@@ -385,11 +385,7 @@ namespace YARG.Settings
             public ToggleSetting ShowActivePlayers { get; } = new(false, ShowActivePlayersCallback);
             public ToggleSetting ShowActiveBots { get; } = new(false, ShowActiveBotsCallback);
 
-            public ToggleSetting ReconnectProfiles  { get; } = new(true);
-
             public ToggleSetting ReduceNoteSpeedByDifficulty { get; } = new(true);
-
-            public ToggleSetting LearningGuides { get; } = new(false);
 
             public SliderSetting ShowCursorTimer      { get; } = new(2f, 0f, 5f);
 
