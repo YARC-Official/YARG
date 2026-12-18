@@ -40,6 +40,17 @@ namespace YARG.Venue.Characters.Rigging
         private const float LARGEST_SEAT_RAISE = 0.14f;
         private const float LARGEST_SEAT_DROP = 0.04f;
 
+        // How far a shoulder is in front of the hips, in metres, for a character that has enough room for its arms between
+        // itself and the cymbals, and for one that needs the most extra room
+        private const float ROOMY_SHOULDER_LEAD = 0f;
+        private const float CROWDED_SHOULDER_LEAD = 0.1f;
+
+        // In metres. Further back than this, the character would sit behind the seat.
+        private const float LARGEST_SEAT_DISTANCE_BACK = 0.12f;
+
+        // In degrees. The venues' drummers sit turned to the hi-hat, which brings the right shoulder close to the cymbals.
+        private const float LARGEST_TURN_TO_FRONT = 10f;
+
         // How far the venue drummer's scale can be from 1 before a character at that scale would look out of place
         private const float LARGEST_SCALE_DIFFERENCE = 0.1f;
 
@@ -221,7 +232,10 @@ namespace YARG.Venue.Characters.Rigging
             }
 
             seatOffset += _character.transform.up * seatRaise;
+            float crowding = GetCrowding();
+            seatOffset -= _character.transform.forward * (crowding * LARGEST_SEAT_DISTANCE_BACK);
             _rig.OffsetHips(seatOffset);
+            _rig.TurnSpine(crowding * LARGEST_TURN_TO_FRONT);
             YargLogger.LogDebug($"Seat of '{_character.name}' raised by {seatRaise:0.###} " +
                 $"({(throneSeat != null ? "the venue's seat moves" : "the venue's seat is fixed")})");
 
@@ -232,6 +246,22 @@ namespace YARG.Venue.Characters.Rigging
                 $"{GetLegLength(_animator):0.###} (venue {GetLegLength(_venueAnimator):0.###}), shoulders " +
                 $"{GetShoulderHeightAboveSeat(_animator):0.###} above the seat (venue " +
                 $"{GetShoulderHeightAboveSeat(_venueAnimator):0.###})");
+        }
+
+        /// <summary>
+        /// 0 for a character that has enough room for its arms, up to 1 for one whose shoulders are far in front of its
+        /// hips, because they are wide or because it leans forward.
+        /// </summary>
+        private float GetCrowding()
+        {
+            var hips = GetHipJointsCentre(_animator);
+            float shoulderLead = new[] { HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm }
+                .Select(bone => _animator.GetBoneTransform(bone).position - hips)
+                .Max(hipsToShoulder => Vector3.Dot(hipsToShoulder, _character.transform.forward));
+            float crowding = Mathf.InverseLerp(ROOMY_SHOULDER_LEAD, CROWDED_SHOULDER_LEAD, shoulderLead);
+            YargLogger.LogDebug($"Shoulder of '{_character.name}' is {shoulderLead:0.###} in front of its hips, so it " +
+                $"gets {crowding:0.##} of the extra room for its arms");
+            return crowding;
         }
 
         private Transform FindThroneSeat() =>

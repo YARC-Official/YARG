@@ -231,6 +231,26 @@ namespace YARG.Venue.Characters.Rigging
         }
 
         /// <summary>
+        /// Turns the upper body to the right by a fixed angle, on top of what the animation does. The hips stay as they
+        /// are. Call <see cref="OffsetHips"/> before and <see cref="BuildRig"/> afterward.
+        /// </summary>
+        public void TurnSpine(float degrees)
+        {
+            var spine = _animator.GetBoneTransform(HumanBodyBones.Spine);
+            var constraintObject = new GameObject("SpineTurn");
+            constraintObject.transform.SetParent(_hipsOffsetRig.transform, false);
+            var constraint = constraintObject.AddComponent<OverrideTransform>();
+            var upAxis = Quaternion.Inverse(spine.rotation) * _animator.transform.up;
+            constraint.data = new OverrideTransformData
+            {
+                constrainedObject = spine,
+                space = OverrideTransformData.Space.Pivot,
+                rotation = Quaternion.AngleAxis(degrees, upAxis).eulerAngles,
+                rotationWeight = 1f,
+            };
+        }
+
+        /// <summary>
         /// Aligns <paramref name="mountPointOnInstrument"/> with <paramref name="bone"/> (+ offsets) and binds
         /// <paramref name="instrumentRoot"/> via a <see cref="MultiParentConstraint"/> on Rig Layer 0.
         /// Call <see cref="BuildRig"/> afterward.

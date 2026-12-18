@@ -78,6 +78,10 @@ namespace YARG.Venue.Characters.Rigging
         private const float STROKE_ARM_FRACTION = 0.2f;
         private const float LARGEST_STROKE_WRIST_TURN = 50f;
 
+        // A hand that is pulled back towards the shoulder before a hit looks like it throws a punch. This much of that
+        // movement is kept, and the rest raises the hand instead, so that the stroke comes down on the drum.
+        private const float STROKE_PULL_FRACTION = 0.2f;
+
         // Further back than this, the stick would end up behind the shoulder
         private const float LARGEST_SWING_TURN = 75f;
 
@@ -109,6 +113,15 @@ namespace YARG.Venue.Characters.Rigging
 
         // The torso turns along with the head. The hips stay as they are, as they are on the throne.
         private const float TORSO_TWIST_FRACTION = 0.4f;
+
+        // As a fraction of the arm's length. The torso leans forward for a hand that has to go further than this.
+        private const float LARGEST_REACH_WITHOUT_LEAN = 0.97f;
+        private const float LARGEST_LEAN = 15f;
+        private const float LEAN_SMOOTH_TIME = 0.08f;
+
+        // The collarbone follows an elbow that is behind the shoulders, so that a sleeve does not fold at the shoulder
+        private const float COLLARBONE_TURN_FRACTION = 0.5f;
+        private const float COLLARBONE_SMOOTH_TIME = 0.06f;
 
         private static readonly HashSet<AnimationType> _leftHandHits = new()
         {
@@ -160,6 +173,9 @@ namespace YARG.Venue.Characters.Rigging
             public Transform           ElbowHint;
             public float               ElbowSwing;
             public float               ElbowSwingVelocity;
+            public TorsoBone           Collarbone;
+            public float               CollarboneTurn;
+            public float               CollarboneTurnVelocity;
             public Pose                RestPose;
             public Pose                WristInTarget;
             public HandCalibration     Calibration;
@@ -179,6 +195,7 @@ namespace YARG.Venue.Characters.Rigging
             public Transform  Guide;
             public Quaternion UntwistedRotation;
             public Vector3    UpAxis;
+            public Vector3    RightAxis;
         }
 
         private readonly IReadOnlyList<AnimationEvent> _drumEvents;
@@ -194,6 +211,8 @@ namespace YARG.Venue.Characters.Rigging
         private float      _lookWeightVelocity;
 
         private TorsoBone[] _torsoBones = System.Array.Empty<TorsoBone>();
+        private float       _lean;
+        private float       _leanVelocity;
 
         private (Transform Hip, Transform Knee)[] _thighs = System.Array.Empty<(Transform, Transform)>();
 
@@ -391,6 +410,7 @@ namespace YARG.Venue.Characters.Rigging
 
             AddHandConstraints(rigBuilder, rigObject.transform);
             AddTorsoConstraints(rigBuilder, rigObject.transform, animator);
+            AddCollarboneConstraints(rigBuilder, rigObject.transform, animator);
             AddLookConstraints(rigBuilder, rigObject.transform, animator);
 
             // The targets have to be in place before the venue's own rig moves the arms to them
@@ -433,6 +453,19 @@ namespace YARG.Venue.Characters.Rigging
                 .ToArray();
         }
 
+        private void AddCollarboneConstraints(RigBuilder rigBuilder, Transform rig, Animator animator)
+        {
+            foreach (var hand in _hands)
+            {
+                var collarbone = animator.GetBoneTransform(
+                    hand.IsRightHand ? HumanBodyBones.RightShoulder : HumanBodyBones.LeftShoulder);
+                if (collarbone != null)
+                {
+                    hand.Collarbone = AddTorsoConstraint(rigBuilder, rig, animator, collarbone);
+                }
+            }
+        }
+
         private static TorsoBone AddTorsoConstraint(RigBuilder rigBuilder, Transform rig, Animator animator,
             Transform bone)
         {
@@ -452,6 +485,7 @@ namespace YARG.Venue.Characters.Rigging
                 Guide = guide,
                 UntwistedRotation = guide.localRotation,
                 UpAxis = Quaternion.Inverse(GetTPoseRotation(animator, bone)) * Vector3.up,
+                RightAxis = Quaternion.Inverse(GetTPoseRotation(animator, bone)) * Vector3.right,
             };
         }
 
@@ -594,7 +628,9 @@ namespace YARG.Venue.Characters.Rigging
 
                 hand.Guide.SetPositionAndRotation(pose.position, pose.rotation);
 
-                MoveElbow(hand, GetWristPosition(hand, pose), deltaTime);
+                var wristPosition = GetWristPosition(hand, pose);
+                MoveElbow(hand, wristPosition, deltaTime);
+                MoveCollarbone(hand, wristPosition, deltaTime);
             }
 
             if (_hands.Length == 0)
@@ -606,9 +642,10 @@ namespace YARG.Venue.Characters.Rigging
             if (deltaTime > 0f)
             {
                 MoveLook(deltaTime, songTime);
+                MoveLean(deltaTime, songTime);
             }
 
-            TwistTorso();
+            TurnTorso();
             TurnHead();
         }
 
@@ -639,6 +676,30 @@ namespace YARG.Venue.Characters.Rigging
                 GetElbowDirection(hand, wristPosition, hand.ElbowSwing);
         }
 
+        private void MoveCollarbone(Hand hand, Vector3 wristPosition, float deltaTime)
+        {
+            if (hand.Collarbone == null || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            var elbowPosition = GetElbowPosition(hand, wristPosition,
+                GetElbowDirection(hand, wristPosition, hand.ElbowSwing));
+            var up = Character.transform.up;
+            var outward = Vector3.ProjectOnPlane(hand.Shoulder.position - hand.OppositeShoulder.position, up)
+                .normalized;
+            var back = Vector3.Cross(up, outward) * (hand.IsRightHand ? 1f : -1f);
+            float angleBack = Mathf.Asin(Mathf.Clamp(
+                Vector3.Dot((elbowPosition - hand.Shoulder.position).normalized, back), -1f, 1f)) * Mathf.Rad2Deg;
+
+            hand.CollarboneTurn = Mathf.SmoothDamp(hand.CollarboneTurn,
+                Mathf.Max(0f, angleBack) * COLLARBONE_TURN_FRACTION, ref hand.CollarboneTurnVelocity,
+                COLLARBONE_SMOOTH_TIME, Mathf.Infinity, deltaTime);
+            hand.Collarbone.Guide.localRotation = hand.Collarbone.UntwistedRotation *
+                Quaternion.AngleAxis(hand.IsRightHand ? hand.CollarboneTurn : -hand.CollarboneTurn,
+                    hand.Collarbone.UpAxis);
+        }
+
         private void MoveLook(float deltaTime, double songTime)
         {
             // The middle of the two directions, not of the two drums, which can be right below the head
@@ -656,13 +717,39 @@ namespace YARG.Venue.Characters.Rigging
                 LOOK_SMOOTH_TIME, Mathf.Infinity, deltaTime);
         }
 
-        private void TwistTorso()
+        private void MoveLean(float deltaTime, double songTime)
+        {
+            float missingReach = float.MinValue;
+            foreach (var hand in _hands)
+            {
+                missingReach = Mathf.Max(missingReach,
+                    GetMissingReach(hand, new Pose(hand.Guide.position, hand.Guide.rotation)));
+                if (IsNextHitSoon(hand, songTime))
+                {
+                    var stroke = hand.Hits[hand.NextHitIndex].Stroke;
+                    missingReach = Mathf.Max(missingReach,
+                        GetMissingReach(hand, ToWorld(stroke.Evaluate(stroke.ImpactTime))));
+                }
+            }
+
+            // The shoulders are where the current lean has them, so this is how much further they have to go
+            float shoulderHeight = Vector3.Distance(_thighs[0].Hip.position, _hands[0].Shoulder.position);
+            float lean = Mathf.Clamp(_lean + missingReach / shoulderHeight * Mathf.Rad2Deg, 0f, LARGEST_LEAN);
+            _lean = Mathf.SmoothDamp(_lean, lean, ref _leanVelocity, LEAN_SMOOTH_TIME, Mathf.Infinity, deltaTime);
+        }
+
+        private static float GetMissingReach(Hand hand, Pose pose) =>
+            Vector3.Distance(hand.Shoulder.position, GetWristPosition(hand, pose)) -
+            LARGEST_REACH_WITHOUT_LEAN * (GetUpperArmLength(hand) + GetForearmLength(hand));
+
+        private void TurnTorso()
         {
             float twist = _lookAngles.y * _lookWeight * TORSO_TWIST_FRACTION / _torsoBones.Length;
             foreach (var torsoBone in _torsoBones)
             {
                 torsoBone.Guide.localRotation = torsoBone.UntwistedRotation *
-                    Quaternion.AngleAxis(twist, torsoBone.UpAxis);
+                    Quaternion.AngleAxis(twist, torsoBone.UpAxis) *
+                    Quaternion.AngleAxis(_lean / _torsoBones.Length, torsoBone.RightAxis);
             }
         }
 
@@ -681,9 +768,7 @@ namespace YARG.Venue.Characters.Rigging
         /// </summary>
         private Vector3 GetDrumPosition(Hand hand, double songTime)
         {
-            bool isNextHitSoon = hand.NextHitIndex < hand.Hits.Length &&
-                hand.Hits[hand.NextHitIndex].Time - songTime < LOOK_AHEAD_TIME;
-            int hitIndex = isNextHitSoon ? hand.NextHitIndex : hand.NextHitIndex - 1;
+            int hitIndex = IsNextHitSoon(hand, songTime) ? hand.NextHitIndex : hand.NextHitIndex - 1;
             if (hitIndex < 0)
             {
                 return GetStickTipPosition(hand, ToWorld(hand.RestPose));
@@ -692,6 +777,10 @@ namespace YARG.Venue.Characters.Rigging
             var stroke = hand.Hits[hitIndex].Stroke;
             return GetStickTipPosition(hand, ToWorld(stroke.Evaluate(stroke.ImpactTime)));
         }
+
+        private static bool IsNextHitSoon(Hand hand, double songTime) =>
+            hand.NextHitIndex < hand.Hits.Length &&
+            hand.Hits[hand.NextHitIndex].Time - songTime < LOOK_AHEAD_TIME;
 
         // Pitch and yaw, as in Quaternion.Euler
         private Vector2 GetLookAngles(Vector3 lookTarget)
@@ -965,7 +1054,8 @@ namespace YARG.Venue.Characters.Rigging
             var handMovement = swingSize *
                 (GetWristPosition(hand, animatedPose) - GetWristPosition(hand, animatedImpact));
 
-            var pose = new Pose(impact.position + handMovement * (STROKE_ARM_FRACTION * swingSize), impact.rotation);
+            var armMovement = RaiseInsteadOfPull(handMovement * (STROKE_ARM_FRACTION * swingSize));
+            var pose = new Pose(impact.position + armMovement, impact.rotation);
             var wristPosition = GetWristPosition(hand, pose);
             var stick = GetStickTipPosition(hand, pose) - wristPosition;
             var wristTurn = Quaternion.RotateTowards(Quaternion.identity,
@@ -973,8 +1063,15 @@ namespace YARG.Venue.Characters.Rigging
             var reachableTurn = Quaternion.RotateTowards(Quaternion.identity, wristTurn, LARGEST_STROKE_WRIST_TURN);
 
             pose = TurnAround(wristPosition, reachableTurn, pose);
-            pose.position += wristTurn * stick - reachableTurn * stick;
+            pose.position += RaiseInsteadOfPull(wristTurn * stick - reachableTurn * stick);
             return pose;
+        }
+
+        private Vector3 RaiseInsteadOfPull(Vector3 handMovement)
+        {
+            var up = Character.transform.up;
+            var pull = Vector3.ProjectOnPlane(handMovement, up) * STROKE_PULL_FRACTION;
+            return pull + up * Mathf.Sqrt(handMovement.sqrMagnitude - pull.sqrMagnitude);
         }
 
         /// <summary>
