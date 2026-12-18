@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Serialization;
 using UniVRM10;
 using YARG.Core.Chart;
+using YARG.Core.Chart.Events;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Venue.Characters.Rigging;
@@ -393,14 +394,15 @@ namespace YARG.Venue.Characters
             GetIKTargets();
         }
 
-        public void InitializeDrumIK(IReadOnlyList<YARG.Core.Chart.AnimationEvent> drumEvents)
+        public void InitializeDrumIK(IReadOnlyList<YARG.Core.Chart.AnimationEvent> drumEvents,
+            IReadOnlyList<CharacterState> characterStates)
         {
             if (!_hasAdvancedAnimations || IKDriver != null)
             {
                 return;
             }
 
-            IKDriver = new DrumIKDriver(drumEvents);
+            IKDriver = new DrumIKDriver(drumEvents, characterStates);
             IKDriver.Initialize(this, RigController, null);
         }
 

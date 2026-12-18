@@ -3,10 +3,12 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
 using YARG.Core.Chart;
+using YARG.Core.Chart.Events;
 using YARG.Core.Logging;
 using YARG.Venue.Instruments;
 using AnimationEvent = YARG.Core.Chart.AnimationEvent;
 using AnimationType = YARG.Core.Chart.AnimationEvent.AnimationType;
+using CharacterStateType = YARG.Core.Chart.Events.CharacterState.CharacterStateType;
 
 namespace YARG.Venue.Characters.Rigging
 {
@@ -35,6 +37,16 @@ namespace YARG.Venue.Characters.Rigging
         private const float ELBOW_HINT_DOWN = 1f;
         private const float ELBOW_HINT_BACK = 1.5f;
 
+        // When a hand reaches across the body, its elbow swings out until the middle of the forearm is this far from the
+        // middle of the torso, as a fraction of the distance between the shoulder joints
+        private const float TORSO_CLEARANCE_FRACTION = 0.6f;
+        private const float ELBOW_SWING_OUT_SMOOTH_TIME = 0.015f;
+        private const float ELBOW_SWING_BACK_SMOOTH_TIME = 0.1f;
+        private const int ELBOW_SWING_STEPS = 8;
+
+        // How far inside its own shoulder a hand counts as reaching across, as a fraction of the same distance
+        private const float REACH_ACROSS_FRACTION = 0.3f;
+
         // How far a wrist can bend, in degrees
         private const float LARGEST_STROKE_WRIST_ANGLE = 25f;
         private const float LARGEST_RESTING_WRIST_ANGLE = 15f;
@@ -42,6 +54,14 @@ namespace YARG.Venue.Characters.Rigging
         // Seconds from a hit at which the hand stops counting as striking, and at which it counts as resting
         private const float STROKE_WRIST_TIME = 0.12f;
         private const float RESTING_WRIST_TIME = 0.45f;
+
+        // A raised stick bends the wrist more than is comfortable at rest. This far towards resting, all of that is gone.
+        private const float STRAIGHT_WRIST_RESTING_FRACTION = 0.25f;
+
+        // With a stick raised beside the body, straightening the wrist would fold the arm until its elbow has nowhere to
+        // go. It stops between these distances from shoulder to wrist, as fractions of the length of the arm.
+        private const float SHORTEST_STRAIGHT_WRIST_REACH = 0.4f;
+        private const float SHORTEST_COMFORTABLE_REACH = 0.55f;
 
         // The tip of YARG's drumsticks, seen from the wrist in the canonical hand space of HandCalibration. The venues'
         // sticks are held the same way. X is towards the thumb, which is the other way for the right hand.
@@ -58,6 +78,14 @@ namespace YARG.Venue.Characters.Rigging
         // hand's movement is kept, and the arm only adds what is left when the wrist has turned as far as it can.
         private const float STROKE_ARM_FRACTION = 0.2f;
         private const float LARGEST_STROKE_WRIST_TURN = 50f;
+
+        // Further back than this, the stick would end up behind the shoulder
+        private const float LARGEST_SWING_TURN = 75f;
+
+        // How far the stick swings in the intense and mellow sections of a song, compared to the venue's animation
+        private const float INTENSE_SWING_SIZE = 1.25f;
+        private const float INTENSE_WIDE_SWING_SIZE = 1.7f;
+        private const float MELLOW_SWING_SIZE = 0.7f;
 
         // Keeps a movement that is almost all lengthwise from turning the wrist in a random direction
         private const float LARGEST_LENGTHWISE_GAIN = 2f;
@@ -100,15 +128,26 @@ namespace YARG.Venue.Characters.Rigging
             AnimationType.Tom2RightHand, AnimationType.FloorTomRightHand,
         };
 
+        private static readonly HashSet<AnimationType> _wideSwingHits = new()
+        {
+            AnimationType.Tom1LeftHand, AnimationType.Tom1RightHand, AnimationType.Tom2LeftHand,
+            AnimationType.Tom2RightHand, AnimationType.FloorTomLeftHand, AnimationType.FloorTomRightHand,
+            AnimationType.Crash1LhHard, AnimationType.Crash1LhSoft, AnimationType.Crash1RhHard,
+            AnimationType.Crash1RhSoft, AnimationType.Crash2LhHard, AnimationType.Crash2LhSoft,
+            AnimationType.Crash2RhHard, AnimationType.Crash2RhSoft, AnimationType.RideLh, AnimationType.RideRh,
+        };
+
         private readonly struct Hit
         {
             public readonly double     Time;
             public readonly DrumStroke Stroke;
+            public readonly float      SwingSize;
 
-            public Hit(double time, DrumStroke stroke)
+            public Hit(double time, DrumStroke stroke, float swingSize)
             {
                 Time = time;
                 Stroke = stroke;
+                SwingSize = swingSize;
             }
         }
 
@@ -121,6 +160,8 @@ namespace YARG.Venue.Characters.Rigging
             public Transform           Target;
             public Transform           Guide;
             public Transform           ElbowHint;
+            public float               ElbowSwing;
+            public float               ElbowSwingVelocity;
             public Pose                RestPose;
             public Pose                WristInTarget;
             public HandCalibration     Calibration;
@@ -143,6 +184,7 @@ namespace YARG.Venue.Characters.Rigging
         }
 
         private readonly IReadOnlyList<AnimationEvent> _drumEvents;
+        private readonly IReadOnlyList<CharacterState> _characterStates;
 
         private Hand[] _hands = System.Array.Empty<Hand>();
 
@@ -157,9 +199,10 @@ namespace YARG.Venue.Characters.Rigging
 
         private (Transform Hip, Transform Knee)[] _thighs = System.Array.Empty<(Transform, Transform)>();
 
-        public DrumIKDriver(IReadOnlyList<AnimationEvent> drumEvents)
+        public DrumIKDriver(IReadOnlyList<AnimationEvent> drumEvents, IReadOnlyList<CharacterState> characterStates)
         {
             _drumEvents = drumEvents;
+            _characterStates = characterStates;
         }
 
         public override void Initialize(VenueCharacter character, CharacterRigController rig, InstrumentAnchors anchors)
@@ -291,12 +334,21 @@ namespace YARG.Venue.Characters.Rigging
 
                 if (stroke != null)
                 {
-                    hits.Add(new Hit(drumEvent.Time, stroke));
+                    hits.Add(new Hit(drumEvent.Time, stroke, GetSwingSize(drumEvent)));
                 }
             }
 
             return hits.ToArray();
         }
+
+        private float GetSwingSize(AnimationEvent drumEvent) =>
+            _characterStates.LastOrDefault(state => state.Time <= drumEvent.Time)?.Type switch
+            {
+                CharacterStateType.Intense when _wideSwingHits.Contains(drumEvent.Type) => INTENSE_WIDE_SWING_SIZE,
+                CharacterStateType.Intense => INTENSE_SWING_SIZE,
+                CharacterStateType.Mellow => MELLOW_SWING_SIZE,
+                _ => 1f,
+            };
 
         // The animator of some venues resets the weights and other properties of constraints on every frame, so only the
         // transforms that the constraints follow can change during a song
@@ -501,16 +553,17 @@ namespace YARG.Venue.Characters.Rigging
             foreach (var hand in _hands)
             {
                 FindNextHit(hand, songTime);
-                hand.ElbowHint.position = GetElbowHintPosition(hand, Character.transform);
 
                 var pose = GetHandPose(hand, songTime);
                 float restingFraction = GetRestingFraction(hand, songTime);
                 if (restingFraction > 0f)
                 {
-                    pose = GetComfortablePose(hand, pose, restingFraction);
+                    pose = RelaxHand(hand, pose, restingFraction);
                 }
 
                 hand.Guide.SetPositionAndRotation(pose.position, pose.rotation);
+
+                MoveElbow(hand, GetWristPosition(hand, pose), deltaTime);
             }
 
             if (_hands.Length == 0)
@@ -526,6 +579,33 @@ namespace YARG.Venue.Characters.Rigging
 
             TwistTorso();
             TurnHead();
+        }
+
+        private Pose RelaxHand(Hand hand, Pose pose, float restingFraction)
+        {
+            var comfortablePose = GetComfortablePose(hand, pose, restingFraction);
+            float reach = Vector3.Distance(hand.Shoulder.position, GetWristPosition(hand, comfortablePose)) /
+                (GetUpperArmLength(hand) + GetForearmLength(hand));
+            return LerpPose(pose, comfortablePose,
+                Mathf.Clamp01(restingFraction / STRAIGHT_WRIST_RESTING_FRACTION) *
+                Mathf.InverseLerp(SHORTEST_STRAIGHT_WRIST_REACH, SHORTEST_COMFORTABLE_REACH, reach));
+        }
+
+        private void MoveElbow(Hand hand, Vector3 wristPosition, float deltaTime)
+        {
+            if (deltaTime > 0f)
+            {
+                float elbowSwing = GetElbowSwingAroundTorso(hand, wristPosition) *
+                    GetReachAcrossFraction(hand, wristPosition);
+                float smoothTime = elbowSwing > hand.ElbowSwing
+                    ? ELBOW_SWING_OUT_SMOOTH_TIME
+                    : ELBOW_SWING_BACK_SMOOTH_TIME;
+                hand.ElbowSwing = Mathf.SmoothDamp(hand.ElbowSwing, elbowSwing, ref hand.ElbowSwingVelocity,
+                    smoothTime, Mathf.Infinity, deltaTime);
+            }
+
+            hand.ElbowHint.position = hand.Shoulder.position +
+                GetElbowDirection(hand, wristPosition, hand.ElbowSwing);
         }
 
         private void MoveLook(float deltaTime, double songTime)
@@ -608,15 +688,65 @@ namespace YARG.Venue.Characters.Rigging
             }
         }
 
-        private static Vector3 GetElbowHintPosition(Hand hand, Transform character)
+        /// <param name="elbowSwing">0 for an elbow that hangs low behind the shoulder, 1 for one that is held out in
+        /// front, away from the torso</param>
+        private Vector3 GetElbowDirection(Hand hand, Vector3 wristPosition, float elbowSwing)
         {
-            var up = character.up;
+            var up = Character.transform.up;
             var shoulderPosition = hand.Shoulder.position;
             var outward = Vector3.ProjectOnPlane(shoulderPosition - hand.OppositeShoulder.position, up).normalized;
             var forward = Vector3.Cross(outward, up) * (hand.IsRightHand ? 1f : -1f);
 
-            return shoulderPosition + outward * ELBOW_HINT_OUTWARD - up * ELBOW_HINT_DOWN -
-                forward * ELBOW_HINT_BACK;
+            var hanging = outward * ELBOW_HINT_OUTWARD - up * ELBOW_HINT_DOWN - forward * ELBOW_HINT_BACK;
+            var shoulderToWrist = wristPosition - shoulderPosition;
+            return Vector3.Slerp(
+                Vector3.ProjectOnPlane(hanging, shoulderToWrist).normalized,
+                Vector3.ProjectOnPlane(outward + forward, shoulderToWrist).normalized, elbowSwing);
+        }
+
+        /// <summary>
+        /// The smallest swing of the elbow that keeps the forearm out of the torso.
+        /// </summary>
+        private float GetElbowSwingAroundTorso(Hand hand, Vector3 wristPosition)
+        {
+            float clearance = TORSO_CLEARANCE_FRACTION *
+                Vector3.Distance(hand.Shoulder.position, hand.OppositeShoulder.position);
+
+            float previousDistance = 0f;
+            for (int step = 0; step <= ELBOW_SWING_STEPS; step++)
+            {
+                var elbowDirection = GetElbowDirection(hand, wristPosition, (float) step / ELBOW_SWING_STEPS);
+                var elbowPosition = GetElbowPosition(hand, wristPosition, elbowDirection);
+                float distance = Mathf.Min(GetDistanceFromTorso(hand, elbowPosition),
+                    GetDistanceFromTorso(hand, Vector3.Lerp(elbowPosition, wristPosition, 0.5f)));
+                if (distance >= clearance)
+                {
+                    return step == 0
+                        ? 0f
+                        : (step - 1 + Mathf.InverseLerp(previousDistance, distance, clearance)) / ELBOW_SWING_STEPS;
+                }
+
+                previousDistance = distance;
+            }
+
+            return 1f;
+        }
+
+        private static float GetReachAcrossFraction(Hand hand, Vector3 wristPosition)
+        {
+            var acrossBody = hand.OppositeShoulder.position - hand.Shoulder.position;
+            float distanceAcross = Vector3.Dot(wristPosition - hand.Shoulder.position, acrossBody) /
+                acrossBody.sqrMagnitude;
+            return Mathf.Clamp01(distanceAcross / REACH_ACROSS_FRACTION);
+        }
+
+        private float GetDistanceFromTorso(Hand hand, Vector3 position)
+        {
+            var hips = Vector3.Lerp(_thighs[0].Hip.position, _thighs[1].Hip.position, 0.5f);
+            var shoulders = Vector3.Lerp(hand.Shoulder.position, hand.OppositeShoulder.position, 0.5f);
+            var torso = shoulders - hips;
+            float alongTorso = Mathf.Clamp01(Vector3.Dot(position - hips, torso) / torso.sqrMagnitude);
+            return Vector3.Distance(position, hips + torso * alongTorso);
         }
 
         /// <summary>
@@ -647,7 +777,7 @@ namespace YARG.Venue.Characters.Rigging
                 ? KeepAboveThighs(hand, LimitWristBend(hand, targetPose, restingFraction))
                 : targetPose;
 
-        private static Pose LimitWristBend(Hand hand, Pose targetPose, float restingFraction)
+        private Pose LimitWristBend(Hand hand, Pose targetPose, float restingFraction)
         {
             float largestAngle =
                 Mathf.Lerp(LARGEST_STROKE_WRIST_ANGLE, LARGEST_RESTING_WRIST_ANGLE, restingFraction);
@@ -655,7 +785,8 @@ namespace YARG.Venue.Characters.Rigging
             {
                 var wristPosition = GetWristPosition(hand, targetPose);
                 var palmDirection = GetHandRotation(hand, targetPose) * Vector3.forward;
-                var forearmDirection = wristPosition - GetElbowPosition(hand, wristPosition);
+                var forearmDirection = wristPosition - GetElbowPosition(hand, wristPosition,
+                    GetElbowDirection(hand, wristPosition, hand.ElbowSwing));
 
                 float excessAngle = Vector3.Angle(palmDirection, forearmDirection) - largestAngle;
                 if (excessAngle <= 0f)
@@ -730,12 +861,11 @@ namespace YARG.Venue.Characters.Rigging
         /// <summary>
         /// Where the arm's IK is going to put the elbow for a wrist position.
         /// </summary>
-        private static Vector3 GetElbowPosition(Hand hand, Vector3 wristPosition)
+        private static Vector3 GetElbowPosition(Hand hand, Vector3 wristPosition, Vector3 elbowDirection)
         {
-            var elbow = hand.Arm.data.mid;
             var shoulderPosition = hand.Shoulder.position;
-            float upperArmLength = Vector3.Distance(shoulderPosition, elbow.position);
-            float forearmLength = Vector3.Distance(elbow.position, hand.Arm.data.tip.position);
+            float upperArmLength = GetUpperArmLength(hand);
+            float forearmLength = GetForearmLength(hand);
 
             var shoulderToWrist = wristPosition - shoulderPosition;
             float reach = Mathf.Clamp(shoulderToWrist.magnitude,
@@ -745,10 +875,16 @@ namespace YARG.Venue.Characters.Rigging
             float elbowFromReach =
                 Mathf.Sqrt(Mathf.Max(0f, upperArmLength * upperArmLength - elbowAlongReach * elbowAlongReach));
 
-            var elbowSide = Vector3.ProjectOnPlane(hand.ElbowHint.position - shoulderPosition, shoulderToWrist);
+            var elbowSide = Vector3.ProjectOnPlane(elbowDirection, shoulderToWrist);
             return shoulderPosition + shoulderToWrist.normalized * elbowAlongReach +
                 elbowSide.normalized * elbowFromReach;
         }
+
+        private static float GetUpperArmLength(Hand hand) =>
+            Vector3.Distance(hand.Shoulder.position, hand.Arm.data.mid.position);
+
+        private static float GetForearmLength(Hand hand) =>
+            Vector3.Distance(hand.Arm.data.mid.position, hand.Arm.data.tip.position);
 
         private Pose GetHandPose(Hand hand, double songTime)
         {
@@ -762,7 +898,7 @@ namespace YARG.Venue.Characters.Rigging
             {
                 var previousHit = hand.Hits[hand.NextHitIndex - 1];
                 float timeSinceHit = (float) (songTime - previousHit.Time);
-                pose = GetStrokePose(hand, previousHit.Stroke, timeSinceHit);
+                pose = GetStrokePose(hand, previousHit, timeSinceHit);
 
                 if (hasNextHit)
                 {
@@ -778,8 +914,9 @@ namespace YARG.Venue.Characters.Rigging
         /// <summary>
         /// Moves the tip of the stick as the venue's animation does, but by turning the wrist instead of the arm.
         /// </summary>
-        private Pose GetStrokePose(Hand hand, DrumStroke stroke, float timeFromImpact)
+        private Pose GetStrokePose(Hand hand, Hit hit, float timeFromImpact)
         {
+            var stroke = hit.Stroke;
             var animatedPose = ToWorld(stroke.Evaluate(stroke.ImpactTime + timeFromImpact));
             if (!HasHandDirection(hand))
             {
@@ -789,14 +926,19 @@ namespace YARG.Venue.Characters.Rigging
             var animatedImpact = ToWorld(stroke.Evaluate(stroke.ImpactTime));
             var impact = GetComfortablePose(hand, animatedImpact, restingFraction: 0f);
 
-            var stickTip = GetStickTipPosition(hand, impact) +
-                GetStickTipPosition(hand, animatedPose) - GetStickTipPosition(hand, animatedImpact);
-            var handMovement = GetWristPosition(hand, animatedPose) - GetWristPosition(hand, animatedImpact);
+            // Away from the hit, the hand is where it would be for any hit
+            float swingSize = Mathf.Lerp(hit.SwingSize, 1f,
+                Mathf.InverseLerp(STROKE_WRIST_TIME, RESTING_WRIST_TIME, Mathf.Abs(timeFromImpact)));
+            var stickTip = GetStickTipPosition(hand, impact) + swingSize *
+                (GetStickTipPosition(hand, animatedPose) - GetStickTipPosition(hand, animatedImpact));
+            var handMovement = swingSize *
+                (GetWristPosition(hand, animatedPose) - GetWristPosition(hand, animatedImpact));
 
-            var pose = new Pose(impact.position + handMovement * STROKE_ARM_FRACTION, impact.rotation);
+            var pose = new Pose(impact.position + handMovement * (STROKE_ARM_FRACTION * swingSize), impact.rotation);
             var wristPosition = GetWristPosition(hand, pose);
             var stick = GetStickTipPosition(hand, pose) - wristPosition;
-            var wristTurn = GetWristTurn(stick, stickTip - GetStickTipPosition(hand, pose));
+            var wristTurn = Quaternion.RotateTowards(Quaternion.identity,
+                GetWristTurn(stick, stickTip - GetStickTipPosition(hand, pose)), LARGEST_SWING_TURN);
             var reachableTurn = Quaternion.RotateTowards(Quaternion.identity, wristTurn, LARGEST_STROKE_WRIST_TURN);
 
             pose = TurnAround(wristPosition, reachableTurn, pose);
@@ -840,14 +982,18 @@ namespace YARG.Venue.Characters.Rigging
                 return from;
             }
 
-            var to = GetStrokePose(hand, hit.Stroke, -timeToHit);
+            var to = GetStrokePose(hand, hit, -timeToHit);
 
             float arcHeight = Vector3.Distance(from.position, to.position) * TRAVEL_ARC_HEIGHT;
             var arc = Character.transform.up * (arcHeight * 4f * progress * (1f - progress));
 
-            return new Pose(
-                Vector3.Lerp(from.position, to.position, progress) + arc,
-                Quaternion.Slerp(from.rotation, to.rotation, progress));
+            var pose = LerpPose(from, to, progress);
+            pose.position += arc;
+            return pose;
         }
+
+        private static Pose LerpPose(Pose from, Pose to, float progress) =>
+            new(Vector3.Lerp(from.position, to.position, progress),
+                Quaternion.Slerp(from.rotation, to.rotation, progress));
     }
 }
