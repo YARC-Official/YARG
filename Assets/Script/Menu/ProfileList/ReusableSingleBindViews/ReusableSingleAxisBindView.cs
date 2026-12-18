@@ -59,6 +59,16 @@ namespace YARG.Menu.ProfileList
             _lowerDeadzoneSlider.SetInteractable(interactable);
         }
 
+        public override void OnUnlocked()
+        {
+            base.OnUnlocked();
+            _invertToggle.interactable = true;
+            _minValueSlider.SetInteractable(true);
+            _maxValueSlider.SetInteractable(true);
+            _upperDeadzoneSlider.SetInteractable(true);
+            _lowerDeadzoneSlider.SetInteractable(true);
+        }
+
         public void OnInvertChanged()
         {
             SingleBinding.Inverted = _invertToggle.isOn;
@@ -213,8 +223,8 @@ namespace YARG.Menu.ProfileList
                 dummyInput.value,
                 SingleBinding.Minimum,
                 SingleBinding.Maximum,
-                SingleBinding.LowerDeadzone,
                 SingleBinding.UpperDeadzone,
+                SingleBinding.LowerDeadzone,
                 SingleBinding.Inverted
             );
 

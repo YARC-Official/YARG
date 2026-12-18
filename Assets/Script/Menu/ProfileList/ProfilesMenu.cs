@@ -570,7 +570,8 @@ namespace YARG.Menu.ProfileList
                 {
                     var bindingSet = new ReusableBindingSet(import);
                     BindingsContainer.AddBindingSet(bindingSet);
-                    CurrentBindingSetFilter = bindingSet.ControllerFamily;
+                    SetCurrentBindingSetFilter(bindingSet.ControllerFamily);
+                    _bindingSetsFilter.UpdateDropdown();
                     RefreshBindingSetList(bindingSet);
                 }
             });
