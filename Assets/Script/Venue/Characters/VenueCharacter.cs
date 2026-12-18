@@ -397,7 +397,8 @@ namespace YARG.Venue.Characters
         public void InitializeDrumIK(IReadOnlyList<YARG.Core.Chart.AnimationEvent> drumEvents,
             IReadOnlyList<CharacterState> characterStates)
         {
-            if (!_hasAdvancedAnimations || IKDriver != null)
+            bool hasOwnAnimations = this is VRMCharacter { UseCustomAnimations: true };
+            if (!_hasAdvancedAnimations || hasOwnAnimations || IKDriver != null)
             {
                 return;
             }
