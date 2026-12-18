@@ -13,9 +13,13 @@ namespace YARG.Venue.Characters
 {
     public class VRMCharacter : VenueCharacter
     {
+        // Smaller steps back are only corrections of the song's time
+        private const double SHORTEST_REWIND = 0.05;
+
         private Vrm10RuntimeExpression _expression;
         private List<LipsyncEvent>     _lipsyncEvents;
         private int                    _lipsyncIndex;
+        private double                 _latestLipsyncTime;
         private List<PerformerEvent>   _singalongEvents;
         private int                    _singalongEventIndex;
         private bool                   _hasLipsyncAssigned;
@@ -117,6 +121,7 @@ namespace YARG.Venue.Characters
             _singalongEvents = singalongEvents;
             _singalongEventIndex = 0;
             _lipsyncIndex = 0;
+            _latestLipsyncTime = double.MinValue;
             _hasLipsyncAssigned = true;
         }
 
@@ -150,6 +155,13 @@ namespace YARG.Venue.Characters
                 return;
             }
 
+            if (time < _latestLipsyncTime - SHORTEST_REWIND)
+            {
+                RewindLipsync(time);
+            }
+
+            _latestLipsyncTime = Math.Max(_latestLipsyncTime, time);
+
             bool shouldSing = _singalongEvents.Count == 0 || (_singalongEventIndex < _singalongEvents.Count && _singalongEvents[_singalongEventIndex].Time <= time && time <= _singalongEvents[_singalongEventIndex].TimeEnd);
             while (_lipsyncIndex < _lipsyncEvents.Count && _lipsyncEvents[_lipsyncIndex].Time <= time)
             {
@@ -165,6 +177,54 @@ namespace YARG.Venue.Characters
             {
                 _singalongEventIndex++;
                 ResetExpressions();
+            }
+        }
+
+        /// <summary>
+        /// Goes back to an earlier time in the song and restores the face to what it was then.
+        /// </summary>
+        private void RewindLipsync(double time)
+        {
+            _latestLipsyncTime = time;
+            ResetExpressions();
+
+            while (_lipsyncIndex > 0 && _lipsyncEvents[_lipsyncIndex - 1].Time > time)
+            {
+                _lipsyncIndex--;
+            }
+
+            while (_singalongEventIndex > 0 && _singalongEvents[_singalongEventIndex - 1].TimeEnd > time)
+            {
+                _singalongEventIndex--;
+            }
+
+            // A character that only sings along has shown nothing from before the current singalong
+            double firstTime = double.MinValue;
+            if (_singalongEvents.Count > 0)
+            {
+                if (_singalongEventIndex >= _singalongEvents.Count)
+                {
+                    return;
+                }
+
+                firstTime = _singalongEvents[_singalongEventIndex].Time;
+            }
+
+            // An expression keeps its weight until its next event, so the last event of each type is the one that counts
+            var foundTypes = new HashSet<LipsyncType>();
+            var lastEvents = new Stack<LipsyncEvent>();
+            for (int i = _lipsyncIndex - 1; i >= 0 && _lipsyncEvents[i].Time >= firstTime; i--)
+            {
+                if (foundTypes.Add(_lipsyncEvents[i].Type))
+                {
+                    lastEvents.Push(_lipsyncEvents[i]);
+                }
+            }
+
+            // Oldest first, as types without an expression of their own share one
+            foreach (var lipsyncEvent in lastEvents)
+            {
+                SetExpression(lipsyncEvent);
             }
         }
 
@@ -203,6 +263,7 @@ namespace YARG.Venue.Characters
                 _expression.SetWeight(key, 0f);
             }
             _expression.SetWeight(_lipsyncKey, 0f);
+            _expression.SetWeight(ExpressionKey.Blink, 0f);
         }
 
         public void SetWind(Vector3 wind)
