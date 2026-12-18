@@ -812,14 +812,13 @@ namespace YARG.Venue.Characters
                         CurrentHandPosition = state;
                     }
 
-                    // Kick, hi-hat and each hand play on layers of their own, so one drum hit must not cancel
-                    // another one's trigger set in the same frame
+                    // The trigger would start a drum hit a second time when the crossfade ends. If the next hit then
+                    // interrupts that in its first frame, the whole body collapses until the hit has faded in.
                     if (!IsDrumState(state))
                     {
                         ResetAllTriggers();
+                        _animator.SetTrigger(hash);
                     }
-
-                    _animator.SetTrigger(hash);
                 }
                 else if (_animationStateFallbacks.TryGetValue(state, out var fallback))
                 {
