@@ -43,6 +43,7 @@ namespace YARG.Menu.Overshell
         private int _ownPlayerChanges;
         private readonly Dictionary<GameMode, UnityEngine.Sprite> _modeIcons = new();
         private readonly Dictionary<YARGImage, Sprite> _avatarThumbnails = new();
+        private readonly Dictionary<YargProfile, YARGImage> _avatarImages = new();
 
         public IReadOnlyList<YargProfile> Profiles => PlayerContainer.Profiles;
         public IReadOnlyList<YargPlayer> Players => PlayerContainer.Players;
@@ -100,6 +101,7 @@ namespace YARG.Menu.Overshell
         public Sprite AvatarSpriteFor(YargProfile profile)
         {
             var avatar = profile.Avatar;
+            ForgetReplacedAvatarThumbnail(profile, avatar);
             if (avatar == null || !avatar.IsValid)
             {
                 return null;
@@ -114,6 +116,30 @@ namespace YARG.Menu.Overshell
             return sprite;
         }
 
+        private void ForgetReplacedAvatarThumbnail(YargProfile profile, YARGImage currentAvatar)
+        {
+            var previousAvatar = _avatarImages.GetValueOrDefault(profile);
+            if (previousAvatar == currentAvatar)
+            {
+                return;
+            }
+
+            _avatarImages[profile] = currentAvatar;
+            if (previousAvatar == null)
+            {
+                return;
+            }
+
+            bool hadThumbnail = _avatarThumbnails.Remove(previousAvatar, out var replacedThumbnail);
+            if (!hadThumbnail)
+            {
+                return;
+            }
+
+            UnityEngine.Object.Destroy(replacedThumbnail.texture);
+            UnityEngine.Object.Destroy(replacedThumbnail);
+        }
+
         public void ReleaseAvatars()
         {
             foreach (var sprite in _avatarThumbnails.Values)
@@ -123,6 +149,7 @@ namespace YARG.Menu.Overshell
             }
 
             _avatarThumbnails.Clear();
+            _avatarImages.Clear();
         }
 
         private static Sprite CreateAvatarThumbnail(YARGImage image)
@@ -232,7 +259,11 @@ namespace YARG.Menu.Overshell
             sprite = resourceName == null
                 ? null
                 : Addressables.LoadAssetAsync<Sprite>($"InstrumentIcons[{resourceName}]").WaitForCompletion();
-            _modeIcons[mode] = sprite;
+            if (sprite != null)
+            {
+                _modeIcons[mode] = sprite;
+            }
+
             return sprite;
         }
 

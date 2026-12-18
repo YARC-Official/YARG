@@ -169,6 +169,7 @@ namespace YARG.Menu.Navigation
         private void ClearTrackedInputs()
         {
             _repeatInputs.Clear();
+            _interceptedPresses.Clear();
 
             for (int i = _holdInputs.Count - 1; i >= 0; i--)
             {

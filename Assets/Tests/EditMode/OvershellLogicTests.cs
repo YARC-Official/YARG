@@ -403,6 +403,23 @@ namespace YARG.Tests.EditMode
             Assert.That(SeatPlayerAt(band, 0), Is.SameAs(Get(card, "Player")));
         }
 
+        [Test]
+        public void MoveRejectsCardThatIsNoLongerSeated()
+        {
+            var band = NewBand();
+            var cards = new object[4];
+            for (int i = 0; i < cards.Length; i++)
+            {
+                cards[i] = AddCard(band, NewPlayer(new YargProfile()));
+            }
+
+            Settle(band);
+            Call(band, "RemoveCard", cards[3]);
+
+            Assert.That(Call(SeatingOf(band), "CanMove", cards[3], 1), Is.False);
+            Assert.That(Call(SeatingOf(band), "Move", cards[3], 1), Is.False);
+        }
+
         // The game's scripts are in the predefined assembly, which a test assembly cannot reference
         private static Type Production(string name) => AppDomain.CurrentDomain.GetAssemblies()
             .Select(assembly => assembly.GetType(name)).First(type => type != null);

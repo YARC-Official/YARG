@@ -286,7 +286,12 @@ namespace YARG.Audio.BASS
         {
             lock (_peakLock)
             {
-                if (_peakSinceRead.HasValue)
+                if (_workerExited)
+                {
+                    _peakSinceRead = null;
+                    _lastReadPeak = SILENCE_FLOOR_DB;
+                }
+                else if (_peakSinceRead.HasValue)
                 {
                     _lastReadPeak = _peakSinceRead.Value;
                     _peakSinceRead = null;

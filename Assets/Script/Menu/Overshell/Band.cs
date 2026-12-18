@@ -283,6 +283,7 @@ namespace YARG.Menu.Overshell
 
             var card = AddPlayerCard(player, joinDevice: null);
             Initialize(card);
+            card.Refresh();
             SyncSeating(change: SeatChange.Added);
         }
 
@@ -424,6 +425,10 @@ namespace YARG.Menu.Overshell
             }
 
             Game.PickInstrumentOnProfile(profile, instrument, available: _songInstruments);
+            if (IsEverywhere)
+            {
+                profile.PreferredInstrument = instrument;
+            }
             if (!Game.IsEnginePresetAllowed(profile.GameMode, profile.EnginePreset))
             {
                 profile.EnginePreset = EnginePreset.Default.Id;
@@ -446,6 +451,10 @@ namespace YARG.Menu.Overshell
             if (!IsEverywhere)
             {
                 ReopenInstrumentChoiceForNewMode(card);
+            }
+            else
+            {
+                card.ReplaceOptions(Rules.Collect(card));
             }
 
             Game.AnnouncePartChanged(card.Player.Profile);
@@ -480,7 +489,6 @@ namespace YARG.Menu.Overshell
 
             SyncSeating(change: SeatChange.Moved);
             NotifyBandChange(change: BandChange.Seats, source: card);
-            Game.SaveProfiles();
             return true;
         }
 
@@ -698,6 +706,7 @@ namespace YARG.Menu.Overshell
         {
             if (IsEverywhere)
             {
+                card.ReplaceOptions(Rules.Collect(card));
                 return CardStart.Collapsed();
             }
 
@@ -1024,8 +1033,10 @@ namespace YARG.Menu.Overshell
 
             var bound = Game.ProfileForDevice(device);
             var latestDropOut = FreeDropOutsNewestFirst().FirstOrDefault();
-            bool boundPlayedThisSession = bound != null && SeatMemory.DropOutOf(bound) != null;
-            bool bindingStillCounts = bound != null && (latestDropOut == null || boundPlayedThisSession);
+            bool boundProfileIsFree = bound != null && Game.IsFreeProfile(bound);
+            bool boundProfilePlayedThisSession = bound != null && SeatMemory.DropOutOf(bound) != null;
+            bool bindingStillCounts = boundProfileIsFree &&
+                (latestDropOut == null || boundProfilePlayedThisSession);
             if (bindingStillCounts)
             {
                 return bound;

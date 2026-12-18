@@ -140,7 +140,7 @@ namespace YARG.Menu.Overshell
             bool added = AddTappedMics(loudest, instructions.TapOwner);
             if (added || _levels.Count != meteredCount)
             {
-                Sync(instructions);
+                Sync(BuildInstructions());
             }
         }
 

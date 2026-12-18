@@ -127,7 +127,13 @@ namespace YARG.Menu.Overshell
 
         public bool CanMove(Card card, int direction)
         {
-            int destination = _seats.IndexOf(card) + direction;
+            int current = _seats.IndexOf(card);
+            if (current < 0)
+            {
+                return false;
+            }
+
+            int destination = current + direction;
             bool insideRow = destination >= 0 && destination < _seats.Count;
             return insideRow && !IsSpareSeat(destination);
         }

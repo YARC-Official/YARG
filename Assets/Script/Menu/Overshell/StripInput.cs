@@ -19,6 +19,7 @@ namespace YARG.Menu.Overshell
 
         public void InstallSongNavigation(Action<StripKey> onKey)
         {
+            Remove();
             _songScheme = new NavigationScheme(new()
             {
                 SongEntry(MenuAction.Up, "Menu.Common.Up", onKey),
@@ -36,6 +37,7 @@ namespace YARG.Menu.Overshell
 
         public void InstallMenuInterceptor(Func<StripKey, bool> onKey)
         {
+            Remove();
             _menuInterceptor = context =>
             {
                 var key = KeyFor(context);
