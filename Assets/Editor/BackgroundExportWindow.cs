@@ -1,9 +1,12 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using YARG.Core.Logging;
 using YARG.Helpers;
+using YARG.Venue.Characters;
+using YARG.Venue.Characters.Rigging;
 
 namespace YARG.Editor
 {
@@ -59,6 +62,24 @@ namespace YARG.Editor
         {
             return BackgroundHelper.TryResolveBackgroundRoot(candidate, out root, out error);
         }
+
+        protected override void DrawDetails()
+        {
+            if (HasDrummerWithSharedHandTarget(Root))
+            {
+                EditorGUILayout.HelpBox(
+                    "Both of the drummer's hand IK targets are inside the same object, so YARG cannot move the hands " +
+                    "between the drums and the drummer will only play your animations. To fix this, put each target " +
+                    "in an object of its own directly under the drummer's Animator, and update the paths in the " +
+                    "animations.",
+                    MessageType.Warning);
+            }
+        }
+
+        public static bool HasDrummerWithSharedHandTarget(GameObject venueRoot) =>
+            venueRoot.GetComponentsInChildren<VenueCharacter>(true)
+                .Where(character => character.Type == VenueCharacter.CharacterType.Drums)
+                .Any(drummer => DrumIKDriver.HasSharedHandTarget(drummer.GetComponent<Animator>()));
 
         protected override void DrawFormatOptions()
         {

@@ -40,6 +40,9 @@ namespace YARG.Venue.Characters.Rigging
         private const float LARGEST_SEAT_RAISE = 0.14f;
         private const float LARGEST_SEAT_DROP = 0.04f;
 
+        // How far the venue drummer's scale can be from 1 before a character at that scale would look out of place
+        private const float LARGEST_SCALE_DIFFERENCE = 0.1f;
+
         private static readonly HumanBodyBones[] _leftGripBones =
         {
             HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal,
@@ -79,6 +82,36 @@ namespace YARG.Venue.Characters.Rigging
         }
 
         /// <summary>
+        /// The animations move the limb targets by path and relative to the root, so a character needs the scale of the
+        /// venue's drummer and no objects of its own at those paths.
+        /// </summary>
+        public static bool CanShareAnimations(VenueCharacter character, VenueCharacter venueDrummer)
+        {
+            var venueScale = venueDrummer.transform.lossyScale;
+            if ((venueScale - Vector3.one).magnitude > LARGEST_SCALE_DIFFERENCE)
+            {
+                YargLogger.LogWarning($"Keeping the venue's drummer instead of '{character.name}': its scale in the " +
+                    $"venue is {venueScale} and has to be 1");
+                return false;
+            }
+
+            var venueAnimator = venueDrummer.GetComponent<Animator>();
+            var clashingName = _limbs
+                .Select(limb => FindLimbTarget(venueAnimator, limb))
+                .Where(target => target != null)
+                .Select(target => DrumIKDriver.GetOutermostObject(venueAnimator, target).name)
+                .FirstOrDefault(name => character.transform.Find(name) != null);
+            if (clashingName != null)
+            {
+                YargLogger.LogWarning($"Keeping the venue's drummer instead of '{character.name}': both have an " +
+                    $"object named '{clashingName}', which the venue's drum animations move");
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Even a humanoid has no bone transforms when its model was imported with "Optimize Game Objects".
         /// </summary>
         public static bool HasFittedBones(Animator animator) =>
@@ -114,7 +147,8 @@ namespace YARG.Venue.Characters.Rigging
             return animator.GetComponentsInChildren<TwoBoneIKConstraint>()
                 .Where(constraint => bone != null && constraint.weight > 0f && constraint.data.tip == bone)
                 .Select(constraint => constraint.data.target)
-                .FirstOrDefault(target => target != null && target.IsChildOf(animator.transform));
+                .FirstOrDefault(target => target != null && target != animator.transform &&
+                    target.IsChildOf(animator.transform));
         }
 
         private void BorrowAnimations()
@@ -338,8 +372,14 @@ namespace YARG.Venue.Characters.Rigging
             // The ball of the foot is what rests on the pedal, so that has to be in the same place
             var venueFootRotation = _venueAnimator.GetBoneTransform(foot).rotation;
             var footRotation = _animator.GetBoneTransform(foot).rotation;
-            var position = target.position + target.rotation * Quaternion.Inverse(venueFootRotation) *
-                (GetToesFromAnkle(_venueAnimator, foot, toes) - GetToesFromAnkle(_animator, foot, toes));
+            var position = target.position;
+            if (TryGetToesFromAnkle(_venueAnimator, foot, toes, out var venueToesFromAnkle) &&
+                TryGetToesFromAnkle(_animator, foot, toes, out var toesFromAnkle))
+            {
+                position += target.rotation * Quaternion.Inverse(venueFootRotation) *
+                    (venueToesFromAnkle - toesFromAnkle);
+            }
+
             var rotation = target.rotation * Quaternion.Inverse(venueFootRotation) * footRotation;
 
             bool isLeft = foot == HumanBodyBones.LeftFoot;
@@ -364,10 +404,20 @@ namespace YARG.Venue.Characters.Rigging
             }
         }
 
-        private static Vector3 GetToesFromAnkle(Animator animator, HumanBodyBones foot, HumanBodyBones toes)
+        private static bool TryGetToesFromAnkle(Animator animator, HumanBodyBones foot, HumanBodyBones toes,
+            out Vector3 toesFromAnkle)
         {
+            toesFromAnkle = Vector3.zero;
+
+            // Humanoids can do without these bones
             var toesBone = animator.GetBoneTransform(toes);
-            return toesBone != null ? toesBone.position - animator.GetBoneTransform(foot).position : Vector3.zero;
+            if (toesBone == null)
+            {
+                return false;
+            }
+
+            toesFromAnkle = toesBone.position - animator.GetBoneTransform(foot).position;
+            return true;
         }
     }
 }

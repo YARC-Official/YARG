@@ -8,7 +8,6 @@ using YARG.Core.Logging;
 using YARG.Venue.Instruments;
 using AnimationEvent = YARG.Core.Chart.AnimationEvent;
 using AnimationType = YARG.Core.Chart.AnimationEvent.AnimationType;
-using CharacterStateType = YARG.Core.Chart.Events.CharacterState.CharacterStateType;
 
 namespace YARG.Venue.Characters.Rigging
 {
@@ -82,10 +81,9 @@ namespace YARG.Venue.Characters.Rigging
         // Further back than this, the stick would end up behind the shoulder
         private const float LARGEST_SWING_TURN = 75f;
 
-        // How far the stick swings in the intense and mellow sections of a song, compared to the venue's animation
+        // How far the stick swings in the intense sections of a song, compared to the venue's animation
         private const float INTENSE_SWING_SIZE = 1.25f;
         private const float INTENSE_WIDE_SWING_SIZE = 1.7f;
-        private const float MELLOW_SWING_SIZE = 0.7f;
 
         // Keeps a movement that is almost all lengthwise from turning the wrist in a random direction
         private const float LARGEST_LENGTHWISE_GAIN = 2f;
@@ -184,7 +182,7 @@ namespace YARG.Venue.Characters.Rigging
         }
 
         private readonly IReadOnlyList<AnimationEvent> _drumEvents;
-        private readonly IReadOnlyList<CharacterState> _characterStates;
+        private readonly DrumSwingIntensity            _swingIntensity;
 
         private Hand[] _hands = System.Array.Empty<Hand>();
 
@@ -202,7 +200,7 @@ namespace YARG.Venue.Characters.Rigging
         public DrumIKDriver(IReadOnlyList<AnimationEvent> drumEvents, IReadOnlyList<CharacterState> characterStates)
         {
             _drumEvents = drumEvents;
-            _characterStates = characterStates;
+            _swingIntensity = new DrumSwingIntensity(characterStates);
         }
 
         public override void Initialize(VenueCharacter character, CharacterRigController rig, InstrumentAnchors anchors)
@@ -228,6 +226,14 @@ namespace YARG.Venue.Characters.Rigging
                 return;
             }
 
+            if (leftHand.Target == rightHand.Target)
+            {
+                YargLogger.LogWarning($"The hand IK targets of drummer '{character.name}' are both inside " +
+                    $"'{leftHand.Target.name}', so its hands only play the venue's own animations. They need to be " +
+                    "in separate objects directly under the drummer's Animator");
+                return;
+            }
+
             leftHand.OppositeShoulder = rightHand.Shoulder;
             rightHand.OppositeShoulder = leftHand.Shoulder;
             rightHand.IsRightHand = true;
@@ -249,26 +255,56 @@ namespace YARG.Venue.Characters.Rigging
             }
         }
 
-        private static Hand FindHand(Animator animator, HumanBodyBones bone)
+        /// <summary>
+        /// Each hand is moved by the outermost object that its IK target is in, so one object cannot hold both.
+        /// </summary>
+        public static bool HasSharedHandTarget(Animator animator)
+        {
+            if (animator == null || !animator.isHuman)
+            {
+                return false;
+            }
+
+            var leftArm = FindArm(animator, HumanBodyBones.LeftHand);
+            var rightArm = FindArm(animator, HumanBodyBones.RightHand);
+            return leftArm != null && rightArm != null &&
+                GetOutermostObject(animator, leftArm.data.target) == GetOutermostObject(animator, rightArm.data.target);
+        }
+
+        private static TwoBoneIKConstraint FindArm(Animator animator, HumanBodyBones bone)
         {
             var handBone = animator.GetBoneTransform(bone);
             var arm = animator.GetComponentsInChildren<TwoBoneIKConstraint>()
                 // A custom character can have constraints of its own, which come before those of its rig controller
-                .LastOrDefault(constraint => constraint.data.tip == handBone);
+                .LastOrDefault(constraint => handBone != null && constraint.data.tip == handBone);
             var target = arm == null ? null : arm.data.target;
+            return target != null && target != animator.transform && target.IsChildOf(animator.transform) ? arm : null;
+        }
 
-            if (target == null || !target.IsChildOf(animator.transform))
+        /// <summary>
+        /// The object directly below the animator that holds a limb's IK target, and can also hold the drumstick.
+        /// </summary>
+        public static Transform GetOutermostObject(Animator animator, Transform limbTarget)
+        {
+            var outermostObject = limbTarget;
+            while (outermostObject.parent != animator.transform)
+            {
+                outermostObject = outermostObject.parent;
+            }
+
+            return outermostObject;
+        }
+
+        private static Hand FindHand(Animator animator, HumanBodyBones bone)
+        {
+            var arm = FindArm(animator, bone);
+            if (arm == null)
             {
                 return null;
             }
 
-            // The animations move the outermost object, which can also hold the drumstick
-            while (target.parent != animator.transform)
-            {
-                target = target.parent;
-            }
-
             var wristTarget = arm.data.target;
+            var target = GetOutermostObject(animator, wristTarget);
 
             return new Hand
             {
@@ -342,13 +378,8 @@ namespace YARG.Venue.Characters.Rigging
         }
 
         private float GetSwingSize(AnimationEvent drumEvent) =>
-            _characterStates.LastOrDefault(state => state.Time <= drumEvent.Time)?.Type switch
-            {
-                CharacterStateType.Intense when _wideSwingHits.Contains(drumEvent.Type) => INTENSE_WIDE_SWING_SIZE,
-                CharacterStateType.Intense => INTENSE_SWING_SIZE,
-                CharacterStateType.Mellow => MELLOW_SWING_SIZE,
-                _ => 1f,
-            };
+            _swingIntensity.GetSwingSize(drumEvent.Time,
+                _wideSwingHits.Contains(drumEvent.Type) ? INTENSE_WIDE_SWING_SIZE : INTENSE_SWING_SIZE);
 
         // The animator of some venues resets the weights and other properties of constraints on every frame, so only the
         // transforms that the constraints follow can change during a song

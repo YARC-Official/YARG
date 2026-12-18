@@ -2,7 +2,6 @@
 using System.Linq;
 using UnityEngine;
 using YARG.Core.Chart.Events;
-using CharacterStateType = YARG.Core.Chart.Events.CharacterState.CharacterStateType;
 
 namespace YARG.Venue
 {
@@ -19,8 +18,6 @@ namespace YARG.Venue
             { "Crash2", (1.7f, 60f) },
             { "Ride", (2f, 30f) },
         };
-
-        private const float MELLOW_SWING_SIZE = 0.7f;
 
         // How often a cymbal rocks back and forth, and the seconds in which it loses about two thirds of its swing. At
         // this rate the first swing is as large as in the venues' animations.
@@ -45,12 +42,12 @@ namespace YARG.Venue
             public Vector3 SwingVelocity;
         }
 
-        private readonly Cymbal[]                      _cymbals;
-        private readonly IReadOnlyList<CharacterState> _characterStates;
+        private readonly Cymbal[]           _cymbals;
+        private readonly DrumSwingIntensity _swingIntensity;
 
         public CymbalSwing(Animator drumKit, IReadOnlyList<CharacterState> characterStates)
         {
-            _characterStates = characterStates;
+            _swingIntensity = new DrumSwingIntensity(characterStates);
             _cymbals = drumKit.GetComponentsInChildren<Transform>()
                 .Where(bone => _swingsByName.ContainsKey(bone.name))
                 .Select(bone => new Cymbal
@@ -70,7 +67,6 @@ namespace YARG.Venue
         /// </summary>
         public void MoveCymbals(double visualTime, float deltaTime)
         {
-            var state = GetCharacterState(visualTime);
             foreach (var cymbal in _cymbals)
             {
                 // The animator does not move the cymbals while it is culled, and their own swing is not its animation
@@ -79,7 +75,8 @@ namespace YARG.Venue
                     cymbal.AnimatedRotation = cymbal.Transform.localRotation;
                 }
 
-                MoveSwing(cymbal, GetAnimatedSwing(cymbal) * GetSwingSize(cymbal, state), deltaTime);
+                float swingSize = _swingIntensity.GetSwingSize(visualTime, cymbal.IntenseSwingSize);
+                MoveSwing(cymbal, GetAnimatedSwing(cymbal) * swingSize, deltaTime);
 
                 float angle = cymbal.Swing.magnitude;
                 cymbal.SwungRotation = cymbal.RestRotation * Quaternion.AngleAxis(
@@ -88,35 +85,12 @@ namespace YARG.Venue
             }
         }
 
-        private CharacterStateType GetCharacterState(double visualTime)
-        {
-            var currentState = CharacterStateType.Play;
-            foreach (var state in _characterStates)
-            {
-                if (state.Time > visualTime)
-                {
-                    break;
-                }
-
-                currentState = state.Type;
-            }
-
-            return currentState;
-        }
-
         private static Vector3 GetAnimatedSwing(Cymbal cymbal)
         {
             var rotation = Quaternion.Inverse(cymbal.RestRotation) * cymbal.AnimatedRotation;
             rotation.ToAngleAxis(out float angle, out var axis);
             return axis * Mathf.DeltaAngle(0f, angle);
         }
-
-        private static float GetSwingSize(Cymbal cymbal, CharacterStateType state) => state switch
-        {
-            CharacterStateType.Intense => cymbal.IntenseSwingSize,
-            CharacterStateType.Mellow  => MELLOW_SWING_SIZE,
-            _                          => 1f,
-        };
 
         private static void MoveSwing(Cymbal cymbal, Vector3 animatedSwing, float deltaTime)
         {

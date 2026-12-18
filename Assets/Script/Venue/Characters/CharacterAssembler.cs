@@ -57,11 +57,20 @@ namespace YARG.Venue.Characters
 
             // Read-only prefab check, so an unusable character is never instantiated: every role-agnostic character
             // runs on the YARG-owned default controller for its slot, or on the venue's own in the case of a drummer.
-            if (!UsesCustomAnimations(prefabCharacter, slot.Type) && !HasAnimationsForSlot(slot))
+            if (!UsesCustomAnimations(prefabCharacter, slot.Type))
             {
-                YargLogger.LogDebug(
-                    $"No usable animation controller exists for {slot.Type}, keeping the venue's character");
-                return null;
+                if (!HasAnimationsForSlot(slot))
+                {
+                    YargLogger.LogDebug(
+                        $"No usable animation controller exists for {slot.Type}, keeping the venue's character");
+                    return null;
+                }
+
+                if (slot.Type == VenueCharacter.CharacterType.Drums &&
+                    !DrummerAssembler.CanShareAnimations(prefabCharacter, slot))
+                {
+                    return null;
+                }
             }
 
             var instance = InstantiateIntoSlot(characterPrefab, slot);

@@ -455,7 +455,7 @@ namespace YARG.Venue
         private void RewindTo(double visualTime)
         {
             _latestVisualTime = visualTime;
-            _tempoIndex = 0;
+            RewindTempoTo(visualTime);
             _queue.RewindTo(visualTime);
 
             foreach (var boolOff in _pendingBoolOffs)
@@ -464,6 +464,17 @@ namespace YARG.Venue
             }
 
             _pendingBoolOffs.Clear();
+        }
+
+        private void RewindTempoTo(double visualTime)
+        {
+            while (_tempoIndex > 0 && _tempoList[_tempoIndex - 1].Time > visualTime)
+            {
+                _tempoIndex--;
+            }
+
+            // The next update has to apply the tempo that the song is back in
+            _tempoIndex = Math.Max(0, _tempoIndex - 1);
         }
 
         private void LateUpdate()
