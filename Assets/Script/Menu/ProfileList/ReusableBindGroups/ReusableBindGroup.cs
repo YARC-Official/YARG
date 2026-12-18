@@ -115,9 +115,7 @@ namespace YARG.Menu.ProfileList
         public async void AddNewBinding()
         {
             TSingle newBinding = new();
-            if (!await newBinding.QuickBind(CenterPane.DummyController, _quickBindDialog, Binding.Info.Type))
-                return;
-
+            await newBinding.QuickBind(CenterPane.DummyController, _quickBindDialog, Binding.Info.Type); // Will return immediately if no dummy controller
             Binding.AddBinding(newBinding);
             SetBindingsDrawer(true);
             RefreshBindings();
