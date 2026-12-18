@@ -252,6 +252,7 @@ namespace YARG.Menu.ProfileList
             // Update preset dropdowns
             _engineDropdown.SetValueWithoutNotify(
                 _enginePresetsByIndex.IndexOf(profile.EnginePreset));
+            _engineDropdown.RefreshShownValue();
             _themeDropdown.SetValueWithoutNotify(
                 _themesByIndex.IndexOf(profile.ThemePreset));
             _colorProfileDropdown.SetValueWithoutNotify(
