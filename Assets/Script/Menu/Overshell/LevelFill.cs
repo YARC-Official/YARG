@@ -12,7 +12,11 @@ namespace YARG.Menu.Overshell
 
         public void SetLevel(float level)
         {
-            _fill.anchorMax = new Vector2(Mathf.Clamp01(level), _fill.anchorMax.y);
+            float width = Mathf.Clamp01(level);
+            if (!Mathf.Approximately(_fill.anchorMax.x, width))
+            {
+                _fill.anchorMax = new Vector2(width, _fill.anchorMax.y);
+            }
         }
     }
 }

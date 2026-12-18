@@ -273,9 +273,7 @@ namespace YARG.Settings.Metadata
         {
             if (_presetRef != null && !_presetRef.DefaultPreset)
             {
-                var path = CustomContentManager.Careers.SavePresetFile(_presetRef);
-                // Prevent unwanted refresh by file watcher
-                PresetsTab.IgnorePathUpdate(path);
+                CustomContentManager.Careers.SavePresetFile(_presetRef);
                 SettingsMenu.Instance?.OnSettingChanged();
             }
         }

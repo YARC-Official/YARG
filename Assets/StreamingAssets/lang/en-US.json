@@ -384,18 +384,14 @@
             "DedicatedOpenLane": "Open Note Lane",
             "OpenLaneAlways": "Open Lane Always",
             "OpenLaneWhenCharted": "Open Lane When Charted",
-            "Ready": "Ready",
-            "SitOut": "Sit Out",
-            "Disconnect": "Disconnect",
             "Done": "Done",
-            "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu.",
             "Band": {
                 "Title": "Select Difficulty",
                 "JoinPrompt": "Press to Join",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
                 "BotsAvailable": "{0} available",
+                "ConfirmTakeProfile": "Take {0}?",
                 "Highway": "Highway",
                 "NoteSpeedSummary": "{0} speed",
                 "HighwaySummary": "{0}, {1}",
@@ -406,7 +402,6 @@
                 "Microphones": "Microphones",
                 "MicrophoneCount": "{0} connected",
                 "NoMicrophones": "No microphones",
-                "MissingMicrophone": "Missing",
                 "TapMicrophone": "Tap the top of your mic to add it",
                 "OtherPlayerAddingMicrophones": "Another player is adding mics",
                 "ConfirmRemoveMicrophone": "Remove {0}?",
@@ -417,7 +412,8 @@
                 "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
-                "SitOut": "Skip This Song",
+                "SittingOutHeader": "{0} · Sitting Out",
+                "SitOut": "Sit Out",
                 "SittingOut": "Skipping This Song",
                 "DropOut": "Drop Out",
                 "Position": "Position",
@@ -1085,6 +1081,10 @@
                             "Title": "Use Cymbal Models",
                             "Text": "Toggles whether 5-Lane Drums uses cymbal gem models for cymbal notes. If disabled, cymbals use the same models as toms."
                         },
+						"ProKeysChordNames": {
+                            "Title": "Show Chord Names",
+                            "Text": "Show chord names next to chords on the Pro Keys highway."
+                        },
                         "StarPowerActivationType": {
                             "Title": "Star Power Activation Type",
                             "Text": "Choose how you want to activate star power during drums gameplay.\n\n<b>Note:</b> the \"Rightmost Gem\" option applies to the rightmost gem in terms of the default highway ordering, not your custom ordering. If <b>Lefty Flip</b> is enabled, it applies to the leftmost gem instead."
@@ -1170,7 +1170,8 @@
                                 "Title": "{0}",
                                 "Text": "{0}",
                                 "Regular": "This is a button action; its state is either \"on\" or \"off\", representing the logical OR of all the controls bound to it. If at least one of them is on, then this action is considered on. Otherwise, it is off.",
-                                "Impulse": "This is an impulse action; it fires \"pressed\" events whenever you press any of its bound controls. It supports velocity information, but can also be bound with digital buttons; they will be treated as always sending maximum velocity."
+                                "Impulse": "This is an impulse action; it fires \"pressed\" events whenever you press any of its bound controls. It supports velocity information, but can also be bound with digital buttons; they will be treated as always sending maximum velocity.",
+                                "Retrigger": "This is a retrigger action; it fires a \"pressed\" event whenever you press any of its bound controls, even if another one is already held. It stays on until all of its bound controls are released."
                             },
                             "Settings": {
                                 "Title": "Configure/Test Effective Value",
@@ -2532,15 +2533,6 @@
                 "Name": "Save Scores with Bots",
                 "Description": "Allows score saving when playing with bots. Only human scores are recorded. Bot scores are excluded."
             },
-            "ShowOvershell": {
-                "Name": "Show Overshell",
-                "Description": "Shows a column per player along the bottom of the screen. Players join by pressing a button on their controller, and the song starts once everyone is ready. Everywhere shows it in the music library and difficulty select, Difficulty Select shows it only on the difficulty select screen.",
-                "Dropdown": {
-                    "Everywhere": "Everywhere",
-                    "DifficultySelect": "Difficulty Select",
-                    "Off": "Off"
-                }
-            },
             "SfxVolume": {
                 "Name": "SFX Volume",
                 "PauseName": "SFX",
@@ -2888,10 +2880,6 @@
                 "Name": "sACN Local IP",
                 "Description": "The local IPv4 address used to send sACN packets. Leave blank to automatically select the first available Ethernet or Wi-Fi address."
             },
-            "ReconnectProfiles": {
-                "Name": "Reconnect Profiles",
-                "Description": "At startup, reconnect previously connected profiles. Only applies when the Overshell is off."
-            },
             "DMXDimmerValues": {
                 "Name": "DMX Master Dimmer Values",
                 "Description": "These are the respective values that the Master Dimmer channels will be set to when YARG starts."
@@ -2915,10 +2903,6 @@
             "ReduceNoteSpeedByDifficulty": {
                 "Name": "Reduce Note Speed by Difficulty",
                 "Description": "Reduces the note speed if playing on a lower difficulty than Expert. The specified note speed is applied to Expert, and lower difficulties receive a reduction in speed. This setting does not affect vocal tracks."
-            },
-            "LearningGuides": {
-                "Name": "Learning Guides",
-                "Description": "Adds some musical theory guides for Pro Keys to help learn the instrument."
             },
             "ShowPlayerNameWhenStartingSong": {
                 "Name": "Show Player Name When Starting Song",

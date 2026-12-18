@@ -113,6 +113,54 @@ namespace YARG.Input.Bindings
         }
     }
 
+    // Like a button binding, but every key you press counts as a new press,
+    // even if another key on the same binding is already held down.
+    // It only counts as released once you let go of all of its keys.
+    public class RuntimeRetriggerBinding : RuntimeButtonBinding
+    {
+        public RuntimeRetriggerBinding(InputDevice controller, ReusableButtonBinding reusableBinding)
+            : base(controller, reusableBinding)
+        {
+        }
+
+        protected override void OnStateChanged(RuntimeSingleButtonBinding singleBinding, double time)
+        {
+            bool wasHeld = State;
+            base.OnStateChanged(singleBinding, time);
+            FireRetriggeredPress(time, wasHeld);
+        }
+
+        public override void UpdateForFrame(double updateTime)
+        {
+            bool wasHeld = State;
+            base.UpdateForFrame(updateTime);
+            FireRetriggeredPress(updateTime, wasHeld);
+        }
+
+        private void FireRetriggeredPress(double time, bool wasHeld)
+        {
+            if (!wasHeld || !State || !AnyBindingJustPressed())
+            {
+                return;
+            }
+
+            FireInputEvent(time, true);
+        }
+
+        private bool AnyBindingJustPressed()
+        {
+            foreach (var binding in _bindings)
+            {
+                if (binding.JustPressed)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     // An impulse binding is like a button binding, with two changes:
     //  * It sends a Pressed event whenever any of its SingleBindings is pressed, even if
     //       another is already held. State is still aggregated, and Released events are

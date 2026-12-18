@@ -65,7 +65,7 @@ namespace YARG.Menu.Dialogs
 
         protected override void CheckForModeSwitch(string key, GameMode mode)
         {
-            if (_currentMode == CurrentMode.FourLaneDrums && key is not "Drums.Kick" && !key.StartsWith("EliteDrums.FourLane"))
+            if (_currentMode == CurrentMode.FourLaneDrums && key.StartsWith("EliteDrums.FiveLane"))
             {
                 SetFiveLaneDrums();
             }

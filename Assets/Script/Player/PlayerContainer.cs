@@ -170,7 +170,8 @@ namespace YARG.Player
             return _playersByProfile.ContainsKey(profile);
         }
 
-        public static YargPlayer CreatePlayerFromProfile(YargProfile profile, bool resolveDevices)
+        public static YargPlayer CreatePlayerFromProfile(YargProfile profile, bool resolveDevices,
+            bool claimProfile = true)
         {
             if (!_profiles.Contains(profile))
             {
@@ -196,7 +197,11 @@ namespace YARG.Player
             _players.Add(player);
             _playersByProfile.Add(profile, player);
             ActiveProfilesChanged();
-            profile.ClaimProfile();
+            if (claimProfile)
+            {
+                profile.ClaimProfile();
+            }
+
             PlayerAdded?.Invoke(player);
             return player;
         }
@@ -533,7 +538,7 @@ namespace YARG.Player
             {
                 // Rewrite the active files from the sanitized set; set-aside records
                 // live on in the sidecar, so nothing is lost
-                SaveProfiles(false);
+                SaveProfiles();
             }
             else if (source is not null)
             {
@@ -804,7 +809,7 @@ namespace YARG.Player
             }
         }
 
-        public static int SaveProfiles(bool updateOrder = true)
+        public static int SaveProfiles()
         {
             if (!_isInitialized)
             {
@@ -812,21 +817,25 @@ namespace YARG.Player
                 return 0;
             }
 
-            if (updateOrder)
-            {
-                UpdateProfileOrder();
-            }
-
             string profilesJson = JsonConvert.SerializeObject(_profiles, Formatting.Indented);
-            if (!AtomicDataFile.TryWrite(ProfilesPath, profilesJson,
-                    path => VerifyProfileFile(path) == _profiles.Count, ProfilesBackupPath,
-                    path => VerifyProfileFile(path).HasValue))
+            bool written = AtomicDataFile.TryWrite(
+                path: ProfilesPath,
+                json: profilesJson,
+                verify: HoldsAllProfiles,
+                backupPath: ProfilesBackupPath,
+                isExistingValid: IsReadableProfileFile);
+            if (!written)
             {
                 return 0;
             }
 
-            return BindingsContainer.SaveBindings() >= 0 ? _profiles.Count : 0;
+            bool bindingsSaved = BindingsContainer.SaveBindings() >= 0;
+            return bindingsSaved ? _profiles.Count : 0;
         }
+
+        private static bool HoldsAllProfiles(string path) => VerifyProfileFile(path) == _profiles.Count;
+
+        private static bool IsReadableProfileFile(string path) => VerifyProfileFile(path).HasValue;
 
         private static bool SaveBackupProfiles()
         {
@@ -837,8 +846,10 @@ namespace YARG.Player
             }
 
             string profilesJson = JsonConvert.SerializeObject(_profiles, Formatting.Indented);
-            return AtomicDataFile.TryWrite(ProfilesBackupPath, profilesJson,
-                path => VerifyProfileFile(path) == _profiles.Count);
+            return AtomicDataFile.TryWrite(
+                path: ProfilesBackupPath,
+                json: profilesJson,
+                verify: HoldsAllProfiles);
         }
 
         private static int? VerifyProfileFile(string path)
@@ -1004,32 +1015,6 @@ namespace YARG.Player
 
             _players.Clear();
             _players.AddRange(sorted);
-        }
-
-        public static void UpdateProfileOrder()
-        {
-            ClearProfileOrder();
-
-            for (int i = 0; i < _players.Count; i++)
-            {
-                _players[i].Profile.AutoConnectOrder = i;
-            }
-        }
-
-        public static void ClearProfileOrder()
-        {
-            foreach (var profile in Profiles)
-            {
-                profile.AutoConnectOrder = null;
-            }
-        }
-
-        public static void AutoConnectProfiles()
-        {
-            foreach (var profile in Profiles.Where(e => e.AutoConnectOrder != null).OrderBy(e => e.AutoConnectOrder))
-            {
-                CreatePlayerFromProfile(profile, true);
-            }
         }
     }
 }

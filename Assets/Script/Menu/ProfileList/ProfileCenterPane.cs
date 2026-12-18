@@ -68,6 +68,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _useCymbalModelsToggle;
         [SerializeField]
+        private Toggle _proKeysChordNamesToggle;
+        [SerializeField]
         private TMP_Dropdown _starPowerActivationTypeDropdown;
         [SerializeField]
         private TMP_Dropdown _engineDropdown;
@@ -246,6 +248,7 @@ namespace YARG.Menu.ProfileList
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
+            _proKeysChordNamesToggle.isOn = profile.ProKeysChordNames;
             RefreshControllers();
             RefreshMicrophones();
 
@@ -310,10 +313,7 @@ namespace YARG.Menu.ProfileList
 
         private void EnableSettingsForGameMode()
         {
-            // The passed dictionary is empty because we don't currently have any conditionalized profile settings (we used to, but they've all been
-            // superseded by the highway ordering interface). You can still populate this dictionary to conditionalize certain settings behind certain
-            // values of other settings ("hide setting X if setting Y has value Z", etc.).
-            var possibleSettings = Profile.GameMode.PossibleProfileSettings(new());
+            var possibleSettings = Profile.GameMode.PossibleProfileSettings();
 
             for (var i = 0; i < _sidebarContent.transform.childCount; i++)
             {
@@ -540,6 +540,11 @@ namespace YARG.Menu.ProfileList
         public void ChangeUseCymbalModels()
         {
             Profile.UseCymbalModels = _useCymbalModelsToggle.isOn;
+        }
+
+        public void ChangeProKeysChordNames()
+        {
+            Profile.ProKeysChordNames = _proKeysChordNamesToggle.isOn;
         }
 
         public void ChangeEngine()

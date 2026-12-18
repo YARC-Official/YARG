@@ -169,6 +169,7 @@ namespace YARG.Menu.Navigation
         private void ClearTrackedInputs()
         {
             _repeatInputs.Clear();
+            _interceptedPresses.Clear();
 
             for (int i = _holdInputs.Count - 1; i >= 0; i--)
             {
@@ -516,6 +517,24 @@ namespace YARG.Menu.Navigation
             PushSchemeImmediate(scheme);
         }
 
+        public void RemoveScheme(NavigationScheme scheme)
+        {
+            if (scheme == null || !_schemeStack.Contains(scheme))
+            {
+                return;
+            }
+
+            var kept = _schemeStack.Where(other => !ReferenceEquals(other, scheme)).ToArray();
+            _schemeStack.Clear();
+            for (int i = kept.Length - 1; i >= 0; i--)
+            {
+                _schemeStack.Push(kept[i]);
+            }
+
+            scheme.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+        }
+
         public void PopScheme()
         {
             if (_schemeStack.Count == 0)
@@ -545,9 +564,9 @@ namespace YARG.Menu.Navigation
 
         private async UniTask UpdateHelpBar()
         {
-            // Wait one frame to update, in case another one gets pushed.
+            // Wait until just before this frame's canvases are drawn, in case another one gets pushed.
             // This prevents the music player from resetting across schemes.
-            await UniTask.WaitForEndOfFrame(this);
+            await UniTask.Yield(PlayerLoopTiming.PostLateUpdate, this.GetCancellationTokenOnDestroy());
 
             if (_schemeStack.Count <= 0)
             {

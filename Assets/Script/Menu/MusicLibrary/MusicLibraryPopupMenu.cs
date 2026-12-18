@@ -621,7 +621,7 @@ namespace YARG.Menu.MusicLibrary
             await DialogManager.Instance.WaitUntilCurrentClosed();
             if (this == null) return;
             Close();
-            _musicLibrary.SetNavigationScheme(true);
+            _musicLibrary.SetNavigationScheme();
         }
 
         protected override void AddItem(string key, string body, UnityAction action, bool inUse = false)
