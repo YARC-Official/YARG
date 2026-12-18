@@ -37,7 +37,13 @@ namespace YARG.Menu.ProfileList
             base.Init(profilesMenu, centerPane, settingsPanel, quickBindDialog, bindingSet, binding, controls);
 
             _debounceSlider.SetValueWithoutNotify(binding.DebounceThreshold);
-            _debounceSlider.SetInteractable(!bindingSet.IsHardcoded);
+            _debounceSlider.SetInteractable(!bindingSet.IsHardcoded && !settingsPanel.Locked);
+        }
+
+        protected override void OnUnlocked()
+        {
+            _debounceSlider.SetInteractable(!_bindingSet.IsHardcoded);
+            base.OnUnlocked();
         }
 
         public void OnDebounceValueChanged()

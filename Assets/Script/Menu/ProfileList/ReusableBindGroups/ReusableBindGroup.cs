@@ -19,7 +19,7 @@ namespace YARG.Menu.ProfileList
         public BindingSetsCenterPane CenterPane { get; protected set; }
         public event Action Unlocked;
 
-        protected void OnUnlocked()
+        protected virtual void OnUnlocked()
         {
             _header.SetInteractable(!_bindingSet.IsHardcoded);
             Unlocked?.Invoke();
@@ -115,7 +115,9 @@ namespace YARG.Menu.ProfileList
         public async void AddNewBinding()
         {
             TSingle newBinding = new();
-            await newBinding.QuickBind(CenterPane.DummyController, _quickBindDialog, Binding.Info.Type); // Will return immediately if no dummy controller
+            if (!await newBinding.QuickBind(CenterPane.DummyController, _quickBindDialog, Binding.Info.Type))
+                return;
+
             Binding.AddBinding(newBinding);
             SetBindingsDrawer(true);
             RefreshBindings();
