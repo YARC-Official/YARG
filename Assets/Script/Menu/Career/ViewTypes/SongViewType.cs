@@ -92,12 +92,9 @@ namespace YARG.Menu.Career
             var artist = _songEntry.Artist.ToString();
             var album = _songEntry.Album.ToString();
 
-            return artist;
-
-            //
-            // return string.IsNullOrEmpty(album)
-            //     ? artist
-            //     : Localize.KeyFormat("Menu.Career.SongArtistAlbum", artist, album);
+            return string.IsNullOrEmpty(album)
+                ? artist
+                : Localize.KeyFormat("Menu.Career.SongArtistAlbum", artist, album);
         }
 
         // Start the song in career mode: carry the career context through to gameplay so the score
@@ -110,6 +107,9 @@ namespace YARG.Menu.Career
                 return;
             }
 
+            GlobalVariables.State.IsPractice = false;
+            GlobalVariables.State.CurrentReplay = null;
+            GlobalVariables.State.PlayingWithReplay = false;
             GlobalVariables.State.SetPlaybackSong(_songEntry, new CareerContext
             {
                 CareerId = _careerId,
