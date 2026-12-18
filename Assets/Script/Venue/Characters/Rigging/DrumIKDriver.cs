@@ -29,6 +29,12 @@ namespace YARG.Venue.Characters.Rigging
         // Flams and doubled notes are one stroke for the hand
         private const double SHORTEST_HIT_GAP = 0.02;
 
+        // Where a drummer's elbow is, seen from the shoulder: low and behind it, a little out from the body. Only the
+        // direction matters, as the arm bends to the side its hint is on.
+        private const float ELBOW_HINT_OUTWARD = 0.7f;
+        private const float ELBOW_HINT_DOWN = 1f;
+        private const float ELBOW_HINT_BACK = 1.5f;
+
         private static readonly HashSet<AnimationType> _leftHandHits = new()
         {
             AnimationType.SnareLhHard, AnimationType.SnareLhSoft, AnimationType.HihatLeftHand,
@@ -59,11 +65,16 @@ namespace YARG.Venue.Characters.Rigging
 
         private class Hand
         {
-            public Transform Target;
-            public Transform Guide;
-            public Pose      RestPose;
-            public Hit[]     Hits;
-            public int       NextHitIndex;
+            public TwoBoneIKConstraint Arm;
+            public Transform           Shoulder;
+            public Transform           OppositeShoulder;
+            public bool                IsRightHand;
+            public Transform           Target;
+            public Transform           Guide;
+            public Transform           ElbowHint;
+            public Pose                RestPose;
+            public Hit[]               Hits;
+            public int                 NextHitIndex;
         }
 
         private readonly IReadOnlyList<AnimationEvent> _drumEvents;
@@ -98,6 +109,10 @@ namespace YARG.Venue.Characters.Rigging
                 return;
             }
 
+            leftHand.OppositeShoulder = rightHand.Shoulder;
+            rightHand.OppositeShoulder = leftHand.Shoulder;
+            rightHand.IsRightHand = true;
+
             RecordHits(animator, leftHand, rightHand);
 
             _hands = new[] { leftHand, rightHand }.Where(hand => hand.Hits.Length > 0).ToArray();
@@ -107,11 +122,10 @@ namespace YARG.Venue.Characters.Rigging
         private static Hand FindHand(Animator animator, HumanBodyBones bone)
         {
             var handBone = animator.GetBoneTransform(bone);
-            var target = animator.GetComponentsInChildren<TwoBoneIKConstraint>()
-                .Where(constraint => constraint.data.tip == handBone)
-                .Select(constraint => constraint.data.target)
+            var arm = animator.GetComponentsInChildren<TwoBoneIKConstraint>()
                 // A custom character can have constraints of its own, which come before those of its rig controller
-                .LastOrDefault();
+                .LastOrDefault(constraint => constraint.data.tip == handBone);
+            var target = arm == null ? null : arm.data.target;
 
             if (target == null || !target.IsChildOf(animator.transform))
             {
@@ -126,6 +140,8 @@ namespace YARG.Venue.Characters.Rigging
 
             return new Hand
             {
+                Arm = arm,
+                Shoulder = arm.data.root,
                 Target = target,
                 RestPose = new Pose(target.localPosition, target.localRotation),
             };
@@ -216,12 +232,27 @@ namespace YARG.Venue.Characters.Rigging
                     constrainedRotationYAxis = true,
                     constrainedRotationZAxis = true,
                 };
+
+                AddElbowHint(hand, rigBuilder);
             }
 
             // The targets have to be in place before the venue's own rig moves the arms to them
             rigBuilder.Clear();
             rigBuilder.layers.Insert(0, new RigLayer(handRig));
             rigBuilder.Build();
+        }
+
+        // Without a hint the arm bends the way the animation does at that moment, which was made for the hand being
+        // at another drum, and the venues' animations hold the elbows out to the sides.
+        private static void AddElbowHint(Hand hand, RigBuilder rigBuilder)
+        {
+            hand.ElbowHint = new GameObject($"{hand.Target.name} Elbow Hint").transform;
+            hand.ElbowHint.SetParent(rigBuilder.transform.parent, false);
+
+            var armData = hand.Arm.data;
+            armData.hint = hand.ElbowHint;
+            armData.hintWeight = 1f;
+            hand.Arm.data = armData;
         }
 
         public override void Reset()
@@ -240,6 +271,11 @@ namespace YARG.Venue.Characters.Rigging
                 {
                     Object.Destroy(hand.Guide.gameObject);
                 }
+
+                if (hand.ElbowHint != null)
+                {
+                    Object.Destroy(hand.ElbowHint.gameObject);
+                }
             }
         }
 
@@ -257,7 +293,19 @@ namespace YARG.Venue.Characters.Rigging
                 hand.Guide.SetPositionAndRotation(
                     character.TransformPoint(pose.position),
                     character.rotation * pose.rotation);
+                hand.ElbowHint.position = GetElbowHintPosition(hand, character);
             }
+        }
+
+        private static Vector3 GetElbowHintPosition(Hand hand, Transform character)
+        {
+            var up = character.up;
+            var shoulderPosition = hand.Shoulder.position;
+            var outward = Vector3.ProjectOnPlane(shoulderPosition - hand.OppositeShoulder.position, up).normalized;
+            var forward = Vector3.Cross(outward, up) * (hand.IsRightHand ? 1f : -1f);
+
+            return shoulderPosition + outward * ELBOW_HINT_OUTWARD - up * ELBOW_HINT_DOWN -
+                forward * ELBOW_HINT_BACK;
         }
 
         private static Pose GetHandPose(Hand hand, double songTime)
