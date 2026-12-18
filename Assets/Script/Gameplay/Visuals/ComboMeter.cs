@@ -26,7 +26,7 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private Material _noFcRingMaterial;
 
-        [Header("ComboNumber")]
+        [Header("Combo Number")]
         [SerializeField]
         private MeshRenderer _comboWing;
         [SerializeField]
@@ -36,13 +36,23 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private Color _FcColor;
 
-        [Header("ExtensionWing")]
+        [Header("Extension Wing")]
         [SerializeField]
         private MeshRenderer _judgeWing;
         [SerializeField]
+        private TextMeshPro _neckPlayerName;
+
+        [Header("Judgement Colors")]
+        [SerializeField]
         private TextMeshPro _accuracy;
         [SerializeField]
-        private TextMeshPro _neckPlayerName;
+        private Color _Perfect;
+        [SerializeField]
+        private Color _Okay; // This will be implemented soon...
+        [SerializeField]
+        private Color _Poor;
+        [SerializeField]
+        private Color _Miss;
 
         [Header("Preset Colors")]
         [SerializeField]
@@ -161,18 +171,29 @@ namespace YARG.Gameplay.Visuals
         {
             // Originally supposed to be PEFRECT
             _accuracy.SetText("PERFECT");
+            _accuracy.color = _Perfect;
+            StartCoroutine(FadeCoroutine());
+        }
+
+        // This will be implemented soon...
+        public void JudgementOkay()
+        {
+            _accuracy.SetText("OKAY");
+            _accuracy.color = _Okay;
             StartCoroutine(FadeCoroutine());
         }
 
         public void JudgementPoor()
         {
             _accuracy.SetText("POOR");
+            _accuracy.color = _Poor;
             StartCoroutine(FadeCoroutine());
         }
 
         public void JudgementMiss()
         {
             _accuracy.SetText("MISS");
+            _accuracy.color = _Miss;
             StartCoroutine(FadeCoroutine());
         }
 
