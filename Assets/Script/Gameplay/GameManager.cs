@@ -327,10 +327,17 @@ namespace YARG.Gameplay
             CrowdEventHandler?.Update(_songRunner.SongTime);
 
             // Update players
-            int totalScore = 0;
             foreach (var player in _players)
             {
                 player.GameplayUpdate();
+            }
+
+            // Engines held at a unison while waiting for another player's engine can continue now
+            EngineManager.UpdateHeldEngines();
+
+            int totalScore = 0;
+            foreach (var player in _players)
+            {
                 totalScore += player.Score;
                 totalScore += player.BandBonusScore;
             }

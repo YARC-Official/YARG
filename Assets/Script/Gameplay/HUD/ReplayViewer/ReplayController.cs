@@ -277,6 +277,9 @@ namespace YARG.Gameplay.HUD
                 player.SetReplayTime(time);
             }
 
+            // Each player was brought up to the time on its own, so some stopped at a unison to wait for others
+            GameManager.EngineManager.UpdateHeldEngines();
+
             // Reset pause index
             _pauseIndex = 0;
             while (_pauseIndex < _pauses.Length && _pauses[_pauseIndex].PauseTime <= time)
