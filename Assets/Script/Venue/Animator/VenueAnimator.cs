@@ -213,6 +213,9 @@ namespace YARG.Venue
             "CrowdIntense"
         };
 
+        // Smaller steps back are only corrections of the song's time, and would dispatch a command twice
+        private const double SHORTEST_REWIND = 0.05;
+
         private VenueHashLibrary      _hashLib;
         private AnimatorCommandQueue  _queue;
         private CymbalSwing           _cymbalSwing;
@@ -221,6 +224,7 @@ namespace YARG.Venue
 
         private List<TempoChange> _tempoList;
         private int               _tempoIndex;
+        private double            _latestVisualTime;
         private List<Animator>    _animators;
 
         // TODO: This should probably use the pattern BeatEventHandler uses
@@ -410,6 +414,13 @@ namespace YARG.Venue
 
             double vt = GameManager.VisualTime;
 
+            if (vt < _latestVisualTime - SHORTEST_REWIND)
+            {
+                RewindTo(vt);
+            }
+
+            _latestVisualTime = Math.Max(_latestVisualTime, vt);
+
             // Update BPM Adjust for all animators
             while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= vt)
             {
@@ -439,6 +450,20 @@ namespace YARG.Venue
             {
                 channel.Update(vt);
             }
+        }
+
+        private void RewindTo(double visualTime)
+        {
+            _latestVisualTime = visualTime;
+            _tempoIndex = 0;
+            _queue.RewindTo(visualTime);
+
+            foreach (var boolOff in _pendingBoolOffs)
+            {
+                boolOff.Target.SafeSetBool(boolOff.ParamHash, false);
+            }
+
+            _pendingBoolOffs.Clear();
         }
 
         private void LateUpdate()

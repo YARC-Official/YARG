@@ -87,6 +87,17 @@ namespace YARG.Venue
         public void Reset() => _index = 0;
 
         /// <summary>
+        /// Goes back to the first command after a time, so that the commands from there on are dispatched again.
+        /// </summary>
+        public void RewindTo(double visualTime)
+        {
+            while (_index > 0 && _commands[_index - 1].Time > visualTime)
+            {
+                _index--;
+            }
+        }
+
+        /// <summary>
         /// Dispatches all commands whose time has arrived.
         /// Returns any BoolOn commands so the caller can schedule their BoolOff pair.
         /// </summary>
