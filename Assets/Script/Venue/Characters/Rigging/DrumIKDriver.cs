@@ -66,6 +66,24 @@ namespace YARG.Venue.Characters.Rigging
         private const int WRIST_STEPS = 24;
         private const float WRIST_STEP_FRACTION = 0.15f;
 
+        // Drummers look at a drum this long before they hit it
+        private const float LOOK_AHEAD_TIME = 0.4f;
+        private const float LOOK_SMOOTH_TIME = 0.2f;
+
+        // Without a hit for this long, the head goes back to what the venue's animation does
+        private const float LONGEST_LOOK_TIME = 2f;
+
+        // The eyes do the rest of looking down
+        private const float HEAD_PITCH_FRACTION = 0.6f;
+        private const float LARGEST_HEAD_YAW = 50f;
+
+        // The head keeps some of the movement of the animation
+        private const float HEAD_LOOK_WEIGHT = 0.85f;
+        private const float NECK_LOOK_WEIGHT = 0.4f;
+
+        // The torso turns along with the head. The hips stay as they are, as they are on the throne.
+        private const float TORSO_TWIST_FRACTION = 0.4f;
+
         private static readonly HashSet<AnimationType> _leftHandHits = new()
         {
             AnimationType.SnareLhHard, AnimationType.SnareLhSoft, AnimationType.HihatLeftHand,
@@ -110,9 +128,32 @@ namespace YARG.Venue.Characters.Rigging
             public int                 NextHitIndex;
         }
 
+        private class LookBone
+        {
+            public Transform  Guide;
+            public Transform  AnimatedRotation;
+            public Quaternion RotationFacingForward;
+        }
+
+        private class TorsoBone
+        {
+            public Transform  Guide;
+            public Quaternion UntwistedRotation;
+            public Vector3    UpAxis;
+        }
+
         private readonly IReadOnlyList<AnimationEvent> _drumEvents;
 
         private Hand[] _hands = System.Array.Empty<Hand>();
+
+        private Transform  _head;
+        private LookBone[] _lookBones = System.Array.Empty<LookBone>();
+        private Vector2    _lookAngles;
+        private Vector2    _lookAnglesVelocity;
+        private float      _lookWeight;
+        private float      _lookWeightVelocity;
+
+        private TorsoBone[] _torsoBones = System.Array.Empty<TorsoBone>();
 
         private (Transform Hip, Transform Knee)[] _thighs = System.Array.Empty<(Transform, Transform)>();
 
@@ -159,7 +200,10 @@ namespace YARG.Venue.Characters.Rigging
             RecordHits(animator, leftHand, rightHand);
 
             _hands = new[] { leftHand, rightHand }.Where(hand => hand.Hits.Length > 0).ToArray();
-            AddHandConstraints(rigBuilder);
+            if (_hands.Length > 0)
+            {
+                AddConstraints(rigBuilder, animator);
+            }
         }
 
         private static Hand FindHand(Animator animator, HumanBodyBones bone)
@@ -254,22 +298,33 @@ namespace YARG.Venue.Characters.Rigging
             return hits.ToArray();
         }
 
-        private void AddHandConstraints(RigBuilder rigBuilder)
+        // The animator of some venues resets the weights and other properties of constraints on every frame, so only the
+        // transforms that the constraints follow can change during a song
+        private void AddConstraints(RigBuilder rigBuilder, Animator animator)
         {
-            var rigObject = new GameObject("Drum Hand Rig");
+            var rigObject = new GameObject("Drum Rig");
             rigObject.transform.SetParent(rigBuilder.transform, false);
-            var handRig = rigObject.AddComponent<Rig>();
+            var drumRig = rigObject.AddComponent<Rig>();
 
+            AddHandConstraints(rigBuilder, rigObject.transform);
+            AddTorsoConstraints(rigBuilder, rigObject.transform, animator);
+            AddLookConstraints(rigBuilder, rigObject.transform, animator);
+
+            // The targets have to be in place before the venue's own rig moves the arms to them
+            rigBuilder.Clear();
+            rigBuilder.layers.Insert(0, new RigLayer(drumRig));
+            rigBuilder.Build();
+        }
+
+        private void AddHandConstraints(RigBuilder rigBuilder, Transform rig)
+        {
             foreach (var hand in _hands)
             {
                 // The animator resets everything below it on every frame, so the guide has to be outside of it
                 hand.Guide = new GameObject($"{hand.Target.name} Guide").transform;
                 hand.Guide.SetParent(rigBuilder.transform.parent, false);
 
-                var constraintObject = new GameObject($"{hand.Target.name} Constraint");
-                constraintObject.transform.SetParent(rigObject.transform, false);
-
-                var constraint = constraintObject.AddComponent<MultiParentConstraint>();
+                var constraint = AddConstraint<MultiParentConstraint>(rig, hand.Target);
                 constraint.data = new MultiParentConstraintData
                 {
                     constrainedObject = hand.Target,
@@ -284,11 +339,116 @@ namespace YARG.Venue.Characters.Rigging
 
                 AddElbowHint(hand, rigBuilder);
             }
+        }
 
-            // The targets have to be in place before the venue's own rig moves the arms to them
-            rigBuilder.Clear();
-            rigBuilder.layers.Insert(0, new RigLayer(handRig));
-            rigBuilder.Build();
+        private void AddTorsoConstraints(RigBuilder rigBuilder, Transform rig, Animator animator)
+        {
+            _torsoBones = new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest }
+                .Select(animator.GetBoneTransform)
+                .Where(bone => bone != null)
+                .Select(bone => AddTorsoConstraint(rigBuilder, rig, animator, bone))
+                .ToArray();
+        }
+
+        private static TorsoBone AddTorsoConstraint(RigBuilder rigBuilder, Transform rig, Animator animator,
+            Transform bone)
+        {
+            // The constraint turns the bone by as much as its guide turns from here, around the same axes
+            var guide = AddGuide(rigBuilder, bone);
+            var constraint = AddConstraint<OverrideTransform>(rig, bone);
+            constraint.data = new OverrideTransformData
+            {
+                constrainedObject = bone,
+                sourceObject = guide,
+                space = OverrideTransformData.Space.Pivot,
+                rotationWeight = 1f,
+            };
+
+            return new TorsoBone
+            {
+                Guide = guide,
+                UntwistedRotation = guide.localRotation,
+                UpAxis = Quaternion.Inverse(GetTPoseRotation(animator, bone)) * Vector3.up,
+            };
+        }
+
+        private void AddLookConstraints(RigBuilder rigBuilder, Transform rig, Animator animator)
+        {
+            _head = animator.GetBoneTransform(HumanBodyBones.Head);
+
+            // The neck comes first, as it moves the head
+            _lookBones = new[] { (Bone: HumanBodyBones.Neck, Weight: NECK_LOOK_WEIGHT),
+                    (Bone: HumanBodyBones.Head, Weight: HEAD_LOOK_WEIGHT) }
+                .Select(look => (Transform: animator.GetBoneTransform(look.Bone), look.Weight))
+                .Where(look => look.Transform != null)
+                .Select(look => AddLookConstraint(rigBuilder, rig, animator, look.Transform, look.Weight))
+                .ToArray();
+        }
+
+        private static LookBone AddLookConstraint(RigBuilder rigBuilder, Transform rig, Animator animator,
+            Transform bone, float weight)
+        {
+            var animatedRotation = new GameObject($"{bone.name} Animated Rotation").transform;
+            animatedRotation.SetParent(rig, false);
+            animatedRotation.rotation = bone.rotation;
+            AddRotationConstraint(rig, animatedRotation, bone, 1f);
+
+            var guide = AddGuide(rigBuilder, bone);
+            AddRotationConstraint(rig, bone, guide, weight);
+
+            return new LookBone
+            {
+                Guide = guide,
+                AnimatedRotation = animatedRotation,
+                RotationFacingForward = GetTPoseRotation(animator, bone),
+            };
+        }
+
+        private static Transform AddGuide(RigBuilder rigBuilder, Transform bone)
+        {
+            var guide = new GameObject($"{bone.name} Guide").transform;
+            guide.SetParent(rigBuilder.transform.parent, false);
+            guide.rotation = bone.rotation;
+            return guide;
+        }
+
+        private static void AddRotationConstraint(Transform rig, Transform constrainedObject, Transform source,
+            float weight)
+        {
+            var constraint = AddConstraint<MultiRotationConstraint>(rig, constrainedObject);
+            constraint.weight = weight;
+            constraint.data = new MultiRotationConstraintData
+            {
+                constrainedObject = constrainedObject,
+                sourceObjects = new WeightedTransformArray { new WeightedTransform(source, 1f) },
+                constrainedXAxis = true,
+                constrainedYAxis = true,
+                constrainedZAxis = true,
+            };
+        }
+
+        private static T AddConstraint<T>(Transform rig, Transform constrainedObject) where T : Component
+        {
+            var constraintObject = new GameObject($"{constrainedObject.name} Constraint");
+            constraintObject.transform.SetParent(rig, false);
+            return constraintObject.AddComponent<T>();
+        }
+
+        /// <summary>
+        /// The rotation of a bone in the T-pose of the avatar, relative to the character. The face points forward in it,
+        /// whichever way the axes of the bone are.
+        /// </summary>
+        private static Quaternion GetTPoseRotation(Animator animator, Transform bone)
+        {
+            var skeleton = animator.avatar.humanDescription.skeleton;
+            var rotation = Quaternion.identity;
+            for (var current = bone; current != animator.transform; current = current.parent)
+            {
+                int index = System.Array.FindIndex(skeleton, skeletonBone => skeletonBone.name == current.name);
+                rotation = (index < 0 ? current.localRotation : skeleton[index].rotation) * rotation;
+            }
+
+            return rotation;
         }
 
         // Without a hint the arm bends the way the animation does at that moment, which was made for the hand being
@@ -326,6 +486,14 @@ namespace YARG.Venue.Characters.Rigging
                     Object.Destroy(hand.ElbowHint.gameObject);
                 }
             }
+
+            foreach (var guide in _torsoBones.Select(bone => bone.Guide).Concat(_lookBones.Select(bone => bone.Guide)))
+            {
+                if (guide != null)
+                {
+                    Object.Destroy(guide.gameObject);
+                }
+            }
         }
 
         public override void Tick(float deltaTime, double songTime)
@@ -344,6 +512,86 @@ namespace YARG.Venue.Characters.Rigging
 
                 hand.Guide.SetPositionAndRotation(pose.position, pose.rotation);
             }
+
+            if (_hands.Length == 0)
+            {
+                return;
+            }
+
+            // No time passes while the game is paused
+            if (deltaTime > 0f)
+            {
+                MoveLook(deltaTime, songTime);
+            }
+
+            TwistTorso();
+            TurnHead();
+        }
+
+        private void MoveLook(float deltaTime, double songTime)
+        {
+            // The middle of the two directions, not of the two drums, which can be right below the head
+            var lookAngles = Vector2.zero;
+            bool isPlaying = false;
+            foreach (var hand in _hands)
+            {
+                lookAngles += GetLookAngles(GetDrumPosition(hand, songTime)) / _hands.Length;
+                isPlaying |= GetTimeFromHit(hand, songTime) < LONGEST_LOOK_TIME;
+            }
+
+            _lookAngles = Vector2.SmoothDamp(_lookAngles, lookAngles, ref _lookAnglesVelocity,
+                LOOK_SMOOTH_TIME, Mathf.Infinity, deltaTime);
+            _lookWeight = Mathf.SmoothDamp(_lookWeight, isPlaying ? 1f : 0f, ref _lookWeightVelocity,
+                LOOK_SMOOTH_TIME, Mathf.Infinity, deltaTime);
+        }
+
+        private void TwistTorso()
+        {
+            float twist = _lookAngles.y * _lookWeight * TORSO_TWIST_FRACTION / _torsoBones.Length;
+            foreach (var torsoBone in _torsoBones)
+            {
+                torsoBone.Guide.localRotation = torsoBone.UntwistedRotation *
+                    Quaternion.AngleAxis(twist, torsoBone.UpAxis);
+            }
+        }
+
+        private void TurnHead()
+        {
+            var lookRotation = Character.transform.rotation * Quaternion.Euler(_lookAngles);
+            foreach (var lookBone in _lookBones)
+            {
+                lookBone.Guide.rotation = Quaternion.Slerp(lookBone.AnimatedRotation.rotation,
+                    lookRotation * lookBone.RotationFacingForward, _lookWeight);
+            }
+        }
+
+        /// <summary>
+        /// Where the stick hits the drum that the hand is at, or is about to move to.
+        /// </summary>
+        private Vector3 GetDrumPosition(Hand hand, double songTime)
+        {
+            bool isNextHitSoon = hand.NextHitIndex < hand.Hits.Length &&
+                hand.Hits[hand.NextHitIndex].Time - songTime < LOOK_AHEAD_TIME;
+            int hitIndex = isNextHitSoon ? hand.NextHitIndex : hand.NextHitIndex - 1;
+            if (hitIndex < 0)
+            {
+                return GetStickTipPosition(hand, ToWorld(hand.RestPose));
+            }
+
+            var stroke = hand.Hits[hitIndex].Stroke;
+            return GetStickTipPosition(hand, ToWorld(stroke.Evaluate(stroke.ImpactTime)));
+        }
+
+        // Pitch and yaw, as in Quaternion.Euler
+        private Vector2 GetLookAngles(Vector3 lookTarget)
+        {
+            var direction = Quaternion.Inverse(Character.transform.rotation) * (lookTarget - _head.position);
+            float distanceAlongFloor = new Vector2(direction.x, direction.z).magnitude;
+            float pitch = Mathf.Atan2(-direction.y, distanceAlongFloor) * Mathf.Rad2Deg;
+            float yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+            return new Vector2(
+                pitch * HEAD_PITCH_FRACTION,
+                Mathf.Clamp(yaw, -LARGEST_HEAD_YAW, LARGEST_HEAD_YAW));
         }
 
         // Goes both ways, as the song rewinds when it is resumed after a pause, which does not reset the venue
@@ -374,7 +622,11 @@ namespace YARG.Venue.Characters.Rigging
         /// <summary>
         /// 0 while the hand strikes a drum, up to 1 when it has no hit close by.
         /// </summary>
-        private static float GetRestingFraction(Hand hand, double songTime)
+        private static float GetRestingFraction(Hand hand, double songTime) =>
+            Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(STROKE_WRIST_TIME, RESTING_WRIST_TIME, (float) GetTimeFromHit(hand, songTime)));
+
+        private static double GetTimeFromHit(Hand hand, double songTime)
         {
             double timeFromHit = double.MaxValue;
             if (hand.NextHitIndex > 0)
@@ -387,8 +639,7 @@ namespace YARG.Venue.Characters.Rigging
                 timeFromHit = System.Math.Min(timeFromHit, hand.Hits[hand.NextHitIndex].Time - songTime);
             }
 
-            return Mathf.SmoothStep(0f, 1f,
-                Mathf.InverseLerp(STROKE_WRIST_TIME, RESTING_WRIST_TIME, (float) timeFromHit));
+            return timeFromHit;
         }
 
         private Pose GetComfortablePose(Hand hand, Pose targetPose, float restingFraction) =>
