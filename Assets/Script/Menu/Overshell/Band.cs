@@ -107,6 +107,8 @@ namespace YARG.Menu.Overshell
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
 
+        private const string GUEST_PROFILE_NAME = "Guest";
+
         private enum BandChange
         {
             Microphones,
@@ -165,6 +167,11 @@ namespace YARG.Menu.Overshell
 
         public void Open(SongChoice songs, bool ringTemplateAvailable)
         {
+            var guestCards = Seating.CardsInSeatOrder
+                .Where(card => !card.IsJoining &&
+                    Game.IsGuestProfile(card.Player.Profile) &&
+                    !Game.Players.Contains(card.Player))
+                .ToList();
             Close();
             _songs = songs;
             _songInstruments = Rules.SongInstruments(songs);
@@ -177,6 +184,22 @@ namespace YARG.Menu.Overshell
             Seating.SeatAll(cards);
             foreach (var card in cards)
             {
+                Initialize(card);
+                CardAdded?.Invoke(card);
+            }
+
+            foreach (var card in guestCards)
+            {
+                bool restoredSeat = SeatMemory.TryRememberedSeat(
+                    player: card.Player,
+                    seatIndex: out int rememberedSeat) && Seating.SeatAt(
+                    seatIndex: rememberedSeat,
+                    card: card);
+                if (!restoredSeat)
+                {
+                    Seating.SeatNew(card);
+                }
+
                 Initialize(card);
                 CardAdded?.Invoke(card);
             }
@@ -303,17 +326,15 @@ namespace YARG.Menu.Overshell
 
             RemoveCard(removed);
             SyncSeating(change: SeatChange.Left, hadRemoval: true);
+            NotifyBandChange(change: BandChange.Profiles, source: removed);
         }
 
         public bool JoinDevice(InputDevice device)
         {
             var profile = DeviceJoinProfile(device);
-            if (profile == null)
-            {
-                return false;
-            }
-
-            var player = Game.CreatePlayer(profile, resolveDevices: false);
+            var player = profile != null
+                ? Game.CreatePlayer(profile, resolveDevices: false)
+                : Game.CreateGuestPlayer(NextGuestName());
             if (player == null)
             {
                 return false;
@@ -335,12 +356,9 @@ namespace YARG.Menu.Overshell
             }
 
             var profile = SeatJoinProfile();
-            if (profile == null)
-            {
-                return false;
-            }
-
-            var player = Game.CreatePlayer(profile, resolveDevices: true);
+            var player = profile != null
+                ? Game.CreatePlayer(profile, resolveDevices: true)
+                : Game.CreateGuestPlayer(NextGuestName());
             if (player == null)
             {
                 return false;
@@ -352,6 +370,20 @@ namespace YARG.Menu.Overshell
             CardAdded?.Invoke(card);
             SyncSeating(change: SeatChange.Joined);
             return true;
+        }
+
+        public ProfilePickResult PickGuestProfile(Card picker)
+        {
+            bool alreadyGuest = Game.IsGuestProfile(picker.Player.Profile);
+            if (!alreadyGuest)
+            {
+                SwapToGuestProfile(picker);
+            }
+
+            RestartWithChosenProfile(picker);
+            SyncSeating(SeatChange.ProfileChanged);
+            NotifyBandChange(change: BandChange.Profiles, source: picker);
+            return alreadyGuest ? ProfilePickResult.SameProfile : ProfilePickResult.Free;
         }
 
         public ProfilePickResult PickProfile(Card picker, YargProfile target)
@@ -520,6 +552,7 @@ namespace YARG.Menu.Overshell
             ReleasePlayer(card);
             RemoveCard(card);
             SyncSeating(change: SeatChange.Left, hadRemoval: true);
+            NotifyBandChange(change: BandChange.Profiles, source: card);
         }
 
         public void IgnoreDevice(Card card)
@@ -955,14 +988,62 @@ namespace YARG.Menu.Overshell
             return holder;
         }
 
+        private void SwapToGuestProfile(Card card)
+        {
+            var liveDevice = LiveDevice(card);
+            var joinDevice = liveDevice ?? card.JoinDevice;
+            ReleasePlayer(card);
+            AttachPlayer(
+                card: card,
+                player: Game.CreateGuestPlayer(NextGuestName(excluding: card)),
+                liveDevice: liveDevice,
+                joinDevice: joinDevice);
+        }
+
+        private string NextGuestName(Card excluding = null)
+        {
+            var takenNames = new HashSet<string>();
+            foreach (var card in Seating.CardsInSeatOrder)
+            {
+                if (card != excluding)
+                {
+                    takenNames.Add(card.Player.Profile.Name);
+                }
+            }
+
+            if (!takenNames.Contains(GUEST_PROFILE_NAME))
+            {
+                return GUEST_PROFILE_NAME;
+            }
+
+            int number = 2;
+            while (takenNames.Contains($"{GUEST_PROFILE_NAME} {number}"))
+            {
+                number++;
+            }
+
+            return $"{GUEST_PROFILE_NAME} {number}";
+        }
+
         private void AttachProfile(Card card, YargProfile profile, InputDevice liveDevice, InputDevice joinDevice)
         {
-            var player = Game.CreatePlayer(profile, resolveDevices: liveDevice == null);
+            var player = Game.IsGuestProfile(profile)
+                ? Game.CreateGuestPlayer(profile.Name)
+                : Game.CreatePlayer(profile, resolveDevices: liveDevice == null);
             if (player == null)
             {
                 return;
             }
 
+            AttachPlayer(
+                card: card,
+                player: player,
+                liveDevice: liveDevice,
+                joinDevice: joinDevice);
+        }
+
+        private void AttachPlayer(Card card, YargPlayer player, InputDevice liveDevice, InputDevice joinDevice)
+        {
             Game.AttachJoinDevice(player, liveDevice);
             if (liveDevice == null && joinDevice != null)
             {

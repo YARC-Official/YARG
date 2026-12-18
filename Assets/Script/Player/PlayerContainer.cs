@@ -206,6 +206,23 @@ namespace YARG.Player
             return player;
         }
 
+        public static YargPlayer CreateTransientPlayer(YargProfile profile)
+        {
+            if (IsProfileTaken(profile))
+            {
+                return null;
+            }
+
+            var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
+            player.RefreshPresets();
+            player.EnableInputs();
+            _players.Add(player);
+            _playersByProfile.Add(profile, player);
+            ActiveProfilesChanged();
+            PlayerAdded?.Invoke(player);
+            return player;
+        }
+
         public static bool DisposePlayer(YargPlayer player)
         {
             if (!_players.Contains(player))

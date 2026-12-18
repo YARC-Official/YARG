@@ -152,8 +152,15 @@ namespace YARG.Scores
 
                     if (!playerEntry.IsReplay)
                     {
-                        string name = PlayerContainer.GetProfileById(playerEntry.PlayerId).Name;
-                        RecordPlayerInfo(playerEntry.PlayerId, name);
+                        string name = PlayerContainer.GetProfileById(playerEntry.PlayerId)?.Name
+                            ?? PlayerContainer.Players.FirstOrDefault(
+                                player => player.Profile.Id == playerEntry.PlayerId)?.Profile.Name;
+                        if (name != null)
+                        {
+                            RecordPlayerInfo(
+                                id: playerEntry.PlayerId,
+                                name: name);
+                        }
                     }
                 }
 
@@ -455,7 +462,7 @@ namespace YARG.Scores
             {
                 return _db.QueryPlayerSongHighScoreForSelection(
                     songChecksum, playerId, instrument, HighestDifficultyOnly, CurrentDifficultyOnly,
-                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, selection);
+                    PlayerContainer.GetProfileById(playerId)?.CurrentDifficulty ?? Difficulty.Expert, selection);
             }
             catch (Exception e)
             {
@@ -503,7 +510,7 @@ namespace YARG.Scores
             {
                 return _db.QueryPlayerSongHighestPercentageForSelection(
                     songChecksum, playerId, instrument, HighestDifficultyOnly, CurrentDifficultyOnly,
-                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, selection);
+                    PlayerContainer.GetProfileById(playerId)?.CurrentDifficulty ?? Difficulty.Expert, selection);
             }
             catch (Exception e)
             {

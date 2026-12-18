@@ -305,6 +305,9 @@ namespace YARG.Menu.Overshell
                 case RowPickKind.Profile:
                     PickProfile(pick.Profile);
                     break;
+                case RowPickKind.GuestProfile:
+                    PickGuestProfile();
+                    break;
                 case RowPickKind.IgnoreDevice:
                     IgnoreDevice();
                     break;
@@ -540,6 +543,16 @@ namespace YARG.Menu.Overshell
             else
             {
                 Collapse();
+            }
+        }
+
+        private void PickGuestProfile()
+        {
+            _pendingProfileTake = null;
+            var result = Band.PickGuestProfile(this);
+            if (result != ProfilePickResult.Failed)
+            {
+                Publish(CardUpdate.NewScreenFromTop(selectRow: null));
             }
         }
 

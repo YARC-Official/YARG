@@ -27,6 +27,7 @@ namespace YARG.Menu.Overshell
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
+        private static readonly Color GUEST_COLOR = new Color32(0xFF, 0xC0, 0x2E, 0xFF);
         private const string INPUT_MODE_LABEL = "InputMode";
         private const string NOTE_SPEED_LABEL = "NoteSpeed";
         private const string HIGHWAY_LENGTH_LABEL = "HighwayLength";
@@ -35,8 +36,7 @@ namespace YARG.Menu.Overshell
         private const string ENGINE_PRESET_LABEL = "EnginePreset";
         private const string NOTE_THEME_LABEL = "NoteTheme";
         private const string HIGHWAY_PRESET_LABEL = "HighwayPreset";
-        private const string IN_USE_TAG_SIZE = "75%";
-        private const string IN_USE_TAG_ALPHA = "#99";
+        private const string SEAT_TAG_ALPHA = "#99";
 
         private readonly Game _game;
         private readonly Band _band;
@@ -222,6 +222,11 @@ namespace YARG.Menu.Overshell
                     isDefault: card.Player.Profile.IsBot));
             }
 
+            rows.Add(ShownRow.GuestProfile(
+                body: _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
+                bodyColor: GUEST_COLOR,
+                isDefault: _game.IsGuestProfile(card.Player.Profile)));
+
             if (device != null)
             {
                 AddIgnoreDeviceRow(rows);
@@ -259,27 +264,56 @@ namespace YARG.Menu.Overshell
         private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
         {
             bool isAsking = card.PendingProfileTake == profile;
+            var text = ProfileRowTextFor(
+                card: card,
+                profile: profile,
+                isAsking: isAsking);
             rows.Add(ShownRow.Profile(
                 profile: profile,
-                body: ProfileRowBody(card, profile, isAsking),
+                body: text.Body,
                 bodyColor: isAsking ? Card.WARNING_COLOR : null,
-                isDefault: profile == card.Player.Profile));
+                isDefault: profile == card.Player.Profile,
+                seatTag: text.SeatTag));
         }
 
-        private string ProfileRowBody(Card card, YargProfile profile, bool isAsking)
+        private ProfileRowText ProfileRowTextFor(Card card, YargProfile profile, bool isAsking)
         {
             if (isAsking)
             {
-                return _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name });
+                return new ProfileRowText(
+                    body: _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name }),
+                    seatTag: null);
             }
 
-            if (!_band.TakingDisruptsHolder(card, profile))
+            var holder = _band.FindHolder(
+                picker: card,
+                target: profile);
+            int? seat = holder != null && !holder.IsJoining
+                ? _band.Seating.SeatIndexOf(holder)
+                : null;
+            if (seat == null)
             {
-                return profile.Name;
+                return new ProfileRowText(
+                    body: profile.Name,
+                    seatTag: null);
             }
 
-            string inUse = _game.Text("Menu.DifficultySelect.Band.ProfileInUse");
-            return $"{profile.Name} <size={IN_USE_TAG_SIZE}><alpha={IN_USE_TAG_ALPHA}>{inUse}</size>";
+            string dotColor = ColorUtility.ToHtmlStringRGB(ProfileBorderColors.ForProfile(profile.Id));
+            return new ProfileRowText(
+                body: profile.Name,
+                seatTag: $"<color=#{dotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seat.Value + 1}");
+        }
+
+        private readonly struct ProfileRowText
+        {
+            public ProfileRowText(string body, string seatTag)
+            {
+                Body = body;
+                SeatTag = seatTag;
+            }
+
+            public string Body { get; }
+            public string SeatTag { get; }
         }
 
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)

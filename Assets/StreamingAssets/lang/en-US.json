@@ -388,11 +388,11 @@
             "Band": {
                 "Title": "Select Difficulty",
                 "JoinPrompt": "Press to Join",
+                "GuestProfile": "Guest",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
                 "BotsAvailable": "{0} available",
                 "ConfirmTakeProfile": "Take {0}?",
-                "ProfileInUse": "In Use",
                 "Highway": "Highway",
                 "NoteSpeedSummary": "{0} speed",
                 "HighwaySummary": "{0}, {1}",
@@ -437,6 +437,8 @@
         },
         "History": {
             "Name": "History",
+            "HistoryTab": "History",
+            "ImportTab": "Imported Replays",
             "ReplayVersions": {
                 "4-0": "v0.12.0-v0.12.1",
                 "5-0": "v0.12.2-v0.12.6",
@@ -768,6 +770,8 @@
         "ProfileList": {
             "MissingMicrophone": "{0} (not connected)",
             "Name": "Profiles\n& Devices",
+            "ProfilesTab": "Profiles",
+            "BindingsTab": "Binding Sets",
             "ActiveProfiles": "Active Profiles",
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",

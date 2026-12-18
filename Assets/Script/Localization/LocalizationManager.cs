@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -20,9 +21,13 @@ namespace YARG.Localization
 
         private static readonly Dictionary<string, string> _localizationMap = new();
 
+        private static readonly ManualResetEventSlim _loadCompleted = new(false);
+        private static bool _loadStarted;
+
         /// <summary>
-        /// Initializes the localization manager.
-        /// <b>This does not load the language!</b> Use <see cref="LoadLanguage"/> for that.
+        /// Initializes the localization manager and starts loading the language in the background,
+        /// so early startup code can safely wait for translations instead of reading an empty map.
+        /// <see cref="LoadLanguage"/> awaits that same load and then fetches remote updates.
         /// </summary>
         public static void Initialize(string cultureCode)
         {
@@ -36,35 +41,65 @@ namespace YARG.Localization
             }
 
             YargLogger.LogFormatInfo("Localization initialized with language `{0}`", CultureCode);
+
+            StartLoad();
         }
 
         public static async UniTask LoadLanguage(LoadingContext loadingContext)
         {
             loadingContext.SetLoadingText("Loading language...");
-            await UniTask.RunOnThreadPool(() =>
-            {
-                // Attempt to load the selected language
-                if (!TryParseAndLoadLanguage(CultureCode))
-                {
-                    if (CultureCode != DEFAULT_CULTURE)
-                    {
-                        // If that fails for whatever reason, load the default one instead
-                        YargLogger.LogError("Failed to parse and load language! Falling back to default.");
 
-                        CultureCode = DEFAULT_CULTURE;
-                        if (!TryParseAndLoadLanguage(CultureCode))
-                        {
-                            YargLogger.LogError("Failed to parse and load default language!");
-                        }
-                    }
-                    else
-                    {
-                        YargLogger.LogError("Failed to parse and load the default language! (no fallback)");
-                    }
-                }
-            });
+            StartLoad();
+            await UniTask.RunOnThreadPool(() => _loadCompleted.Wait());
 
             await LoadUpdates();
+        }
+
+        private static void StartLoad()
+        {
+            if (_loadStarted)
+            {
+                return;
+            }
+
+            _loadStarted = true;
+            _loadCompleted.Reset();
+            LoadLanguageInBackground().Forget();
+        }
+
+        private static UniTaskVoid LoadLanguageInBackground()
+        {
+            UniTask.RunOnThreadPool(() =>
+            {
+                try
+                {
+                    // Attempt to load the selected language
+                    if (!TryParseAndLoadLanguage(CultureCode))
+                    {
+                        if (CultureCode != DEFAULT_CULTURE)
+                        {
+                            // If that fails for whatever reason, load the default one instead
+                            YargLogger.LogError("Failed to parse and load language! Falling back to default.");
+
+                            CultureCode = DEFAULT_CULTURE;
+                            if (!TryParseAndLoadLanguage(CultureCode))
+                            {
+                                YargLogger.LogError("Failed to parse and load default language!");
+                            }
+                        }
+                        else
+                        {
+                            YargLogger.LogError("Failed to parse and load the default language! (no fallback)");
+                        }
+                    }
+                }
+                finally
+                {
+                    _loadCompleted.Set();
+                }
+            }).Forget();
+
+            return default;
         }
 
         public static async UniTask LoadUpdates()
@@ -231,6 +266,14 @@ namespace YARG.Localization
                     _localizationMap[localizationKey] = (string) langObjects[DEFAULT_CULTURE];
                     continue;
                 }
+            }
+        }
+
+        internal static void WaitForLoad()
+        {
+            if (_loadStarted && !_loadCompleted.IsSet)
+            {
+                _loadCompleted.Wait(TimeSpan.FromSeconds(10));
             }
         }
 

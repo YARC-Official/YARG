@@ -362,6 +362,24 @@ namespace YARG.Menu.Overshell
         public bool IsFreeProfile(YargProfile profile) =>
             PlayerContainer.Profiles.Contains(profile) && !PlayerContainer.IsProfileTaken(profile);
 
+        public bool IsGuestProfile(YargProfile profile) =>
+            profile != null &&
+            !profile.IsBot &&
+            !Profiles.Contains(profile) &&
+            IsGuestName(profile.Name);
+
+        private static bool IsGuestName(string name)
+        {
+            if (name == "Guest")
+            {
+                return true;
+            }
+
+            return name != null &&
+                name.StartsWith("Guest ") &&
+                int.TryParse(name.Substring(6), out _);
+        }
+
         public void SaveMicBindings() => BindingsContainer.SaveBindings();
 
         public int BorderColorIndexFor(Guid profileId) => ProfileBorderColors.GetChoice(profileId);
@@ -379,10 +397,23 @@ namespace YARG.Menu.Overshell
             return player;
         }
 
-        public YargPlayer CreateRehearsalPlayer()
+        public YargPlayer CreateRehearsalPlayer() => CreateTransientPlayer("Rehearsal");
+
+        public YargPlayer CreateGuestPlayer(string name)
         {
-            var profile = new YargProfile { Name = "Rehearsal", GameMode = GameMode.FiveFretGuitar };
-            return new YargPlayer(profile, new PlayerDeviceInfo(profile));
+            var profile = new YargProfile { Name = name, GameMode = GameMode.FiveFretGuitar };
+            YargPlayer player = null;
+            SuppressOwnPlayerChanges(() =>
+                player = PlayerContainer.CreateTransientPlayer(profile));
+            return player;
+        }
+
+        private YargPlayer CreateTransientPlayer(string name)
+        {
+            var profile = new YargProfile { Name = name, GameMode = GameMode.FiveFretGuitar };
+            var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
+            player.RefreshPresets();
+            return player;
         }
 
         public void AttachJoinDevice(YargPlayer player, InputDevice device)
@@ -407,8 +438,15 @@ namespace YARG.Menu.Overshell
             player.EnableInputs();
         }
 
-        public void DisposePlayer(YargPlayer player) =>
-            SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
+        public void DisposePlayer(YargPlayer player)
+        {
+            bool disposed = false;
+            SuppressOwnPlayerChanges(() => disposed = PlayerContainer.DisposePlayer(player));
+            if (!disposed)
+            {
+                player.Dispose();
+            }
+        }
 
         public void NotifyProfileChanged(YargProfile profile) => PlayerContainer.NotifyProfileChanged(profile);
 

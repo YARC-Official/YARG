@@ -36,6 +36,7 @@ namespace YARG.Menu.Overshell
         private const float PROFILE_AVATAR_WIDTH_SHARE = 0.18f;
         internal const float LABEL_FONT_SIZE = 18f;
         internal const float VALUE_FONT_SIZE = 28f;
+        private const float SEAT_TAG_SIZE_SCALE = 0.65f;
         private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
         private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
         private const float SMALL_FONT_SIZE = 20f;
@@ -1047,18 +1048,25 @@ namespace YARG.Menu.Overshell
             item.Initialize(body: shown.Body, action: () => row.Pick());
             item.SetBodyColor(shown.BodyColor);
             EnableItem(item, enabled: true);
-            var avatarSprite = _game.AvatarSpriteFor(profile);
+            var avatarSprite = profile != null ? _game.AvatarSpriteFor(profile) : null;
             row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
             Track(row, shown);
-            if (avatarSprite != null)
+            if (shown.Pick.Kind == RowPickKind.GuestProfile)
+            {
+                item.SetAvatar(
+                    sprite: null,
+                    flipped: false);
+            }
+            else if (avatarSprite != null)
             {
                 item.SetAvatar(avatarSprite, flipped: true);
             }
             else
             {
-                item.SetAvatar(sprite: profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
+                item.SetAvatar(sprite: profile != null && profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
             }
 
+            item.SetTag(shown.SeatTag);
             FitAvatar(row: row, cardWidth: Width);
             return row;
         }
@@ -1244,6 +1252,7 @@ namespace YARG.Menu.Overshell
                     bottom: 0);
                 float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, nameWidth));
                 row.Item.FixBodySize(Mathf.Min(sharedSize, ownSize));
+                row.Item.SetTagFontSize(fontSize: Mathf.Min(sharedSize, ownSize) * SEAT_TAG_SIZE_SCALE);
             }
         }
 
