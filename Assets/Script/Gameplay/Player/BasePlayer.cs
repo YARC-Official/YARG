@@ -242,7 +242,6 @@ namespace YARG.Gameplay.Player
         {
             IsFc = true;
 
-            // The engine was reset before the seek (see ReplayController.SetReplayTime)
             UpdateEngine(time);
 
             SetStemMuteState(false);
@@ -276,9 +275,6 @@ namespace YARG.Gameplay.Player
             UpdateEngine(time);
         }
 
-        /// <summary>
-        /// Queues this player's replay inputs up to the input time, then updates the engine to it.
-        /// </summary>
         public void UpdateEngine(double inputTime)
         {
             // Apply input offset
@@ -310,9 +306,6 @@ namespace YARG.Gameplay.Player
             BaseEngine.Update(time);
         }
 
-        /// <summary>
-        /// Starts the engine over from the beginning of the song, for a replay seek.
-        /// </summary>
         public void ResetEngineForReplaySeek()
         {
             BaseEngine.Reset();

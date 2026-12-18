@@ -211,12 +211,15 @@ namespace YARG.Gameplay
         private        bool HasBots            => ActivePlayers.Any(player => player.IsBot);
         private static bool SaveScoresWithBots => SettingsManager.Settings.SaveScoresWithBots.Value;
 
+        private Action<EngineManager.EngineContainer, double> _updateUnisonParticipant;
+
         private void Awake()
         {
             // Set references
             PracticeManager = GetComponent<PracticeManager>();
             BackgroundManager = GetComponent<BackgroundManager>();
             EngineManager = new EngineManager();
+            _updateUnisonParticipant = UpdateUnisonParticipant;
 
             YargPlayers = PlayerContainer.Players;
 
@@ -295,27 +298,20 @@ namespace YARG.Gameplay
             Screen.sleepTimeout = _originalSleepTimeout;
         }
 
-        /// <summary>
-        /// Awards the bonus of every unison decided by the input time, bringing its participants up to
-        /// the moment it is decided first. Call before updating the players to the input time.
-        /// </summary>
         public void AwardUnisonBonuses(double inputTime)
         {
-            EngineManager.AwardUnisonBonuses(inputTime, (engineContainer, decisionTime) =>
-            {
-                var player = _players.Find(player => player.EngineContainer == engineContainer);
-                if (player is not { IsActive: true })
-                {
-                    return;
-                }
+            EngineManager.AwardUnisonBonuses(inputTime, _updateUnisonParticipant);
+        }
 
-                // A player can't go back in time, e.g. one whose engine already passed the unison
-                bool isBehind = player.BaseEngine.CurrentTime < decisionTime + player.InputCalibration;
-                if (isBehind)
+        private void UpdateUnisonParticipant(EngineManager.EngineContainer engineContainer, double decisionTime)
+        {
+            foreach (var player in _players)
+            {
+                if (player.EngineContainer == engineContainer)
                 {
                     player.UpdateEngine(decisionTime);
                 }
-            });
+            }
         }
 
         private void Update()
@@ -349,7 +345,7 @@ namespace YARG.Gameplay
             BeatEventHandler.Update(_songRunner.SongTime, _songRunner.VisualTime);
             CrowdEventHandler?.Update(_songRunner.SongTime);
 
-            // Update players, after awarding any unison bonus decided this frame
+            // Update players
             if (Started && !Paused && !Rewinding)
             {
                 AwardUnisonBonuses(InputTime);

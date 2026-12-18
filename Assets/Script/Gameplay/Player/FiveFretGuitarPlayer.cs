@@ -191,8 +191,12 @@ namespace YARG.Gameplay.Player
             }
 
             var engine = BuildEngine(EngineParams);
-            EngineContainer = GameManager.EngineManager.Register(engine, NoteTrack, Chart, Player.RockMeterPreset,
-                InputCalibration);
+            EngineContainer = GameManager.EngineManager.Register(
+                engine: engine,
+                instrumentDifficulty: NoteTrack,
+                chart: Chart,
+                rockMeterPreset: Player.RockMeterPreset,
+                inputCalibration: InputCalibration);
 
             HitWindow = EngineParams.HitWindow;
 

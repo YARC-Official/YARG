@@ -277,7 +277,6 @@ namespace YARG.Gameplay.HUD
                 player.ResetEngineForReplaySeek();
             }
 
-            // Same as a normal frame: unison bonuses first, then every player up to the time
             GameManager.AwardUnisonBonuses(time);
 
             foreach (var player in GameManager.Players)
