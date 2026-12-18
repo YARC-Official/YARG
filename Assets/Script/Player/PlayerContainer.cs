@@ -194,9 +194,7 @@ namespace YARG.Player
             var player = new YargPlayer(profile, deviceInfo);
             player.RefreshPresets();
             player.EnableInputs();
-            _players.Add(player);
-            _playersByProfile.Add(profile, player);
-            ActiveProfilesChanged();
+            TrackPlayer(player);
             if (claimProfile)
             {
                 profile.ClaimProfile();
@@ -216,11 +214,16 @@ namespace YARG.Player
             var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
             player.RefreshPresets();
             player.EnableInputs();
-            _players.Add(player);
-            _playersByProfile.Add(profile, player);
-            ActiveProfilesChanged();
+            TrackPlayer(player);
             PlayerAdded?.Invoke(player);
             return player;
+        }
+
+        private static void TrackPlayer(YargPlayer player)
+        {
+            _players.Add(player);
+            _playersByProfile.Add(player.Profile, player);
+            ActiveProfilesChanged();
         }
 
         public static bool DisposePlayer(YargPlayer player)

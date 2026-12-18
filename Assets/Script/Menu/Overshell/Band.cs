@@ -107,7 +107,7 @@ namespace YARG.Menu.Overshell
     {
         public const int MAX_PLAYERS = HighwayCameraRendering.MAX_MATRICES;
 
-        private const string GUEST_PROFILE_NAME = "Guest";
+        internal const string GUEST_PROFILE_NAME = "Guest";
 
         private enum BandChange
         {
@@ -332,9 +332,7 @@ namespace YARG.Menu.Overshell
         public bool JoinDevice(InputDevice device)
         {
             var profile = DeviceJoinProfile(device);
-            var player = profile != null
-                ? Game.CreatePlayer(profile, resolveDevices: false)
-                : Game.CreateGuestPlayer(NextGuestName());
+            var player = CreatePlayerOrGuest(profile, resolveDevices: false);
             if (player == null)
             {
                 return false;
@@ -356,9 +354,7 @@ namespace YARG.Menu.Overshell
             }
 
             var profile = SeatJoinProfile();
-            var player = profile != null
-                ? Game.CreatePlayer(profile, resolveDevices: true)
-                : Game.CreateGuestPlayer(NextGuestName());
+            var player = CreatePlayerOrGuest(profile, resolveDevices: true);
             if (player == null)
             {
                 return false;
@@ -999,6 +995,11 @@ namespace YARG.Menu.Overshell
                 liveDevice: liveDevice,
                 joinDevice: joinDevice);
         }
+
+        private YargPlayer CreatePlayerOrGuest(YargProfile profile, bool resolveDevices) =>
+            profile != null
+                ? Game.CreatePlayer(profile, resolveDevices: resolveDevices)
+                : Game.CreateGuestPlayer(NextGuestName());
 
         private string NextGuestName(Card excluding = null)
         {

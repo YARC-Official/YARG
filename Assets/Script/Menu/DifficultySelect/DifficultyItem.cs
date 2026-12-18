@@ -185,8 +185,9 @@ namespace YARG.Menu.DifficultySelect
             var container = _avatar.transform.parent;
             bool hasAvatarContainer = container != null &&
                 (container.GetComponent<Mask>() != null || container.parent == transform);
-            (hasAvatarContainer ? container.gameObject : _avatar.gameObject).SetActive(sprite != null);
-            _avatar.gameObject.SetActive(sprite != null);
+            bool showAvatar = sprite != null;
+            (hasAvatarContainer ? container.gameObject : _avatar.gameObject).SetActive(showAvatar);
+            _avatar.gameObject.SetActive(showAvatar);
             _avatar.sprite = sprite;
             _avatar.rectTransform.localScale = new Vector3(1f, flipped ? -1f : 1f, 1f);
         }

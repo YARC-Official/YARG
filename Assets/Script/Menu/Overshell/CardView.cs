@@ -1063,7 +1063,7 @@ namespace YARG.Menu.Overshell
             }
             else
             {
-                item.SetAvatar(sprite: profile != null && profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
+                item.SetAvatar(sprite: profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
             }
 
             item.SetTag(shown.SeatTag);
