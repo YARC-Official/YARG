@@ -9,8 +9,9 @@ namespace YARG.Venue.Characters.Rigging
     {
         private const float SAMPLES_PER_SECOND = 60f;
 
-        // The animations raise the stick, hit, and then rebound for much longer than this
-        private const float LATEST_IMPACT_TIME = 0.3f;
+        // The official venues' hits land by 0.15 s. Some animations drift back towards rest after the rebound and
+        // turn the wrist further than the hit did, from 0.25 s on.
+        private const float LATEST_IMPACT_TIME = 0.2f;
 
         private readonly Pose[] _poses;
 
