@@ -244,6 +244,21 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
+        /// <summary>
+        /// Update a lane's fret every time a new note spawns on it without changing the other lanes
+        /// </summary>
+        public void RecolorFret(int noteType, IFretColorProvider fretColorProvider, int colorIndex)
+        {
+            if (_frets.TryGetValue(noteType, out var fret))
+            {
+                fret.Initialize(
+                    fretColorProvider.GetFretColor(colorIndex),
+                    fretColorProvider.GetFretInnerColor(colorIndex),
+                    fretColorProvider.GetParticleColor(colorIndex),
+                    fretColorProvider.GetParticleColor((int) FiveFretGuitarFret.Open));
+            }
+        }
+
         public void SetPressed(int index, bool pressed)
         {
             _frets[index].SetPressed(pressed);

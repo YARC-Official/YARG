@@ -785,6 +785,14 @@ namespace YARG.Menu.Overshell
                 AddSettingRow(card, rows, setting: ScreenId.NoteTheme);
             }
 
+            if (available.Contains(ProfileSettingStrings.USE_RANDOM_COLORS))
+            {
+                rows.Add(ProfileToggleRow(
+                    body: _game.Text("Menu.DifficultySelect.RandomColors"),
+                    setting: ProfileSetting.RandomColors,
+                    toggleOn: profile.RandomColors));
+            }
+
             if (_game.SupportsLeftyFlip(profile.GameMode))
             {
                 rows.Add(ProfileToggleRow(
