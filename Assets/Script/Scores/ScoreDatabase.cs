@@ -647,65 +647,58 @@ namespace YARG.Scores
                 .ToList();
         }
 
-        public List<PlayCountRecord> QueryPlayerMostPlayedSongs(YargProfile profile, SortOrdering ordering)
+        public List<PlayCountRecord> QueryPlayersMostPlayedSongs(IReadOnlyList<YargProfile> profiles, SortOrdering ordering,
+            VocalChartSelection selection)
         {
-            if (profile.CurrentInstrument == Instrument.PartyVocals)
+            if (profiles.Count == 0)
             {
-                string selectionKey = GetVocalSelectionSql("ps");
-                return Query<PlayCountRecord>(
-                    $@"SELECT gr.SongChecksum, COUNT(gr.Id) AS Count, ({selectionKey}) AS VocalChartSelection
-                    FROM PlayerScores ps
-                    INNER JOIN GameRecords gr ON ps.GameRecordId = gr.Id
-                    WHERE ps.PlayerId = ? AND ps.Instrument = ? AND ps.IsReplay = 0
-                        AND ({selectionKey}) IS NOT NULL
-                    GROUP BY gr.SongChecksum, {selectionKey}
-                    ORDER BY Count {ordering.ToQueryString()}",
-                    profile.Id, (int) Instrument.PartyVocals);
+                return new List<PlayCountRecord>();
             }
 
             var query =
-                @"SELECT GameRecords.SongChecksum, COUNT(GameRecords.Id) AS Count from GameRecords, PlayerScores
-                WHERE PlayerScores.GameRecordId = GameRecords.Id
-                    AND PlayerScores.PlayerId = ?
-                    AND PlayerScores.IsReplay = 0";
+                @"SELECT GameRecords.SongChecksum, COUNT(GameRecords.Id) AS Count FROM GameRecords
+                WHERE EXISTS (
+                    SELECT 1 FROM PlayerScores
+                    WHERE PlayerScores.GameRecordId = GameRecords.Id
+                        AND PlayerScores.IsReplay = 0
+                        AND (";
 
-            var drumInstruments = MidiDrumkitHelper.GetInstruments(profile.GameMode);
-            bool useAggregateDrums = drumInstruments != null;
+            var profileClauses = new List<string>(profiles.Count);
+            var parameters = new List<object>();
+            foreach (var profile in profiles)
+            {
+                var clause = "(PlayerScores.PlayerId = ?";
+                parameters.Add(profile.Id);
 
-            if (useAggregateDrums)
-            {
-                query += $" AND PlayerScores.Instrument {BuildInstrumentInClause(drumInstruments)} ";
+                var drumInstruments = MidiDrumkitHelper.GetInstruments(profile.GameMode);
+                if (drumInstruments != null)
+                {
+                    clause += $" AND PlayerScores.Instrument {BuildInstrumentInClause(drumInstruments)}";
+                    parameters.AddRange(BuildInstrumentParams(drumInstruments));
+                }
+                // If the profile instrument is bad, include all scores for the profile.
+                else if (profile.HasValidInstrument)
+                {
+                    clause += " AND PlayerScores.Instrument = ?";
+                    parameters.Add((int) profile.CurrentInstrument);
+                }
+
+                if (profile.CurrentInstrument == Instrument.PartyVocals)
+                {
+                    clause += $" AND ({GetVocalSelectionSql("PlayerScores")}) = ?";
+                    parameters.Add((int) selection);
+                }
+
+                profileClauses.Add(clause + ")");
             }
-            // If the profile instrument is bad, we can still return all scores for the profile
-            else if (profile.HasValidInstrument)
-            {
-                query += " AND PlayerScores.Instrument = ? ";
-            }
+
+            query += string.Join(" OR ", profileClauses) + ")) ";
 
             query +=
                 $@"GROUP BY GameRecords.SongChecksum
                 ORDER BY Count {ordering.ToQueryString()}";
 
-            if (useAggregateDrums)
-            {
-                var parameters = new List<object> { profile.Id };
-                parameters.AddRange(BuildInstrumentParams(drumInstruments));
-                return _db.Query<PlayCountRecord>(query, parameters.ToArray());
-            }
-
-            if (profile.HasValidInstrument)
-            {
-                return _db.Query<PlayCountRecord>(
-                    query,
-                    profile.Id,
-                    (int) profile.CurrentInstrument
-                );
-            }
-
-            return _db.Query<PlayCountRecord>(
-                query,
-                profile.Id
-            );
+            return _db.Query<PlayCountRecord>(query, parameters.ToArray());
         }
 
         public List<PlayerScoreWithChecksum> QueryPlayerBestStars(
