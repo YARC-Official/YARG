@@ -199,7 +199,10 @@ namespace YARG.Menu.ProfileList
             _leftPaneList.transform.DestroyChildren();
             _navigationGroup.ClearNavigatables();
 
-            var activeProfiles = PlayerContainer.Players.Select(e => e.Profile).ToArray();
+            var activeProfiles = PlayerContainer.Players
+                .Select(e => e.Profile)
+                .Where(profile => !PlayerContainer.IsGuestProfile(profile))
+                .ToArray();
             var otherProfiles = PlayerContainer.Profiles.Except(activeProfiles).OrderBy(e => e.Name).ToArray();
 
             AddProfileListGroup("ActiveProfiles", activeProfiles);

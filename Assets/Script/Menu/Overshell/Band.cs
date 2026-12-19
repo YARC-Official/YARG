@@ -118,6 +118,13 @@ namespace YARG.Menu.Overshell
             Seats,
         }
 
+        private enum PreviousProfileKind
+        {
+            Saved,
+            Guest,
+            Unassigned,
+        }
+
         private StripMode _state = StripMode.Closed;
         private SongChoice _songs = SongChoice.NONE;
         private IReadOnlyList<Instrument> _songInstruments = new Instrument[0];
@@ -335,8 +342,7 @@ namespace YARG.Menu.Overshell
 
         public bool JoinDevice(InputDevice device)
         {
-            var profile = DeviceJoinProfile(device);
-            var player = CreatePlayerOrGuest(profile, resolveDevices: false);
+            var player = Game.CreatePlaceholderPlayer(NextPlaceholderName());
             if (player == null)
             {
                 return false;
@@ -357,8 +363,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
-            var profile = SeatJoinProfile();
-            var player = CreatePlayerOrGuest(profile, resolveDevices: true);
+            var player = Game.CreatePlaceholderPlayer(NextPlaceholderName());
             if (player == null)
             {
                 return false;
@@ -969,7 +974,7 @@ namespace YARG.Menu.Overshell
             AttachProfile(
                 card: card,
                 profile: profile,
-                isGuestProfile: false,
+                previousKind: PreviousProfileKind.Saved,
                 liveDevice: liveDevice,
                 joinDevice: joinDevice);
         }
@@ -977,7 +982,7 @@ namespace YARG.Menu.Overshell
         private Card StealProfile(Card picker, Card holder, YargProfile target)
         {
             var pickerPreviousProfile = picker.Player.Profile;
-            bool pickerWasGuest = Game.IsGuestProfile(pickerPreviousProfile);
+            var pickerPreviousKind = PreviousKindOf(pickerPreviousProfile);
             var pickerLiveDevice = LiveDevice(picker);
             var pickerJoinDevice = pickerLiveDevice ?? picker.JoinDevice;
             var holderLiveDevice = LiveDevice(holder);
@@ -989,7 +994,7 @@ namespace YARG.Menu.Overshell
             AttachProfile(
                 card: picker,
                 profile: target,
-                isGuestProfile: false,
+                previousKind: PreviousProfileKind.Saved,
                 liveDevice: pickerLiveDevice,
                 joinDevice: pickerJoinDevice);
             if (!holderStaysSeated)
@@ -1001,7 +1006,7 @@ namespace YARG.Menu.Overshell
             AttachProfile(
                 card: holder,
                 profile: pickerPreviousProfile,
-                isGuestProfile: pickerWasGuest,
+                previousKind: pickerPreviousKind,
                 liveDevice: holderLiveDevice,
                 joinDevice: holderJoinDevice);
             return holder;
@@ -1019,12 +1024,23 @@ namespace YARG.Menu.Overshell
                 joinDevice: joinDevice);
         }
 
-        private YargPlayer CreatePlayerOrGuest(YargProfile profile, bool resolveDevices) =>
-            profile != null
-                ? Game.CreatePlayer(profile, resolveDevices: resolveDevices)
-                : Game.CreateGuestPlayer(NextGuestName());
+        private PreviousProfileKind PreviousKindOf(YargProfile profile)
+        {
+            if (Game.IsGuestProfile(profile))
+            {
+                return PreviousProfileKind.Guest;
+            }
 
-        private string NextGuestName(Card excluding = null)
+            return Game.IsUnassignedProfile(profile)
+                ? PreviousProfileKind.Unassigned
+                : PreviousProfileKind.Saved;
+        }
+
+        private string NextGuestName(Card excluding = null) => NextFreeName(GUEST_PROFILE_NAME, excluding);
+
+        private string NextPlaceholderName() => NextFreeName("Player", excluding: null);
+
+        private string NextFreeName(string baseName, Card excluding)
         {
             var takenNames = new HashSet<string>();
             foreach (var card in Seating.CardsInSeatOrder)
@@ -1036,28 +1052,32 @@ namespace YARG.Menu.Overshell
             }
 
             int number = 1;
-            while (takenNames.Contains(GuestNameFor(number)))
+            while (takenNames.Contains(NameFor(baseName, number)))
             {
                 number++;
             }
 
-            return GuestNameFor(number);
+            return NameFor(baseName, number);
         }
 
-        private static string GuestNameFor(int number) =>
-            number == 1 ? GUEST_PROFILE_NAME : $"{GUEST_PROFILE_NAME} {number}";
+        private static string NameFor(string baseName, int number) =>
+            number == 1 ? baseName : $"{baseName} {number}";
 
-        private void AttachProfile(Card card, YargProfile profile, bool isGuestProfile, InputDevice liveDevice,
-            InputDevice joinDevice)
+        private void AttachProfile(Card card, YargProfile profile, PreviousProfileKind previousKind,
+            InputDevice liveDevice, InputDevice joinDevice)
         {
             YargPlayer player;
-            if (isGuestProfile)
+            switch (previousKind)
             {
-                player = Game.CreateGuestPlayer(profile.Name);
-            }
-            else
-            {
-                player = Game.CreatePlayer(profile, resolveDevices: liveDevice == null);
+                case PreviousProfileKind.Guest:
+                    player = Game.CreateGuestPlayer(profile.Name);
+                    break;
+                case PreviousProfileKind.Unassigned:
+                    player = Game.CreatePlaceholderPlayer(profile.Name);
+                    break;
+                default:
+                    player = Game.CreatePlayer(profile, resolveDevices: liveDevice == null);
+                    break;
             }
             if (player == null)
             {
@@ -1129,74 +1149,6 @@ namespace YARG.Menu.Overshell
             Game.SaveProfiles();
         }
 
-        private IEnumerable<DroppedProfile> FreeDropOutsNewestFirst() =>
-            SeatMemory.DropOutsNewestFirst.Where(dropOut => Game.IsFreeProfile(dropOut.Profile));
-
-        private YargProfile DeviceJoinProfile(InputDevice device)
-        {
-            var lastOnThisController = FreeDropOutsNewestFirst()
-                .FirstOrDefault(dropOut => dropOut.UsedController(device));
-            if (lastOnThisController != null)
-            {
-                return lastOnThisController.Profile;
-            }
-
-            var bound = Game.ProfileForDevice(device);
-            var latestDropOut = FreeDropOutsNewestFirst().FirstOrDefault();
-            bool boundProfileIsFree = bound != null && Game.IsFreeProfile(bound);
-            bool boundProfilePlayedThisSession = bound != null && SeatMemory.DropOutOf(bound) != null;
-            bool bindingStillCounts = boundProfileIsFree &&
-                (latestDropOut == null || boundProfilePlayedThisSession);
-            if (bindingStillCounts)
-            {
-                return bound;
-            }
-
-            return latestDropOut?.Profile ?? MostRecentFreePerson();
-        }
-
-        private YargProfile MostRecentFreePerson()
-        {
-            YargProfile best = null;
-            foreach (var profile in Game.Profiles)
-            {
-                bool available = !profile.IsBot && !Game.IsProfileTaken(profile);
-                if (available && (best == null || profile.LastUsed > best.LastUsed))
-                {
-                    best = profile;
-                }
-            }
-
-            return best;
-        }
-
-        private YargProfile SeatJoinProfile()
-        {
-            var latestDropOut = FreeDropOutsNewestFirst().FirstOrDefault();
-            if (latestDropOut != null)
-            {
-                return latestDropOut.Profile;
-            }
-
-            YargProfile best = null;
-            foreach (var profile in Game.Profiles)
-            {
-                if (Game.IsProfileTaken(profile))
-                {
-                    continue;
-                }
-
-                bool beatsBotWithPerson = best != null && best.IsBot && !profile.IsBot;
-                bool moreRecentOfSameKind = best != null && best.IsBot == profile.IsBot &&
-                    profile.LastUsed > best.LastUsed;
-                if (best == null || beatsBotWithPerson || moreRecentOfSameKind)
-                {
-                    best = profile;
-                }
-            }
-
-            return best;
-        }
 
         private PartyVocalsChartPreference LeaderChartPreference(Card card) =>
             LeaderFor(card).Player.Profile.PartyVocalsChartPreference;

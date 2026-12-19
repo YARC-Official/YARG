@@ -364,6 +364,8 @@ namespace YARG.Menu.Overshell
 
         public bool IsGuestProfile(YargProfile profile) => PlayerContainer.IsGuestProfile(profile);
 
+        public bool IsUnassignedProfile(YargProfile profile) => PlayerContainer.IsUnassignedProfile(profile);
+
         public void SaveMicBindings() => BindingsContainer.SaveBindings();
 
         public int BorderColorIndexFor(Guid profileId) => ProfileBorderColors.GetChoice(profileId);
@@ -377,13 +379,10 @@ namespace YARG.Menu.Overshell
             SuppressOwnPlayerChanges(() =>
                 PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices, claimProfile: false));
 
-        public YargPlayer CreateRehearsalPlayer()
-        {
-            var profile = TransientProfile("Rehearsal");
-            var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
-            player.RefreshPresets();
-            return player;
-        }
+        public YargPlayer CreateRehearsalPlayer() => CreatePlaceholderPlayer("Rehearsal");
+
+        public YargPlayer CreatePlaceholderPlayer(string name) =>
+            PlayerContainer.CreatePlaceholderPlayer(TransientProfile(name));
 
         public YargPlayer CreateGuestPlayer(string name) =>
             SuppressOwnPlayerChanges(() => PlayerContainer.CreateGuestPlayer(TransientProfile(name)));
@@ -418,6 +417,7 @@ namespace YARG.Menu.Overshell
             bool disposed = SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
             if (!disposed)
             {
+                PlayerContainer.UntrackUnassignedProfile(player.Profile);
                 player.Dispose();
             }
         }

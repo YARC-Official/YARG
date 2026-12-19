@@ -1074,7 +1074,7 @@ namespace YARG.Menu.Overshell
         private static string FormatSeatTag(SeatTagInfo seatTag)
         {
             string dotColor = ColorUtility.ToHtmlStringRGB(seatTag.DotColor);
-            return $"<color=#{dotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seatTag.SeatNumber}</alpha>";
+            return $"<color=#{dotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seatTag.SeatNumber}";
         }
 
         private RowView RenderStepper(ShownRow shown)

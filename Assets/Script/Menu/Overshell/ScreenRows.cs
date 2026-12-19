@@ -201,6 +201,7 @@ namespace YARG.Menu.Overshell
             }
 
             var choosable = _band.ChoosableProfiles(card);
+            bool unassigned = _game.IsUnassignedProfile(card.Player.Profile);
             var people = choosable
                 .Where(profile => !profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
@@ -231,7 +232,17 @@ namespace YARG.Menu.Overshell
                 AddIgnoreDeviceRow(rows);
             }
 
-            AddDropOutRow(rows);
+            if (unassigned)
+            {
+                rows.Add(ShownRow.SmallButton(
+                    key: RowId.Cancel,
+                    body: _game.Text("Menu.Common.Cancel"),
+                    pick: RowPick.DROP_OUT));
+            }
+            else
+            {
+                AddDropOutRow(rows);
+            }
         }
 
         private void AddIgnoreDeviceRow(List<ShownRow> rows)
