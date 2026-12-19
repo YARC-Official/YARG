@@ -2030,6 +2030,7 @@
             "OpenCalibrator": "Open Calibrator",
             "OpenVenueFolder": "Open Backgrounds/Venue Folder",
             "AddFolder": "Add Folder",
+            "CalculateFretworkDifficulties": "Calculate Chart Difficulties",
             "RefreshCache": "Scan Songs",
             "OpenExecutablePath": "Open Executable Path",
             "OpenPersistentDataPath": "Open Persistent Data Path",
@@ -2222,6 +2223,18 @@
                     "MaximizedWindow": "Maximized Window",
                     "Windowed": "Windowed"
                 }
+            },
+            "FretworkScoring": {
+                "Name": "Calculated Difficulty Scale",
+                "Description": "There are two scales offered by Fretwork. RemapDiff is an attempt to remap values to the original Guitar Hero scale, while CalcTier is unbounded and goes beyond the original scale.",
+                "Dropdown": {
+                    "RemapDiff": "RemapDiff: 0-6",
+                    "CalcTier": "CalcTier: 0-10+"
+                }
+            },
+            "UseFretworkDifficulties": {
+                "Name": "Use Calculated Difficulties",
+                "Description": "Uses the calculated difficulties from Fretwork instead of the difficulties provided in the chart file."
             },
             "Genrelizer": {
                 "Name": "Standardize Genre Metadata",

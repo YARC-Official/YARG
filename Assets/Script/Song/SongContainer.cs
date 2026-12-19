@@ -231,6 +231,7 @@ namespace YARG.Song
             {
                 Genrelizer.DegenrelizeAll(_songCache);
             }
+            FretworkCache.Apply(UnfilteredSongs);
             SongSorting.SortEntries(_songCache, _sortedSongs);
             FillContainers();
             ScoreContainer.ClassifyFreeHarmonyScores();
