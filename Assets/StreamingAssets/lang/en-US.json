@@ -413,6 +413,7 @@
                 "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
+                "ConfirmHoldStartAll": "<align=left>Confirm<br><size=67%>(Hold) Start All</size></align>",
                 "SittingOutHeader": "{0} · Sitting Out",
                 "SitOut": "Sit Out",
                 "SittingOut": "Skipping This Song",

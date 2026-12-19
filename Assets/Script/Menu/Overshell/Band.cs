@@ -51,6 +51,7 @@ namespace YARG.Menu.Overshell
     internal enum CardClassification
     {
         Ready,
+        StandingBy,
         SittingOut,
         LockedSittingOut,
         Stuck,
@@ -165,6 +166,22 @@ namespace YARG.Menu.Overshell
                 bool everyCardDecided = classifications.All(status => status != CardClassification.Undecided);
                 bool anyCardReady = classifications.Contains(CardClassification.Ready);
                 return cards.Count > 0 && everyCardDecided && anyCardReady;
+            }
+        }
+
+        public bool CanStartAll
+        {
+            get
+            {
+                var cards = Seating.CardsInSeatOrder;
+                if (cards.Count == 0 || !ConfirmEnabled)
+                {
+                    return false;
+                }
+
+                return cards.Any(card => !IsSittingOut(card)) &&
+                    cards.All(card => IsSittingOut(card) ||
+                        (card.Screen == ScreenId.Main && !BlockerFor(card).HasValue));
             }
         }
 
@@ -705,8 +722,19 @@ namespace YARG.Menu.Overshell
                 return SittingOutKind(card);
             }
 
-            bool isReadyAndUnblocked = card.Screen == ScreenId.Main && card.IsReady && !BlockerFor(card).HasValue;
-            return isReadyAndUnblocked ? CardClassification.Ready : CardClassification.Undecided;
+            if (card.Screen != ScreenId.Main || BlockerFor(card).HasValue)
+            {
+                return CardClassification.Undecided;
+            }
+
+            if (card.IsReady)
+            {
+                return CardClassification.Ready;
+            }
+
+            return card.Player.Profile.IsBot
+                ? CardClassification.StandingBy
+                : CardClassification.Undecided;
         }
 
         public bool IsSittingOut(Card card)

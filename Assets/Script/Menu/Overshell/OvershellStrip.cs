@@ -131,7 +131,7 @@ namespace YARG.Menu.Overshell
         {
             CloseStrip();
             _openSong = new OpenSongActions(startSong, exitMenu);
-            _input.InstallSongNavigation(HandleSongKey);
+            _input.InstallSongNavigation(HandleSongKey, HandleHoldStart);
             _strip.Show(ringTemplate);
             SetHelpBarOffset(stripVisible: true);
             _band.Open(songs, ringTemplateAvailable: ringTemplate != null);
@@ -224,6 +224,21 @@ namespace YARG.Menu.Overshell
         }
 
         public void CancelSongStart() => ClearSongStart();
+
+        private void HandleHoldStart(YargPlayer player)
+        {
+            if (player != null && !player.Profile.CanControlMenus)
+            {
+                return;
+            }
+
+            if (_band.IsEverywhere || !_openSong.HasValue || !_band.CanStartAll)
+            {
+                return;
+            }
+
+            StartSong();
+        }
 
         private void OnBandCardsChanged()
         {

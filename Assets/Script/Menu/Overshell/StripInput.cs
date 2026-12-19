@@ -3,6 +3,7 @@ using Cysharp.Threading.Tasks;
 using YARG.Core.Input;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
@@ -14,17 +15,25 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class StripInput
     {
+        private const float GREEN_HOLD_SECONDS = 1f;
+
         private NavigationScheme _songScheme;
         private Func<NavigationContext, bool> _menuInterceptor;
 
-        public void InstallSongNavigation(Action<StripKey> onKey)
+        public void InstallSongNavigation(Action<StripKey> onKey, Action<YargPlayer> onHoldStart)
         {
             Remove();
+            var greenEntry = new NavigationScheme.Entry(
+                action: MenuAction.Green,
+                localizationKey: "Menu.DifficultySelect.Band.ConfirmHoldStartAll",
+                handler: context => InvokeKey(context, onKey),
+                onHoldHandler: context => onHoldStart(context.Player),
+                holdSeconds: GREEN_HOLD_SECONDS);
             _songScheme = new NavigationScheme(new()
             {
                 SongEntry(MenuAction.Up, "Menu.Common.Up", onKey),
                 SongEntry(MenuAction.Down, "Menu.Common.Down", onKey),
-                SongEntry(MenuAction.Green, "Menu.Common.Confirm", onKey),
+                greenEntry,
                 SongEntry(MenuAction.Red, "Menu.Common.Back", onKey),
                 SongEntry(MenuAction.Left, "Menu.Common.Left", onKey, hide: true),
                 SongEntry(MenuAction.Right, "Menu.Common.Right", onKey, hide: true),
@@ -84,15 +93,17 @@ namespace YARG.Menu.Overshell
             new(
                 action: action,
                 localizationKey: localizationKey,
-                handler: context =>
-                {
-                    var key = KeyFor(context);
-                    if (key.HasValue)
-                    {
-                        onKey(key.Value);
-                    }
-                },
+                handler: context => InvokeKey(context, onKey),
                 hide: hide);
+
+        private static void InvokeKey(NavigationContext context, Action<StripKey> onKey)
+        {
+            var key = KeyFor(context);
+            if (key.HasValue)
+            {
+                onKey(key.Value);
+            }
+        }
 
         private async UniTaskVoid PushWhenNoDialog(NavigationScheme scheme)
         {
