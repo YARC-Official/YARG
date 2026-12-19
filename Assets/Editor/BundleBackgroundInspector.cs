@@ -10,6 +10,11 @@ namespace Editor
     [CustomEditor(typeof(BundleBackgroundManager))]
     public class BundleBackgroundInspector : UnityEditor.Editor
     {
+        private static readonly string[] _ambientLightPropertyNames =
+        {
+            "_overrideAmbientLight", "_ambientMode", "_ambientSkyColor", "_ambientEquatorColor", "_ambientGroundColor"
+        };
+
         private SerializedProperty _mainCameraProperty;
 
         private void OnEnable()
@@ -34,6 +39,11 @@ namespace Editor
             });
 
             myInspector.Add(new PropertyField(_mainCameraProperty));
+
+            foreach (var propertyName in _ambientLightPropertyNames)
+            {
+                myInspector.Add(new PropertyField(serializedObject.FindProperty(propertyName)));
+            }
 
             myInspector.Add(new Label("\n\n<b><size=1.25em>Actions</size></b>\n"));
 
