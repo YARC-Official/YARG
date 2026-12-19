@@ -25,7 +25,7 @@ namespace YARG.Menu.Overshell
             Remove();
             var greenEntry = new NavigationScheme.Entry(
                 action: MenuAction.Green,
-                localizationKey: "Menu.DifficultySelect.Band.ConfirmHoldStartAll",
+                localizationKey: "Menu.Common.Confirm",
                 handler: context => InvokeKey(context, onKey),
                 onHoldHandler: context => onHoldStart(context.Player),
                 holdSeconds: GREEN_HOLD_SECONDS);

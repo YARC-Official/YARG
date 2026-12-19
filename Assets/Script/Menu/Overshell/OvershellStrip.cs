@@ -239,7 +239,7 @@ namespace YARG.Menu.Overshell
         {
             _holdStartButton.SetInfoFromSchemeEntry(new NavigationScheme.Entry(
                 action: MenuAction.Green,
-                localizationKey: "Menu.DifficultySelect.Band.ConfirmHoldStartAll",
+                localizationKey: "Menu.DifficultySelect.Band.HoldStartAll",
                 handler: (NavigationContext _) => { },
                 onHoldHandler: context => HandleHoldStart(context.Player),
                 holdSeconds: StripInput.GREEN_HOLD_SECONDS));
