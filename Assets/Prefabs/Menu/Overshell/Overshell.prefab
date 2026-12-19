@@ -746,7 +746,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 25, y: -172.5}
-  m_SizeDelta: {x: 262, y: 85}
+  m_SizeDelta: {x: 350, y: 85}
   m_Pivot: {x: 0, y: 1}
 --- !u!223 &6192360704150503587
 Canvas:
@@ -1083,6 +1083,14 @@ PrefabInstance:
     - target: {fileID: 6073794641953995833, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8783942127278859059, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
+      propertyPath: m_Padding.m_Left
+      value: 120
+      objectReference: {fileID: 0}
+    - target: {fileID: 9154763036977806440, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 69
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
