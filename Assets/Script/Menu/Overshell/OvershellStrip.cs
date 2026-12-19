@@ -243,6 +243,7 @@ namespace YARG.Menu.Overshell
                 handler: (NavigationContext _) => { },
                 onHoldHandler: context => HandleHoldStart(context.Player),
                 holdSeconds: StripInput.GREEN_HOLD_SECONDS));
+            _holdStartButton.SetDefaultButtonState(HelpBarButton.ButtonState.HOVER);
             _holdStartButton.DisableButton();
             _holdStartButton.gameObject.SetActive(false);
         }
