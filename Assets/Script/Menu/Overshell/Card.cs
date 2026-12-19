@@ -540,6 +540,10 @@ namespace YARG.Menu.Overshell
             {
                 Band.DropOut(this);
             }
+            else if (IsJoining)
+            {
+                Back();
+            }
             else
             {
                 Collapse();
