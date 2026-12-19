@@ -58,9 +58,9 @@ namespace LibVLCSharp
             {
                 SetColorSpace(PlayerColorSpace);
             }
-            catch (DllNotFoundException)
+            catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
             {
-                // Leave VLC disabled if the native plugin is missing or excluded.
+                // The plugin links libvlc, so it can't load before libVLC 4 is found.
                 return;
             }
 #if UNITY_ANDROID || UNITY_IOS || UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX || UNITY_EMBEDDED_LINUX

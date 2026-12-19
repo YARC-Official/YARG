@@ -28,14 +28,14 @@ public static class TrialNotice
     [return: MarshalAs(UnmanagedType.I1)]
     static extern bool IsTrialNative();
 
-    // Treat a missing native plugin as not a trial instead of throwing.
+    // Treat a plugin that can't load (no libVLC 4 found) as not a trial instead of throwing.
     static bool IsTrial()
     {
         try
         {
             return IsTrialNative();
         }
-        catch (DllNotFoundException)
+        catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
         {
             return false;
         }
