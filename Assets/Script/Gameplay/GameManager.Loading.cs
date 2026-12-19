@@ -10,6 +10,7 @@ using YARG.Core.Engine;
 using YARG.Core.Engine.Vocals;
 using YARG.Core.Logging;
 using YARG.Core.Replays;
+using YARG.Core.Utility;
 using YARG.Input.Bindings;
 using YARG.Gameplay.HUD;
 using YARG.Gameplay.Player;
@@ -308,7 +309,8 @@ namespace YARG.Gameplay
             // Wait for venue load to complete
             context.Queue(BackgroundManager.VenueReady.Timeout(TimeSpan.FromSeconds(10))
                     .SuppressCancellationThrow(),
-                "Loading venue...");
+                "Loading venue...",
+                RichTextUtils.StripRichTextTags(Song.LoadingPhrase, RichTextTags.BadTags));
             await context.Wait();
 
             // Loaded, enable updates
