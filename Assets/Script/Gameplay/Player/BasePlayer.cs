@@ -88,6 +88,10 @@ namespace YARG.Gameplay.Player
 
         public int TotalNotes { get; protected set; }
 
+        public virtual IReadOnlyList<bool> GetOffsetSampleFilterCategory() => null;
+
+        public virtual OffsetCalibrationFilter OffsetSampleFilterMode => OffsetCalibrationFilter.Everything;
+
         public bool IsFc { get; protected set; }
 
         public int? LastHighScore { get; private set; }
