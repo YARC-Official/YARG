@@ -276,7 +276,13 @@ namespace YARG.Gameplay.Player
             // Video offset is already accounted for
             time += InputCalibration;
 
-            if (Player.IsReplay && GameManager.ReplayInfo != null)
+            QueueReplayInputs(time);
+            BaseEngine.Update(time);
+        }
+
+        internal void QueueReplayInputs(double time)
+        {
+            if (IsActive && Player.IsReplay && GameManager.ReplayInfo != null)
             {
                 while (_replayInputIndex < ReplayInputs.Count)
                 {
@@ -294,8 +300,6 @@ namespace YARG.Gameplay.Player
                     _replayInputIndex++;
                 }
             }
-
-            BaseEngine.Update(time);
         }
 
         private void SubscribeToInputEvents()
