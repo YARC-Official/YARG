@@ -183,10 +183,14 @@ namespace YARG.Menu.DifficultySelect
         public void SetAvatar(Sprite sprite, bool flipped)
         {
             var container = _avatar.transform.parent;
-            bool hasAvatarContainer = container != null &&
-                (container.GetComponent<Mask>() != null || container.parent == transform);
+            bool hasMaskedContainer = container != null && container.GetComponent<Mask>() != null;
+            bool isDirectlyUnderItem = container != null && container.parent == transform;
             bool showAvatar = sprite != null;
-            (hasAvatarContainer ? container.gameObject : _avatar.gameObject).SetActive(showAvatar);
+            if (hasMaskedContainer || isDirectlyUnderItem)
+            {
+                container.gameObject.SetActive(showAvatar);
+            }
+
             _avatar.gameObject.SetActive(showAvatar);
             _avatar.sprite = sprite;
             _avatar.rectTransform.localScale = new Vector3(1f, flipped ? -1f : 1f, 1f);

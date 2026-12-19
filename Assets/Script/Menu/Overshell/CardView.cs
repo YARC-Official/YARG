@@ -1048,10 +1048,11 @@ namespace YARG.Menu.Overshell
             item.Initialize(body: shown.Body, action: () => row.Pick());
             item.SetBodyColor(shown.BodyColor);
             EnableItem(item, enabled: true);
-            var avatarSprite = profile != null ? _game.AvatarSpriteFor(profile) : null;
+            bool isGuestRow = shown.Pick.Kind == RowPickKind.GuestProfile;
+            var avatarSprite = isGuestRow ? null : _game.AvatarSpriteFor(profile);
             row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
             Track(row, shown);
-            if (shown.Pick.Kind == RowPickKind.GuestProfile)
+            if (isGuestRow)
             {
                 item.SetAvatar(
                     sprite: null,
@@ -1251,8 +1252,9 @@ namespace YARG.Menu.Overshell
                     top: 0,
                     bottom: 0);
                 float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, nameWidth));
-                row.Item.FixBodySize(Mathf.Min(sharedSize, ownSize));
-                row.Item.SetTagFontSize(fontSize: Mathf.Min(sharedSize, ownSize) * SEAT_TAG_SIZE_SCALE);
+                float fittedSize = Mathf.Min(sharedSize, ownSize);
+                row.Item.FixBodySize(fittedSize);
+                row.Item.SetTagFontSize(fontSize: fittedSize * SEAT_TAG_SIZE_SCALE);
             }
         }
 

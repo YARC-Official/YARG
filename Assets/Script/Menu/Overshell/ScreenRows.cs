@@ -288,9 +288,12 @@ namespace YARG.Menu.Overshell
             var holder = _band.FindHolder(
                 picker: card,
                 target: profile);
-            int? seat = holder != null && !holder.IsJoining
-                ? _band.Seating.SeatIndexOf(holder)
-                : null;
+            int? seat = null;
+            if (holder != null && !holder.IsJoining)
+            {
+                seat = _band.Seating.SeatIndexOf(holder);
+            }
+
             if (seat == null)
             {
                 return new ProfileRowText(
@@ -298,10 +301,10 @@ namespace YARG.Menu.Overshell
                     seatTag: null);
             }
 
-            string dotColor = ColorUtility.ToHtmlStringRGB(ProfileBorderColors.ForProfile(profile.Id));
+            string seatDotColor = ColorUtility.ToHtmlStringRGB(ProfileBorderColors.ForProfile(profile.Id));
             return new ProfileRowText(
                 body: profile.Name,
-                seatTag: $"<color=#{dotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seat.Value + 1}");
+                seatTag: $"<color=#{seatDotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seat.Value + 1}");
         }
 
         private readonly struct ProfileRowText

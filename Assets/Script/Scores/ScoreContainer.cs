@@ -152,9 +152,12 @@ namespace YARG.Scores
 
                     if (!playerEntry.IsReplay)
                     {
-                        string name = PlayerContainer.GetProfileById(playerEntry.PlayerId)?.Name
-                            ?? PlayerContainer.Players.FirstOrDefault(
+                        string name = PlayerContainer.GetProfileById(playerEntry.PlayerId)?.Name;
+                        if (name == null)
+                        {
+                            name = PlayerContainer.Players.FirstOrDefault(
                                 player => player.Profile.Id == playerEntry.PlayerId)?.Profile.Name;
+                        }
                         if (name != null)
                         {
                             RecordPlayerInfo(

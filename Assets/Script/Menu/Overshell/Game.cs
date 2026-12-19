@@ -362,11 +362,20 @@ namespace YARG.Menu.Overshell
         public bool IsFreeProfile(YargProfile profile) =>
             PlayerContainer.Profiles.Contains(profile) && !PlayerContainer.IsProfileTaken(profile);
 
-        public bool IsGuestProfile(YargProfile profile) =>
-            profile != null &&
-            !profile.IsBot &&
-            !Profiles.Contains(profile) &&
-            IsGuestName(profile.Name);
+        public bool IsGuestProfile(YargProfile profile)
+        {
+            if (profile == null || profile.IsBot)
+            {
+                return false;
+            }
+
+            if (Profiles.Contains(profile))
+            {
+                return false;
+            }
+
+            return IsGuestName(profile.Name);
+        }
 
         private static bool IsGuestName(string name)
         {
@@ -375,11 +384,22 @@ namespace YARG.Menu.Overshell
                 return true;
             }
 
-            return name != null &&
-                name.Length > Band.GUEST_PROFILE_NAME.Length &&
-                name.StartsWith(Band.GUEST_PROFILE_NAME) &&
-                name[Band.GUEST_PROFILE_NAME.Length] == ' ' &&
-                int.TryParse(name.Substring(Band.GUEST_PROFILE_NAME.Length + 1), out _);
+            if (name == null || name.Length <= Band.GUEST_PROFILE_NAME.Length)
+            {
+                return false;
+            }
+
+            if (!name.StartsWith(Band.GUEST_PROFILE_NAME))
+            {
+                return false;
+            }
+
+            if (name[Band.GUEST_PROFILE_NAME.Length] != ' ')
+            {
+                return false;
+            }
+
+            return int.TryParse(name.Substring(Band.GUEST_PROFILE_NAME.Length + 1), out _);
         }
 
         public void SaveMicBindings() => BindingsContainer.SaveBindings();
@@ -395,19 +415,17 @@ namespace YARG.Menu.Overshell
             SuppressOwnPlayerChanges(() =>
                 PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices, claimProfile: false));
 
-        public YargPlayer CreateRehearsalPlayer() => CreateTransientPlayer("Rehearsal");
-
-        public YargPlayer CreateGuestPlayer(string name) =>
-            SuppressOwnPlayerChanges(() =>
-                PlayerContainer.CreateTransientPlayer(TransientProfile(name)));
-
-        private YargPlayer CreateTransientPlayer(string name)
+        public YargPlayer CreateRehearsalPlayer()
         {
-            var profile = TransientProfile(name);
+            var profile = TransientProfile("Rehearsal");
             var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
             player.RefreshPresets();
             return player;
         }
+
+        public YargPlayer CreateGuestPlayer(string name) =>
+            SuppressOwnPlayerChanges(() =>
+                PlayerContainer.CreateTransientPlayer(TransientProfile(name)));
 
         private static YargProfile TransientProfile(string name) =>
             new() { Name = name, GameMode = GameMode.FiveFretGuitar };

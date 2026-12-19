@@ -15,6 +15,8 @@ namespace YARG.Localization
     {
         private const string DEFAULT_CULTURE = "en-US";
 
+        private const int LOAD_WAIT_TIMEOUT_SECONDS = 10;
+
         private const string MESSAGES_URL = "https://raw.githubusercontent.com/YARC-Official/News/master/messages/index.json";
 
         public static string CultureCode { get; private set; }
@@ -264,7 +266,12 @@ namespace YARG.Localization
 
         internal static void WaitForLoad()
         {
-            _loadCompleted?.Wait(TimeSpan.FromSeconds(10));
+            if (_loadCompleted == null)
+            {
+                return;
+            }
+
+            _loadCompleted.Wait(TimeSpan.FromSeconds(LOAD_WAIT_TIMEOUT_SECONDS));
         }
 
         public static bool TryGetLocalizedKey(string key, out string value)

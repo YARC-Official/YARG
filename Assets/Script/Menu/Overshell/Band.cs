@@ -167,11 +167,26 @@ namespace YARG.Menu.Overshell
 
         public void Open(SongChoice songs, bool ringTemplateAvailable)
         {
-            var guestCards = Seating.CardsInSeatOrder
-                .Where(card => !card.IsJoining &&
-                    Game.IsGuestProfile(card.Player.Profile) &&
-                    !Game.Players.Contains(card.Player))
-                .ToList();
+            var guestCards = new List<Card>();
+            foreach (var card in Seating.CardsInSeatOrder)
+            {
+                if (card.IsJoining)
+                {
+                    continue;
+                }
+
+                if (!Game.IsGuestProfile(card.Player.Profile))
+                {
+                    continue;
+                }
+
+                if (Game.Players.Contains(card.Player))
+                {
+                    continue;
+                }
+
+                guestCards.Add(card);
+            }
             Close();
             _songs = songs;
             _songInstruments = Rules.SongInstruments(songs);
@@ -190,9 +205,10 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in guestCards)
             {
-                bool restoredSeat = SeatMemory.TryRememberedSeat(
+                bool hasRememberedSeat = SeatMemory.TryRememberedSeat(
                     player: card.Player,
-                    seatIndex: out int rememberedSeat) && Seating.SeatAt(
+                    seatIndex: out int rememberedSeat);
+                bool restoredSeat = hasRememberedSeat && Seating.SeatAt(
                     seatIndex: rememberedSeat,
                     card: card);
                 if (!restoredSeat)
@@ -1012,25 +1028,29 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            if (!takenNames.Contains(GUEST_PROFILE_NAME))
-            {
-                return GUEST_PROFILE_NAME;
-            }
-
-            int number = 2;
-            while (takenNames.Contains($"{GUEST_PROFILE_NAME} {number}"))
+            int number = 1;
+            while (takenNames.Contains(GuestNameFor(number)))
             {
                 number++;
             }
 
-            return $"{GUEST_PROFILE_NAME} {number}";
+            return GuestNameFor(number);
         }
+
+        private static string GuestNameFor(int number) =>
+            number == 1 ? GUEST_PROFILE_NAME : $"{GUEST_PROFILE_NAME} {number}";
 
         private void AttachProfile(Card card, YargProfile profile, InputDevice liveDevice, InputDevice joinDevice)
         {
-            var player = Game.IsGuestProfile(profile)
-                ? Game.CreateGuestPlayer(profile.Name)
-                : Game.CreatePlayer(profile, resolveDevices: liveDevice == null);
+            YargPlayer player;
+            if (Game.IsGuestProfile(profile))
+            {
+                player = Game.CreateGuestPlayer(profile.Name);
+            }
+            else
+            {
+                player = Game.CreatePlayer(profile, resolveDevices: liveDevice == null);
+            }
             if (player == null)
             {
                 return;
