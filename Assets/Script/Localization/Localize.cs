@@ -20,6 +20,8 @@ namespace YARG.Localization
 
         public static string Key(string key)
         {
+            LocalizationManager.WaitForLoad();
+
             if (LocalizationManager.TryGetLocalizedKey(key, out var value))
             {
                 return value;

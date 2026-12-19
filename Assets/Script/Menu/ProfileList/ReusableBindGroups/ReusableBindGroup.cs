@@ -19,7 +19,7 @@ namespace YARG.Menu.ProfileList
         public BindingSetsCenterPane CenterPane { get; protected set; }
         public event Action Unlocked;
 
-        protected void OnUnlocked()
+        protected virtual void OnUnlocked()
         {
             _header.SetInteractable(!_bindingSet.IsHardcoded);
             Unlocked?.Invoke();
