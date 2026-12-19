@@ -84,7 +84,7 @@ namespace YARG.Editor.InstrumentAnchors
             }
         }
 
-        protected override void Write(string path)
+        protected override void Write(string path, bool currentPlatformOnly)
         {
             if (Root.GetComponent<GuitarInstrumentAnchors>() is { } guitar &&
                 GetAdvisory(guitar) is { } warning)
@@ -92,7 +92,8 @@ namespace YARG.Editor.InstrumentAnchors
                 Debug.LogWarning("Export Instrument: " + warning, Root);
             }
 
-            BackgroundHelper.ExportInstrument(Root, path, ContentName, ContentAuthor, ContentDescription);
+            BackgroundHelper.ExportInstrument(Root, path, ContentName, ContentAuthor, ContentDescription,
+                currentPlatformOnly);
         }
 
         /// <summary>
