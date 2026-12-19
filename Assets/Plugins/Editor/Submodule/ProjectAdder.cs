@@ -24,11 +24,11 @@ namespace YARG.Editor.Submodules
         {
             try
             {
-                // Check for submodule
-                string submoduleFullPath = SubmoduleHelper.SubmoduleRoot;
-                if (!Directory.Exists(submoduleFullPath))
+                // Check for the Core project
+                string coreFullPath = SubmoduleHelper.SubmoduleRoot;
+                if (!Directory.Exists(coreFullPath))
                 {
-                    Debug.LogError("YARG.Core submodule does not exist!");
+                    Debug.LogError("YARG.Core directory does not exist!");
                     return contents;
                 }
 
@@ -52,14 +52,14 @@ namespace YARG.Editor.Submodules
 
                 // Folder paths are required to start and end with a forward slash,
                 // and use forward slashes as their directory separator
-                string submoduleRelativePath = Path.GetRelativePath(SubmoduleHelper.ProjectRoot, submoduleFullPath);
-                submoduleRelativePath = submoduleRelativePath.Replace(Path.DirectorySeparatorChar, '/');
-                submoduleRelativePath = submoduleRelativePath.Replace(Path.AltDirectorySeparatorChar, '/');
+                string coreRelativePath = Path.GetRelativePath(SubmoduleHelper.ProjectRoot, coreFullPath);
+                coreRelativePath = coreRelativePath.Replace(Path.DirectorySeparatorChar, '/');
+                coreRelativePath = coreRelativePath.Replace(Path.AltDirectorySeparatorChar, '/');
 
-                var submoduleFolder = sln.FindFolder("/YARG.Core/") ?? sln.AddFolder('/' + submoduleRelativePath + '/');
+                var coreFolder = sln.FindFolder("/YARG.Core/") ?? sln.AddFolder('/' + coreRelativePath + '/');
 
-                // Find submodule projects
-                foreach (string projectFile in Directory.EnumerateFiles(submoduleFullPath, "*.csproj", SearchOption.AllDirectories))
+                // Find Core projects
+                foreach (string projectFile in Directory.EnumerateFiles(coreFullPath, "*.csproj", SearchOption.AllDirectories))
                 {
                     string projectPath = Path.GetRelativePath(SubmoduleHelper.ProjectRoot, projectFile);
                     if (!IgnoredProjects.Contains(Path.GetFileName(projectPath)) && sln.FindProject(projectPath) == null)
@@ -70,19 +70,19 @@ namespace YARG.Editor.Submodules
 
                 foreach (var project in sln.SolutionProjects)
                 {
-                    // Ensure submodule projects are always put into the folder
+                    // Ensure Core projects are always put into the folder
                     // `contents` does not seem to have folders preserved when passed to us,
                     // so we need to ensure the projects get put back in it
-                    if (project.FilePath.StartsWith(submoduleRelativePath))
+                    if (project.FilePath.StartsWith(coreRelativePath))
                     {
-                        project.MoveToFolder(submoduleFolder);
+                        project.MoveToFolder(coreFolder);
                     }
 
-                    // Adjust submodule package projects to be contained inside the submodule folder
+                    // Adjust Core package projects to be contained inside the Core folder
                     string projectName = Path.GetFileNameWithoutExtension(project.FilePath);
                     if (projectName.EndsWith(".Package"))
                     {
-                        project.MoveToFolder(submoduleFolder);
+                        project.MoveToFolder(coreFolder);
                     }
                 }
 

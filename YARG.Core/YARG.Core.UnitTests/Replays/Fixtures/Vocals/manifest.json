@@ -1,0 +1,66 @@
+{
+  "profile-v10-venue.bin": {
+    "writer": "09d6eadf5247b071dff1e36cf15641dd83ea564d",
+    "sha256": "062ea6d649291904ebf262ce9d0ff155bb518022dfd4dafac2ff455fc41b9409"
+  },
+  "profile-v10-vocals.bin": {
+    "writer": "bcb5f118f156a3fc1ccd8f5fcfb5bd7ad15ff00e",
+    "sha256": "725891044f604f36d12b4209a651a8eb334c88cd1f6a4597a71754ae0a791e19"
+  },
+  "profile-v11-menu.bin": {
+    "writer": "cf10a85b8523ea2c7978b9123d2661cb5e2cc2f5",
+    "sha256": "f76ad4e9f7fb9e79a67c7808da0bb1483d881dfcc719f9eac4893418b0a0d8aa"
+  },
+  "profile-v5-harm3.bin": {
+    "writer": "84ce328459c1379bdb6077a92c538dca4247df7c",
+    "sha256": "67a83602a27997fdfd4855994d8a1cb260f927cccdaaee25bb686b8a93ddacba"
+  },
+  "v10-solo.replay": {
+    "writer": "1d93ef0c2bcf5f59a79c37fa82af933bf305fdf3",
+    "sha256": "52e11b23e46dad032e607714aa08a1f7bb1527f3a2c45167d22dda2e8f1aa547"
+  },
+  "v12-harm2.replay": {
+    "writer": "c16fb55c8f9d02aabb826cb2b41feaf159b0dc78",
+    "sha256": "80cec295de0b2a9c8120c3550d600b38c9bafb8811fdfe7d78eed26a7da9fb32"
+  },
+  "v13-solo.replay": {
+    "writer": "b3d37169b0748763b8df5419eb8a5c85aa6c256d",
+    "sha256": "9ba7c50ee8e326a7571a35a838a1e06e5e15d0b85d8dd221e2e56c1fe0a2c2f4"
+  },
+  "v15-solo.replay": {
+    "writer": "27e71f7b2cb0f82332c8560a65a112f216c7a451",
+    "sha256": "1117b21361dffc44ed2cf0c1867cca8956e0376db4643809cfe263f5daf5d8d1"
+  },
+  "v16-solo.replay": {
+    "writer": "77c0b6e6aeefef3d893e14ff224fea7b830107de",
+    "sha256": "4bed3c10b37806ca0557acda5eea8b79528d4842121a95d366266b4a8e8fb3e2"
+  },
+  "v17-solo.replay": {
+    "writer": "7910f28eb9af58ac66d6de2aa14c2883ced65787",
+    "sha256": "06119f476e5b9f7f17d4f42e6b76c496e1077cb2783c71fb929f70bea89ac66b"
+  },
+  "v18-solo.replay": {
+    "writer": "051e471127ba4d412744a85c538e775dcfcb53b1",
+    "sha256": "1d3d34bcb8f4098eb3791522b3be7de90cbda89167811e3f0e2c5e3e109980bc"
+  },
+  "v19-free.replay": {
+    "writer": "9dafd346aff908b6d5b1db250eaf3a2588810c70",
+    "sha256": "0beb61ff72c19ebf4a859f0bc8f52b29a30c7a36c2900b1cc62a38a97c7e5ae3"
+  },
+  "v20-identities.replay": {
+    "writer": "adc3888a0268afc6c0e15f6891f611f0bdc7637b",
+    "sha256": "0d82a480736b054059149168c7c4841f4cf2cb458b50d0f9d96c340826e3421e"
+  },
+  "v5-metadata.replay": {
+    "writer": "hand-built metadata envelope",
+    "sha256": "b730702da4ef10b35cce9cf742bc75dfd102795993519dab0d0872e7eee11060"
+  },
+  "v8-metadata.replay": {
+    "writer": "hand-built metadata envelope",
+    "sha256": "16ca1eb9594060c7f339c6d0bec82678a5b5ccaf47503487db73b1c19d8d9c5c"
+  },
+  "v9-solo.replay": {
+    "writer": "29928a1a51fa07750ae68ee8ca10f9a9690f2b38",
+    "sha256": "2cdf800f3549f9166659de251ca6e16b20be6980ae2a38b8246a64cf17c36e37"
+  }
+}

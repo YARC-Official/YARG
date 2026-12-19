@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <PublishRelease>true</PublishRelease>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>YARG.Core</PackageId>
+    <Authors>YARG contributors</Authors>
+    <Description>Chart parsing, gameplay simulation, scoring and replay support for rhythm games.</Description>
+    <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/YARC-Official/YARG.Core</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/YARC-Official/YARG</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>yarg;rhythm;chart;midi;replay</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../NUGET.md" Pack="true" PackagePath="README.md" />
+    <None Include="../LICENSE" Pack="true" PackagePath="/" />
+    <None Update="MoonscraperChartParser/LICENSE" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+
+  <!-- The release job supplies native binaries separately from the standalone library build. -->
+  <ItemGroup Condition="'$(StbNativeRoot)' != ''">
+    <None Include="../STB2CSharp/LICENSE.txt" Pack="true" PackagePath="licenses/stb_image.txt" />
+    <None Include="$(StbNativeRoot)/Linux/x86_64/STB2CSharp.so" Pack="true" PackagePath="runtimes/linux-x64/native/" />
+    <None Include="$(StbNativeRoot)/MacOS/STB2CSharp.dylib" Pack="true" PackagePath="runtimes/osx/native/" />
+    <None Include="$(StbNativeRoot)/Windows/x86/STB2CSharp.dll" Pack="true" PackagePath="runtimes/win-x86/native/" />
+    <None Include="$(StbNativeRoot)/Windows/x86_64/STB2CSharp.dll" Pack="true" PackagePath="runtimes/win-x64/native/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Melanchall.DryWetMidi.Nativeless" Version="7.0.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.0.0" />
+    <PackageReference Include="ZString" Version="2.5.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Logging\YargLogger.Methods.t4">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>YargLogger.Methods.cs</LastGenOutput>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="Logging\YargLogger.Methods.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>YargLogger.Methods.t4</DependentUpon>
+    </Compile>
+  </ItemGroup>
+
+</Project>
