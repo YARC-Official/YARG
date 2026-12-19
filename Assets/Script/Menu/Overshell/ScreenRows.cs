@@ -334,11 +334,8 @@ namespace YARG.Menu.Overshell
             }
             else
             {
-                if (!profile.IsBot)
-                {
-                    string readyKey = card.IsReady ? "Unready" : "Ready";
-                    rows.Add(ShownRow.ReadyButton(_game.Text($"Menu.DifficultySelect.Band.{readyKey}")));
-                }
+                string readyKey = card.IsReady ? "Unready" : "Ready";
+                rows.Add(ShownRow.ReadyButton(_game.Text($"Menu.DifficultySelect.Band.{readyKey}")));
             }
 
             var instruments = _band.Rules.PickerOptions(card);
