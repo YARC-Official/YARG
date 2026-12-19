@@ -267,7 +267,7 @@ namespace YARG.Player
             var deviceInfo = BindingsContainer.GetDeviceInfoForProfile(newProfile);
             SurrenderClaimedDevices(deviceInfo, excludePlayer: player);
 
-            player.SwapToProfile(newProfile, deviceInfo, true);
+            player.SwapToProfile(newProfile, deviceInfo, resolveDevices: true);
             ActiveProfilesChanged();
             return true;
         }

@@ -1055,9 +1055,7 @@ namespace YARG.Menu.Overshell
             Track(row, shown);
             if (isGuestRow)
             {
-                item.SetAvatar(
-                    sprite: null,
-                    flipped: false);
+                item.SetAvatar(sprite: null, flipped: false);
             }
             else if (avatarSprite != null)
             {
@@ -1261,7 +1259,7 @@ namespace YARG.Menu.Overshell
                 float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, nameWidth));
                 float fittedSize = Mathf.Min(sharedSize, ownSize);
                 row.Item.FixBodySize(fittedSize);
-                row.Item.SetTagFontSize(fontSize: fittedSize * SEAT_TAG_SIZE_SCALE);
+                row.Item.SetTagFontSize(fittedSize * SEAT_TAG_SIZE_SCALE);
             }
         }
 

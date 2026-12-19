@@ -386,8 +386,7 @@ namespace YARG.Menu.Overshell
         }
 
         public YargPlayer CreateGuestPlayer(string name) =>
-            SuppressOwnPlayerChanges(() =>
-                PlayerContainer.CreateGuestPlayer(TransientProfile(name)));
+            SuppressOwnPlayerChanges(() => PlayerContainer.CreateGuestPlayer(TransientProfile(name)));
 
         private static YargProfile TransientProfile(string name) =>
             new() { Name = name, GameMode = GameMode.FiveFretGuitar };

@@ -740,12 +740,8 @@ namespace YARG.Menu.Overshell
 
         private void RestoreRememberedSeat(Card card)
         {
-            bool hasRememberedSeat = SeatMemory.TryRememberedSeat(
-                player: card.Player,
-                seatIndex: out int rememberedSeat);
-            bool restoredSeat = hasRememberedSeat && Seating.SeatAt(
-                seatIndex: rememberedSeat,
-                card: card);
+            bool hasRememberedSeat = SeatMemory.TryRememberedSeat(card.Player, out int rememberedSeat);
+            bool restoredSeat = hasRememberedSeat && Seating.SeatAt(rememberedSeat, card);
             if (!restoredSeat)
             {
                 Seating.SeatNew(card);

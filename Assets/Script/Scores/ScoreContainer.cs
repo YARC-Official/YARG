@@ -160,9 +160,7 @@ namespace YARG.Scores
                         }
                         if (name != null)
                         {
-                            RecordPlayerInfo(
-                                id: playerEntry.PlayerId,
-                                name: name);
+                            RecordPlayerInfo(playerEntry.PlayerId, name);
                         }
                     }
                 }

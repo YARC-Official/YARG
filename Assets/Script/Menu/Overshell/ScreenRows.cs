@@ -222,8 +222,8 @@ namespace YARG.Menu.Overshell
             }
 
             rows.Add(ShownRow.GuestProfile(
-                body: _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
-                bodyColor: GUEST_COLOR,
+                _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
+                GUEST_COLOR,
                 isDefault: _game.IsGuestProfile(card.Player.Profile)));
 
             if (device != null)
@@ -263,10 +263,7 @@ namespace YARG.Menu.Overshell
         private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
         {
             bool isAsking = card.PendingProfileTake == profile;
-            var text = ProfileRowTextFor(
-                card: card,
-                profile: profile,
-                isAsking: isAsking);
+            var text = ProfileRowTextFor(card, profile, isAsking);
             rows.Add(ShownRow.Profile(
                 profile: profile,
                 body: text.Body,
@@ -280,13 +277,11 @@ namespace YARG.Menu.Overshell
             if (isAsking)
             {
                 return new ProfileRowText(
-                    body: _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name }),
+                    _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name }),
                     seatTag: null);
             }
 
-            var holder = _band.FindHolder(
-                picker: card,
-                target: profile);
+            var holder = _band.FindHolder(card, profile);
             int? seat = null;
             if (holder != null && !holder.IsJoining)
             {
@@ -295,17 +290,11 @@ namespace YARG.Menu.Overshell
 
             if (seat == null)
             {
-                return new ProfileRowText(
-                    body: profile.Name,
-                    seatTag: null);
+                return new ProfileRowText(body: profile.Name, seatTag: null);
             }
 
-            var seatTag = new SeatTagInfo(
-                seatNumber: seat.Value + 1,
-                dotColor: ProfileBorderColors.ForProfile(profile.Id));
-            return new ProfileRowText(
-                body: profile.Name,
-                seatTag: seatTag);
+            var seatTag = new SeatTagInfo(seatNumber: seat.Value + 1, ProfileBorderColors.ForProfile(profile.Id));
+            return new ProfileRowText(body: profile.Name, seatTag: seatTag);
         }
 
         private readonly struct ProfileRowText

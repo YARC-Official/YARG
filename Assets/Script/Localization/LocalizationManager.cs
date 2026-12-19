@@ -60,7 +60,7 @@ namespace YARG.Localization
         private static void StartLoad()
         {
             var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (Interlocked.CompareExchange(ref _loadCompleted, completion, null) != null)
+            if (Interlocked.CompareExchange(ref _loadCompleted, completion, comparand: null) != null)
             {
                 return;
             }
@@ -94,7 +94,7 @@ namespace YARG.Localization
             }
             finally
             {
-                completion.TrySetResult(true);
+                completion.TrySetResult(result: true);
             }
         }
 
