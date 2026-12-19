@@ -727,9 +727,6 @@ namespace YARG.Menu.Overshell
             !IsSittingOut(card) &&
             card.Player.DeviceInfo.HasControllerAssigned);
 
-        public IReadOnlyList<YargProfile> ChoosableProfiles(Card chooser) =>
-            Game.Profiles.Where(profile => IsChoosable(chooser, profile)).ToList();
-
         internal void RemoveCard(Card card)
         {
             if (Seating.Remove(card))
@@ -923,11 +920,6 @@ namespace YARG.Menu.Overshell
                 return ProfilePickResult.SameProfile;
             }
 
-            if (!IsChoosable(chooser: picker, profile: target))
-            {
-                return ProfilePickResult.Failed;
-            }
-
             var holder = FindHolder(picker, target);
             if (!CanTakeProfile(target, holder))
             {
@@ -941,23 +933,6 @@ namespace YARG.Menu.Overshell
 
             bool holderLeaves = holder.Player.Profile.IsBot || holder.Player.IsReplay;
             return holderLeaves ? ProfilePickResult.HolderLeaves : ProfilePickResult.Swap;
-        }
-
-        private bool IsChoosable(Card chooser, YargProfile profile)
-        {
-            foreach (var card in Seating.CardsInSeatOrder)
-            {
-                bool heldByController = card != chooser &&
-                    !card.IsJoining &&
-                    card.Player.Profile == profile &&
-                    card.Player.DeviceInfo.HasControllerAssigned;
-                if (heldByController)
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         private bool CanTakeProfile(YargProfile profile, Card holder)
