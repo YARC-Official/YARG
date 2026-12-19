@@ -27,7 +27,6 @@ namespace YARG.Menu.Overshell
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
-        private static readonly Color GUEST_COLOR = new Color32(0xFF, 0xC0, 0x2E, 0xFF);
         private const string INPUT_MODE_LABEL = "InputMode";
         private const string NOTE_SPEED_LABEL = "NoteSpeed";
         private const string HIGHWAY_LENGTH_LABEL = "HighwayLength";
@@ -224,7 +223,6 @@ namespace YARG.Menu.Overshell
 
             rows.Add(ShownRow.GuestProfile(
                 _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
-                GUEST_COLOR,
                 isDefault: _game.IsGuestProfile(card.Player.Profile)));
 
             if (device != null)

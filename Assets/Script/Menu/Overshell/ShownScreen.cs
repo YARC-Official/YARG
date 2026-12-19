@@ -347,11 +347,10 @@ namespace YARG.Menu.Overshell
                 SeatTag = seatTag,
             };
 
-        public static ShownRow GuestProfile(string body, Color? bodyColor, bool isDefault) =>
+        public static ShownRow GuestProfile(string body, bool isDefault) =>
             new(key: new RowKey(RowId.GuestProfile), kind: RowKind.Profile, pick: RowPick.ChooseGuestProfile())
             {
                 Body = body,
-                BodyColor = bodyColor,
                 IsDefault = isDefault,
             };
 
