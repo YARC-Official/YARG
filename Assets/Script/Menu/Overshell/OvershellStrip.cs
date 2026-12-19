@@ -244,6 +244,7 @@ namespace YARG.Menu.Overshell
             InputManager.AddUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded += _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _band.RemoveExternalPlayer;
+            PlayerContainer.PlayerOrderChanged += _band.SyncSeatsToPlayerOrder;
             MicrophoneWatcher.MicrophonesChanged += _band.RefreshMicrophones;
             PlayerDeviceInfo.MicrophonesAttached += OnMicrophonesAttached;
         }
@@ -253,6 +254,7 @@ namespace YARG.Menu.Overshell
             InputManager.RemoveUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded -= _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _band.RemoveExternalPlayer;
+            PlayerContainer.PlayerOrderChanged -= _band.SyncSeatsToPlayerOrder;
             MicrophoneWatcher.MicrophonesChanged -= _band.RefreshMicrophones;
             PlayerDeviceInfo.MicrophonesAttached -= OnMicrophonesAttached;
         }

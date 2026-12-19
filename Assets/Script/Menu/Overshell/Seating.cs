@@ -151,6 +151,45 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public bool Reorder(IReadOnlyList<Card> cardsInOrder)
+        {
+            var seatedCards = new List<Card>(cardsInOrder.Count);
+            var seatIndices = new List<int>(cardsInOrder.Count);
+            foreach (var card in cardsInOrder)
+            {
+                int seatIndex = _seats.IndexOf(card);
+                if (seatIndex < 0)
+                {
+                    continue;
+                }
+
+                seatedCards.Add(card);
+                seatIndices.Add(seatIndex);
+            }
+
+            if (seatedCards.Count <= 1)
+            {
+                return false;
+            }
+
+            seatIndices.Sort();
+            bool changed = false;
+            for (int i = 0; i < seatedCards.Count; i++)
+            {
+                int seatIndex = seatIndices[i];
+                var card = seatedCards[i];
+                if (_seats[seatIndex] == card)
+                {
+                    continue;
+                }
+
+                _seats[seatIndex] = card;
+                changed = true;
+            }
+
+            return changed;
+        }
+
         public int? SeatIndexOf(Card card)
         {
             int seatIndex = _seats.IndexOf(card);
