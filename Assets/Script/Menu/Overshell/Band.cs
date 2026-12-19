@@ -199,25 +199,13 @@ namespace YARG.Menu.Overshell
             Seating.SeatAll(cards);
             foreach (var card in cards)
             {
-                Initialize(card);
-                CardAdded?.Invoke(card);
+                InitializeAndPublish(card);
             }
 
             foreach (var card in guestCards)
             {
-                bool hasRememberedSeat = SeatMemory.TryRememberedSeat(
-                    player: card.Player,
-                    seatIndex: out int rememberedSeat);
-                bool restoredSeat = hasRememberedSeat && Seating.SeatAt(
-                    seatIndex: rememberedSeat,
-                    card: card);
-                if (!restoredSeat)
-                {
-                    Seating.SeatNew(card);
-                }
-
-                Initialize(card);
-                CardAdded?.Invoke(card);
+                RestoreRememberedSeat(card);
+                InitializeAndPublish(card);
             }
 
             SyncSeating(change: SeatChange.Opened);
@@ -384,7 +372,7 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public ProfilePickResult PickGuestProfile(Card picker)
+        public void PickGuestProfile(Card picker)
         {
             bool alreadyGuest = Game.IsGuestProfile(picker.Player.Profile);
             if (!alreadyGuest)
@@ -395,7 +383,6 @@ namespace YARG.Menu.Overshell
             RestartWithChosenProfile(picker);
             SyncSeating(SeatChange.ProfileChanged);
             NotifyBandChange(change: BandChange.Profiles, source: picker);
-            return alreadyGuest ? ProfilePickResult.SameProfile : ProfilePickResult.Free;
         }
 
         public ProfilePickResult PickProfile(Card picker, YargProfile target)
@@ -745,6 +732,26 @@ namespace YARG.Menu.Overshell
             return playableEverySong && (isLeader || followsLeadersChart);
         }
 
+        private void InitializeAndPublish(Card card)
+        {
+            Initialize(card);
+            CardAdded?.Invoke(card);
+        }
+
+        private void RestoreRememberedSeat(Card card)
+        {
+            bool hasRememberedSeat = SeatMemory.TryRememberedSeat(
+                player: card.Player,
+                seatIndex: out int rememberedSeat);
+            bool restoredSeat = hasRememberedSeat && Seating.SeatAt(
+                seatIndex: rememberedSeat,
+                card: card);
+            if (!restoredSeat)
+            {
+                Seating.SeatNew(card);
+            }
+        }
+
         private void Initialize(Card card) => card.Start(StartFor(card));
 
         private CardStart StartFor(Card card)
@@ -966,6 +973,7 @@ namespace YARG.Menu.Overshell
             AttachProfile(
                 card: card,
                 profile: profile,
+                isGuestProfile: false,
                 liveDevice: liveDevice,
                 joinDevice: joinDevice);
         }
@@ -973,6 +981,7 @@ namespace YARG.Menu.Overshell
         private Card StealProfile(Card picker, Card holder, YargProfile target)
         {
             var pickerPreviousProfile = picker.Player.Profile;
+            bool pickerWasGuest = Game.IsGuestProfile(pickerPreviousProfile);
             var pickerLiveDevice = LiveDevice(picker);
             var pickerJoinDevice = pickerLiveDevice ?? picker.JoinDevice;
             var holderLiveDevice = LiveDevice(holder);
@@ -984,6 +993,7 @@ namespace YARG.Menu.Overshell
             AttachProfile(
                 card: picker,
                 profile: target,
+                isGuestProfile: false,
                 liveDevice: pickerLiveDevice,
                 joinDevice: pickerJoinDevice);
             if (!holderStaysSeated)
@@ -995,6 +1005,7 @@ namespace YARG.Menu.Overshell
             AttachProfile(
                 card: holder,
                 profile: pickerPreviousProfile,
+                isGuestProfile: pickerWasGuest,
                 liveDevice: holderLiveDevice,
                 joinDevice: holderJoinDevice);
             return holder;
@@ -1040,10 +1051,11 @@ namespace YARG.Menu.Overshell
         private static string GuestNameFor(int number) =>
             number == 1 ? GUEST_PROFILE_NAME : $"{GUEST_PROFILE_NAME} {number}";
 
-        private void AttachProfile(Card card, YargProfile profile, InputDevice liveDevice, InputDevice joinDevice)
+        private void AttachProfile(Card card, YargProfile profile, bool isGuestProfile, InputDevice liveDevice,
+            InputDevice joinDevice)
         {
             YargPlayer player;
-            if (Game.IsGuestProfile(profile))
+            if (isGuestProfile)
             {
                 player = Game.CreateGuestPlayer(profile.Name);
             }

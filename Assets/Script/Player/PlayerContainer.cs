@@ -41,6 +41,7 @@ namespace YARG.Player
 
         private static readonly Dictionary<Guid, YargProfile>       _profilesById     = new();
         private static readonly Dictionary<YargProfile, YargPlayer> _playersByProfile = new();
+        private static readonly HashSet<YargProfile>                _guestProfiles    = new();
 
         public delegate void OnPlayerAdded(YargPlayer player);
         public delegate void OnPlayerRemoved(YargPlayer player);
@@ -170,6 +171,9 @@ namespace YARG.Player
             return _playersByProfile.ContainsKey(profile);
         }
 
+        public static bool IsGuestProfile(YargProfile profile) =>
+            profile != null && _guestProfiles.Contains(profile);
+
         public static YargPlayer CreatePlayerFromProfile(YargProfile profile, bool resolveDevices,
             bool claimProfile = true)
         {
@@ -204,7 +208,7 @@ namespace YARG.Player
             return player;
         }
 
-        public static YargPlayer CreateTransientPlayer(YargProfile profile)
+        public static YargPlayer CreateGuestPlayer(YargProfile profile)
         {
             if (IsProfileTaken(profile))
             {
@@ -214,6 +218,7 @@ namespace YARG.Player
             var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
             player.RefreshPresets();
             player.EnableInputs();
+            _guestProfiles.Add(profile);
             TrackPlayer(player);
             PlayerAdded?.Invoke(player);
             return player;
@@ -235,6 +240,7 @@ namespace YARG.Player
 
             _players.Remove(player);
             _playersByProfile.Remove(player.Profile);
+            _guestProfiles.Remove(player.Profile);
 
             PlayerRemoved?.Invoke(player);
             player.Dispose();
@@ -255,6 +261,7 @@ namespace YARG.Player
             }
 
             _playersByProfile.Remove(player.Profile);
+            _guestProfiles.Remove(player.Profile);
             _playersByProfile.Add(newProfile, player);
 
             var deviceInfo = BindingsContainer.GetDeviceInfoForProfile(newProfile);
@@ -494,6 +501,7 @@ namespace YARG.Player
             // Players must be disposed
             _players.ForEach(i => i.Dispose());
             _players.Clear();
+            _guestProfiles.Clear();
 
             var main = LoadProfileFile(ProfilesPath, "profiles.json");
             bool usedBackup = false;

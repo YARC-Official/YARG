@@ -132,6 +132,22 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// The seat a profile row's holder sits in and the colour of its dot: the values the view
+    /// formats into the seat-tag text.
+    /// </summary>
+    internal readonly struct SeatTagInfo
+    {
+        public readonly int SeatNumber;
+        public readonly Color DotColor;
+
+        public SeatTagInfo(int seatNumber, Color dotColor)
+        {
+            SeatNumber = seatNumber;
+            DotColor = dotColor;
+        }
+    }
+
+    /// <summary>
     /// What picking a row does, with exactly the value that pick needs. Built by one factory per
     /// pick; the card reads only the field its kind names.
     /// </summary>
@@ -236,7 +252,7 @@ namespace YARG.Menu.Overshell
         public float? BaseHeight { get; private set; }
         public bool AllowTinyText { get; private set; }
         public string StepperText { get; private set; }
-        public string SeatTag { get; private set; }
+        public SeatTagInfo? SeatTag { get; private set; }
         public bool ToggleOn { get; private set; }
         public IReadOnlyList<Instrument> RingInstruments { get; private set; }
         public Instrument RingSelected { get; private set; }
@@ -322,7 +338,7 @@ namespace YARG.Menu.Overshell
             };
 
         public static ShownRow Profile(YargProfile profile, string body, Color? bodyColor, bool isDefault,
-            string seatTag = null) =>
+            SeatTagInfo? seatTag = null) =>
             new(key: new RowKey(RowId.Profile, profile), kind: RowKind.Profile, pick: RowPick.ChooseProfile(profile))
             {
                 Body = body,

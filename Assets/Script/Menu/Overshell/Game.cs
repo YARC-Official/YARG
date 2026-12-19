@@ -362,45 +362,7 @@ namespace YARG.Menu.Overshell
         public bool IsFreeProfile(YargProfile profile) =>
             PlayerContainer.Profiles.Contains(profile) && !PlayerContainer.IsProfileTaken(profile);
 
-        public bool IsGuestProfile(YargProfile profile)
-        {
-            if (profile == null || profile.IsBot)
-            {
-                return false;
-            }
-
-            if (Profiles.Contains(profile))
-            {
-                return false;
-            }
-
-            return IsGuestName(profile.Name);
-        }
-
-        private static bool IsGuestName(string name)
-        {
-            if (name == Band.GUEST_PROFILE_NAME)
-            {
-                return true;
-            }
-
-            if (name == null || name.Length <= Band.GUEST_PROFILE_NAME.Length)
-            {
-                return false;
-            }
-
-            if (!name.StartsWith(Band.GUEST_PROFILE_NAME))
-            {
-                return false;
-            }
-
-            if (name[Band.GUEST_PROFILE_NAME.Length] != ' ')
-            {
-                return false;
-            }
-
-            return int.TryParse(name.Substring(Band.GUEST_PROFILE_NAME.Length + 1), out _);
-        }
+        public bool IsGuestProfile(YargProfile profile) => PlayerContainer.IsGuestProfile(profile);
 
         public void SaveMicBindings() => BindingsContainer.SaveBindings();
 
@@ -425,7 +387,7 @@ namespace YARG.Menu.Overshell
 
         public YargPlayer CreateGuestPlayer(string name) =>
             SuppressOwnPlayerChanges(() =>
-                PlayerContainer.CreateTransientPlayer(TransientProfile(name)));
+                PlayerContainer.CreateGuestPlayer(TransientProfile(name)));
 
         private static YargProfile TransientProfile(string name) =>
             new() { Name = name, GameMode = GameMode.FiveFretGuitar };

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -23,7 +24,7 @@ namespace YARG.Localization
 
         private static readonly Dictionary<string, string> _localizationMap = new();
 
-        private static ManualResetEventSlim _loadCompleted;
+        private static TaskCompletionSource<bool> _loadCompleted;
 
         /// <summary>
         /// Initializes the localization manager and starts loading the language in the background,
@@ -51,23 +52,23 @@ namespace YARG.Localization
             loadingContext.SetLoadingText("Loading language...");
 
             StartLoad();
-            await UniTask.RunOnThreadPool(() => _loadCompleted.Wait());
+            await _loadCompleted.Task;
 
             await LoadUpdates();
         }
 
         private static void StartLoad()
         {
-            if (_loadCompleted != null)
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (Interlocked.CompareExchange(ref _loadCompleted, completion, null) != null)
             {
                 return;
             }
 
-            _loadCompleted = new ManualResetEventSlim(false);
-            UniTask.RunOnThreadPool(LoadLanguageOnThreadPool).Forget();
+            UniTask.RunOnThreadPool(() => LoadLanguageOnThreadPool(completion)).Forget();
         }
 
-        private static void LoadLanguageOnThreadPool()
+        private static void LoadLanguageOnThreadPool(TaskCompletionSource<bool> completion)
         {
             try
             {
@@ -93,7 +94,7 @@ namespace YARG.Localization
             }
             finally
             {
-                _loadCompleted.Set();
+                completion.TrySetResult(true);
             }
         }
 
@@ -266,12 +267,17 @@ namespace YARG.Localization
 
         internal static void WaitForLoad()
         {
-            if (_loadCompleted == null)
+            var load = _loadCompleted;
+            if (load == null)
             {
                 return;
             }
 
-            _loadCompleted.Wait(TimeSpan.FromSeconds(LOAD_WAIT_TIMEOUT_SECONDS));
+            bool finished = load.Task.Wait(TimeSpan.FromSeconds(LOAD_WAIT_TIMEOUT_SECONDS));
+            if (!finished)
+            {
+                YargLogger.LogWarning("Language load did not finish within the wait timeout; continuing without it.");
+            }
         }
 
         public static bool TryGetLocalizedKey(string key, out string value)

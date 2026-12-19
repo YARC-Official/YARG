@@ -37,6 +37,7 @@ namespace YARG.Menu.Overshell
         internal const float LABEL_FONT_SIZE = 18f;
         internal const float VALUE_FONT_SIZE = 28f;
         private const float SEAT_TAG_SIZE_SCALE = 0.65f;
+        private const string SEAT_TAG_ALPHA = "#99";
         private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
         private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
         private const float SMALL_FONT_SIZE = 20f;
@@ -1067,9 +1068,15 @@ namespace YARG.Menu.Overshell
                 item.SetAvatar(sprite: profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
             }
 
-            item.SetTag(shown.SeatTag);
+            item.SetTag(shown.SeatTag.HasValue ? FormatSeatTag(shown.SeatTag.Value) : null);
             FitAvatar(row: row, cardWidth: Width);
             return row;
+        }
+
+        private static string FormatSeatTag(SeatTagInfo seatTag)
+        {
+            string dotColor = ColorUtility.ToHtmlStringRGB(seatTag.DotColor);
+            return $"<color=#{dotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seatTag.SeatNumber}</alpha>";
         }
 
         private RowView RenderStepper(ShownRow shown)

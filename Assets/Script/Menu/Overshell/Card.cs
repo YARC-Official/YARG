@@ -549,11 +549,8 @@ namespace YARG.Menu.Overshell
         private void PickGuestProfile()
         {
             _pendingProfileTake = null;
-            var result = Band.PickGuestProfile(this);
-            if (result != ProfilePickResult.Failed)
-            {
-                Publish(CardUpdate.NewScreenFromTop(selectRow: null));
-            }
+            Band.PickGuestProfile(this);
+            Publish(CardUpdate.NewScreenFromTop(selectRow: null));
         }
 
         private void PickProfile(YargProfile target)

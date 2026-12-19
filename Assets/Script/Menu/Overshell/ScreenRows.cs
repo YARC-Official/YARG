@@ -36,7 +36,6 @@ namespace YARG.Menu.Overshell
         private const string ENGINE_PRESET_LABEL = "EnginePreset";
         private const string NOTE_THEME_LABEL = "NoteTheme";
         private const string HIGHWAY_PRESET_LABEL = "HighwayPreset";
-        private const string SEAT_TAG_ALPHA = "#99";
 
         private readonly Game _game;
         private readonly Band _band;
@@ -301,22 +300,24 @@ namespace YARG.Menu.Overshell
                     seatTag: null);
             }
 
-            string seatDotColor = ColorUtility.ToHtmlStringRGB(ProfileBorderColors.ForProfile(profile.Id));
+            var seatTag = new SeatTagInfo(
+                seatNumber: seat.Value + 1,
+                dotColor: ProfileBorderColors.ForProfile(profile.Id));
             return new ProfileRowText(
                 body: profile.Name,
-                seatTag: $"<color=#{seatDotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seat.Value + 1}");
+                seatTag: seatTag);
         }
 
         private readonly struct ProfileRowText
         {
-            public ProfileRowText(string body, string seatTag)
+            public ProfileRowText(string body, SeatTagInfo? seatTag)
             {
                 Body = body;
                 SeatTag = seatTag;
             }
 
             public string Body { get; }
-            public string SeatTag { get; }
+            public SeatTagInfo? SeatTag { get; }
         }
 
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
