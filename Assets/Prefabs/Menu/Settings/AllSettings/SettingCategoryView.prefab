@@ -288,6 +288,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Settings.SettingsItemVisual
   _background: {fileID: 1325023414549552601}
+  _colors: {fileID: 11400000, guid: 8d1613cfd8baba7469ae5fb576fc2691, type: 2}
   _marker: {fileID: 0}
   _focus: {fileID: 8577460971202931306}
   _focusFill: {fileID: 1922497257612015081}

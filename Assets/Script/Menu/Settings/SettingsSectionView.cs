@@ -9,9 +9,6 @@ namespace YARG.Menu.Settings
 {
     public sealed class SettingsSectionView : NavigatableBehaviour
     {
-        private static readonly Color ACTIVE_COLOR = Color.white;
-        private static readonly Color INACTIVE_COLOR = new(0.5f, 0.62f, 0.7f);
-
         [SerializeField]
         private TextMeshProUGUI _label;
 
@@ -47,7 +44,6 @@ namespace YARG.Menu.Settings
         public void ShowActive(bool current)
         {
             _currentMarker.SetActive(current);
-            _label.color = current ? ACTIVE_COLOR : INACTIVE_COLOR;
         }
 
         public override void OnPointerDown(PointerEventData eventData)

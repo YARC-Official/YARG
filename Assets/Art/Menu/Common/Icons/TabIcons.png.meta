@@ -417,6 +417,50 @@ TextureImporter:
       indices: 
       edges: []
       weights: []
+    - serializedVersion: 2
+      name: Overview
+      rect:
+        serializedVersion: 2
+        x: 128
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData:
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 073eba14b3984f99bc73b553e93ed943
+      internalID: 1849455917
+      vertices: []
+      indices:
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Statistics
+      rect:
+        serializedVersion: 2
+        x: 192
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData:
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 694bbadd938345bbb29bc142cbdbda5f
+      internalID: -1583428670
+      vertices: []
+      indices:
+      edges: []
+      weights: []
     outline: []
     customData: 
     physicsShape: []
@@ -444,9 +488,11 @@ TextureImporter:
       History: -1967022677
       Import: -345837708
       Lighting: -711394195
+      Overview: 1849455917
       Profiles: -889782273
       Songs: -1793394884
       Sound: -812806453
+      Statistics: -1583428670
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

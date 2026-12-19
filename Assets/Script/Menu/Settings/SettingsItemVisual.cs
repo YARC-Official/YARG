@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using YARG.Menu.Data;
 using YARG.Menu.Navigation;
 using YARG.Menu.Settings.AllSettings;
 using YARG.Menu.Settings.Visuals;
@@ -11,12 +12,16 @@ namespace YARG.Menu.Settings
 {
     public sealed class SettingsItemVisual : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler
     {
-        private static readonly Color CURRENT_COLOR = new(0.035f, 0.3f, 0.42f, 0.9f);
-        private static readonly Color HOVER_COLOR = new(0.28f, 0.55f, 0.65f, 0.15f);
+        [SerializeField]
+        private MenuColors _colors;
 
         private NavigatableBehaviour _navigatable;
         [SerializeField]
         private Image _background;
+        [SerializeField]
+        private bool _standaloneRow;
+        [SerializeField]
+        private TMP_Text _rowLabel;
         [SerializeField]
         private Image _marker;
         [SerializeField]
@@ -33,7 +38,9 @@ namespace YARG.Menu.Settings
         private bool IsSidebar => _navigatable is CategoryItemView or SettingsSectionView;
         private bool IsCurrent => _navigatable != null &&
             (IsSidebar ? _current : _navigatable.Selected) &&
-            SettingsMenu.Instance?.IsNavigationLevelActive(_navigatable.NavigationGroup) == true;
+            (_navigatable is CategoryItemView category
+                ? category.IsNavigationLevelActive?.Invoke(category.NavigationGroup) ?? true
+                : _standaloneRow || SettingsMenu.Instance?.IsNavigationLevelActive(_navigatable.NavigationGroup) == true);
 
         public bool HasFocus => _navigatable is { Selected: true } &&
             NavigationGroup.CurrentNavigationGroup == _navigatable.NavigationGroup;
@@ -92,7 +99,7 @@ namespace YARG.Menu.Settings
 
         private void AttachControlFocus()
         {
-            if (IsSidebar)
+            if (_standaloneRow || IsSidebar)
             {
                 return;
             }
@@ -216,7 +223,7 @@ namespace YARG.Menu.Settings
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (!IsSidebar && _navigatable is not null and not SettingSearchResult)
+            if (!_standaloneRow && !IsSidebar && _navigatable is not null and not SettingSearchResult)
             {
                 SettingsMenu.Instance.OnSettingClicked(_navigatable);
             }
@@ -228,6 +235,10 @@ namespace YARG.Menu.Settings
         private void Refresh()
         {
             var current = IsCurrent;
+            if (_rowLabel != null)
+            {
+                _rowLabel.color = current ? _colors.BrightText : _colors.RowInactiveText;
+            }
             if (_focus != null)
             {
                 _focus.gameObject.SetActive(HasFocus);
@@ -246,10 +257,9 @@ namespace YARG.Menu.Settings
                 _marker.gameObject.SetActive(current);
             }
 
-            var background = current ? CURRENT_COLOR : Color.clear;
             if (_background != null)
             {
-                _background.color = _hovered && !current ? HOVER_COLOR : background;
+                _background.color = current ? _colors.RowSelected : _hovered ? _colors.RowHovered : Color.clear;
             }
         }
 
@@ -260,7 +270,7 @@ namespace YARG.Menu.Settings
             _hovered = false;
             if (_background != null)
             {
-                _background.color = IsCurrent ? CURRENT_COLOR : Color.clear;
+                _background.color = IsCurrent ? _colors.RowSelected : Color.clear;
             }
         }
     }

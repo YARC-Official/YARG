@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Menu.Navigation;
 
-namespace YARG.Menu.Settings
+namespace YARG.Menu
 {
     [RequireComponent(typeof(NavigationGroup))]
     public sealed class CategorySidebar : MonoBehaviour, IPointerDownHandler
@@ -44,6 +44,7 @@ namespace YARG.Menu.Settings
         private readonly List<CategoryItemView> _views = new();
 
         public bool IsCollapsed { get; private set; }
+        public Func<NavigationGroup, bool> IsNavigationLevelActive { get; set; }
         public string SelectedCategoryId { get; private set; }
         public NavigationGroup NavigationGroup =>
             _navigationGroup != null ? _navigationGroup : _navigationGroup = GetComponent<NavigationGroup>();
@@ -72,6 +73,7 @@ namespace YARG.Menu.Settings
             foreach (var info in categories)
             {
                 var view = Instantiate(_itemPrefab, _container);
+                view.IsNavigationLevelActive = IsNavigationLevelActive;
                 NavigationGroup.AddNavigatable(view);
                 view.Initialize(info.Id, info.DisplayName, info.Icon,
                     onClicked: id => CategoryClicked?.Invoke(id),

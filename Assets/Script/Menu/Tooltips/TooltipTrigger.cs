@@ -21,6 +21,8 @@ namespace YARG.Menu.Tooltips
         
         private TooltipCoordinator _coordinator;
 
+        internal void SetLocalizationKey(string key) => _localizationKey = key;
+
         private void Awake()
         {
             _coordinator = GetComponentInParent<TooltipCoordinator>();

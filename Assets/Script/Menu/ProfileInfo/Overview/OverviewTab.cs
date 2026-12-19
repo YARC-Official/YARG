@@ -22,7 +22,7 @@ namespace YARG.Menu.ProfileInfo.Overview
     public class OverviewTab : MonoBehaviour
     {
         [SerializeField]
-        private ProfileInfoMenu _profileInfoMenu;
+        private bool _showProfileHeader = true;
 
         [Space]
         [SerializeField]
@@ -64,6 +64,7 @@ namespace YARG.Menu.ProfileInfo.Overview
         private readonly TextMeshProUGUI[] _profileSummaryValues = new TextMeshProUGUI[14];
         private static readonly Dictionary<string, Sprite> InstrumentIconCache = new();
         private const float StatColumnInset = 25f;
+        private const float LargeStatFontSize = 40f;
 
         private static readonly Instrument[] Instruments = CreateInstrumentList();
 
@@ -119,7 +120,20 @@ namespace YARG.Menu.ProfileInfo.Overview
 
         private void OnEnable()
         {
-            YargProfile profile = _profileInfoMenu.CurrentProfile;
+            if (GetComponentInParent<ProfileInfoMenu>()?.CurrentProfile is { } profile)
+            {
+                ShowProfile(profile);
+                Focus();
+            }
+        }
+
+        public void ShowProfile(YargProfile profile)
+        {
+            ClearAvatar();
+            _profileSummarySelectedIndex = null;
+            _statsSelectedIndex = null;
+            DeactivateNavigationGroup(_profileSummaryNavigationGroup);
+            DeactivateNavigationGroup(_statsNavigationGroup);
             List<PlayerScoreWithChecksum> allScores =
                 ScoreContainer.GetAllScoresWithChecksumsByPlayerId(profile.Id);
             List<PlayerScoreWithChecksum> scores = new(allScores.Count);
@@ -151,23 +165,31 @@ namespace YARG.Menu.ProfileInfo.Overview
 
             PopulateProfileSummary(profile.Name, scores);
             PopulateInstrumentStats(ScoreContainer.GetScoresInCurrentLibraryByPlayerId(profile.Id));
-            FocusProfileSummary(true);
+            _profileSummaryScrollRect.verticalNormalizedPosition = 1;
+            _statsScrollRect.verticalNormalizedPosition = 1;
 
-            if (profile.Avatar == null) return;
+            if (!_showProfileHeader || profile.Avatar == null) return;
 
             _avatar.gameObject.SetActive(true);
             _avatar.texture = profile.Avatar.LoadTexture(false);
             _profilePicture.enabled = false;
         }
 
-        private void OnDisable()
+        private void OnDisable() => ClearAvatar();
+
+        private void ClearAvatar()
         {
-            if (_profileInfoMenu.CurrentProfile.Avatar != null)
+            if (_avatar.texture != null)
             {
                 Destroy(_avatar.texture);
                 _avatar.texture = null;
             }
         }
+
+        public void Focus() => FocusProfileSummary(true);
+
+        public bool HasFocus => NavigationGroup.CurrentNavigationGroup is { } group &&
+            (group == _profileSummaryNavigationGroup || group == _statsNavigationGroup);
 
         public void NavigateUp(bool isRepeat)
         {
@@ -277,12 +299,15 @@ namespace YARG.Menu.ProfileInfo.Overview
             sizeFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             sizeFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var header = CreateHeader(_profileSummaryContent, Localize.Key("Menu.ProfileInfo.ProfileHeader"),
-                headerHeight: 105);
-            _profileSummaryHeader = header.GetComponentInChildren<TextMeshProUGUI>();
-            _profileSummaryHeader.fontSize = 40;
-            _profileSummaryHeader.fontStyle = FontStyles.Bold;
-            AttachProfilePicture(header);
+            if (_showProfileHeader)
+            {
+                var header = CreateHeader(_profileSummaryContent, Localize.Key("Menu.ProfileInfo.ProfileHeader"),
+                    headerHeight: 105);
+                _profileSummaryHeader = header.GetComponentInChildren<TextMeshProUGUI>();
+                _profileSummaryHeader.fontSize = LargeStatFontSize;
+                _profileSummaryHeader.fontStyle = FontStyles.Bold;
+                AttachProfilePicture(header);
+            }
 
             for (int i = 0; i < ProfileSummaryLabelKeys.Length; i++)
             {
@@ -370,7 +395,10 @@ namespace YARG.Menu.ProfileInfo.Overview
         {
             if (_profileSummaryContent == null) return;
 
-            _profileSummaryHeader.text = profileName;
+            if (_profileSummaryHeader != null)
+            {
+                _profileSummaryHeader.text = profileName;
+            }
 
             long songsOwned = 0;
             foreach (List<SongEntry> songs in SongContainer.SongsByHash.Values)
@@ -1001,7 +1029,7 @@ namespace YARG.Menu.ProfileInfo.Overview
             if (largeValue)
             {
                 valueText.enableAutoSizing = false;
-                valueText.fontSize = _profileSummaryHeader.fontSize;
+                valueText.fontSize = LargeStatFontSize;
             }
             valueText.alignment = TextAlignmentOptions.Right;
             valueText.textWrappingMode = TextWrappingModes.NoWrap;

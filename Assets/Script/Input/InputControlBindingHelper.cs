@@ -53,6 +53,7 @@ namespace YARG.Input
 
         private          float?             _bindGroupingTimer;
         private readonly List<InputControl> _possibleControls = new();
+        private readonly HashSet<InputControl> _heldAtCaptureStart = new();
 
         // Screens whether a control is A) of a valid type to be quick-bound to the current binding, and
         // B) whether it is currently being actuated
@@ -68,6 +69,14 @@ namespace YARG.Input
 
             _state = State.Waiting;
             _possibleControls.Clear();
+            _heldAtCaptureStart.Clear();
+            foreach (var control in controller.allControls)
+            {
+                if (ControlAllowed(control) && _quickBindScreener(control))
+                {
+                    _heldAtCaptureStart.Add(control);
+                }
+            }
 
             try
             {
@@ -131,6 +140,13 @@ namespace YARG.Input
 
                 // Ignore controls that aren't being actuated
                 if (!_quickBindScreener(control))
+                {
+                    _heldAtCaptureStart.Remove(control);
+                    continue;
+                }
+
+                // The controller button that opened Record may still be held.
+                if (_heldAtCaptureStart.Contains(control))
                 {
                     continue;
                 }

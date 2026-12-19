@@ -14,7 +14,7 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Filters;
 using YARG.Menu.Persistent;
-using YARG.Menu.ProfileInfo;
+using YARG.Menu.Tooltips;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Customization;
@@ -26,15 +26,25 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private GameObject _contents;
         [SerializeField]
-        private TextMeshProUGUI _profileName;
+        private RectTransform _profileActionsRow;
         [SerializeField]
-        private TMP_InputField _nameInput;
+        private ColoredButton _profileActionButtonPrefab;
         [SerializeField]
-        private Image _profilePicture;
+        private Sprite _trashIcon;
         [SerializeField]
-        private RawImage _customProfilePicture;
+        private Sprite _pencilIcon;
         [SerializeField]
-        private GameObject _overviewButton;
+        private Sprite _upIcon;
+        [SerializeField]
+        private Sprite _downIcon;
+        [SerializeField]
+        private Image _settingsRowStripe;
+        [SerializeField]
+        private Image _settingsRowDivider;
+        [SerializeField]
+        private RectTransform _controllersHeaderSlot;
+        [SerializeField]
+        private RectTransform _settingsHeaderPrefab;
 
         [Space]
         [SerializeField]
@@ -90,12 +100,6 @@ namespace YARG.Menu.ProfileList
 
         [Space]
         [SerializeField]
-        private GameObject _nameContainer;
-        [SerializeField]
-        private GameObject _editNameContainer;
-
-        [Space]
-        [SerializeField]
         private ProfilesMenu _profileListMenu;
         public ProfilesMenu ProfileMenu => _profileListMenu;
 
@@ -105,17 +109,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private MicrophoneEntryView _microphoneEntryViewPrefab;
 
-        [Space]
-        [SerializeField]
-        private Sprite _profileGenericSprite;
-        [SerializeField]
-        private Sprite _profileBotSprite;
-
-        [Space]
-        [SerializeField]
-        private GameObject _deleteButton;
-        [SerializeField]
-        private GameObject _editButton;
+        private GameObject _removePictureButton;
+        private GameObject _changePictureButton;
 
         [Space]
         [SerializeField]
@@ -123,8 +118,20 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private TextMeshProUGUI _tooltipText;
 
+        [Space]
+        [SerializeField]
+        private GameObject _connectGroup;
+        [SerializeField]
+        private ColoredButton _connectButton;
+        [SerializeField]
+        private GameObject _disconnectGroup;
+        private Button _moveUpButton;
+        private Button _moveDownButton;
+
         private ProfileView _profileView;
         public YargProfile Profile { get; private set; }
+        internal GameObject ConnectActions => _connectGroup;
+        internal GameObject DisconnectActions => _disconnectGroup;
 
         private readonly List<GameMode> _gameModesByIndex = new();
         private readonly List<OpenLaneDisplayType> _openLaneDisplayTypesByIndex = new();
@@ -139,6 +146,28 @@ namespace YARG.Menu.ProfileList
 
         private void Awake()
         {
+            var connectionRow = (RectTransform) _disconnectGroup.transform;
+            AddSettingsRowGraphic(connectionRow, _settingsRowStripe, stretch: true);
+            AddSettingsRowGraphic(connectionRow, _settingsRowDivider, stretch: false);
+            AddSettingsRowGraphic(_profileActionsRow, _settingsRowDivider, stretch: false);
+
+            const string listTooltip = "Profiles.List.";
+            const string tooltipTitle = "Menu.ProfileList.Tooltip.Profiles.List.";
+            _moveUpButton = CreateProfileAction(connectionRow, tooltipTitle + "MoveUp.Title", MoveUp, 24, 160,
+                icon: _upIcon, tooltip: listTooltip + "MoveUp").GetComponentInChildren<Button>(true);
+            _moveDownButton = CreateProfileAction(connectionRow, tooltipTitle + "MoveDown.Title", MoveDown, 194, 170,
+                icon: _downIcon, tooltip: listTooltip + "MoveDown").GetComponentInChildren<Button>(true);
+            CreateProfileAction(connectionRow, "Menu.ProfileList.DisconnectProfile", Disconnect, -24, 170,
+                destructive: true, tooltip: listTooltip + "Disconnect");
+
+            _changePictureButton = CreateProfileAction(_profileActionsRow, "Menu.ProfileList.ChangeProfilePicture",
+                EditProfilePicture, 24, 250, icon: _trashIcon).gameObject;
+            _removePictureButton = CreateProfileAction(_profileActionsRow, "Menu.ProfileList.RemoveProfilePicture",
+                DeleteProfilePicture, 284, 250, icon: _pencilIcon, destructive: true).gameObject;
+            CreateProfileAction(_profileActionsRow, "Menu.ProfileList.RenameProfile", RenameProfile, -24, 210,
+                icon: _pencilIcon);
+            CreateControllersHeader();
+
             // Setup dropdown items
             _gameModeDropdown.options.Clear();
             foreach (var gameMode in ProfileSettingsCatalog.GAME_MODES)
@@ -225,10 +254,12 @@ namespace YARG.Menu.ProfileList
 
             if (!PlayerContainer.IsProfileTaken(Profile))
             {
-                HideContents();
+                _contents.SetActive(false);
+                ShowProfileActions(connected: false, unloaded: false);
                 return;
             }
 
+            ShowProfileActions(connected: true, unloaded: false);
             PopulateDropdownOptions();
             RemoveUnusedDropdownOptions(profile);
 
@@ -278,32 +309,8 @@ namespace YARG.Menu.ProfileList
             // to explicitly set it.
             ChangeEngine();
 
-            // Show the proper name container (hide the editing version)
-            _nameContainer.SetActive(true);
-            _editNameContainer.SetActive(false);
-
-            // Display the proper generic profile picture
-            _profilePicture.sprite = profile.IsBot ? _profileBotSprite : _profileGenericSprite;
-
-            // Show/hide the custom picture rawimage depending on bot/custom pic availability
-            if (!profile.IsBot && Profile.Avatar != null && Profile.Avatar.IsValid)
-            {
-                Destroy(_customProfilePicture.texture);
-                _customProfilePicture.texture = Profile.Avatar.LoadTexture(false);
-                _customProfilePicture.gameObject.SetActive(true);
-            }
-            else
-            {
-                _customProfilePicture.gameObject.SetActive(false);
-            }
-
-            // Enable/disable the overview button
-            _overviewButton.SetActive(!Profile.IsBot && PlayerContainer.IsProfileTaken(Profile));
-
-
-            // Enable/disable the avatar delete/edit buttons
-            _deleteButton.SetActive(!profile.IsBot && Profile.Avatar != null);
-            _editButton.SetActive(!profile.IsBot);
+            _removePictureButton.SetActive(!profile.IsBot && profile.Avatar != null);
+            _changePictureButton.SetActive(!profile.IsBot);
             _controllersList.SetActive(!profile.IsBot);
             _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals));
 
@@ -318,6 +325,10 @@ namespace YARG.Menu.ProfileList
             {
                 // Disable if the child's gameObject.name is not found in possibleSettings
                 var child = _sidebarContent.transform.GetChild(i);
+                if (child == _disconnectGroup.transform || child == _profileActionsRow || child == _controllersHeaderSlot)
+                {
+                    continue;
+                }
 
 #nullable enable
                 (string setting, string? overrideText)? settingInfo = null;
@@ -349,47 +360,158 @@ namespace YARG.Menu.ProfileList
                     }
                 }
             }
+            _controllersHeaderSlot.gameObject.SetActive(
+                _controllersList.activeSelf && _controllersList.transform.parent.gameObject.activeSelf);
         }
+
+        public void ShowUnloadedProfile(ProfileView profileView)
+        {
+            Profile = null;
+            _profileView = profileView;
+            _contents.SetActive(false);
+            ShowProfileActions(connected: false, unloaded: true);
+        }
+
+        private void ShowProfileActions(bool connected, bool unloaded)
+        {
+            if (_connectButton.isActiveAndEnabled && (connected || unloaded))
+            {
+                _connectButton.EnableButton();
+            }
+
+            _disconnectGroup.SetActive(connected);
+            _connectGroup.SetActive(!connected);
+            _connectButton.gameObject.SetActive(!unloaded);
+
+            if (connected)
+            {
+                var player = PlayerContainer.GetPlayerFromProfile(Profile);
+                int index = PlayerContainer.GetPlayerIndex(player);
+                _moveUpButton.interactable = index > 0;
+                _moveDownButton.interactable = index < PlayerContainer.Players.Count - 1;
+            }
+            else if (!unloaded)
+            {
+                if (_profileView.CanConnect)
+                    _connectButton.EnableButton();
+                else
+                    _connectButton.DisableButton();
+            }
+        }
+
+        public void ConnectButtonAction() => _profileView?.ConnectButtonAction();
+        public void Disconnect() => _profileView?.Disconnect();
+        public void MoveUp() => _profileView?.MoveUp();
+        public void MoveDown() => _profileView?.MoveDown();
+        public void RemoveProfile() => _profileView?.RemoveProfile();
 
         public void HideContents()
         {
             _contents.SetActive(false);
+            if (_connectButton.isActiveAndEnabled)
+            {
+                _connectButton.EnableButton();
+            }
+            _connectGroup.SetActive(false);
+            _disconnectGroup.SetActive(false);
         }
 
-        public void SetNameEditMode(bool editing)
+        private void CreateControllersHeader()
         {
-            _nameContainer.SetActive(!editing);
-            _editNameContainer.SetActive(editing);
+            var header = Instantiate(_settingsHeaderPrefab, _controllersHeaderSlot);
+            header.anchorMin = Vector2.zero;
+            header.anchorMax = Vector2.one;
+            header.offsetMin = Vector2.zero;
+            header.offsetMax = Vector2.zero;
+            header.GetComponentInChildren<TMP_Text>().text = Localize.Key("Menu.ProfileList.ControllersHeading");
 
-            if (editing)
-            {
-                _nameInput.text = Profile.Name;
-                _nameInput.Select();
-            }
-            else
-            {
-                // Set the name. Make sure to record the name change in the scores.
-                Profile.Name = _nameInput.text.Replace("\r", "").Replace("\n", "");
-                ScoreContainer.RecordPlayerInfo(Profile.Id, Profile.Name);
-
-                // Update the UI
-                _profileName.text = Profile.Name;
-                _profileView.UpdateDisplay(Profile);
-            }
+            var addButton = CreateProfileAction(header, "Menu.ProfileList.AddNewController", AddController, -24, 240);
+            addButton.Text.text = "+  " + addButton.Text.text;
+            addButton.SetBackgroundAndTextColor(MenuData.Colors.ConfirmButton);
+            var pill = (RectTransform) addButton.GetComponentInChildren<Button>(true).transform;
+            pill.sizeDelta = new Vector2(pill.sizeDelta.x, 34);
         }
 
-        public void OpenOverview()
+        internal void StyleControllerRows(RectTransform controller, RectTransform gameplay, RectTransform menu)
         {
-            // Only allow profile editing if it's taken
-            if (!PlayerContainer.IsProfileTaken(Profile))
+            AddSettingsRowGraphic(controller, _settingsRowStripe, stretch: true);
+            AddSettingsRowGraphic(controller, _settingsRowDivider, stretch: false);
+            AddSettingsRowGraphic(gameplay, _settingsRowDivider, stretch: false);
+            AddSettingsRowGraphic(menu, _settingsRowStripe, stretch: true);
+            AddSettingsRowGraphic(menu, _settingsRowDivider, stretch: false);
+        }
+
+        private static void AddSettingsRowGraphic(RectTransform row, Image template, bool stretch)
+        {
+            var graphic = Instantiate(template, row);
+            graphic.gameObject.SetActive(true);
+            var rect = graphic.rectTransform;
+            if (stretch)
             {
-                return;
+                rect.SetAsFirstSibling();
+            }
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = new Vector2(1, stretch ? 1 : 0);
+            rect.pivot = new Vector2(0.5f, 0);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(0, stretch ? 0 : template.rectTransform.sizeDelta.y);
+        }
+
+        private ColoredButton CreateProfileAction(RectTransform row, string key, UnityEngine.Events.UnityAction action,
+            float x, float width, Sprite icon = null, bool destructive = false, string tooltip = null)
+        {
+            var button = Instantiate(_profileActionButtonPrefab, row);
+            button.name = key;
+            button.Text.text = Localize.Key(key);
+            button.Text.fontSize = 20;
+            var colors = MenuData.Colors;
+            button.SetBackgroundAndTextColor(destructive ? colors.CancelButton : colors.BrightButton);
+            button.Text.color = destructive ? colors.BrightText : colors.DarkText;
+            button.OnClick.AddListener(action);
+
+            var rect = (RectTransform) button.transform;
+            float side = x < 0 ? 1 : 0;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(side, 0.5f);
+            rect.anchoredPosition = new Vector2(x, 0);
+            rect.sizeDelta = new Vector2(width, 50);
+
+            if (tooltip != null)
+            {
+                button.GetComponentInChildren<Button>(true).gameObject.AddComponent<TooltipTrigger>()
+                    .SetLocalizationKey(tooltip);
             }
 
-            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.ProfileInfo, false);
+            if (icon != null)
+            {
+                var label = button.Text.rectTransform;
+                label.offsetMin += new Vector2(26, 0);
+                var image = new GameObject("Icon", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                image.transform.SetParent(label.parent, false);
+                image.sprite = icon;
+                image.color = button.Text.color;
+                image.raycastTarget = false;
+                image.preserveAspect = true;
+                image.rectTransform.anchorMin = image.rectTransform.anchorMax = new Vector2(0, 0.5f);
+                image.rectTransform.anchoredPosition = new Vector2(24, 0);
+                image.rectTransform.sizeDelta = new Vector2(20, 20);
+            }
 
-            menu.GetComponent<ProfileInfoMenu>().CurrentProfile = Profile;
-            menu.gameObject.SetActive(true);
+            return button;
+        }
+
+        private void RenameProfile()
+        {
+            var profile = Profile;
+            var view = _profileView;
+            DialogManager.Instance.ShowRenameDialog(Localize.Key("Menu.ProfileList.RenameProfile"), value =>
+            {
+                profile.Name = value.Replace("\r", "").Replace("\n", "");
+                ScoreContainer.RecordPlayerInfo(profile.Id, profile.Name);
+                if (view != null)
+                {
+                    view.UpdateDisplay(profile);
+                }
+            }, profile.Name, characterLimit: 32);
         }
 
         public void EditProfilePicture()

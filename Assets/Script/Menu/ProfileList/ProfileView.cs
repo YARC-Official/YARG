@@ -38,18 +38,6 @@ namespace YARG.Menu.ProfileList
 
         [Space]
         [SerializeField]
-        private GameObject _connectGroup;
-        [SerializeField]
-        private GameObject _disconnectGroup;
-
-        [Space]
-        [SerializeField]
-        private Button _moveUpButton;
-        [SerializeField]
-        private Button _moveDownButton;
-
-        [Space]
-        [SerializeField]
         private Sprite _profileGenericSprite;
         [SerializeField]
         private Sprite _profileBotSprite;
@@ -57,6 +45,7 @@ namespace YARG.Menu.ProfileList
         private Sprite _avatarSprite;
 
         public YargProfile Profile { get; private set; }
+        public bool CanConnect => _profileListMenu.CanConnectProfile;
 
         /// <summary>The set-aside record this view represents, or null for a normal profile row.</summary>
         public PlayerContainer.UnloadedProfile UnloadedRecord { get; private set; }
@@ -73,7 +62,7 @@ namespace YARG.Menu.ProfileList
 
         /// <summary>
         /// Shows a set-aside profile record that this version of the game could
-        /// not load. The row is inert except for its delete button.
+        /// not load. Selecting it exposes its delete action.
         /// </summary>
         public void InitUnloaded(ProfilesMenu menu, PlayerContainer.UnloadedProfile record, ProfileCenterPane sidebar)
         {
@@ -82,20 +71,6 @@ namespace YARG.Menu.ProfileList
             UnloadedRecord = record;
 
             _profileName.text = Localize.KeyFormat("Menu.ProfileList.UnloadedEntry", record.Name);
-
-            // No connecting, disconnecting, or reordering an unloaded record. The
-            // connect group starts inactive in the prefab and also contains the
-            // row's delete button, so activate it and hide only the connect button
-            _connectGroup.SetActive(true);
-            _disconnectGroup.SetActive(false);
-            var connectButton = _connectGroup.GetComponentInChildren<ColoredButton>();
-            if (connectButton != null)
-            {
-                connectButton.gameObject.SetActive(false);
-            }
-
-            _moveUpButton.interactable = false;
-            _moveDownButton.interactable = false;
 
             _profilePicture.sprite = _profileGenericSprite;
         }
@@ -124,40 +99,6 @@ namespace YARG.Menu.ProfileList
             Profile = profile;
             _profileName.text = profile.Name;
 
-            bool taken = PlayerContainer.IsProfileTaken(profile);
-            _connectGroup.SetActive(!taken);
-            _disconnectGroup.SetActive(taken);
-
-            if (taken)
-            {
-                var player = PlayerContainer.GetPlayerFromProfile(profile);
-                int index = PlayerContainer.GetPlayerIndex(player);
-
-                // Disable the transition when changing interactability to prevent weird fades
-                // when moving the profiles up and down.
-                var upOriginal = DisableButtonTransition(_moveUpButton);
-                var downOriginal = DisableButtonTransition(_moveDownButton);
-
-                _moveUpButton.interactable = index > 0;
-                _moveDownButton.interactable = index < PlayerContainer.Players.Count - 1;
-
-                // Make sure to set the transitions back to normal afterwards
-                _moveUpButton.colors = upOriginal;
-                _moveDownButton.colors = downOriginal;
-            }
-            else if (!_profileListMenu.CanConnectProfile)
-            {
-                // Make the connect button gray if we have reached the connected profile cap
-                var connectButton = _connectGroup.GetComponentInChildren<ColoredButton>();
-                connectButton.DisableButton();
-            }
-            else
-            {
-                // In case the button was disabled before
-                var connectButton = _connectGroup.GetComponentInChildren<ColoredButton>();
-                connectButton.EnableButton();
-            }
-
             if (profile.Avatar != null && profile.Avatar.IsValid)
             {
                 var texture = profile.Avatar.LoadTexture(false);
@@ -185,10 +126,14 @@ namespace YARG.Menu.ProfileList
 
             if (selected)
             {
-                // Unloaded records have nothing to show in the sidebar
+                if (_profileListMenu.TryShowStatistics(Profile))
+                {
+                    return;
+                }
+
                 if (UnloadedRecord is not null)
                 {
-                    _profileCenterPane.HideContents();
+                    _profileCenterPane.ShowUnloadedProfile(this);
                     return;
                 }
 
@@ -613,7 +558,7 @@ namespace YARG.Menu.ProfileList
             }
 
             PlayerContainer.DisposePlayer(player);
-            _profileListMenu.RefreshProfileList();
+            _profileListMenu.RefreshProfileList(Profile);
         }
 
         public void MoveUp()
@@ -624,17 +569,6 @@ namespace YARG.Menu.ProfileList
         public void MoveDown()
         {
             _profileListMenu.MoveProfileDown(Profile);
-        }
-
-        private static ColorBlock DisableButtonTransition(Button button)
-        {
-            var original = button.colors;
-
-            var noFade = button.colors;
-            noFade.fadeDuration = 0f;
-            button.colors = noFade;
-
-            return original;
         }
     }
 }

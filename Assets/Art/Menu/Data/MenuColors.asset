@@ -26,6 +26,13 @@ MonoBehaviour:
   NavigationYellow: {r: 1, g: 0.73333335, b: 0.050980393, a: 1}
   NavigationBlue: {r: 0.21568628, g: 0.5176471, b: 0.9764706, a: 1}
   NavigationOrange: {r: 1, g: 0.5176471, b: 0.07450981, a: 1}
+  ListBackground: {fileID: 21300000, guid: 3d1a462525fed0543ac9c73b40d35e7c, type: 3}
+  ListBackgroundTint: {r: 1, g: 1, b: 1, a: 1}
+  DetailBackground: {r: 0.012, g: 0.022, b: 0.03, a: 1}
+  HelpBackground: {r: 0.011764706, g: 0.078431375, b: 0.12941177, a: 1}
+  RowSelected: {r: 0.035, g: 0.3, b: 0.42, a: 0.9}
+  RowHovered: {r: 0.28, g: 0.55, b: 0.65, a: 0.15}
+  RowInactiveText: {r: 0.5, g: 0.62, b: 0.7, a: 1}
   TrackDefaultPrimary: {r: 0.62352943, g: 0.6392157, b: 0.78431374, a: 1}
   TrackDefaultSecondary: {r: 0.2627451, g: 0.4117647, b: 0.57254905, a: 1}
   TrackSelectedPrimary: {r: 1, g: 1, b: 1, a: 1}

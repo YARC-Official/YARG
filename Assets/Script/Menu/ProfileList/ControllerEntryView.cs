@@ -17,6 +17,8 @@ namespace YARG.Menu.ProfileList
 {
     public class ControllerEntryView : MonoBehaviour
     {
+        private const float RowHeight = 84f;
+
         [SerializeField]
         private TextMeshProUGUI _name;
         [SerializeField]
@@ -66,11 +68,14 @@ namespace YARG.Menu.ProfileList
             _profileView = profileView;
             _centerPane = centerPane;
             Controller = controller;
+            var gameplayRow = (RectTransform) _gameplayBindingsTitle.transform.parent;
+            var menuRow = (RectTransform) _menuBindingsTitle.transform.parent;
+            centerPane.StyleControllerRows((RectTransform) _name.transform.parent, gameplayRow, menuRow);
             PopulateDropdownOptions();
             SetDrawerOpen(drawerOpen);
 
-            _gameplayBindingsTitle.text = $"{Localize.Key("Menu.ProfileList.BindingsTitle", Profile.GameMode)}:";
-            _menuBindingsTitle.text = $"{Localize.Key("Menu.ProfileList.BindingsTitle.Menu")}:";
+            _gameplayBindingsTitle.text = Localize.Key("Menu.ProfileList.BindingsTitle", Profile.GameMode);
+            _menuBindingsTitle.text = Localize.Key("Menu.ProfileList.BindingsTitle.Menu");
         }
 
         public void Remove()
@@ -183,7 +188,7 @@ namespace YARG.Menu.ProfileList
         {
             _drawer.SetActive(open);
             _arrow.localScale = _arrow.localScale.WithY(open ? -1f : 1f);
-            _layoutElement.preferredHeight = open ? 240 : 60;
+            _layoutElement.preferredHeight = RowHeight * (open ? 3 : 1);
         }
 
         public void JumpToGameplayBindingSet()

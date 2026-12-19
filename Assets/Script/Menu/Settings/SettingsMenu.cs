@@ -186,6 +186,7 @@ namespace YARG.Menu.Settings
                     displayName: Localize.Key("Settings.Tab", tab.Name), icon: sprite));
             }
 
+            _categorySidebar.IsNavigationLevelActive = IsNavigationLevelActive;
             _categorySidebar.SetCategories(categories);
 
             _tabsInitialized = true;

@@ -5,8 +5,9 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Menu.Navigation;
+using YARG.Menu.Settings;
 
-namespace YARG.Menu.Settings
+namespace YARG.Menu
 {
     public sealed class CategoryItemView : NavigatableBehaviour
     {
@@ -29,6 +30,7 @@ namespace YARG.Menu.Settings
         private SettingsItemVisual _visual;
 
         public string CategoryId { get; private set; }
+        public Func<NavigationGroup, bool> IsNavigationLevelActive { get; set; }
 
         protected override void Awake()
         {

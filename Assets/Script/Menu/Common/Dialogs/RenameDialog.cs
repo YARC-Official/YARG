@@ -13,9 +13,11 @@ namespace YARG.Menu.Dialogs
         private TMP_InputField _inputField;
 
         public Action<string> RenameAction;
+        private int _defaultCharacterLimit;
 
         private void Awake()
         {
+            _defaultCharacterLimit = _inputField.characterLimit;
             _inputField.onEndEdit.AddListener(_ =>
             {
                 var eventSystem = EventSystem.current;
@@ -35,8 +37,10 @@ namespace YARG.Menu.Dialogs
             RenameAction?.Invoke(_inputField.text);
         }
 
-        public void ActivateInputField()
+        public void ActivateInputField(string initialValue = null, int? characterLimit = null)
         {
+            _inputField.characterLimit = characterLimit ?? _defaultCharacterLimit;
+            _inputField.SetTextWithoutNotify(initialValue ?? string.Empty);
             _inputField.ActivateInputField();
         }
     }
