@@ -87,6 +87,7 @@ namespace YARG.Menu.Overshell
             _metering.MicTaken += _band.SaveTakenMicrophone;
             _metering.ListeningChanged += _band.RefreshMicrophoneListeners;
             _band.CardsChanged += OnBandCardsChanged;
+            PlayerContainer.PlayerOrderChanged += _band.SyncSeatsToPlayerOrder;
         }
 
         private void OnDestroy()
@@ -98,6 +99,7 @@ namespace YARG.Menu.Overshell
             _metering.MicTaken -= _band.SaveTakenMicrophone;
             _metering.ListeningChanged -= _band.RefreshMicrophoneListeners;
             _band.CardsChanged -= OnBandCardsChanged;
+            PlayerContainer.PlayerOrderChanged -= _band.SyncSeatsToPlayerOrder;
             _strip.JoinClicked -= HandleJoinSlotClicked;
             _strip.SlideOutFinished -= OnStripSlidOut;
             _band.DisposeAllCards();

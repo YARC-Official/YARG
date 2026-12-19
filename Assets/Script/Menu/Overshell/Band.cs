@@ -528,6 +528,33 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public void SyncSeatsToPlayerOrder()
+        {
+            if (!IsOpen)
+            {
+                SeatMemory.ClearSeats();
+                return;
+            }
+
+            var cardsInPlayerOrder = new List<Card>(Game.Players.Count);
+            foreach (var player in Game.Players)
+            {
+                var card = CardFor(player);
+                if (card != null)
+                {
+                    cardsInPlayerOrder.Add(card);
+                }
+            }
+
+            if (!Seating.Reorder(cardsInPlayerOrder))
+            {
+                return;
+            }
+
+            SyncSeating(change: SeatChange.Moved);
+            NotifyBandChange(change: BandChange.Seats, source: null);
+        }
+
         public void FinishMicSetup(Card card)
         {
             if (card.Player.Profile.GameMode != GameMode.Vocals)

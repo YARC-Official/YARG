@@ -49,6 +49,7 @@ namespace YARG.Player
 
         public static event OnPlayerAdded PlayerAdded;
         public static event OnPlayerRemoved PlayerRemoved;
+        public static event Action PlayerOrderChanged;
 
         /// <summary>
         /// A list of all of the profiles (taken or not).
@@ -1035,6 +1036,7 @@ namespace YARG.Player
 
             _players.RemoveAt(index);
             _players.Insert(index - 1, player);
+            PlayerOrderChanged?.Invoke();
         }
 
         public static void MoveDown(YargPlayer player)
@@ -1047,6 +1049,7 @@ namespace YARG.Player
 
             _players.RemoveAt(index);
             _players.Insert(index + 1, player);
+            PlayerOrderChanged?.Invoke();
         }
 
         public static void SetPlayerOrder(List<YargPlayer> order)
@@ -1061,6 +1064,7 @@ namespace YARG.Player
 
             _players.Clear();
             _players.AddRange(sorted);
+            PlayerOrderChanged?.Invoke();
         }
     }
 }
