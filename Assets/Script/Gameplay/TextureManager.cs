@@ -358,6 +358,7 @@ namespace YARG.Gameplay
             float accuracySum = 0f;
             float multiplierSum = 0f;
             int playerCount = 0;
+            bool spActive = false;
 
             foreach (var engine in engineManager.Engines)
             {
@@ -366,7 +367,7 @@ namespace YARG.Gameplay
 
                 if (stats.IsStarPowerActive)
                 {
-                    _gameStateData[10] = ToF16(1f);
+                    spActive = true;
                 }
 
                 spCharge = MathF.Max(spCharge, (float) baseEngine.GetStarPowerBarAmount());
@@ -375,6 +376,8 @@ namespace YARG.Gameplay
                 multiplierSum += stats.ScoreMultiplier;
                 playerCount++;
             }
+
+            _gameStateData[10] = ToF16(spActive ? 1f : 0f);
 
             _gameStateData[11] = ToF16(math.clamp(spCharge, 0f, 1f));
             _gameStateData[13] = ToF16(playerCount > 0 ? math.clamp(accuracySum / playerCount, 0f, 1f) : 1f);

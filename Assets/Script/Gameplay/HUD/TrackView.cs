@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using YARG.Core.Engine;
 using YARG.Gameplay.Visuals;
@@ -14,6 +15,8 @@ namespace YARG.Gameplay.HUD
 
         [SerializeField]
         private RectTransform _highwayEditContainer;
+        [SerializeField]
+        private RectTransform _failMeterEditContainer;
         [SerializeField]
         private RectTransform _topElementContainer;
         [SerializeField]
@@ -47,9 +50,13 @@ namespace YARG.Gameplay.HUD
 
         private DraggableHudElement _topDraggable;
         private DraggableHudElement _highwayDraggable;
+        private DraggableHudElement _failMeterDraggable;
         private RectTransform _topElementParentRect;
         private Canvas _highwayEditCanvas;
         private RectTransform _highwayEditParentRect;
+        private Canvas _failMeterEditCanvas;
+        private RectTransform _failMeterEditParentRect;
+        private FailMeter _failMeter;
         private bool _defaultsInitialized;
         private int _highwayIndex;
         private GameManager _gameManager;
@@ -69,6 +76,19 @@ namespace YARG.Gameplay.HUD
             _topElementParentRect = _topElementContainer.parent as RectTransform;
             _highwayEditCanvas = _highwayEditContainer.GetComponentInParent<Canvas>();
             _highwayEditParentRect = _highwayEditContainer.parent as RectTransform;
+
+            // The fail meter may be inactive at this point (practice or
+            // NoFail = NoMeter deactivates it during loading)
+            _failMeter = FindObjectsByType<FailMeter>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault();
+            if (_failMeter != null)
+            {
+                _failMeterDraggable = _failMeterEditContainer.GetComponent<DraggableHudElement>();
+                _failMeterEditCanvas = _failMeterEditContainer.GetComponentInParent<Canvas>();
+                _failMeterEditParentRect = _failMeterEditContainer.parent as RectTransform;
+                _failMeterDraggable.PositionChanged += OnFailMeterDraggablePositionChanged;
+                _failMeterDraggable.ScaleChanged += OnFailMeterDraggableScaleChanged;
+            }
+
             _defaultsInitialized = false;
             _highwayDraggable.PositionChanged += OnHighwayDraggablePositionChanged;
             _highwayDraggable.ScaleChanged += OnHighwayDraggableScaleChanged;
@@ -101,6 +121,7 @@ namespace YARG.Gameplay.HUD
             UpdateTrackPosition(highwayIndex);
             UpdateTopHud(highwayIndex);
             UpdateCenterHud(highwayIndex);
+            UpdateFailMeterEditTarget();
         }
 
         private void SetupDefaultHudPositions()
@@ -111,6 +132,24 @@ namespace YARG.Gameplay.HUD
 
             SetHighwayOffsetX(_highwayDraggable.CurrentPosition.x);
             UpdateTopDefaultPosition();
+
+            // The fail meter default is static (it does not follow the track)
+            if (_failMeterDraggable != null)
+            {
+                _failMeterDraggable.SetDefaultPosition(GetFailMeterDefaultPosition());
+                _failMeter?.SetScale(_failMeterDraggable.CurrentScale);
+            }
+        }
+
+        private Vector2 GetFailMeterDefaultPosition()
+        {
+            if (_failMeter == null)
+            {
+                return _hiddenPosition;
+            }
+
+            var screen = HighwayCameraRendering.StaticWorldToScreenPoint(_failMeter.DefaultWorldPosition);
+            return _failMeterEditParentRect.ScreenPointToLocalPoint(screen) ?? _hiddenPosition;
         }
 
         private void UpdateTopDefaultPosition()
@@ -204,6 +243,72 @@ namespace YARG.Gameplay.HUD
 
             _playerMenu.SetLayout(baseScreenX: baseX.Value, trackWidth: bounds.width);
             return true;
+        }
+
+        // Keep the fail meter edit target synced to the meter's on-screen
+        // position and size (same pattern as the highway edit target).
+        private void UpdateFailMeterEditTarget()
+        {
+            if (_failMeter == null)
+            {
+                _failMeterEditContainer.position = _hiddenPosition;
+                return;
+            }
+
+            if (_failMeterDraggable != null)
+            {
+                _failMeterDraggable.SetDefaultPosition(GetFailMeterDefaultPosition());
+            }
+
+            if (!_failMeter.gameObject.activeInHierarchy)
+            {
+                _failMeterEditContainer.position = _hiddenPosition;
+                return;
+            }
+
+            // Center the edit box on the meter
+            var meterScreen = HighwayCameraRendering.StaticWorldToScreenPoint(_failMeter.MeterCenter);
+            _failMeterEditContainer.position = meterScreen;
+
+            // Size the edit box to the meter bounds in canvas units (the meter
+            // itself is scaled uniformly by HUD edit mode).
+            var size = _failMeter.SizeWorld * _failMeter.transform.localScale.x;
+            float scaleFactor = Mathf.Max(_failMeterEditCanvas.scaleFactor, 0.0001f);
+            _failMeterEditContainer.sizeDelta = size * (HighwayCameraRendering.StaticPixelsPerWorldUnit / scaleFactor);
+        }
+
+        private void OnFailMeterDraggablePositionChanged(Vector2 position)
+        {
+            if (_failMeter == null)
+            {
+                return;
+            }
+
+            if (!_failMeterDraggable.HasCustomPosition &&
+                (!_defaultsInitialized || !_failMeter.gameObject.activeInHierarchy))
+            {
+                _failMeter.SetOffset(Vector2.zero);
+                return;
+            }
+
+            // Convert the canvas-space delta from the default position into a
+            // world-space offset within the static region
+            var defaultScreen = HighwayCameraRendering.StaticWorldToScreenPoint(_failMeter.DefaultWorldPosition);
+            var defaultLocal = _failMeterEditParentRect.ScreenPointToLocalPoint(defaultScreen);
+            if (defaultLocal == null)
+            {
+                return;
+            }
+
+            var offsetLocal = position - defaultLocal.Value;
+            float pxPerUnit = Mathf.Max(HighwayCameraRendering.StaticPixelsPerWorldUnit, 0.0001f);
+            _failMeter.SetOffset(offsetLocal * (_failMeterEditCanvas.scaleFactor / pxPerUnit));
+        }
+
+        private void OnFailMeterDraggableScaleChanged(float scale)
+        {
+            _failMeter?.SetScale(scale);
+            UpdateFailMeterEditTarget();
         }
 
         private void OnHighwayDraggablePositionChanged(Vector2 position)
@@ -366,6 +471,12 @@ namespace YARG.Gameplay.HUD
         {
             _highwayDraggable.PositionChanged -= OnHighwayDraggablePositionChanged;
             _highwayDraggable.ScaleChanged -= OnHighwayDraggableScaleChanged;
+
+            if (_failMeterDraggable != null)
+            {
+                _failMeterDraggable.PositionChanged -= OnFailMeterDraggablePositionChanged;
+                _failMeterDraggable.ScaleChanged -= OnFailMeterDraggableScaleChanged;
+            }
         }
     }
 }
