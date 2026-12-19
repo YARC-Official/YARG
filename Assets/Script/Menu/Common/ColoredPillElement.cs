@@ -14,7 +14,8 @@ namespace YARG.Menu
             SoftRed,
             Green,
             HarshRed,
-            Gray
+            Gray,
+            Cyan
         }
 
         [SerializeField]
