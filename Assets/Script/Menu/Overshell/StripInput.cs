@@ -15,7 +15,7 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class StripInput
     {
-        private const float GREEN_HOLD_SECONDS = 1f;
+        internal const float GREEN_HOLD_SECONDS = 1f;
 
         private NavigationScheme _songScheme;
         private Func<NavigationContext, bool> _menuInterceptor;
