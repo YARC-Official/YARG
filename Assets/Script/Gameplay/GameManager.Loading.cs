@@ -305,6 +305,12 @@ namespace YARG.Gameplay
             YargLogger.LogFormatDebug("Audio calibration: {0}, video calibration: {1}, song offset: {2}",
                 _songRunner.AudioCalibration, _songRunner.VideoCalibration, _songRunner.SongOffset);
 
+            // Wait for venue load to complete
+            context.Queue(BackgroundManager.VenueReady.Timeout(TimeSpan.FromSeconds(10))
+                    .SuppressCancellationThrow(),
+                "Loading venue...");
+            await context.Wait();
+
             // Loaded, enable updates
             enabled = true;
             IsSongStarted = true;
