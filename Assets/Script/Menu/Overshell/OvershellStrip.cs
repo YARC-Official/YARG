@@ -87,6 +87,7 @@ namespace YARG.Menu.Overshell
             _metering.MicTaken += _band.SaveTakenMicrophone;
             _metering.ListeningChanged += _band.RefreshMicrophoneListeners;
             _band.CardsChanged += OnBandCardsChanged;
+            PlayerContainer.PlayerOrderChanged += _band.SyncSeatsToPlayerOrder;
         }
 
         private void OnDestroy()
@@ -98,6 +99,7 @@ namespace YARG.Menu.Overshell
             _metering.MicTaken -= _band.SaveTakenMicrophone;
             _metering.ListeningChanged -= _band.RefreshMicrophoneListeners;
             _band.CardsChanged -= OnBandCardsChanged;
+            PlayerContainer.PlayerOrderChanged -= _band.SyncSeatsToPlayerOrder;
             _strip.JoinClicked -= HandleJoinSlotClicked;
             _strip.SlideOutFinished -= OnStripSlidOut;
             _band.DisposeAllCards();
@@ -244,7 +246,6 @@ namespace YARG.Menu.Overshell
             InputManager.AddUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded += _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _band.RemoveExternalPlayer;
-            PlayerContainer.PlayerOrderChanged += _band.SyncSeatsToPlayerOrder;
             MicrophoneWatcher.MicrophonesChanged += _band.RefreshMicrophones;
             PlayerDeviceInfo.MicrophonesAttached += OnMicrophonesAttached;
         }
@@ -254,7 +255,6 @@ namespace YARG.Menu.Overshell
             InputManager.RemoveUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded -= _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _band.RemoveExternalPlayer;
-            PlayerContainer.PlayerOrderChanged -= _band.SyncSeatsToPlayerOrder;
             MicrophoneWatcher.MicrophonesChanged -= _band.RefreshMicrophones;
             PlayerDeviceInfo.MicrophonesAttached -= OnMicrophonesAttached;
         }

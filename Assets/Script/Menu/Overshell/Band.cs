@@ -532,6 +532,7 @@ namespace YARG.Menu.Overshell
         {
             if (!IsOpen)
             {
+                SeatMemory.ClearSeats();
                 return;
             }
 
