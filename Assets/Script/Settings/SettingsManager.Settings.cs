@@ -11,6 +11,7 @@ using YARG.Core.Engine;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Gameplay.HUD;
+using YARG.Gameplay.Player;
 using YARG.Helpers;
 using YARG.Integration;
 using YARG.Integration.RB3E;
@@ -741,6 +742,15 @@ namespace YARG.Settings
             public SliderSetting HighwayTiltMultiplier { get; } = new(0.5f, 0f, 0.85f);
 
             public ToggleSetting ShowHitWindow { get; } = new(false, ShowHitWindowCallback);
+            public DropdownSetting<NoteOffsetMode> NoteOffset { get; }
+                = new(NoteOffsetMode.Off)
+                {
+                    NoteOffsetMode.Off,
+                    NoteOffsetMode.OverallMedian,
+                    NoteOffsetMode.RollingMedian,
+                    NoteOffsetMode.OverallAverage,
+                    NoteOffsetMode.RollingAverage
+                };
             public ToggleSetting DisableTextNotifications { get; } = new(false);
 
             public DropdownSetting<NoteStreakFrequencyMode> NoteStreakFrequency { get; }

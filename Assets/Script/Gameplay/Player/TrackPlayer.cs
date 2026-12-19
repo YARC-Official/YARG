@@ -229,6 +229,8 @@ namespace YARG.Gameplay.Player
         [SerializeField]
         private Transform _hudLocation;
 
+        protected NoteOffsetDisplay _noteOffsetDisplay;
+
         [Header("Pools")]
         [SerializeField]
         protected KeyedPool NotePool;
@@ -312,6 +314,13 @@ namespace YARG.Gameplay.Player
 
             _startHold.OnClick += OnStartTapped;
             _startHold.OnHoldComplete += OnStartHeld;
+
+            var noteOffsetMode = SettingsManager.Settings.NoteOffset.Value;
+            if (noteOffsetMode != NoteOffsetMode.Off)
+            {
+                _noteOffsetDisplay = gameObject.AddComponent<NoteOffsetDisplay>();
+                _noteOffsetDisplay.Init(TrackView, HighwayIndex, noteOffsetMode);
+            }
         }
 
         protected override void ResetVisuals()
@@ -638,6 +647,11 @@ namespace YARG.Gameplay.Player
             ResetLastHitTimes();
 
             base.ResetPracticeSection();
+
+            if (_noteOffsetDisplay != null)
+            {
+                _noteOffsetDisplay.Clear();
+            }
         }
 
         protected virtual void ResetLastHitTimes()
@@ -1319,6 +1333,11 @@ namespace YARG.Gameplay.Player
             if (!Player.Profile.IsBot)
             {
                 _autoCalibrator.RecordAccuracy(Engine.CurrentTime, note.Time);
+            }
+
+            if (_noteOffsetDisplay != null && !Player.Profile.IsBot && !Player.IsReplay)
+            {
+                _noteOffsetDisplay.Show(Engine.CurrentTime - note.Time);
             }
 
             if (!GameManager.IsSeekingReplay)

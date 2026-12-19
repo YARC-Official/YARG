@@ -2586,6 +2586,17 @@
                 "Name": "Show Hit Window",
                 "Description": "If enabled, a box will be shown on your track that represents the \"window\" in which notes can be hit."
             },
+            "NoteOffset": {
+                "Name": "Show Note Offset",
+                "Description": "Shows the offset of each note hit, plus a statistic. Overall means all notes are used, recent means the last few notes are used.",
+                "Dropdown": {
+                    "Off": "Off",
+                    "OverallAverage": "Overall Average",
+                    "OverallMedian": "Overall Median",
+                    "RollingAverage": "Recent Average",
+                    "RollingMedian": "Recent Median"
+                }
+            },
             "SongTimeOnScoreBox": {
                 "Name": "Song Time On Score Box",
                 "Description": "Change the song time displayed above the score box. In the examples provided, the song is 5 minutes and 30 seconds long, and you are 1 minute and 10 seconds into the song.",
