@@ -17,6 +17,8 @@ namespace YARG.Menu.Settings.Visuals
         private TMP_InputField _inputField;
         [SerializeField]
         private TMP_InputField _opacityField;
+        [SerializeField]
+        private GameObject _opacityGroup;
 
         // Nullable so the first render is always unconditional: a real value of
         // transparent black (possible when AllowTransparency is true) would otherwise
@@ -38,15 +40,11 @@ namespace YARG.Menu.Settings.Visuals
             _colorRectangle.color = Setting.Value;
             _inputField.text = ColorUtility.ToHtmlStringRGB(Setting.Value);
 
+            _opacityGroup.SetActive(Setting.AllowTransparency);
             if (Setting.AllowTransparency)
             {
-                _opacityField.gameObject.SetActive(true);
                 _opacityField.text = (Setting.Value.a * 100f)
                     .ToString("N0", CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                _opacityField.gameObject.SetActive(false);
             }
         }
 
