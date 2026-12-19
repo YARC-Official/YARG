@@ -216,7 +216,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _input.SetConfirmEnabled(_band.ConfirmEnabled);
+            _input.SetConfirmEnabled(_band.CanStartAll);
             if (_band.CanStart)
             {
                 StartSong();
