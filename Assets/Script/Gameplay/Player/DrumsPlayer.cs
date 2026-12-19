@@ -37,6 +37,8 @@ namespace YARG.Gameplay.Player
         // pulse, button light) read as one cohesive, similarly-timed flash instead of the light
         // visibly outlasting the rest.
         private const float KICK_BUTTON_FLASH_HOLD_DURATION = KICK_BUTTON_BURST_DURATION * 2f;
+        private const float KICK_RING_INTENSITY      = 0.7f;
+        private const float KICK_RING_GLOW_INTENSITY = 1.3f;
         private static readonly Fret.AnimType[] AnimTypes = (Fret.AnimType[]) Enum.GetValues(typeof(Fret.AnimType));
 
         // Key is a FourLaneDrumPad or FiveLaneDrumPad
@@ -1345,7 +1347,8 @@ namespace YARG.Gameplay.Player
         {
             if (_isCircularTheme)
             {
-                _kickRingPulse.PlayPulse(KICK_BUTTON_BURST_DURATION * 2f, _kickRingMaxRadius);
+                var ringIntensity = SunburstEffects.IsGlowing ? KICK_RING_GLOW_INTENSITY : KICK_RING_INTENSITY;
+                _kickRingPulse.PlayPulse(KICK_BUTTON_BURST_DURATION * 2f, _kickRingMaxRadius, ringIntensity);
 
                 // Same duration as the main pulse (not its own separately-tunable value) so both
                 // read as a single, cohesive flash instead of drifting out of sync with each other.

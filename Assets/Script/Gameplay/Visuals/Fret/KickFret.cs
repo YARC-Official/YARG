@@ -25,6 +25,11 @@ namespace YARG.Gameplay.Visuals
 
         public void PlayHitAnimation()
         {
+            if (!ThemeBind.Animator.isActiveAndEnabled || ThemeBind.Animator.runtimeAnimatorController == null)
+            {
+                return;
+            }
+
             ThemeBind.Animator.SetTrigger(_hit);
         }
 
