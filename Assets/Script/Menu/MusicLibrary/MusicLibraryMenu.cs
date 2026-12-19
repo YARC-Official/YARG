@@ -34,6 +34,7 @@ namespace YARG.Menu.MusicLibrary
         public readonly Instrument Instrument;
         public readonly Difficulty Difficulty;
         public readonly int HumanPlayerCount;
+        public readonly int PlayerSelectionHash;
         public readonly HighScoreHistoryMode HighScoreHistoryMode;
 
         private ScoreContext(
@@ -41,12 +42,14 @@ namespace YARG.Menu.MusicLibrary
             Instrument instrument,
             Difficulty difficulty,
             int humanPlayerCount,
+            int playerSelectionHash,
             HighScoreHistoryMode highScoreHistoryMode)
         {
             ProfileId = profileId;
             Instrument = instrument;
             Difficulty = difficulty;
             HumanPlayerCount = humanPlayerCount;
+            PlayerSelectionHash = playerSelectionHash;
             HighScoreHistoryMode = highScoreHistoryMode;
         }
 
@@ -56,11 +59,26 @@ namespace YARG.Menu.MusicLibrary
                 .Select(player => player.Profile)
                 .FirstOrDefault(profile => !profile.IsBot);
 
+            int playerSelectionHash = 17;
+            foreach (YargPlayer player in PlayerContainer.Players)
+            {
+                if (player.Profile.IsBot)
+                {
+                    continue;
+                }
+
+                playerSelectionHash = playerSelectionHash * 31 + player.Profile.Id.GetHashCode();
+                playerSelectionHash = playerSelectionHash * 31 + (int) player.Profile.CurrentInstrument;
+                playerSelectionHash = playerSelectionHash * 31 + (int) player.Profile.CurrentDifficulty;
+                playerSelectionHash = playerSelectionHash * 31 + (int) player.Profile.GameMode;
+            }
+
             return new ScoreContext(
                 profile?.Id ?? Guid.Empty,
                 profile?.CurrentInstrument ?? Instrument.FiveFretGuitar,
                 profile?.CurrentDifficulty ?? Difficulty.Expert,
                 PlayerContainer.Players.Count(player => !player.Profile.IsBot),
+                playerSelectionHash,
                 SettingsManager.Settings.HighScoreHistory);
         }
 
@@ -70,6 +88,7 @@ namespace YARG.Menu.MusicLibrary
                 Instrument == other.Instrument &&
                 Difficulty == other.Difficulty &&
                 HumanPlayerCount == other.HumanPlayerCount &&
+                PlayerSelectionHash == other.PlayerSelectionHash &&
                 HighScoreHistoryMode == other.HighScoreHistoryMode;
         }
     }

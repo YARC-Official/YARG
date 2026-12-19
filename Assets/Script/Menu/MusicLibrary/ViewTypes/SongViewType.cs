@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cysharp.Text;
 using UnityEngine;
 using YARG.Core.Game;
@@ -27,6 +28,7 @@ namespace YARG.Menu.MusicLibrary
         private PlayerScoreRecord _playerScoreRecord;
         private GameRecord _bandScoreRecord;
         private ScoreContext _fetchedScoreContext;
+        private List<InstrumentScoreSlot> _activeInstrumentScoreRecords;
 
         public SongViewType(MusicLibraryMenu musicLibrary, SongEntry songEntry, string context = "library")
         {
@@ -90,6 +92,17 @@ namespace YARG.Menu.MusicLibrary
             return CreateScoreInfo(_playerScoreRecord);
         }
 
+        public IReadOnlyList<InstrumentScoreSlot> GetActiveInstrumentScoreRecords()
+        {
+            FetchHighScores();
+            if (_activeInstrumentScoreRecords == null && ScoreContainer.UseBandHighScoresForCurrentPlayers)
+            {
+                _activeInstrumentScoreRecords = ScoreContainer.GetPreferredHighScoresForActiveInstruments(SongEntry.Hash);
+            }
+
+            return _activeInstrumentScoreRecords;
+        }
+
         public override StarAmount? GetStarAmount()
         {
             FetchHighScores();
@@ -124,7 +137,7 @@ namespace YARG.Menu.MusicLibrary
             return playerScoreRecord?.Stars;
         }
 
-        private static ScoreInfo? CreateScoreInfo(PlayerScoreRecord playerScoreRecord)
+        internal static ScoreInfo? CreateScoreInfo(PlayerScoreRecord playerScoreRecord)
         {
             if (playerScoreRecord is null)
             {
@@ -217,6 +230,7 @@ namespace YARG.Menu.MusicLibrary
             }
 
             FetchHighScores(SongEntry, out _playerScoreRecord, out _bandScoreRecord);
+            _activeInstrumentScoreRecords = null;
             _fetchedScoreContext = context;
             _fetchedScores = true;
         }

@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.UI;
+using YARG.Core;
 using YARG.Helpers.Extensions;
 using YARG.Settings;
 
@@ -21,7 +22,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private TextMeshProUGUI _percentText;
 
-        private static readonly Color FcGold = new(1, 208 / 255f, 41 / 255f);
+        private static readonly Color FC_GOLD = new(1, 208 / 255f, 41 / 255f);
 
 
         public static float GetDisplayWidth(bool showPercent) =>
@@ -29,6 +30,7 @@ namespace YARG.Menu.MusicLibrary
 
         public void SetInfo(ViewType.ScoreInfo scoreInfo)
         {
+            _difficultyIcon.enabled = true;
             // Set width
             var rect = GetComponent<RectTransform>();
             float length = GetDisplayWidth(true);
@@ -51,7 +53,17 @@ namespace YARG.Menu.MusicLibrary
                 _percentText.text = $"{Mathf.FloorToInt(scoreInfo.Percent * 100f)}%";
             }
 
-            _percentText.color = scoreInfo.IsFc ? FcGold : Color.white;
+            _percentText.color = scoreInfo.IsFc ? FC_GOLD : Color.white;
+        }
+
+        public void SetUnplayedInfo(Instrument instrument)
+        {
+            var rect = GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(GetDisplayWidth(true), rect.sizeDelta.y);
+            _instrumentIcon.sprite = GetSprite($"InstrumentIcons[{instrument.ToResourceName()}]");
+            _difficultyIcon.enabled = false;
+            _percentText.text = "—";
+            _percentText.color = Color.white;
         }
 
         public void SetHeaderMode(bool headerMode, bool showPercent = true)
