@@ -1542,6 +1542,27 @@
             "ProHeader": "Pro Drums Highway Configuration",
             "5LaneHeader": "5-Lane Drums Highway Configuration"
         },
+        "OnScreenKeyboard": {
+            "Letters": "Letters",
+            "Clear": "Clear",
+            "Symbols": "Symbols",
+            "Open": "Open",
+            "Select": "Select",
+            "Type": "Type",
+            "TypeHoldCapital": "<align=left>Type<br><size=67%>(Hold) Capital</size></align>",
+            "Back": "Back",
+            "BackHoldDelete": "<align=left>Back<br><size=67%>(Hold) Delete</size></align>",
+            "Close": "Close",
+            "CloseHoldDelete": "<align=left>Close<br><size=67%>(Hold) Delete</size></align>",
+            "Up": "Up",
+            "Down": "Down",
+            "NextColumn": "Next Column",
+            "Move": "Move",
+            "Space": "Space",
+            "Delete": "Delete",
+            "Shift": "Shift",
+            "ShiftOn": "Shift On"
+        },
         "Pause": {
             "Generic": {
                 "Resume": "Resume",

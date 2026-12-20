@@ -578,10 +578,16 @@ namespace YARG.Menu.Navigation
             }
         }
 
+        /// <summary>
+        /// Whether menu input is switched off, held by a blocker (such as the file picker) or behind the loading
+        /// screen. Unlike the full check, a focused text field doesn't count.
+        /// </summary>
+        public bool IsInputBlocked => DisableMenuInputs || _inputBlockState.IsBlocked || LoadingScreen.IsActive;
+
         private bool ShouldBlockInputs()
         {
             bool blockedByTextInput = IsTextInputFocused() && _textInputSchemeCount <= 0;
-            return DisableMenuInputs || _inputBlockState.IsBlocked || LoadingScreen.IsActive || blockedByTextInput;
+            return IsInputBlocked || blockedByTextInput;
         }
 
         private static bool IsTextInputFocused()

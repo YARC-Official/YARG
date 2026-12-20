@@ -33,6 +33,7 @@ namespace YARG.Menu.MusicLibrary
         public bool IsCurrentSearchInField => _fullSearchQuery == _searchField.text;
         public bool IsUnspecified => _searchContext.IsUnspecified();
         public string FullSearchQuery => _fullSearchQuery;
+        public TMP_InputField InputField => _searchField;
 
         public event Action<bool> OnSearchQueryUpdated;
 

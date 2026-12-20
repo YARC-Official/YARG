@@ -2436,6 +2436,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _navigationIcons: {fileID: 11400000, guid: a5527a10e86be16408e824bfff6a124d, type: 2}
   _colors: {fileID: 11400000, guid: 8d1613cfd8baba7469ae5fb576fc2691, type: 2}
+  <SelectedRowBackgroundSprite>k__BackingField: {fileID: 21300000, guid: b3de50b291f77bc42a9022ed57f06e82, type: 3}
+  <SelectedRowGradientSprite>k__BackingField: {fileID: 21300000, guid: 721c9007659e6d64a8207bdcadb34557, type: 3}
 --- !u!114 &788257168
 MonoBehaviour:
   m_ObjectHideFlags: 0
