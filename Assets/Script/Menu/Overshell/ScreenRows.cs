@@ -334,7 +334,6 @@ namespace YARG.Menu.Overshell
             }
             else
             {
-                AddMissingMicrophonesWarning(card, rows);
                 string readyKey = card.IsReady ? "Unready" : "Ready";
                 rows.Add(ShownRow.ReadyButton(_game.Text($"Menu.DifficultySelect.Band.{readyKey}")));
             }
@@ -369,23 +368,6 @@ namespace YARG.Menu.Overshell
                 screen: ScreenId.Adjustments,
                 enabled: !card.IsReady,
                 height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
-        }
-
-        private void AddMissingMicrophonesWarning(Card card, List<ShownRow> rows)
-        {
-            var devices = card.Player.DeviceInfo;
-            if (!card.UsesMicrophones || devices.UnresolvedMicrophones.Count == 0)
-            {
-                return;
-            }
-
-            int boundCount = devices.Microphones.Count;
-            int totalCount = boundCount + devices.UnresolvedMicrophones.Count;
-            var missingList = string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name));
-            string warning = _game.Text(
-                key: "Menu.DifficultySelect.WarningMissingBoundMicrophones",
-                args: new object[] { boundCount, totalCount, missingList });
-            rows.Add(ShownRow.Label(body: warning, bodyColor: Card.WARNING_COLOR, wrapIfLong: true));
         }
 
         private void AddBandRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
