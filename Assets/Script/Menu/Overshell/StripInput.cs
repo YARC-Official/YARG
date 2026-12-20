@@ -23,17 +23,19 @@ namespace YARG.Menu.Overshell
         public void InstallSongNavigation(Action<StripKey> onKey, Action<YargPlayer> onHoldStart)
         {
             Remove();
-            var greenEntry = new NavigationScheme.Entry(
+            var greenHoldEntry = new NavigationScheme.Entry(
                 action: MenuAction.Green,
                 localizationKey: "Menu.Common.Confirm",
-                handler: context => InvokeKey(context, onKey),
+                handler: null,
                 onHoldHandler: context => onHoldStart(context.Player),
-                holdSeconds: GREEN_HOLD_SECONDS);
+                holdSeconds: GREEN_HOLD_SECONDS,
+                hide: true);
             _songScheme = new NavigationScheme(new()
             {
                 SongEntry(MenuAction.Up, "Menu.Common.Up", onKey),
                 SongEntry(MenuAction.Down, "Menu.Common.Down", onKey),
-                greenEntry,
+                SongEntry(MenuAction.Green, "Menu.Common.Confirm", onKey),
+                greenHoldEntry,
                 SongEntry(MenuAction.Red, "Menu.Common.Back", onKey),
                 SongEntry(MenuAction.Left, "Menu.Common.Left", onKey, hide: true),
                 SongEntry(MenuAction.Right, "Menu.Common.Right", onKey, hide: true),
