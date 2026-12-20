@@ -55,8 +55,10 @@ namespace YARG.Menu.OnScreenKeyboard
         private NavigationScheme _scheme;
         private (KeyboardView View, bool BottomRow, KeyboardHints Hints)? _schemeShape;
 
-        // The player the keyboard belongs to. Other players' presses are ignored, so nobody can type into or close
-        // someone else's keyboard by accident. The computer keyboard (no player) always gets through.
+        // The player the keyboard belongs to: who held Select to open it, or, when it opened on a focused field (a
+        // click, a dialog), the first player to press a button on it. The last player to press anything may be busy
+        // elsewhere, such as in their overshell card. Other players' presses are ignored, so nobody can type into or
+        // close someone else's keyboard by accident. The computer keyboard (no player) always gets through.
         private YargPlayer _owner;
         private KeyboardHints _hints;
 
@@ -149,7 +151,7 @@ namespace YARG.Menu.OnScreenKeyboard
 
             if (focused != null && focused != _leftToComputerKeyboard && _lastPressFromController && !IsInputBlocked())
             {
-                Open(focused, _lastPlayer);
+                Open(focused, null, _lastPlayer);
                 return;
             }
 
@@ -184,7 +186,9 @@ namespace YARG.Menu.OnScreenKeyboard
             }
         }
 
-        public void Open(TMP_InputField field, YargPlayer owner)
+        /// <param name="owner">The player it belongs to, or null for the first player to press a button on it.</param>
+        /// <param name="likelyPlayer">Whose hints to show until someone claims it.</param>
+        public void Open(TMP_InputField field, YargPlayer owner, YargPlayer likelyPlayer = null)
         {
             if (IsOpen || Navigator.Instance == null)
             {
@@ -193,7 +197,7 @@ namespace YARG.Menu.OnScreenKeyboard
 
             _field = field;
             _owner = owner;
-            _hints = HintsFor(owner);
+            _hints = HintsFor(owner ?? likelyPlayer);
             _model = new KeyboardModel(field.text ?? string.Empty, field.characterLimit);
             _deleting = false;
 
