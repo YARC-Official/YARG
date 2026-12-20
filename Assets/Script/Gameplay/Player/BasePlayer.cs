@@ -77,6 +77,8 @@ namespace YARG.Gameplay.Player
 
         public abstract bool ShouldUpdateInputsOnResume { get; }
 
+        public abstract double? FirstNoteTime { get; }
+
         public HitWindowSettings HitWindow { get; protected set; }
 
         public float Stars => BaseStats.Stars;

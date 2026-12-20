@@ -540,10 +540,7 @@ namespace YARG.Gameplay
             // We don't rewind in practice mode or in replay, so we can skip all the BS
             if (IsPractice || IsReplay)
             {
-                _pauseMenu.PopAllMenus();
-                _songRunner.Resume();
-                CloseAllPlayerMenus();
-                ResumeCore();
+                ResumeWithoutRewind();
                 return;
             }
 
@@ -578,10 +575,7 @@ namespace YARG.Gameplay
                 CloseAllPlayerMenus();
                 Time.timeScale = 1f;
 
-                // Update the last PauseInfo with the pause length
-                var currentPause = PauseInfo[^1];
-                currentPause.PauseLength = InputManager.InputUpdateTime - _pauseTime;
-                PauseInfo[^1] = currentPause;
+                RecordPauseLength();
 
                 // Don't allow rewinding past the rewind limit, unless a duration was explicitly passed to the resume function
                 var rewindSeconds = Math.Max(0, rewindDuration ?? SongTime - _rewindLimit);
@@ -603,6 +597,43 @@ namespace YARG.Gameplay
             {
                 _resumeInProgress = false;
             }
+        }
+
+        public bool CanSkipToPlaytime => IsPlaytimeSkipAllowed && PlaytimeSkipTarget.HasValue;
+
+        private bool IsPlaytimeSkipAllowed =>
+            IsSongStarted && !IsPractice && !IsReplay && !PlayerHasFailed && !_resumeInProgress;
+
+        private double? PlaytimeSkipTarget => PlaytimeSkip.FindTarget(Chart.SyncTrack, _players, SongTime);
+
+        public void SkipToPlaytime()
+        {
+            var target = PlaytimeSkipTarget;
+            if (!IsPlaytimeSkipAllowed || !target.HasValue)
+            {
+                return;
+            }
+
+            YargLogger.LogFormatDebug("Skipping to playtime at {0} from {1}", target.Value, SongTime);
+
+            RecordPauseLength();
+            SetSongTime(target.Value, delayTime: 0);
+            ResumeWithoutRewind();
+        }
+
+        private void ResumeWithoutRewind()
+        {
+            _pauseMenu.PopAllMenus();
+            _songRunner.Resume();
+            CloseAllPlayerMenus();
+            ResumeCore();
+        }
+
+        private void RecordPauseLength()
+        {
+            var currentPause = PauseInfo[^1];
+            currentPause.PauseLength = InputManager.InputUpdateTime - _pauseTime;
+            PauseInfo[^1] = currentPause;
         }
 
         public void UpdateCalibration()

@@ -348,6 +348,9 @@ namespace YARG.Gameplay.Player
 
         private InstrumentDifficulty<TNote> OriginalNoteTrack { get; set; }
 
+        public override double? FirstNoteTime =>
+            NoteTrack == null || NoteTrack.Notes.Count == 0 ? (double?) null : NoteTrack.Notes[0].Time;
+
         private int _currentMultiplier;
         private int _previousMultiplier;
 
