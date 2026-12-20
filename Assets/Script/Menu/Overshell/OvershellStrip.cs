@@ -251,22 +251,8 @@ namespace YARG.Menu.Overshell
         private void UpdateHoldStartButton()
         {
             bool show = !_band.IsEverywhere && _openSong.HasValue && !_band.IsSongStarting;
-            if (!show)
-            {
-                if (!_holdStartButton.IsDisabledState)
-                {
-                    _holdStartButton.DisableButton();
-                }
+            bool enabled = show && _band.CanStartAll;
 
-                if (_holdStartButton.gameObject.activeSelf)
-                {
-                    _holdStartButton.gameObject.SetActive(false);
-                }
-
-                return;
-            }
-
-            bool enabled = _band.CanStartAll;
             if (enabled && _holdStartButton.IsDisabledState)
             {
                 _holdStartButton.EnableButton();
@@ -276,20 +262,22 @@ namespace YARG.Menu.Overshell
                 _holdStartButton.DisableButton();
             }
 
-            if (!_holdStartButton.gameObject.activeSelf)
+            if (_holdStartButton.gameObject.activeSelf != show)
             {
-                _holdStartButton.gameObject.SetActive(true);
+                _holdStartButton.gameObject.SetActive(show);
             }
         }
 
         private void HandleHoldStart(YargPlayer player)
         {
-            if (player != null && !player.Profile.CanControlMenus)
+            bool playerMayControlMenus = player == null || player.Profile.CanControlMenus;
+            if (!playerMayControlMenus)
             {
                 return;
             }
 
-            if (_band.IsEverywhere || !_openSong.HasValue || !_band.CanStartAll)
+            bool songScreenOpen = !_band.IsEverywhere && _openSong.HasValue;
+            if (!songScreenOpen || !_band.CanStartAll)
             {
                 return;
             }

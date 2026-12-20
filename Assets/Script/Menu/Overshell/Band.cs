@@ -173,15 +173,22 @@ namespace YARG.Menu.Overshell
         {
             get
             {
-                var cards = Seating.CardsInSeatOrder;
-                if (cards.Count == 0 || !ConfirmEnabled)
+                bool anyCardIn = false;
+                foreach (var card in Seating.CardsInSeatOrder)
                 {
-                    return false;
+                    if (IsSittingOut(card))
+                    {
+                        continue;
+                    }
+
+                    anyCardIn = true;
+                    if (card.Screen != ScreenId.Main || BlockerFor(card).HasValue)
+                    {
+                        return false;
+                    }
                 }
 
-                return cards.Any(card => !IsSittingOut(card)) &&
-                    cards.All(card => IsSittingOut(card) ||
-                        (card.Screen == ScreenId.Main && !BlockerFor(card).HasValue));
+                return anyCardIn;
             }
         }
 
@@ -732,9 +739,12 @@ namespace YARG.Menu.Overshell
                 return CardClassification.Ready;
             }
 
-            return card.Player.Profile.IsBot
-                ? CardClassification.StandingBy
-                : CardClassification.Undecided;
+            if (card.Player.Profile.IsBot)
+            {
+                return CardClassification.StandingBy;
+            }
+
+            return CardClassification.Undecided;
         }
 
         public bool IsSittingOut(Card card)
