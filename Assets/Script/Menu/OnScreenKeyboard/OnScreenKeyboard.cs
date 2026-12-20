@@ -255,20 +255,19 @@ namespace YARG.Menu.OnScreenKeyboard
                 return KeyboardHints.Drums;
             }
 
+            // Anything that isn't an instrument gets the gamepad's hints. Some controllers, such as a Switch Pro
+            // Controller on Linux, show up as generic joysticks rather than gamepads.
             var controllers = player.DeviceInfo?.Controllers;
             if (controllers == null)
             {
-                return KeyboardHints.Guitar;
+                return KeyboardHints.Gamepad;
             }
 
-            bool gamepad = false;
             foreach (var device in controllers)
             {
                 switch (device.GetFamily())
                 {
                     case ControllerFamily.Gamepad:
-                        gamepad = true;
-                        break;
                     case ControllerFamily.ComputerKeyboard:
                     case ControllerFamily.Mouse:
                     case ControllerFamily.Other:
@@ -278,7 +277,7 @@ namespace YARG.Menu.OnScreenKeyboard
                 }
             }
 
-            return gamepad ? KeyboardHints.Gamepad : KeyboardHints.Guitar;
+            return KeyboardHints.Gamepad;
         }
 
         #region Scheme
@@ -301,6 +300,7 @@ namespace YARG.Menu.OnScreenKeyboard
 
             _scheme = BuildScheme();
             Navigator.Instance.PushSchemeImmediate(_scheme);
+            _view.ShowHints(_scheme);
         }
 
         private NavigationScheme BuildScheme()

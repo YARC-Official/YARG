@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core.Input;
 using YARG.Menu.Data;
+using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 
 namespace YARG.Menu.OnScreenKeyboard
@@ -21,8 +22,11 @@ namespace YARG.Menu.OnScreenKeyboard
         private const float BOTTOM_ROW_HEIGHT = 72f;
         private const float STRIPE_HEIGHT = 6f;
 
-        // The help bar is 53 units tall at the reference resolution; leave a gap so its buttons stay readable.
-        private const float HELP_BAR_CLEARANCE = 69f;
+        // Just under the music library's header, so the panel covers the song list rather than the help bar and the
+        // player strip at the foot of the screen.
+        private const float TOP_OFFSET = 215f;
+        private const float GLYPH_HEIGHT = 30f;
+        private const float HINT_FONT_SIZE = 20f;
 
         private const int ROWS = KeyboardModel.BOTTOM_ROW + 1;
 
@@ -33,6 +37,9 @@ namespace YARG.Menu.OnScreenKeyboard
         private static readonly Color ShiftOnColor = new(0.36f, 0.38f, 0.5f, 1f);
         private static readonly Color MarkerColor = new(0.3f, 0.3f, 0.36f, 1f);
         private static readonly Color LabelColor = new(0.94f, 0.94f, 0.96f, 1f);
+
+        // The help bar's label color for buttons at rest.
+        private static readonly Color HintColor = new(123 / 255f, 127 / 255f, 154 / 255f, 1f);
 
         // Used if the menu data isn't there, e.g. when a scene is played on its own in the editor.
         private static readonly Color FallbackSelectedColor = new(0f, 0.51f, 0.73f, 1f);
@@ -51,6 +58,8 @@ namespace YARG.Menu.OnScreenKeyboard
         private readonly TextMeshProUGUI[,] _labels = new TextMeshProUGUI[ROWS, 3];
         private readonly Image[] _columnColors = new Image[3];
         private readonly Image[] _stripes = new Image[3];
+        private Transform _hintRow;
+        private TMP_FontAsset _font;
         private bool _styled;
 
         public static OnScreenKeyboardView Create(Transform parent)
@@ -149,6 +158,67 @@ namespace YARG.Menu.OnScreenKeyboard
             }
         }
 
+        /// <summary>
+        /// The keyboard's buttons under the panel, as the help bar shows them: each visible entry's glyph in its color
+        /// and its label, with left and right shown once, last.
+        /// </summary>
+        public void ShowHints(NavigationScheme scheme)
+        {
+            for (int i = _hintRow.childCount - 1; i >= 0; i--)
+            {
+                var old = _hintRow.GetChild(i).gameObject;
+                // Destroy waits for the end of the frame; inactive, it's out of the layout straight away.
+                old.SetActive(false);
+                Destroy(old);
+            }
+
+            var icons = MenuDataOrNull() != null ? MenuData.NavigationIcons : null;
+            if (icons == null)
+            {
+                return;
+            }
+
+            var visible = scheme.Entries.Where(e => !e.Hide && icons.HasIcon(e.Action)).ToList();
+            var direction = visible.FirstOrDefault(e => e.Action is MenuAction.Left or MenuAction.Right);
+            visible.RemoveAll(e => e.Action is MenuAction.Left or MenuAction.Right);
+            if (direction.LocalizationKey != null)
+            {
+                visible.Add(direction);
+            }
+
+            foreach (var entry in visible)
+            {
+                var item = NewRow("Hint", _hintRow, GLYPH_HEIGHT);
+                var layout = item.GetComponent<HorizontalLayoutGroup>();
+                layout.spacing = 8f;
+                layout.childAlignment = TextAnchor.MiddleLeft;
+                layout.childForceExpandHeight = false;
+
+                var sprite = icons.GetIcon(entry.Action);
+                var color = icons.GetColor(entry.Action);
+                color.a = 1f;
+                var glyph = NewImage("Glyph", item.transform, color);
+                glyph.sprite = sprite;
+                glyph.preserveAspect = true;
+                var glyphLayout = glyph.gameObject.AddComponent<LayoutElement>();
+                glyphLayout.preferredHeight = glyphLayout.minHeight = GLYPH_HEIGHT;
+                float aspect = sprite != null && sprite.rect.height > 0 ? sprite.rect.width / sprite.rect.height : 1f;
+                glyphLayout.preferredWidth = glyphLayout.minWidth = GLYPH_HEIGHT * aspect;
+
+                var label = NewLabel(item.transform, HINT_FONT_SIZE, TextAlignmentOptions.MidlineLeft);
+                // The labels are the help bar's, which use markup for their "(Hold)" second line.
+                label.richText = true;
+                label.fontStyle = FontStyles.UpperCase;
+                label.overflowMode = TextOverflowModes.Overflow;
+                label.color = HintColor;
+                label.text = entry.DisplayName;
+                if (_font != null)
+                {
+                    label.font = _font;
+                }
+            }
+        }
+
         private static string CellText(KeyboardModel model, int row, int column)
         {
             switch (model.View)
@@ -189,9 +259,10 @@ namespace YARG.Menu.OnScreenKeyboard
                 : null;
             if (helpBarText != null)
             {
+                _font = helpBarText.font;
                 foreach (var label in GetComponentsInChildren<TextMeshProUGUI>(true))
                 {
-                    label.font = helpBarText.font;
+                    label.font = _font;
                 }
             }
 
@@ -212,9 +283,9 @@ namespace YARG.Menu.OnScreenKeyboard
 
             var panel = NewImage("Panel", transform, PanelColor);
             var panelRect = (RectTransform) panel.transform;
-            panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0f);
-            panelRect.pivot = new Vector2(0.5f, 0f);
-            panelRect.anchoredPosition = new Vector2(0f, HELP_BAR_CLEARANCE);
+            panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 1f);
+            panelRect.pivot = new Vector2(0.5f, 1f);
+            panelRect.anchoredPosition = new Vector2(0f, -TOP_OFFSET);
             panelRect.sizeDelta = new Vector2(PANEL_WIDTH, 0f);
             var fitter = panel.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -261,6 +332,18 @@ namespace YARG.Menu.OnScreenKeyboard
                     }
                 }
             }
+
+            BuildHintRow(panel.transform);
+        }
+
+        private void BuildHintRow(Transform panel)
+        {
+            var row = NewRow("Hints", panel, 52f);
+            var layout = row.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = 32f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childForceExpandHeight = false;
+            _hintRow = row.transform;
         }
 
         private static Image NewImage(string name, Transform parent, Color color)
