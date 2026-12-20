@@ -71,14 +71,20 @@ namespace YARG.Menu.ProfileList
 
         public void Refresh()
         {
+            // The Quick Bind button depends on Locked, so refresh it after the lock state is updated
+            RefreshBindingSetInfo();
             RefreshQuickBindButton();
+        }
 
+        private void RefreshBindingSetInfo()
+        {
             _leftyToggle.SetIsOnWithoutNotify(_centerPane.ShowLeftyNames);
 
             var bindingSet = _centerPane.BindingSet;
 
             if (bindingSet is null)
             {
+                Locked = false;
                 _leftyNamesGroup.SetActive(false);
                 _userCountGroup.SetActive(false);
                 return;
@@ -88,6 +94,7 @@ namespace YARG.Menu.ProfileList
 
             if (bindingSet.IsHardcoded)
             {
+                Locked = false;
                 _userCountGroup.SetActive(false);
             }
             else
@@ -121,9 +128,10 @@ namespace YARG.Menu.ProfileList
                 _quickBindButton.transform.parent.gameObject.SetActive(true);
                 _dummyControllerDropdownRect.offsetMax = _dummyControllerDropdownRect.offsetMax.WithX(-45);
 
-                _quickBindButton.interactable = _centerPane.BindingSet is not null &&
-                    !_centerPane.BindingSet.IsHardcoded &&
-                    _centerPane.DummyController is not null;
+                // Same rules as manual binding: built-in and locked shared sets can't be edited
+                bool isEditable = !_centerPane.BindingSet.IsHardcoded && !Locked;
+                bool hasDummyController = _centerPane.DummyController is not null;
+                _quickBindButton.interactable = isEditable && hasDummyController;
             } else
             {
                 _quickBindButton.transform.parent.gameObject.SetActive(false);

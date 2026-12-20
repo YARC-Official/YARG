@@ -14,10 +14,38 @@ namespace YARG.Input
         private const int POLL_INTERVAL_MS = 2000;
 
         private static HashSet<MicId> _previous = new();
+        private static List<InputDeviceInfo> _connected = new();
         private static bool _running;
+
+        public static IReadOnlyList<InputDeviceInfo> Connected => _connected;
 
         public static event Action<MicId> MicrophoneAdded;
         public static event Action<MicId> MicrophoneRemoved;
+        public static event Action MicrophonesChanged;
+
+        public static string GetDisplayName(string name, MicId id, IEnumerable<MicId> connected = null)
+        {
+            if (id.EndpointId == null)
+            {
+                return name;
+            }
+
+            int count = 0;
+            int number = 1;
+            foreach (var other in connected ?? _previous)
+            {
+                if (other.BaseName == id.BaseName && other.Channel == id.Channel)
+                {
+                    count++;
+                    if (string.CompareOrdinal(other.EndpointId, id.EndpointId) < 0)
+                    {
+                        number++;
+                    }
+                }
+            }
+
+            return count > 1 ? $"{name} ({number})" : name;
+        }
 
         public static void Start()
         {
@@ -51,15 +79,16 @@ namespace YARG.Input
             finally
             {
                 _previous.Clear();
+                _connected = new List<InputDeviceInfo>();
                 _running = false;
             }
         }
 
-        private static HashSet<MicId> GetConnectedMicrophones()
+        private static List<InputDeviceInfo> GetConnectedMicrophones()
         {
             try
             {
-                return GlobalAudioHandler.GetAllInputDevices().Select(device => device.Id).ToHashSet();
+                return GlobalAudioHandler.GetAllInputDevices();
             }
             catch (Exception ex)
             {
@@ -68,8 +97,10 @@ namespace YARG.Input
             }
         }
 
-        private static void ApplyChanges(HashSet<MicId> current)
+        private static void ApplyChanges(List<InputDeviceInfo> devices)
         {
+            _connected = devices;
+            var current = devices.Select(device => device.Id).ToHashSet();
             var removed = _previous.Except(current).ToList();
             var added = current.Except(_previous).ToList();
             _previous = current;
@@ -82,6 +113,11 @@ namespace YARG.Input
             foreach (var id in added)
             {
                 MicrophoneAdded?.Invoke(id);
+            }
+
+            if (removed.Count > 0 || added.Count > 0)
+            {
+                MicrophonesChanged?.Invoke();
             }
         }
     }

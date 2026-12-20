@@ -68,11 +68,13 @@ namespace YARG.Menu.Navigation
         private class RepeatContext
         {
             public readonly NavigationContext Context;
+            public readonly bool IsIntercepted;
             public double NextRepeatTime;
 
-            public RepeatContext(NavigationContext context)
+            public RepeatContext(NavigationContext context, bool isIntercepted = false)
             {
                 Context = context;
+                IsIntercepted = isIntercepted;
                 NextRepeatTime = Time.realtimeSinceStartupAsDouble + INPUT_REPEAT_COOLDOWN;
             }
         }
@@ -118,8 +120,11 @@ namespace YARG.Menu.Navigation
 
         public event Action<NavigationContext> NavigationEvent;
 
+        private readonly List<Func<NavigationContext, bool>> _inputInterceptors = new();
+
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
+        private readonly List<NavigationContext> _interceptedPresses = new();
         private readonly Stack<NavigationScheme> _schemeStack = new();
 
         private void SetDisableMenuInputs(bool value)
@@ -164,6 +169,7 @@ namespace YARG.Menu.Navigation
         private void ClearTrackedInputs()
         {
             _repeatInputs.Clear();
+            _interceptedPresses.Clear();
 
             for (int i = _holdInputs.Count - 1; i >= 0; i--)
             {
@@ -199,7 +205,15 @@ namespace YARG.Menu.Navigation
                 if (time >= repeat.NextRepeatTime)
                 {
                     repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
-                    InvokeNavigationEvent(repeat.Context.AsRepeat());
+                    var repeatContext = repeat.Context.AsRepeat();
+                    if (repeat.IsIntercepted)
+                    {
+                        TryIntercept(repeatContext);
+                    }
+                    else
+                    {
+                        InvokeNavigationEvent(repeatContext);
+                    }
                 }
             }
         }
@@ -245,6 +259,30 @@ namespace YARG.Menu.Navigation
 
             // Skip if the input is already being tracked as a repeat
             if (_repeatInputs.Any(i => i.Context.IsSameAs(context)))
+            {
+                return;
+            }
+
+            // Skip if the press is already being handled by the interceptor
+            if (_interceptedPresses.Any(i => i.IsSameAs(context)))
+            {
+                return;
+            }
+
+            // The interceptor decides once per press, so the release and any repeats or hold clicks stay with
+            // whoever received the press, even if the interceptor's state changes while the button is held.
+            if (TryIntercept(context))
+            {
+                _interceptedPresses.Add(context);
+                if (RepeatActions.Contains(context.Action))
+                {
+                    _repeatInputs.Add(new RepeatContext(context, isIntercepted: true));
+                }
+
+                return;
+            }
+
+            if (IsBlockedFromMenus(context))
             {
                 return;
             }
@@ -295,6 +333,13 @@ namespace YARG.Menu.Navigation
                 }
             }
 
+            int removedCount = _interceptedPresses.RemoveAll(i => i.IsSameAs(context));
+            bool wasIntercepted = removedCount > 0;
+            if (wasIntercepted)
+            {
+                return;
+            }
+
             InvokeHoldOffEvent(context);
         }
 
@@ -330,9 +375,64 @@ namespace YARG.Menu.Navigation
             }
         }
 
+        /// <summary>
+        /// Adds an interceptor that gets first refusal on each new menu press. The most recently added one is active,
+        /// so a newer overlay takes over input until it removes itself.
+        /// </summary>
+        public void AddInputInterceptor(Func<NavigationContext, bool> interceptor)
+        {
+            _inputInterceptors.Remove(interceptor);
+            _inputInterceptors.Add(interceptor);
+        }
+
+        /// <summary>
+        /// Removes an interceptor added with <see cref="AddInputInterceptor"/>. Does nothing if it isn't registered.
+        /// </summary>
+        public void RemoveInputInterceptor(Func<NavigationContext, bool> interceptor)
+        {
+            _inputInterceptors.Remove(interceptor);
+        }
+
+        private bool TryIntercept(NavigationContext context)
+        {
+            if (_inputInterceptors.Count == 0)
+            {
+                return false;
+            }
+
+            var activeInterceptor = _inputInterceptors[_inputInterceptors.Count - 1];
+            return activeInterceptor(context);
+        }
+
+        /// <summary>
+        /// True when the context's player has menu control turned off and the current menu doesn't accept them.
+        /// Only applies in the menu scene, so restricted players can still pause and resume gameplay.
+        /// </summary>
+        private bool IsBlockedFromMenus(NavigationContext ctx)
+        {
+            var player = ctx.Player;
+            if (player == null || player.Profile.CanControlMenus)
+            {
+                return false;
+            }
+
+            if (GlobalVariables.Instance.CurrentScene != SceneIndex.Menu)
+            {
+                return false;
+            }
+
+            bool schemeAcceptsRestrictedPlayers = _schemeStack.Count > 0 && _schemeStack.Peek().AllowsRestrictedPlayers;
+            return !schemeAcceptsRestrictedPlayers;
+        }
+
         private void InvokeNavigationEvent(NavigationContext ctx)
         {
             if (ShouldBlockInputs())
+            {
+                return;
+            }
+
+            if (IsBlockedFromMenus(ctx))
             {
                 return;
             }
@@ -351,7 +451,7 @@ namespace YARG.Menu.Navigation
 
         private void InvokeHoldOffEvent(NavigationContext ctx)
         {
-            if (ShouldBlockInputs())
+            if (ShouldBlockInputs() || IsBlockedFromMenus(ctx))
             {
                 return;
             }
@@ -365,6 +465,11 @@ namespace YARG.Menu.Navigation
         private void InvokeHoldEvent(NavigationContext ctx)
         {
             if (ShouldBlockInputs())
+            {
+                return;
+            }
+
+            if (IsBlockedFromMenus(ctx))
             {
                 return;
             }
@@ -412,6 +517,24 @@ namespace YARG.Menu.Navigation
             PushSchemeImmediate(scheme);
         }
 
+        public void RemoveScheme(NavigationScheme scheme)
+        {
+            if (scheme == null || !_schemeStack.Contains(scheme))
+            {
+                return;
+            }
+
+            var kept = _schemeStack.Where(other => !ReferenceEquals(other, scheme)).ToArray();
+            _schemeStack.Clear();
+            for (int i = kept.Length - 1; i >= 0; i--)
+            {
+                _schemeStack.Push(kept[i]);
+            }
+
+            scheme.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+        }
+
         public void PopScheme()
         {
             if (_schemeStack.Count == 0)
@@ -441,9 +564,9 @@ namespace YARG.Menu.Navigation
 
         private async UniTask UpdateHelpBar()
         {
-            // Wait one frame to update, in case another one gets pushed.
+            // Wait until just before this frame's canvases are drawn, in case another one gets pushed.
             // This prevents the music player from resetting across schemes.
-            await UniTask.WaitForEndOfFrame(this);
+            await UniTask.Yield(PlayerLoopTiming.PostLateUpdate, this.GetCancellationTokenOnDestroy());
 
             if (_schemeStack.Count <= 0)
             {

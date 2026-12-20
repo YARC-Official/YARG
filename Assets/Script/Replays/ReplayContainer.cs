@@ -25,7 +25,8 @@ namespace YARG.Replays
         /// Format is YY_MM_DD_RR: Y = year, M = month, D = day, R = revision (reset across dates, only increment
         /// if multiple cache version changes happen in a single day).
         /// </summary>
-        private const int CACHE_VERSION = 26_08_12_01;
+        private const int CACHE_VERSION = 26_12_03_01;
+        private const int LEGACY_CACHE_VERSION = 26_08_12_01;
 
         public static string ReplayDirectory { get; private set; }
 
@@ -107,21 +108,43 @@ namespace YARG.Replays
                 var stream = data.ToValueStream();
 
                 int version = stream.Read<int>(Endianness.Little);
-                if (version != CACHE_VERSION)
+                if (version != CACHE_VERSION && version != LEGACY_CACHE_VERSION)
                 {
                     YargLogger.LogFormatWarning("Replay cache version mismatch: {0} != {1}", version, CACHE_VERSION);
                     return;
                 }
 
+                bool legacy = version == LEGACY_CACHE_VERSION;
                 int count = stream.Read<int>(Endianness.Little);
                 for (int i = 0; i < count; i++)
                 {
                     string path = stream.ReadString();
-                    var entry = new ReplayInfo(path, ref stream);
-                    if (File.Exists(path))
+                    ReplayInfo entry;
+                    if (legacy)
                     {
-                        AddEntry(entry);
+                        entry = new ReplayInfo(path, ref stream);
                     }
+                    else
+                    {
+                        int sourceReplayVersion = stream.Read<int>(Endianness.Little);
+                        entry = new ReplayInfo(path, ref stream, sourceReplayVersion);
+                    }
+                    if (!File.Exists(path))
+                    {
+                        continue;
+                    }
+
+                    // Legacy caches only recorded the version of the metadata serializer.
+                    if (legacy)
+                    {
+                        var (result, original) = ReplayIO.TryReadMetadata(path);
+                        if (result != ReplayReadResult.Valid && result != ReplayReadResult.MetadataOnly)
+                        {
+                            continue;
+                        }
+                        entry = original;
+                    }
+                    AddEntry(entry);
                 }
             }
             catch (Exception e)
@@ -142,6 +165,7 @@ namespace YARG.Replays
             foreach (var (path, entry) in _replayFileMap)
             {
                 writer.Write(path);
+                writer.Write(entry.ReplayVersion);
                 entry.Serialize(writer);
             }
         }

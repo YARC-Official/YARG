@@ -1,7 +1,9 @@
-﻿using System.Collections.Generic;
+﻿using YARG.Core;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using YARG.Core.Chart;
 using YARG.Core.Logging;
 using YARG.Core.Replays;
 using YARG.Core.Replays.Analyzer;
@@ -137,6 +139,17 @@ namespace YARG.Menu.History
             LoadIntoReplay(_entry, _songEntry);
         }
 
+        private static SongChart? LoadReplayChart(SongEntry song, ReplayInfo entry)
+        {
+            var chart = song.LoadChart();
+            if (entry.CensorshipEnabled)
+            {
+                chart?.ApplyCensorship();
+            }
+
+            return chart;
+        }
+
         // Analyze Replay Button
         public override void AnalyzeReplayClick()
         {
@@ -156,16 +169,11 @@ namespace YARG.Menu.History
                 return;
             }
 
-            var chart = _songEntry.LoadChart();
+            var chart = LoadReplayChart(_songEntry, _entry);
             if (chart == null)
             {
                 YargLogger.LogError("Failed to load chart");
                 return;
-            }
-
-            if (_entry.CensorshipEnabled)
-            {
-                chart.ApplyCensorship();
             }
 
             var replayOptions = new ReplayReadOptions { KeepFrameTimes = GlobalVariables.VerboseReplays };
@@ -214,7 +222,7 @@ namespace YARG.Menu.History
 
             GlobalVariables.State.SetPlaybackSong(_songEntry);
             GlobalVariables.State.CurrentReplay = _entry;
-            var chart = _songEntry.LoadChart();
+            var chart = LoadReplayChart(_songEntry, _entry);
             if (chart == null)
             {
                 YargLogger.LogError("Failed to load chart");
@@ -245,19 +253,20 @@ namespace YARG.Menu.History
             {
                 var playerResult = results[i];
                 var playerEntry = _entry.Stats[i];
-                bool isHighScore;
-                if (_gameInfo.PlayerScoreRecords == null)
+                bool isHighScore = false;
+                var records = _gameInfo.PlayerScoreRecords;
+                if (!playerEntry.IsReplayPlayer && records?.Count == _entry.Stats.Length && !records[i].IsReplay)
                 {
-                    // Imported replays do not have PlayerScoreRecords
-                    isHighScore = false;
+                    var record = records[i];
+                    var currentHighScore = ScoreContainer.GetHighScoreForSelection(_entry.SongChecksum,
+                        record.PlayerId, record.Instrument, record.GetEffectiveVocalChartSelection(), false);
+                    isHighScore = currentHighScore?.GameRecordId == record.GameRecordId;
                 }
-                else
+
+                var replayPlayer = new YargPlayer(playerResult.Frame, data);
+                if (replayPlayer.Profile.GameMode is GameMode.Vocals or GameMode.PartyVocals)
                 {
-                    var playerScoreRecord = _gameInfo.PlayerScoreRecords[i];
-                    var currentHighScore = ScoreContainer.GetHighScore(_entry.SongChecksum, playerScoreRecord.PlayerId,
-                        playerResult.Frame.Profile.CurrentInstrument, false);
-                    isHighScore = currentHighScore != null &&
-                        playerScoreRecord.GameRecordId == currentHighScore.GameRecordId;
+                    replayPlayer.VocalSession = VocalReplaySessionResolver.Resolve(chart, _entry, playerResult.Frame);
                 }
 
                 playerScoreCards[i] = new PlayerScoreCard
@@ -265,7 +274,7 @@ namespace YARG.Menu.History
                     // If it's null, technically it is a high score but who knows what the hell happened so don't show that
                     // This compares ids, so imported replays should never be the high score.
                     IsHighScore = isHighScore,
-                    Player = new YargPlayer(playerResult.Frame, data),
+                    Player = replayPlayer,
                     Stats = playerResult.ResultStats,
                     IsReplay = playerEntry.IsReplayPlayer
                 };

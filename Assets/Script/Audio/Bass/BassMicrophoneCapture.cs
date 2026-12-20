@@ -23,6 +23,8 @@ namespace YARG.Audio.BASS
 
         private static readonly object SystemLock = new();
 
+        private static readonly Dictionary<int, string> _reportedFailures = new();
+
         private readonly int              _microphoneHandle;
         private readonly int              _deviceId;
         private readonly HashSet<int>     _claimedChannels = new();
@@ -47,6 +49,23 @@ namespace YARG.Audio.BASS
         public int SampleRate { get; }
         public int Channels   { get; }
         public int ReadHandle => _microphoneHandle;
+
+        internal bool IsConnected(string expectedName)
+        {
+            lock (_stateLock)
+            {
+                if (_disposed || !Bass.RecordGetDeviceInfo(_deviceId, out var info) ||
+                    !info.IsEnabled || info.Name != expectedName)
+                {
+                    return false;
+                }
+
+                // An intentionally paused capture has no listeners; do not treat it as unplugged.
+                if (!ShouldRun) return true;
+                var state = Bass.ChannelIsActive(_microphoneHandle);
+                return state is PlaybackState.Playing or PlaybackState.Stalled;
+            }
+        }
 
         public MicBufferInfo GetBufferInfo()
         {
@@ -139,17 +158,25 @@ namespace YARG.Audio.BASS
 #endif
                 if (capture != null)
                 {
+                    _reportedFailures.Remove(deviceId);
                     return capture;
                 }
 
+                var error = Bass.LastError;
                 if (ownsDevice)
                 {
                     FreeOwnedDevice(deviceId);
                 }
 
-                YargLogger.LogFormatError(
-                    "Failed to create recording for device [{0}] at any supported sample rate",
-                    deviceId);
+                string deviceName = Bass.RecordGetDeviceInfo(deviceId, out var info) ? info.Name : "unknown";
+                string failure = $"{deviceName}: {error}";
+                if (!_reportedFailures.TryGetValue(deviceId, out var reported) || reported != failure)
+                {
+                    _reportedFailures[deviceId] = failure;
+                    YargLogger.LogFormatError("Failed to create recording for device [{0}] ({1}): {2}",
+                        deviceId, deviceName, error);
+                }
+
                 return null;
             });
         }

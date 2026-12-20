@@ -130,6 +130,8 @@ namespace YARG.Audio.BASS
 
         protected override MicDevice? CreateInputDevice(InputDeviceInfo device) => _output?.CreateInput(device);
 
+        protected override bool CanCreateInputDeviceOffThread => _output is BassSharedOutput;
+
         protected override OutputChannel? CreateOutputChannel(int channelId) => BassOutputChannel.Create(channelId);
 
         protected override int GetOutputChannelCount() => _output?.ChannelCount ?? BassHelpers.GetOutputChannelCount();

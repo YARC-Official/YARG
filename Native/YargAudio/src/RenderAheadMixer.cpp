@@ -5,12 +5,16 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <pthread.h>
 #endif
 
 namespace yarg::audio {
 namespace {
 
 constexpr std::uint32_t MAXIMUM_BUFFER_MILLISECONDS = 5000;
+constexpr auto MAXIMUM_REFILL_WAIT = std::chrono::milliseconds(1);
+constexpr auto SOURCE_RETRY_WAIT = std::chrono::milliseconds(10);
 
 } // namespace
 
@@ -142,11 +146,9 @@ std::size_t RenderAheadMixer::lowWatermarkFrames() const noexcept {
 }
 
 std::size_t RenderAheadMixer::consume(float* samples, std::size_t frames) noexcept {
-    const auto before = ring_.available();
     const auto consumed = ring_.read(samples, frames);
     generationConsumedFrames_.fetch_add(consumed, std::memory_order_release);
-    const auto lowWatermark = lowWatermarkFrames();
-    if (before >= lowWatermark && ring_.available() <= lowWatermark) {
+    if (ring_.available() <= lowWatermarkFrames()) {
         wake_.notify_one();
     }
     return consumed;
@@ -155,6 +157,8 @@ std::size_t RenderAheadMixer::consume(float* samples, std::size_t frames) noexce
 void RenderAheadMixer::run() noexcept {
 #if defined(_WIN32)
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+#elif defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
 #endif
     if (!source_->prepareThread()) {
         lastError_.store(source_->lastError());
@@ -166,10 +170,7 @@ void RenderAheadMixer::run() noexcept {
     while (!stopping_.load(std::memory_order_acquire)) {
         if (ring_.available() >= targetFrames()) {
             prefilled_.notify_all();
-            std::unique_lock lock(mutex_);
-            wake_.wait(lock, [this] {
-                return stopping_.load() || ring_.available() <= lowWatermarkFrames();
-            });
+            waitForLowWatermark();
             continue;
         }
 
@@ -184,6 +185,7 @@ void RenderAheadMixer::run() noexcept {
         }
         const int rendered = source_->read(scratch_.data(), requested);
         if (rendered > 0) {
+            failed_.store(false, std::memory_order_release);
             const auto frames = std::min<std::size_t>(rendered, requested);
             recordSourcePosition(produced + frames);
             const auto written = ring_.write(scratch_.data(), frames);
@@ -198,7 +200,8 @@ void RenderAheadMixer::run() noexcept {
             lastError_.store(source_->lastError());
             failed_.store(true, std::memory_order_release);
             prefilled_.notify_all();
-            return;
+            waitBeforeSourceRetry();
+            continue;
         }
         if (rendered == 0) {
             std::unique_lock lock(mutex_);
@@ -208,6 +211,20 @@ void RenderAheadMixer::run() noexcept {
 
         if (ring_.available() >= targetFrames()) prefilled_.notify_all();
     }
+}
+
+void RenderAheadMixer::waitForLowWatermark() noexcept {
+    const auto refillNeeded = [this] {
+        return stopping_.load() || ring_.available() <= lowWatermarkFrames();
+    };
+    std::unique_lock lock(mutex_);
+    while (!wake_.wait_for(lock, MAXIMUM_REFILL_WAIT, refillNeeded)) {
+    }
+}
+
+void RenderAheadMixer::waitBeforeSourceRetry() noexcept {
+    std::unique_lock lock(mutex_);
+    wake_.wait_for(lock, SOURCE_RETRY_WAIT, [this] { return stopping_.load(); });
 }
 
 void RenderAheadMixer::recordSourcePosition(std::uint64_t frame) noexcept {

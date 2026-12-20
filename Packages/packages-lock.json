@@ -388,13 +388,13 @@
       "dependencies": {}
     },
     "jp.keijiro.minis": {
-      "version": "https://github.com/TheNathannator/Minis.git?path=/Packages/jp.keijiro.minis#yarg",
+      "version": "https://github.com/polson/Minis.git?path=/Packages/jp.keijiro.minis#yarg",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.inputsystem": "1.0.1"
       },
-      "hash": "b4cc48ab1c1cac2fa364157db7ce81401e5cfd28"
+      "hash": "d2feae1e2c7a2664c516c259f0f07323f9a0168c"
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",

@@ -26,9 +26,13 @@ namespace YARG.Menu.Persistent
         private readonly List<HelpBarButton> _buttons = new();
         private HelpBarButton _directionButton;
         private MenuAction? _verticalDirectionsModifier;
+        private NavigationScheme _scheme;
+        private Canvas _canvas;
 
         protected override void SingletonAwake()
         {
+            _canvas = GetComponentInParent<Canvas>();
+
             // Cache help bar buttons
             foreach (var _ in EnumExtensions<MenuAction>.Values)
             {
@@ -48,10 +52,31 @@ namespace YARG.Menu.Persistent
         {
             _directionButton = null;
             _verticalDirectionsModifier = null;
+            _scheme = null;
             foreach (var button in _buttons)
             {
                 button.gameObject.SetActive(false);
             }
+        }
+
+        public float HeightPixels
+        {
+            get
+            {
+                float scale = _canvas != null ? _canvas.scaleFactor : 1f;
+
+                return ((RectTransform) transform).rect.height * scale;
+            }
+        }
+
+        public void SetBottomOffsetPixels(float pixels)
+        {
+            float scale = _canvas != null ? _canvas.scaleFactor : 1f;
+
+            var rect = (RectTransform) transform;
+            var position = rect.anchoredPosition;
+            position.y = pixels / Mathf.Max(scale, 0.0001f);
+            rect.anchoredPosition = position;
         }
 
         public void Reset()
@@ -63,6 +88,7 @@ namespace YARG.Menu.Persistent
         public void SetInfoFromScheme(NavigationScheme scheme)
         {
             ResetHelpBar();
+            _scheme = scheme;
             _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;
 
             // Show/hide music player
@@ -102,6 +128,12 @@ namespace YARG.Menu.Persistent
                     continue;
                 }
 
+                // Don't create a button for hidden actions
+                if (entry.Hide)
+                {
+                    continue;
+                }
+
                 // Coalesce left/right into one button
                 if (entry.Action == MenuAction.Left)
                 {
@@ -115,15 +147,13 @@ namespace YARG.Menu.Persistent
                     continue;
                 }
 
-                // Don't create a button for hidden actions
-                if (entry.Hide)
-                {
-                    continue;
-                }
-
                 var button = _buttons[buttonIndex];
                 button.gameObject.SetActive(true);
                 button.SetInfoFromSchemeEntry(entry);
+                if (scheme.IsActionDisabled(entry.Action))
+                {
+                    button.DisableButton(false);
+                }
 
                 buttonIndex++;
             }
@@ -134,7 +164,8 @@ namespace YARG.Menu.Persistent
             {
                 foreach (var entry in scheme.Entries)
                 {
-                    if (entry.Action == MenuAction.Left || entry.Action == MenuAction.Right)
+                    bool isDirection = entry.Action == MenuAction.Left || entry.Action == MenuAction.Right;
+                    if (isDirection && !entry.Hide)
                     {
                         var button = _buttons[buttonIndex];
                         button.gameObject.SetActive(true);
@@ -146,6 +177,54 @@ namespace YARG.Menu.Persistent
             }
 
             gameObject.SetActive(true);
+        }
+
+        public void RefreshEntry(NavigationScheme scheme, NavigationScheme.Entry entry)
+        {
+            if (scheme != _scheme || scheme.SuppressHelpBar || entry.Hide)
+            {
+                return;
+            }
+
+            foreach (var button in _buttons)
+            {
+                if (button.gameObject.activeSelf && button.Action == entry.Action)
+                {
+                    button.SetInfoFromSchemeEntry(entry);
+                    if (scheme.IsActionDisabled(entry.Action))
+                    {
+                        button.DisableButton(false);
+                    }
+
+                    return;
+                }
+            }
+        }
+
+        public void RefreshDisabledActions(NavigationScheme scheme)
+        {
+            if (scheme != _scheme)
+            {
+                return;
+            }
+
+            foreach (var button in _buttons)
+            {
+                if (!button.gameObject.activeSelf || button.Action is not { } action)
+                {
+                    continue;
+                }
+
+                bool disabled = scheme.IsActionDisabled(action);
+                if (disabled && !button.IsDisabledState)
+                {
+                    button.DisableButton(false);
+                }
+                else if (!disabled && button.IsDisabledState)
+                {
+                    button.EnableButton();
+                }
+            }
         }
 
         private void Update()
