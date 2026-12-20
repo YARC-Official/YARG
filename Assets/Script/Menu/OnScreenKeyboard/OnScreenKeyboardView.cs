@@ -129,9 +129,9 @@ namespace YARG.Menu.OnScreenKeyboard
                 Paint(r, c, rowSelected && c == model.Column, shiftOn ? ShiftOnColor : rowSelected ? RowColor : CellColor);
                 _labels[r, c].text = (BottomKey) c switch
                 {
-                    BottomKey.Space  => OnScreenKeyboard.Label("Space"),
-                    BottomKey.Delete => OnScreenKeyboard.Label("Delete"),
-                    _                => OnScreenKeyboard.Label(model.ShiftArmed ? "ShiftOn" : "Shift"),
+                    BottomKey.Space  => OnScreenKeyboardManager.Label("Space"),
+                    BottomKey.Delete => OnScreenKeyboardManager.Label("Delete"),
+                    _                => OnScreenKeyboardManager.Label(model.ShiftArmed ? "ShiftOn" : "Shift"),
                 };
             }
         }
@@ -228,7 +228,7 @@ namespace YARG.Menu.OnScreenKeyboard
                     {
                         RootItem.Letters => LETTERS_LABEL,
                         RootItem.Symbols => SYMBOLS_LABEL,
-                        _                => OnScreenKeyboard.Label("Clear"),
+                        _                => OnScreenKeyboardManager.Label("Clear"),
                     };
                 case KeyboardView.Grid:
                     return string.Join(" ", model.Grid.Cell(row, column).ToCharArray());

@@ -32,7 +32,7 @@ namespace YARG.Menu.OnScreenKeyboard
     /// field (such as the music library's search box, which controllers can't otherwise reach). While open it keeps
     /// the field unfocused, so the navigator keeps delivering menu input, and drives the help bar with its own scheme.
     /// </summary>
-    public class OnScreenKeyboard : MonoBehaviour
+    public class OnScreenKeyboardManager : MonoBehaviour
     {
         private const float OPEN_HOLD_SECONDS = 0.5f;
         private const float CAPITAL_HOLD_SECONDS = 0.4f;
@@ -57,9 +57,17 @@ namespace YARG.Menu.OnScreenKeyboard
             MenuAction.Red, MenuAction.Yellow, MenuAction.Blue, MenuAction.Green, MenuAction.Orange
         };
 
-        public static OnScreenKeyboard Instance { get; private set; }
+        public static OnScreenKeyboardManager Instance { get; private set; }
 
         public bool IsOpen => _model != null;
+
+        /// <summary>
+        /// Raised when the keyboard starts or stops typing into a field. The keyboard keeps the field unfocused while
+        /// it types, so a field that changes its look on focus can follow this instead.
+        /// </summary>
+        public static event Action<TMP_InputField, bool> EditingChanged;
+
+        public bool IsEditing(TMP_InputField field) => IsOpen && field != null && field == _field;
 
         private KeyboardModel _model;
         private TMP_InputField _field;
@@ -96,7 +104,7 @@ namespace YARG.Menu.OnScreenKeyboard
         {
             var host = new GameObject("On-Screen Keyboard");
             DontDestroyOnLoad(host);
-            Instance = host.AddComponent<OnScreenKeyboard>();
+            Instance = host.AddComponent<OnScreenKeyboardManager>();
         }
 
         private void OnEnable()
@@ -214,6 +222,7 @@ namespace YARG.Menu.OnScreenKeyboard
             _model = new KeyboardModel(field.text ?? string.Empty, field.characterLimit);
             _deleting = false;
 
+            EditingChanged?.Invoke(field, true);
             Unfocus(field);
 
             if (_view == null)
@@ -253,10 +262,16 @@ namespace YARG.Menu.OnScreenKeyboard
                 _view.Hide();
             }
 
+            var field = _field;
             _model = null;
             _field = null;
             _owner = null;
             _deleting = false;
+
+            if (field != null)
+            {
+                EditingChanged?.Invoke(field, false);
+            }
         }
 
         private static KeyboardHints HintsFor(YargPlayer player)
