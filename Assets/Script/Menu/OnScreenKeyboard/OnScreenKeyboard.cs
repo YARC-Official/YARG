@@ -255,8 +255,8 @@ namespace YARG.Menu.OnScreenKeyboard
                 return KeyboardHints.Drums;
             }
 
-            // Anything that isn't an instrument gets the gamepad's hints. Some controllers, such as a Switch Pro
-            // Controller on Linux, show up as generic joysticks rather than gamepads.
+            // Anything that isn't an instrument gets the gamepad's hints, including controllers that only show up as
+            // generic joysticks.
             var controllers = player.DeviceInfo?.Controllers;
             if (controllers == null)
             {
