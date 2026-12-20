@@ -18,14 +18,13 @@ namespace YARG.Settings.Types
 
         public override void UpdateValues()
         {
-            _value = 0;
             _possibleValues.Clear();
-            _possibleValues.Add(0);
             _preferredLength = 0;
             _isDriverControlled = false;
 
             if (GlobalAudioHandler.GetOutputBufferInfo() is not { } info)
             {
+                _possibleValues.Add(_value);
                 return;
             }
 
@@ -35,21 +34,33 @@ namespace YARG.Settings.Types
             {
                 _possibleValues.AddRange(info.SupportedLengths);
             }
+
+            if (!_possibleValues.Contains(_value))
+            {
+                _value = _preferredLength;
+            }
+
+            if (!_possibleValues.Contains(_value))
+            {
+                _possibleValues.Insert(0, _value);
+            }
         }
 
         public override string ValueToString(int value)
         {
+            if (_isDriverControlled)
+            {
+                return Localize.KeyFormat("Settings.Setting.AsioBufferSize.DriverControlledWithSize", value);
+            }
+
             if (value == 0)
             {
-                if (_isDriverControlled)
-                {
-                    return Localize.KeyFormat("Settings.Setting.AsioBufferSize.DriverControlledWithSize",
-                        _preferredLength);
-                }
+                return Localize.Key("Settings.Setting.AsioBufferSize.DriverDefault");
+            }
 
-                return _preferredLength > 0
-                    ? Localize.KeyFormat("Settings.Setting.AsioBufferSize.DriverDefaultWithSize", _preferredLength)
-                    : Localize.Key("Settings.Setting.AsioBufferSize.DriverDefault");
+            if (value == _preferredLength)
+            {
+                return Localize.KeyFormat("Settings.Setting.AsioBufferSize.DriverDefaultWithSize", value);
             }
 
             return Localize.KeyFormat("Settings.Setting.AsioBufferSize.Samples", value);
