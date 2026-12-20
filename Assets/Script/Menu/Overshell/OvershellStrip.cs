@@ -368,19 +368,22 @@ namespace YARG.Menu.Overshell
             _songStartBlocker?.Dispose();
             _songStartBlocker = null;
             _band.FinalizeSongStart();
-            _openSong?.StartSong?.Invoke();
+            try
+            {
+                _openSong?.StartSong?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                CancelSongStart();
+            }
         }
 
         private void ClearSongStart()
         {
-            if (_songStartBlocker == null)
-            {
-                return;
-            }
-
             _band.CancelSongStart();
             _strip.CancelSongSlideOut();
-            _songStartBlocker.Dispose();
+            _songStartBlocker?.Dispose();
             _songStartBlocker = null;
         }
 

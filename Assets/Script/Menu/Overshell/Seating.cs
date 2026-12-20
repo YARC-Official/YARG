@@ -200,7 +200,7 @@ namespace YARG.Menu.Overshell
             seatIndex >= 0 && seatIndex < _seats.Count && _seats[seatIndex] == null;
 
         public bool IsSpareSeat(int seatIndex) =>
-            _seats.Count > MIN_SEATS && IsEmptySeat(seatIndex);
+            seatIndex >= MIN_SEATS && IsEmptySeat(seatIndex);
 
         public void Settle(bool anyoneJoining)
         {

@@ -638,6 +638,7 @@ namespace YARG.Menu.Overshell
         private void StopSittingOut()
         {
             SetReadiness(CardReadiness.Open);
+            Band.UnreadyBlockedVocalistsIfSongMode(changed: this);
             Band.PublishCardsChanged();
             Publish(CardUpdate.RefreshFromTop());
         }

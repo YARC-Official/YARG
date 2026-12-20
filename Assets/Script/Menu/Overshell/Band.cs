@@ -151,7 +151,8 @@ namespace YARG.Menu.Overshell
         public bool IsHidden => _state == StripMode.MenuStripHidden;
         public bool IsShowingCards => _state is StripMode.Song or StripMode.MenuStrip;
         public bool IsSongStarting => _state == StripMode.SongStarting;
-        public bool IsFull => Game.Players.Count >= MAX_PLAYERS;
+        public bool IsFull => Game.Players.Count +
+            Seating.CardsInSeatOrder.Count(card => card.IsJoining) >= MAX_PLAYERS;
         public bool CanClickCards => !IsSongStarting && !IsHidden && !Game.DialogShowing;
         public bool CanAcceptJoins => CanClickCards && !IsFull;
 
@@ -342,6 +343,11 @@ namespace YARG.Menu.Overshell
 
         public bool JoinDevice(InputDevice device)
         {
+            if (IsFull)
+            {
+                return false;
+            }
+
             var player = Game.CreatePlaceholderPlayer(NextPlaceholderName());
             if (player == null)
             {
@@ -434,6 +440,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
+            UnreadyBlockedVocalists(changed: card);
             PublishCardsChanged();
             return true;
         }
@@ -711,7 +718,7 @@ namespace YARG.Menu.Overshell
             }
 
             bool instrumentScreenHasNothingPlayable =
-                card.Screen == ScreenId.Instrument && !Rules.HasPlayableInstrument(card);
+                card.Screen == ScreenId.Instrument && !Rules.HasPickableInstrument(card);
             if (instrumentScreenHasNothingPlayable)
             {
                 return true;
@@ -815,14 +822,14 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            SwitchMode(card.Player, mode: GameMode.Vocals);
-            Game.AnnouncePartChanged(card.Player.Profile);
             if (IsEverywhere)
             {
                 Initialize(card);
                 return;
             }
 
+            SwitchMode(card.Player, mode: GameMode.Vocals);
+            Game.AnnouncePartChanged(card.Player.Profile);
             card.Player.Profile.RestoreSavedModifiers();
             CollectOptionsAndPlay(card);
             UnreadyBlockedVocalists(changed: card);
@@ -1177,7 +1184,7 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        private void UnreadyBlockedVocalistsIfSongMode(Card changed)
+        internal void UnreadyBlockedVocalistsIfSongMode(Card changed)
         {
             if (!IsEverywhere)
             {
