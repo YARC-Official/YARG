@@ -1560,7 +1560,8 @@
                 "Settings": "Settings",
                 "Practice": "Practice",
                 "DropOut": "Drop Out",
-                "ChangeDifficulty": "Change Difficulty"
+                "ChangeDifficulty": "Change Difficulty",
+                "SkipToPlaytime": "Skip to Playtime"
             },
             "Fail": {
                 "EnableNoFailandResume": "Enable No Fail and Resume",
