@@ -528,6 +528,33 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public void SyncSeatsToPlayerOrder()
+        {
+            if (!IsOpen)
+            {
+                SeatMemory.ClearSeats();
+                return;
+            }
+
+            var cardsInPlayerOrder = new List<Card>(Game.Players.Count);
+            foreach (var player in Game.Players)
+            {
+                var card = CardFor(player);
+                if (card != null)
+                {
+                    cardsInPlayerOrder.Add(card);
+                }
+            }
+
+            if (!Seating.Reorder(cardsInPlayerOrder))
+            {
+                return;
+            }
+
+            SyncSeating(change: SeatChange.Moved);
+            NotifyBandChange(change: BandChange.Seats, source: null);
+        }
+
         public void FinishMicSetup(Card card)
         {
             if (card.Player.Profile.GameMode != GameMode.Vocals)
@@ -699,9 +726,6 @@ namespace YARG.Menu.Overshell
             card.IsExpanded &&
             !IsSittingOut(card) &&
             card.Player.DeviceInfo.HasControllerAssigned);
-
-        public IReadOnlyList<YargProfile> ChoosableProfiles(Card chooser) =>
-            Game.Profiles.Where(profile => IsChoosable(chooser, profile)).ToList();
 
         internal void RemoveCard(Card card)
         {
@@ -896,11 +920,6 @@ namespace YARG.Menu.Overshell
                 return ProfilePickResult.SameProfile;
             }
 
-            if (!IsChoosable(chooser: picker, profile: target))
-            {
-                return ProfilePickResult.Failed;
-            }
-
             var holder = FindHolder(picker, target);
             if (!CanTakeProfile(target, holder))
             {
@@ -914,23 +933,6 @@ namespace YARG.Menu.Overshell
 
             bool holderLeaves = holder.Player.Profile.IsBot || holder.Player.IsReplay;
             return holderLeaves ? ProfilePickResult.HolderLeaves : ProfilePickResult.Swap;
-        }
-
-        private bool IsChoosable(Card chooser, YargProfile profile)
-        {
-            foreach (var card in Seating.CardsInSeatOrder)
-            {
-                bool heldByController = card != chooser &&
-                    !card.IsJoining &&
-                    card.Player.Profile == profile &&
-                    card.Player.DeviceInfo.HasControllerAssigned;
-                if (heldByController)
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         private bool CanTakeProfile(YargProfile profile, Card holder)

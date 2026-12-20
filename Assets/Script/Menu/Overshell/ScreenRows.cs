@@ -199,9 +199,9 @@ namespace YARG.Menu.Overshell
                 rows.Add(ShownRow.Label(device.displayName));
             }
 
-            var choosable = _band.ChoosableProfiles(card);
+            var profiles = _game.Profiles;
             bool unassigned = _game.IsUnassignedProfile(card.Player.Profile);
-            var people = choosable
+            var people = profiles
                 .Where(profile => !profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in people)
@@ -209,7 +209,7 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(card, rows, profile);
             }
 
-            int botCount = choosable.Count(profile => profile.IsBot);
+            int botCount = profiles.Count(profile => profile.IsBot);
             if (botCount > 0)
             {
                 string available = _game.Text("Menu.DifficultySelect.Band.BotsAvailable", new object[] { botCount });
@@ -255,7 +255,7 @@ namespace YARG.Menu.Overshell
 
         private void BuildBotPicker(Card card, List<ShownRow> rows)
         {
-            var bots = _band.ChoosableProfiles(card)
+            var bots = _game.Profiles
                 .Where(profile => profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in bots)
