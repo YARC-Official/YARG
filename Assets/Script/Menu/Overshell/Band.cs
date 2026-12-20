@@ -822,14 +822,13 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            SwitchMode(card.Player, mode: GameMode.Vocals);
+            Game.AnnouncePartChanged(card.Player.Profile);
             if (IsEverywhere)
             {
                 Initialize(card);
                 return;
             }
-
-            SwitchMode(card.Player, mode: GameMode.Vocals);
-            Game.AnnouncePartChanged(card.Player.Profile);
             card.Player.Profile.RestoreSavedModifiers();
             CollectOptionsAndPlay(card);
             UnreadyBlockedVocalists(changed: card);
