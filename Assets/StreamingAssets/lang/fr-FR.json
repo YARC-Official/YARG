@@ -1392,12 +1392,12 @@
                 "Name": "Affichage durée sur score",
                 "Description": "Modifie la durée de la musique affichée au-dessus de la zone de score. Sur les exemples fournis, le morceau dure 5 minutes et 30 secondes, et vous êtes 1 minute et 10 secondes dans le morceau.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Restant et Total<pos=50%>(4:20 / 5:30)",
-                    "CountDownOnly": "Temps restant seulement<pos=50%>(4:20)",
-                    "CountUpAndTotal": "Temps et Total<pos=50%>(1:10 / 5:30)",
-                    "CountUpOnly": "Temps seulement<pos=50%>(1:10)",
+                    "CountDownAndTotal": "Restant et Total (4:20 / 5:30)",
+                    "CountDownOnly": "Temps restant seulement (4:20)",
+                    "CountUpAndTotal": "Temps et Total (1:10 / 5:30)",
+                    "CountUpOnly": "Temps seulement (1:10)",
                     "None": "Aucun",
-                    "TotalOnly": "Total seulement<pos=50%>(5:30)"
+                    "TotalOnly": "Total seulement (5:30)"
                 }
             },
             "SongVolume": {
