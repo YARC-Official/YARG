@@ -1,0 +1,14 @@
+{
+    "name": "YARG.EditModeTests",
+    "rootNamespace": "YARG.Tests.EditMode",
+    "references": [
+        "YARG.Core.Package"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "autoReferenced": false
+}

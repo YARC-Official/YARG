@@ -813,6 +813,13 @@ namespace YARG.Gameplay.Player
             {
                 SetStemMuteState(isMuted);
             }
+            else if (Player.Profile.CurrentInstrument == Instrument.FourLaneDrums &&
+                note.Stem is DrumStem.Toms or DrumStem.Else)
+            {
+                // Standard pads combine tom and cymbal audio, including Red notes moved by disco.
+                SetDrumStemMuteState(GetStem(DrumStem.Toms), isMuted);
+                SetDrumStemMuteState(GetStem(DrumStem.Else), isMuted);
+            }
             else
             {
                 SetDrumStemMuteState(GetStem(note.Stem), isMuted);

@@ -698,7 +698,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_IgnoreLayout: 0
-  m_MinWidth: -1
+  m_MinWidth: 140
   m_MinHeight: -1
   m_PreferredWidth: -1
   m_PreferredHeight: -1
@@ -889,7 +889,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_IgnoreLayout: 0
-  m_MinWidth: -1
+  m_MinWidth: 110
   m_MinHeight: -1
   m_PreferredWidth: 175
   m_PreferredHeight: -1
@@ -1186,3 +1186,4 @@ MonoBehaviour:
   _colorRectangle: {fileID: 3009981232021390853}
   _inputField: {fileID: 6052348257469417757}
   _opacityField: {fileID: 7671639029682681352}
+  _opacityGroup: {fileID: 3488372724216862549}

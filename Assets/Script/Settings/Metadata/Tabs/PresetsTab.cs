@@ -60,7 +60,7 @@ namespace YARG.Settings.Metadata
         };
 
         private static readonly Dictionary<Type, BasePreset> _lastSelectedPresetOfType = new();
-        private static readonly List<string> _ignoredPathUpdates = new();
+        private static readonly Dictionary<string, string> _ignoredPathContents = new();
 
         private PresetSubTab CurrentSubTab => _presetTabs
             .FirstOrDefault(i => i.CustomContent == SelectedContent);
@@ -113,7 +113,7 @@ namespace YARG.Settings.Metadata
 
         public override void OnTabEnter()
         {
-            _ignoredPathUpdates.Clear();
+            _ignoredPathContents.Clear();
 
             _watcher = new FileSystemWatcher(CustomContentManager.CustomizationDirectory, "*.json")
             {
@@ -136,10 +136,9 @@ namespace YARG.Settings.Metadata
 
         private void OnPresetChanged(string path)
         {
-            if (_ignoredPathUpdates.Contains(path))
+            if (IsIgnoredPathUpdate(path))
             {
                 YargLogger.LogDebug("Ignored preset change.");
-                _ignoredPathUpdates.Remove(path);
                 return;
             }
 
@@ -165,6 +164,7 @@ namespace YARG.Settings.Metadata
                     SettingsMenu.Instance.Refresh();
                 }
 
+                RecordIgnoredPathContents(path);
                 break;
             }
         }
@@ -317,9 +317,50 @@ namespace YARG.Settings.Metadata
             return (T) GetLastSelectedBasePreset(customContent);
         }
 
-        public static void IgnorePathUpdate(string path)
+        public static void IgnorePathUpdate(string path, string contents)
         {
-            _ignoredPathUpdates.Add(path);
+            _ignoredPathContents[path] = contents;
+        }
+
+        private static bool IsIgnoredPathUpdate(string path)
+        {
+            if (!_ignoredPathContents.TryGetValue(path, out var contents))
+            {
+                return false;
+            }
+
+            if (contents == null)
+            {
+                return !File.Exists(path);
+            }
+
+            try
+            {
+                string currentContents = File.ReadAllText(path);
+                return string.Equals(currentContents, contents, StringComparison.Ordinal);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static void RecordIgnoredPathContents(string path)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    _ignoredPathContents[path] = null;
+                    return;
+                }
+
+                _ignoredPathContents[path] = File.ReadAllText(path);
+            }
+            catch (Exception)
+            {
+                _ignoredPathContents.Remove(path);
+            }
         }
     }
 }

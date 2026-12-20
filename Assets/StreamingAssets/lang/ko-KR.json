@@ -1143,12 +1143,12 @@
                 "Name": "Song Time On Score Box",
                 "Description": "Change the song time displayed above the score box. In the examples provided, the song is 5 minutes and 30 seconds long, and you are 1 minute and 10 seconds into the song.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Remaining and Total<pos=50%>(4:20 / 5:30)",
-                    "CountDownOnly": "Remaining Only<pos=50%>(4:20)",
-                    "CountUpAndTotal": "Time and Total<pos=50%>(1:10 / 5:30)",
-                    "CountUpOnly": "Time Only<pos=50%>(1:10)",
+                    "CountDownAndTotal": "Remaining and Total (4:20 / 5:30)",
+                    "CountDownOnly": "Remaining Only (4:20)",
+                    "CountUpAndTotal": "Time and Total (1:10 / 5:30)",
+                    "CountUpOnly": "Time Only (1:10)",
                     "None": "None",
-                    "TotalOnly": "Total Only<pos=50%>(5:30)"
+                    "TotalOnly": "Total Only (5:30)"
                 }
             },
             "SongVolume": {

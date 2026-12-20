@@ -70,6 +70,15 @@ namespace YARG.Menu.ProfileList
 
         }
 
+        public override void OnUnlocked()
+        {
+            base.OnUnlocked();
+            _invertToggle.interactable = true;
+            _pressPointSlider.SetInteractable(true);
+            _debounceSlider.SetInteractable(true);
+            _debounceModeDropdown.interactable = true;
+        }
+
         public void OnInvertChanged()
         {
             SingleBinding.Inverted = _invertToggle.isOn;

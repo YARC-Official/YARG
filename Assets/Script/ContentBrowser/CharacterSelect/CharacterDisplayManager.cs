@@ -15,6 +15,8 @@ using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Localization;
 using YARG.Menu.Navigation;
+using YARG.Menu.Persistent;
+using YARG.Player;
 using YARG.Settings;
 using YARG.Settings.Customization;
 using YARG.Venue.Characters;
@@ -25,6 +27,8 @@ namespace YARG.ContentBrowser.CharacterSelect
     {
         [SerializeField]
         private GameObject _displayPrefab;
+        [SerializeField]
+        private CharacterSelectPopupMenu _assignPopup;
         [SerializeField]
         private TextMeshPro _characterName;
         [SerializeField]
@@ -93,6 +97,19 @@ namespace YARG.ContentBrowser.CharacterSelect
         // The currently selected character
         private CharacterInfo _selectedCharacter;
 
+        // The band slot that Select/Unselect/IsSelected operate on
+        private static VenueCharacter.CharacterType _selectedSlot = VenueCharacter.CharacterType.Vocals;
+        private static readonly VenueCharacter.CharacterType[] SlotOrder =
+        {
+            VenueCharacter.CharacterType.Vocals,
+            VenueCharacter.CharacterType.Guitar,
+            VenueCharacter.CharacterType.Bass,
+            VenueCharacter.CharacterType.Drums,
+            VenueCharacter.CharacterType.Keys,
+        };
+
+        public static VenueCharacter.CharacterType SelectedSlot => _selectedSlot;
+
         // Rotation stuffs
         private const float MOVE_DURATION = 0.8f;
         private       float _currentAngle = 0f;
@@ -127,7 +144,8 @@ namespace YARG.ContentBrowser.CharacterSelect
             {
                 _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
                 {
-                    new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", Select),
+                    new NavigationScheme.Entry(MenuAction.Green,
+                        "Menu.Content.CharacterSelect.Assign", OpenAssignPopup),
                     new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Exit),
                     new NavigationScheme.Entry(MenuAction.Left, "Menu.Common.Scroll", Left),
                     new NavigationScheme.Entry(MenuAction.Right, "Menu.Common.Scroll", Right),
@@ -188,17 +206,18 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private void UpdateNavigationScheme()
         {
-            if (_slots.Count == 0)
+            if (_slots.Count == 0 || _spotlight == null || _podiums[1] == null)
             {
                 return;
             }
 
             Navigator.Instance.PopScheme();
 
-            var confirmEntry = new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", Select);
+            var assignEntry = new NavigationScheme.Entry(MenuAction.Green,
+                "Menu.Content.CharacterSelect.Assign", OpenAssignPopup);
             var unhideEntry = new NavigationScheme.Entry(MenuAction.Orange, "Menu.Content.CharacterSelect.Unhide", Unhide);
             var hideEntry = new NavigationScheme.Entry(MenuAction.Orange, "Menu.Content.CharacterSelect.Hide", Hide);
-            var unsetEntry = new NavigationScheme.Entry(MenuAction.Orange, "Menu.Content.CharacterSelect.Unset", Unselect);
+            var unsetEntry = new NavigationScheme.Entry(MenuAction.Orange, "Menu.Content.CharacterSelect.Unset", OpenUnsetPopup);
 
             var navigationEntries = new List<NavigationScheme.Entry>
             {
@@ -207,21 +226,26 @@ namespace YARG.ContentBrowser.CharacterSelect
                 new (MenuAction.Right, "Menu.Common.Scroll", Right),
             };
 
-            if (_primaryCharacter != null)
+            if (_primaryCharacter != null && _assignPopup != null)
             {
-                navigationEntries.Insert(0, confirmEntry);
+                // TODO: When we have compatibility requirements, re-enable this guard together with the filter in CharacterSelectPopupMenu.
+                // if (CanSelectForSlot(_primaryCharacter, _selectedSlot))
+                navigationEntries.Insert(0, assignEntry);
+
+                // Secondary action goes right after Back
+                var secondaryIndex = navigationEntries.Count - 2;
 
                 if (IsSelected(_primaryCharacter))
                 {
-                    navigationEntries.Insert(2, unsetEntry);
+                    navigationEntries.Insert(secondaryIndex, unsetEntry);
                 }
                 else if (IsHidden(_primaryCharacter))
                 {
-                    navigationEntries.Insert(2, unhideEntry);
+                    navigationEntries.Insert(secondaryIndex, unhideEntry);
                 }
                 else if (_primaryCharacter.IsAddressable)
                 {
-                    navigationEntries.Insert(2, hideEntry);
+                    navigationEntries.Insert(secondaryIndex, hideEntry);
                 }
             }
 
@@ -293,7 +317,7 @@ namespace YARG.ContentBrowser.CharacterSelect
                 _primaryCharacter = null;
                 _characterName.SetText(string.Empty);
                 _characterCredits.SetText(string.Empty);
-                _spotlight.color = Color.white;
+                _spotlight.color = GetSelectionLightColor(null);
 
                 UpdateNavigationScheme();
                 return;
@@ -303,45 +327,220 @@ namespace YARG.ContentBrowser.CharacterSelect
             _characterName.SetText(selectedPodium.Name);
             _characterCredits.SetText(selectedPodium.Credits);
 
-            if (IsSelected(_primaryCharacter))
-            {
-                _spotlight.color = Color.gold;
-            }
-            else if (IsHidden(_primaryCharacter))
-            {
-                _spotlight.color = Color.darkRed;
-            }
-            else
-            {
-                _spotlight.color = Color.white;
-            }
+            _spotlight.color = GetSelectionLightColor(_primaryCharacter);
 
             UpdateNavigationScheme();
         }
 
-        private void Select()
+        /// <summary>
+        /// Changes which band slot the character select screen assigns characters to.
+        /// </summary>
+        public void SetSelectedSlot(VenueCharacter.CharacterType slot)
+        {
+            if (_selectedSlot == slot)
+            {
+                return;
+            }
+
+            _selectedSlot = slot;
+            RefreshSelectionLights();
+            UpdateNavigationScheme();
+        }
+
+        /// <summary>
+        /// Cycles to the next (or previous) band slot.
+        /// </summary>
+        public void CycleSelectedSlot(bool forward = true)
+        {
+            var index = Array.IndexOf(SlotOrder, _selectedSlot);
+            if (index < 0)
+            {
+                index = 0;
+            }
+
+            index = (index + (forward ? 1 : SlotOrder.Length - 1)) % SlotOrder.Length;
+            SetSelectedSlot(SlotOrder[index]);
+        }
+
+        private void RefreshSelectionLights()
+        {
+            if (_slots.Count == 0 || _spotlight == null || _podiums[1] == null)
+            {
+                return;
+            }
+
+            foreach (var podium in _podiums)
+            {
+                if (podium == null || podium.CharacterInfo == null)
+                {
+                    continue;
+                }
+
+                podium.SetLightColor(GetSelectionLightColor(podium.CharacterInfo), 0f);
+            }
+
+            _spotlight.color = GetSelectionLightColor(_primaryCharacter);
+        }
+
+        /// <summary>
+        /// Role-agnostic characters can fill any slot, but characters with bespoke animations only fit their baked type.
+        /// </summary>
+        public static bool CanSelectForSlot(CharacterInfo characterInfo, VenueCharacter.CharacterType slot)
+        {
+            if (characterInfo == null)
+            {
+                return false;
+            }
+
+            if (characterInfo.Prefab == null)
+            {
+                return true;
+            }
+
+            var venueCharacter = characterInfo.Prefab.GetComponent<VenueCharacter>();
+            if (venueCharacter is VRMCharacter { UseCustomAnimations: true })
+            {
+                return venueCharacter.Type == slot;
+            }
+
+            return true;
+        }
+
+        public CharacterInfo PrimaryCharacter => _primaryCharacter;
+
+        public static bool IsSlotOccupied(VenueCharacter.CharacterType slot)
+        {
+            return IsGlobalSlotOccupied(slot)
+                || ProfileCustomization.GetCharacterForSlot(slot) != null;
+        }
+
+        public static bool IsGlobalSlotOccupied(VenueCharacter.CharacterType slot)
+        {
+            return SettingsManager.Settings.CustomCharacters.ContainsKey(slot);
+        }
+
+        public static bool IsAssignedToAnyPlayer(CharacterInfo characterInfo)
+        {
+            return GetPlayersWithCharacter(characterInfo).Count > 0;
+        }
+
+        /// <summary>
+        /// The connected players that currently have the given character assigned.
+        /// </summary>
+        public static List<YargPlayer> GetPlayersWithCharacter(CharacterInfo characterInfo)
+        {
+            var players = new List<YargPlayer>();
+            if (characterInfo == null)
+            {
+                return players;
+            }
+
+            foreach (var player in ProfileCustomization.GetAssignablePlayers())
+            {
+                if (ProfileCustomization.GetCharacter(player.Profile) is { } playerInfo &&
+                    playerInfo.Identifier == characterInfo.Identifier)
+                {
+                    players.Add(player);
+                }
+            }
+
+            return players;
+        }
+
+        /// <summary>
+        /// Re-pushes the character select navigation scheme after a popup consumed it.
+        /// </summary>
+        public void RefreshNavigationSchemeAfterPopup()
+        {
+            UpdateNavigationScheme();
+        }
+
+        private void OpenAssignPopup()
+        {
+            if (_primaryCharacter == null || _assignPopup == null)
+            {
+                return;
+            }
+
+            _assignPopup.OpenAssign();
+        }
+
+        /// <summary>
+        /// Assigns the character currently on the front podium to the given band slot.
+        /// </summary>
+        public void AssignToSlot(VenueCharacter.CharacterType slot)
         {
             if (_primaryCharacter == null)
             {
                 return;
             }
 
-            var characterInfo = new CustomCharacterInfo
-            {
-                Source = _primaryCharacter.IsAddressable
-                    ? CustomCharacterSource.Addressable
-                    : CustomCharacterSource.File,
-                Identifier = _primaryCharacter.Identifier
-            };
+            // Slot compatibility is intentionally not enforced while non-native assignments
+            // are being tested. Re-enable this together with the popup's filter.
+            //
+            // if (!CanSelectForSlot(_primaryCharacter, slot))
+            // {
+            //     YargLogger.LogFormatWarning("Character {0} cannot be assigned to the {1} slot",
+            //         _primaryCharacter.Name, slot);
+            //     return;
+            // }
+
+            _selectedSlot = slot;
+
+            var characterInfo = GetPrimaryCharacterInfo();
 
             if (SettingsManager.Settings.HiddenCharacters.Contains(characterInfo))
             {
                 SettingsManager.Settings.HiddenCharacters.Remove(characterInfo);
             }
 
-            SettingsManager.Settings.CustomCharacters[VenueCharacter.CharacterType.Vocals] = characterInfo;
+            SettingsManager.Settings.CustomCharacters[slot] = characterInfo;
 
-            // Turn the spotlight gold or something
+            FlashAssigned();
+
+            ToastManager.ToastSuccess(Localize.KeyFormat("Menu.Content.CharacterSelect.AssignedToSlot",
+                slot.ToLocalizedName()));
+        }
+
+        /// <summary>
+        /// Assigns the character currently on the front podium to a connected player's profile.
+        /// </summary>
+        public void AssignToPlayer(YargPlayer player)
+        {
+            if (_primaryCharacter == null || player == null)
+            {
+                return;
+            }
+
+            var characterInfo = GetPrimaryCharacterInfo();
+
+            if (SettingsManager.Settings.HiddenCharacters.Contains(characterInfo))
+            {
+                SettingsManager.Settings.HiddenCharacters.Remove(characterInfo);
+            }
+
+            ProfileCustomization.SetCharacter(player.Profile, characterInfo);
+
+            FlashAssigned();
+
+            ToastManager.ToastSuccess(Localize.KeyFormat("Menu.Content.CharacterSelect.AssignedToPlayer",
+                player.Profile.Name));
+        }
+
+        private CustomCharacterInfo GetPrimaryCharacterInfo()
+        {
+            return new CustomCharacterInfo
+            {
+                Source = _primaryCharacter.IsAddressable
+                    ? CustomCharacterSource.Addressable
+                    : CustomCharacterSource.File,
+                Identifier = _primaryCharacter.Identifier,
+            };
+        }
+
+        // Turn the spotlight gold or something
+        private void FlashAssigned()
+        {
             _spotlight.DOColor(Color.gold, MOVE_DURATION * 0.333f);
             _podiums[1].SetLightColor(Color.gold, MOVE_DURATION * 0.333f);
 
@@ -353,23 +552,53 @@ namespace YARG.ContentBrowser.CharacterSelect
                     podium.SetLightColor(Color.white, MOVE_DURATION * 0.333f);
                 }
             }
-
-            UpdateNavigationScheme();
         }
 
-        private void Unselect()
+        /// <summary>
+        /// Clears the given band slot's character.
+        /// </summary>
+        public void UnsetGlobal(VenueCharacter.CharacterType slot)
         {
-            if (_primaryCharacter == null)
+            SettingsManager.Settings.CustomCharacters.Remove(slot);
+
+            RefreshSelectionLights();
+
+            ToastManager.ToastSuccess(Localize.KeyFormat("Menu.Content.CharacterSelect.UnsetGlobal",
+                slot.ToLocalizedName()));
+        }
+
+        /// <summary>
+        /// Clears a connected player's custom character.
+        /// </summary>
+        public void UnsetPlayer(YargPlayer player)
+        {
+            if (player == null)
             {
                 return;
             }
 
-            SettingsManager.Settings.CustomCharacters.Remove(VenueCharacter.CharacterType.Vocals);
+            ProfileCustomization.SetCharacter(player.Profile, null);
 
-            _spotlight.DOColor(Color.white, MOVE_DURATION * 0.333f);
-            _podiums[1].SetLightColor(Color.white, MOVE_DURATION * 0.333f);
+            RefreshSelectionLights();
 
-            UpdateNavigationScheme();
+            ToastManager.ToastSuccess(Localize.KeyFormat("Menu.Content.CharacterSelect.UnsetPlayer",
+                player.Profile.Name));
+        }
+
+        private void OpenUnsetPopup()
+        {
+            if (_assignPopup == null)
+            {
+                return;
+            }
+
+            if (!IsSelected(_primaryCharacter))
+            {
+                ToastManager.ToastInformation(Localize.Key("Menu.Content.CharacterSelect.NothingToUnset"));
+                return;
+            }
+
+            _assignPopup.OpenUnset();
         }
 
         private void Hide()
@@ -664,64 +893,64 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private async UniTask<CharacterInfo> LoadLocalCharacter(string file, CancellationToken ct)
         {
-            var bundle = await AssetBundle.LoadFromFileAsync(file);
-            if (bundle == null) return null;
+            var bundles = new List<AssetBundle>();
 
-            if (ct.IsCancellationRequested)
+            try
             {
-                bundle.Unload(true);
-                return null;
-            }
-
-            var request = bundle.LoadAssetAsync<GameObject>(BackgroundHelper.CHARACTER_PREFAB_PATH.ToLowerInvariant());
-            var prefab = await request as GameObject;
-
-            // Bail out before doing any shader work if we are shutting down or the prefab is missing
-            if (ct.IsCancellationRequested || prefab == null)
-            {
-                bundle.Unload(true);
-                return null;
-            }
-
-            BackgroundHelper.LoadMetalShaders(bundle, prefab, BackgroundHelper.ExportType.Character);
-
-            var instance = Instantiate(prefab);
-            instance.gameObject.SetActive(false);
-
-            string name;
-            string author;
-            var vrmInstance = instance.GetComponent<Vrm10Instance>();
-
-            if (vrmInstance != null && vrmInstance.Vrm != null && vrmInstance.Vrm.Meta != null)
-            {
-                name = string.IsNullOrWhiteSpace(vrmInstance.Vrm.Meta.Name)
-                    ? Path.GetFileNameWithoutExtension(file)
-                    : vrmInstance.Vrm.Meta.Name;
-                var authors = vrmInstance.Vrm.Meta.Authors;
-                author = authors.Count switch
+                var result = await CharacterPrefabLoader.LoadAsync(file, ct, bundles);
+                if (result.Prefab == null)
                 {
-                    0 => Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor"),
-                    1 => authors[0],
-                    _ => string.Join(", ", authors)
+                    return null;
+                }
+
+                string name = result.Metadata.Name;
+                string author = string.IsNullOrEmpty(result.Metadata.Author) ? Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor") : result.Metadata.Author;
+
+                // A bare bundle from before .yargchar carried metadata only has the model's own credit
+                if (result.Metadata.IsLegacy)
+                {
+                    var instance = Instantiate(result.Prefab);
+                    try
+                    {
+                        var vrmInstance = instance.GetComponent<Vrm10Instance>();
+                        var meta = vrmInstance != null && vrmInstance.Vrm != null ? vrmInstance.Vrm.Meta : null;
+
+                        if (meta != null && !string.IsNullOrWhiteSpace(meta.Name))
+                        {
+                            name = meta.Name;
+                        }
+
+                        var authors = meta?.Authors;
+                        author = authors is { Count: > 0 }
+                            ? string.Join(", ", authors)
+                            : Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor");
+                    }
+                    finally
+                    {
+                        Destroy(instance);
+                    }
+                }
+
+                return new CharacterInfo
+                {
+                    Prefab = result.Prefab,
+                    Identifier = file,
+                    Name = name,
+                    Author = author,
+                    IsAddressable = false
                 };
             }
-            else
+            catch (OperationCanceledException)
             {
-                name = Path.GetFileNameWithoutExtension(file);
-                author = Localize.Key("Menu.Content.CharacterSelect.UnspecifiedAuthor");
+                return null;
             }
-
-            Destroy(instance);
-            bundle.Unload(false);
-
-            return new CharacterInfo
+            finally
             {
-                Prefab = prefab,
-                Identifier = file,
-                Name = name,
-                Author = author,
-                IsAddressable = false
-            };
+                foreach (var bundle in bundles)
+                {
+                    bundle?.Unload(false);
+                }
+            }
         }
 
         private async UniTask<CharacterInfo> LoadRemoteCharacter(IResourceLocation result, CancellationToken ct)
@@ -867,14 +1096,7 @@ namespace YARG.ContentBrowser.CharacterSelect
                             {
                                 _characterName.SetText(nextPrimary.Name);
                                 _characterCredits.SetText(nextPrimary.Author);
-                                if (IsSelected(nextPrimary))
-                                {
-                                    _spotlight.color = Color.gold;
-                                }
-                                else if (IsHidden(nextPrimary))
-                                {
-                                    _spotlight.color = Color.darkRed;
-                                }
+                                _spotlight.color = GetSelectionLightColor(nextPrimary);
                                 _spotlight.DOIntensity(SPOTLIGHT_INTENSITY, MOVE_DURATION * 0.333f);
                             }
 
@@ -909,10 +1131,58 @@ namespace YARG.ContentBrowser.CharacterSelect
             }
         }
 
+        /// <summary>
+        /// Whether the given character is assigned to the given band slot.
+        /// </summary>
+        public static bool IsAssignedToSlot(CharacterInfo characterInfo, VenueCharacter.CharacterType slot)
+        {
+            return characterInfo != null
+                && SettingsManager.Settings.CustomCharacters.TryGetValue(slot, out var slotInfo)
+                && slotInfo.Identifier == characterInfo.Identifier;
+        }
+
+        /// <summary>
+        /// Whether the given character is assigned to any band slot.
+        /// </summary>
+        public static bool IsAssignedToAnySlot(CharacterInfo characterInfo)
+        {
+            if (characterInfo == null)
+            {
+                return false;
+            }
+
+            foreach (var slotInfo in SettingsManager.Settings.CustomCharacters.Values)
+            {
+                if (slotInfo.Identifier == characterInfo.Identifier)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether the given character is assigned to a band slot or a player.
+        /// </summary>
         public static bool IsSelected(CharacterInfo characterInfo)
         {
-            return SettingsManager.Settings.CustomCharacters.TryGetValue(VenueCharacter.CharacterType.Vocals, out var customInfo)
-                && customInfo.Identifier == characterInfo.Identifier;
+            return IsAssignedToAnySlot(characterInfo) || IsAssignedToAnyPlayer(characterInfo);
+        }
+
+        public static Color GetSelectionLightColor(CharacterInfo characterInfo)
+        {
+            if (characterInfo == null)
+            {
+                return Color.white;
+            }
+
+            if (IsSelected(characterInfo))
+            {
+                return Color.gold;
+            }
+
+            return IsHidden(characterInfo) ? Color.darkRed : Color.white;
         }
 
         public static bool IsHidden(CharacterInfo characterInfo)

@@ -3,20 +3,12 @@ using UnityEngine;
 using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Helpers;
-using YARG.Player;
 using YARG.Playlists;
 using YARG.Scores;
 using YARG.Song;
 
 namespace YARG.Menu.MusicLibrary
 {
-    public enum HighScoreInfoMode
-    {
-        Stars,
-        Score,
-        Off
-    }
-
     public class SongViewType : ViewType
     {
         public override BackgroundType Background => BackgroundType.Normal;
@@ -86,6 +78,12 @@ namespace YARG.Menu.MusicLibrary
             return builder.ToString();
         }
 
+        public int GetDisplayedScore()
+        {
+            FetchHighScores();
+            return _bandScoreRecord?.BandScore ?? _playerScoreRecord?.Score ?? 0;
+        }
+
         public override ScoreInfo? GetScoreInfo()
         {
             FetchHighScores();
@@ -138,7 +136,7 @@ namespace YARG.Menu.MusicLibrary
                 Score = playerScoreRecord.Score,
                 Difficulty = playerScoreRecord.Difficulty,
                 Percent = playerScoreRecord.GetPercent(),
-                Instrument = playerScoreRecord.Instrument,
+                Instrument = playerScoreRecord.GetDisplayInstrument(),
                 IsFc = playerScoreRecord.IsFc,
             };
         }
@@ -161,11 +159,6 @@ namespace YARG.Menu.MusicLibrary
         public override void PrimaryButtonClick()
         {
             base.PrimaryButtonClick();
-
-            if (PlayerContainer.Players.Count <= 0)
-            {
-                return;
-            }
 
             // Reset library's main index so we don't return to the index set by play a show
             MusicLibraryMenu.ResetMainLibraryIndex();

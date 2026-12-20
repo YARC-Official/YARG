@@ -97,7 +97,7 @@ namespace YARG.Menu.MusicLibrary
 
         private List<ViewType> CreatePlaylistViewList()
         {
-            SetNavigationScheme(true);
+            SetNavigationScheme();
             var list = new List<ViewType>{};
             _allVisibleSongsGold = false;
             _allVisibleSongsFullComboScoreInfo = null;
@@ -326,14 +326,9 @@ namespace YARG.Menu.MusicLibrary
             return list;
         }
 
-        private void SetShowNavigationScheme(bool reset = false)
+        private void SetShowNavigationScheme()
         {
-            if (reset)
-            {
-                Navigator.Instance.PopScheme();
-            }
-
-            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
+            ReplaceNavigationScheme(new NavigationScheme(new()
             {
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                     ctx =>
@@ -378,7 +373,7 @@ namespace YARG.Menu.MusicLibrary
             var lastPlaylist = _lastPlaylistSelectPlaylist;
             SelectedPlaylist = null;
             MenuState = MenuState.PlaylistSelect;
-            SetNavigationScheme(true);
+            SetNavigationScheme();
             ClearPreview();
             // Prevent an out-of-range song index from rendering an empty list while we rebuild.
             SelectedIndex = 0;
@@ -421,12 +416,6 @@ namespace YARG.Menu.MusicLibrary
 
         private void LeaveShowMode()
         {
-            // Pop the navigation scheme
-            Navigator.Instance.PopScheme();
-            // We have to reset the navigation scheme so the help bar has the correct yellow button text
-            // in the case that we are leaving show mode with a playlist that has entries
-            SetNavigationScheme(true);
-
             // Back to library
             MenuState = MenuState.Library;
             // Show mode can be entered from a saved playlist. Do not carry that playlist's
@@ -456,7 +445,7 @@ namespace YARG.Menu.MusicLibrary
         private void StartSetlist()
         {
             // TODO: Tell the player when none of the setlist's songs are playable, instead of doing nothing
-            if (PlayerContainer.Players.Count > 0 && Setlist.TryStart(out var firstSong))
+            if (Setlist.TryStart(out var firstSong))
             {
                 // If we are in the main library, save the current index
                 if (MenuState == MenuState.Library)
