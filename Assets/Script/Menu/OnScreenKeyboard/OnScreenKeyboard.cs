@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,6 +44,18 @@ namespace YARG.Menu.OnScreenKeyboard
         private const float HAND_OFF_SECONDS = 0.5f;
 
         private const string KEY_PREFIX = "Menu.OnScreenKeyboard.";
+
+        // The hints read in the order the buttons sit on the instrument: a guitar's frets, or a kit's pads with the
+        // kick last.
+        private static readonly MenuAction[] FretOrder =
+        {
+            MenuAction.Green, MenuAction.Red, MenuAction.Yellow, MenuAction.Blue, MenuAction.Orange
+        };
+
+        private static readonly MenuAction[] PadOrder =
+        {
+            MenuAction.Red, MenuAction.Yellow, MenuAction.Blue, MenuAction.Green, MenuAction.Orange
+        };
 
         public static OnScreenKeyboard Instance { get; private set; }
 
@@ -360,7 +373,12 @@ namespace YARG.Menu.OnScreenKeyboard
             entries.Add(KeyEntry(MenuAction.Start, "Close", KeyboardKey.Start, false));
             entries.Add(KeyEntry(MenuAction.Select, "Delete", KeyboardKey.Select, false));
 
-            return new NavigationScheme(entries, null);
+            var order = drums ? PadOrder : FretOrder;
+            var ordered = entries
+                .OrderBy(entry => Array.IndexOf(order, entry.Action) is var index and >= 0 ? index : order.Length)
+                .ToList();
+
+            return new NavigationScheme(ordered, null);
         }
 
         private NavigationScheme.Entry KeyEntry(MenuAction action, string label, KeyboardKey key, bool show,
