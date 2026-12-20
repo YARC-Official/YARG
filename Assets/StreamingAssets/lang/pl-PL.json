@@ -1384,12 +1384,12 @@
                 "Name": "Czas utworu",
                 "Description": "Wybierz sposób, w jaki ma się wyświetlać czas utworu nad licznikiem punktów. W podanych przykładach utwór ma 5 minut i 30 sekund długości, a minęła już 1 minuta i 10 sekund.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Pozostały czas i długość<pos=50%>(4:20 / 5:30)",
-                    "CountDownOnly": "Tylko pozostały czas<pos=50%>(4:20)",
-                    "CountUpAndTotal": "Miniony czas i długość<pos=50%>(1:10 / 5:30)",
-                    "CountUpOnly": "Tylko miniony czas<pos=50%>(1:10)",
+                    "CountDownAndTotal": "Pozostały czas i długość (4:20 / 5:30)",
+                    "CountDownOnly": "Tylko pozostały czas (4:20)",
+                    "CountUpAndTotal": "Miniony czas i długość (1:10 / 5:30)",
+                    "CountUpOnly": "Tylko miniony czas (1:10)",
                     "None": "Brak",
-                    "TotalOnly": "Tylko długość<pos=50%>(5:30)"
+                    "TotalOnly": "Tylko długość (5:30)"
                 }
             },
             "SongVolume": {
