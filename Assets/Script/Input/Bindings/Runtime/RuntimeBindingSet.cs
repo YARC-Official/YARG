@@ -44,9 +44,7 @@ namespace YARG.Input.Bindings
             {
                 RuntimeControlBinding newBind = binding switch
                 {
-                    ReusableButtonBinding button => button.IsImpulse ?
-                        new RuntimeImpulseBinding(controller, button) :
-                        new RuntimeButtonBinding(controller, button),
+                    ReusableButtonBinding button => CreateButtonBinding(controller, button),
                     ReusableAxisBinding axis => new RuntimeAxisBinding(controller, axis),
                     ReusableIntegerBinding integer => throw new NotImplementedException(), // Unused since Protar was removed; implement when needed
                     _ => throw new ArgumentOutOfRangeException("Unrecognized reusable binding type")
@@ -80,6 +78,16 @@ namespace YARG.Input.Bindings
             }
         }
 
+        private static RuntimeButtonBinding CreateButtonBinding(InputDevice controller, ReusableButtonBinding button)
+        {
+            return button.Info.Type switch
+            {
+                BindingType.Impulse   => new RuntimeImpulseBinding(controller, button),
+                BindingType.Retrigger => new RuntimeRetriggerBinding(controller, button),
+                _                     => new RuntimeButtonBinding(controller, button)
+            };
+        }
+
         public void EnableInputs()
         {
             foreach (var binding in _bindings)
@@ -110,9 +118,10 @@ namespace YARG.Input.Bindings
 
         public void UpdateBindingsForFrame(double updateTime)
         {
-            foreach (var binding in _bindings)
+            // Index loop, because a binding's input can change this set mid-update and break a foreach enumerator.
+            for (int i = 0; i < _bindings.Count; i++)
             {
-                binding.UpdateForFrame(updateTime);
+                _bindings[i].UpdateForFrame(updateTime);
             }
         }
 

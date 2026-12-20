@@ -1,11 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using YARG.Assets.Script.Helpers;
 using YARG.Assets.Script.Menu.ProfileList;
 using YARG.Helpers;
 using YARG.Input.Bindings;
@@ -59,6 +57,16 @@ namespace YARG.Menu.ProfileList
             _maxValueSlider.SetInteractable(interactable);
             _upperDeadzoneSlider.SetInteractable(interactable);
             _lowerDeadzoneSlider.SetInteractable(interactable);
+        }
+
+        public override void OnUnlocked()
+        {
+            base.OnUnlocked();
+            _invertToggle.interactable = true;
+            _minValueSlider.SetInteractable(true);
+            _maxValueSlider.SetInteractable(true);
+            _upperDeadzoneSlider.SetInteractable(true);
+            _lowerDeadzoneSlider.SetInteractable(true);
         }
 
         public void OnInvertChanged()
@@ -215,8 +223,8 @@ namespace YARG.Menu.ProfileList
                 dummyInput.value,
                 SingleBinding.Minimum,
                 SingleBinding.Maximum,
-                SingleBinding.LowerDeadzone,
                 SingleBinding.UpperDeadzone,
+                SingleBinding.LowerDeadzone,
                 SingleBinding.Inverted
             );
 

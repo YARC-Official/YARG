@@ -72,7 +72,8 @@ namespace YARG.Input.Bindings
                     ReusableControlBinding newBinding = info.Type switch
                     {
                         BindingType.Button or
-                        BindingType.Impulse => new ReusableButtonBinding(binding, info),
+                        BindingType.Impulse or
+                        BindingType.Retrigger => new ReusableButtonBinding(binding, info),
                         BindingType.Axis => new ReusableAxisBinding(binding, info),
                         BindingType.Integer => new ReusableIntegerBinding(binding, info),
                         _ => null
@@ -110,7 +111,7 @@ namespace YARG.Input.Bindings
             return new SerializedReusableBindingSet(Name, ControllerFamily, Mode)
             {
                 Guid = export ? null : Guid, // When exporting, don't include a GUID; we'll make a fresh one on import
-                Version = export ? BindingSerialization.CURRENT_VERSION : null, // But DO include a version number, since we'll deserialize this in a vacuum
+                Version = export ? BindingSerialization.STANDALONE_SET_VERSION : null, // But DO include a version number, since we'll deserialize this in a vacuum
                 Bindings = serializedBindings,
                 Description = Description ?? string.Empty
             };

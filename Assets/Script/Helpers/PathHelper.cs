@@ -63,6 +63,11 @@ namespace YARG.Helpers
         /// </summary>
         public static string VenuePath { get; private set; }
 
+        /// <summary>
+        /// YARC Launcher instrument path.
+        /// </summary>
+        public static string InstrumentPath { get; private set; }
+
         public static bool PathError { get; private set; }
 
         /// <summary>
@@ -151,27 +156,28 @@ namespace YARG.Helpers
 
             // Get official setlist path
             // (this is replaced by the launch argument if it is set)
-            (SetlistPath, VenuePath) = FindLauncherPaths();
+            (SetlistPath, VenuePath, InstrumentPath) = FindLauncherPaths();
         }
 
-        private static (string, string) FindLauncherPaths()
+        private static (string, string, string) FindLauncherPaths()
         {
             // Use the launcher settings to find the setlist path
             string settingsPath = Path.Join(LauncherPath, "settings.json");
             if (!File.Exists(settingsPath))
             {
                 YargLogger.LogWarning("Failed to find launcher settings file. Game is most likely running without the launcher.");
-                return (null, null);
+                return (null, null, null);
             }
 
             try
             {
                 var settingsFile = File.ReadAllText(settingsPath);
                 var json = JObject.Parse(settingsFile);
-                if (!json.TryGetValue("download_location", out var downloadLocation)) return (null, null);
+                if (!json.TryGetValue("download_location", out var downloadLocation)) return (null, null, null);
 
                 string setlistPath = Path.Join(downloadLocation.ToString(), "Setlists");
                 string venuePath = Path.Join(downloadLocation.ToString(), "Venues");
+                string instrumentPath = Path.Join(downloadLocation.ToString(), "Instruments");
                 if (!Directory.Exists(setlistPath))
                 {
                     setlistPath = null;
@@ -182,12 +188,17 @@ namespace YARG.Helpers
                     venuePath = null;
                 }
 
-                return (setlistPath, venuePath);
+                if (!Directory.Exists(instrumentPath))
+                {
+                    instrumentPath = null;
+                }
+
+                return (setlistPath, venuePath, instrumentPath);
             }
             catch (Exception e)
             {
                 YargLogger.LogException(e, "Failed to load setlist path.");
-                return (null, null);
+                return (null, null, null);
             }
         }
 
@@ -195,6 +206,7 @@ namespace YARG.Helpers
         {
             SetlistPath = Path.Join(downloadLocation, "Setlists");
             VenuePath = Path.Join(downloadLocation, "Venues");
+            InstrumentPath = Path.Join(downloadLocation, "Instruments");
         }
 
         /// <summary>

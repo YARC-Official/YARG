@@ -172,6 +172,8 @@ namespace YARG.Venue.Characters
                 "Playing"         => AnimationStateType.Playing,
                 "IdleRealtime"    => AnimationStateType.IdleRealtime,
                 "IdleMellow"      => AnimationStateType.IdleMellow,
+                "IdleIntense"     => AnimationStateType.IdleIntense,
+                "PlayingSolo"     => AnimationStateType.PlayingSolo,
                 "Intense"         => AnimationStateType.Intense,
                 "Mellow"          => AnimationStateType.Mellow,
                 "End"             => AnimationStateType.End,
@@ -699,6 +701,17 @@ namespace YARG.Venue.Characters
 
         protected void SetTrigger(AnimationStateType state)
         {
+            // The IK driver must hear about generic state changes even if the controller lacks the state
+            if (IsGenericState(state))
+            {
+                IKDriver?.OnGenericStateChanged(state);
+            }
+
+            SetTriggerInternal(state);
+        }
+
+        private void SetTriggerInternal(AnimationStateType state)
+        {
             if (_animationEvents.TryGet(state, out var list))
             {
                 if (list.Count == 0)
@@ -792,7 +805,8 @@ namespace YARG.Venue.Characters
                 else if (_animationStateFallbacks.TryGetValue(state, out var fallback))
                 {
                     // ew, recursion (provably finite in the case that the fallbacks dict is finite, though)
-                    SetTrigger(fallback);
+                    // Goes through SetTriggerInternal so the driver hears the requested state once, not the fallback
+                    SetTriggerInternal(fallback);
                 }
             }
             else
@@ -883,7 +897,7 @@ namespace YARG.Venue.Characters
                 return states;
             }
 
-            var candidates = new HashSet<string>();
+            var candidates = new HashSet<string>(CanonicalStateNames);
             if (AnimationStates != null && AnimationStates.Dictionary != null)
             {
                 foreach (var kv in AnimationStates.Dictionary)
@@ -942,6 +956,23 @@ namespace YARG.Venue.Characters
 
             return states;
         }
+
+        // State names used by the YARG-owned DefaultControllers, probed at runtime since swapped-in controllers
+        // have no baked layer states
+        private static readonly string[] CanonicalStateNames =
+        {
+            // Generic
+            "Idle", "IdleRealtime", "IdleMellow", "IdleIntense", "Mellow", "Playing", "Intense", "PlayingSolo",
+            "End",
+            // Left hand shapes
+            "DefaultOpen", "DefaultSingleLow", "DefaultSingleLowVibrato", "DefaultSingleHigh",
+            "DefaultSingleHighVibrato", "DefaultChordLow", "DefaultChordLowVibrato", "DefaultChordHigh",
+            "DefaultChordHighVibrato", "ChordA", "ChordC", "ChordD", "DropD", "DropDOpen", "DropDVibrato", "DropD2",
+            // Right hand
+            "StrumUp", "StrumDown", "Slap", "Pick", "Finger",
+            // Grips
+            "MicGrab", "StickGrip",
+        };
 
         private static bool IsLayeredState(AnimationStateType state)
         {

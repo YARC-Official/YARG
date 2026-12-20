@@ -5,6 +5,7 @@ using UnityEngine;
 using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Chart.Events;
+using YARG.Core.IO;
 using YARG.Core.Logging;
 using YARG.Gameplay;
 using AnimationEvent = YARG.Core.Chart.AnimationEvent;
@@ -31,13 +32,6 @@ namespace YARG.Venue.Characters
 
         private Dictionary<CharacterType, List<PerformerEvent>> SingalongEventsByCharacter { get; } = new();
         private Dictionary<CharacterType, List<LipsyncEvent>>   LipsyncDataByCharacter     { get; } = new();
-        private readonly CharacterType[] _lipsyncAssignmentPriority = {
-            CharacterType.Vocals,
-            CharacterType.Guitar,
-            CharacterType.Bass,
-            CharacterType.Drums,
-            CharacterType.Keys // In RB, keys just replaces either guitar or bass, so we'll just assign it last if no other characters are available
-        };
 
         private DrumCharacterHelper _drumCharacterHelper = new();
 
@@ -55,7 +49,9 @@ namespace YARG.Venue.Characters
         private List<AnimationEvent> _bassAnimationEvents;
         private List<AnimationEvent> _drumAnimationEvents;
 
-        private List<List<LipsyncEvent>> LipsyncEventsByPart { get; } = new();
+        #nullable enable
+        private List<LipsyncEvent>?[] LipsyncEventsByPart { get; set; } = new List<LipsyncEvent>?[MiloLipsync.LIPSYNC_PART_COUNT];
+        #nullable disable
 
         private int _guitarNoteIndex;
         private int _bassNoteIndex;
@@ -96,6 +92,14 @@ namespace YARG.Venue.Characters
         private bool   _endTriggered;
 
         public double SongTime => GameManager.SongTime;
+
+        // 120 BPM until the first tempo change has been reached
+        private const double DEFAULT_SECONDS_PER_BEAT = 0.5;
+
+        private double CurrentSecondsPerBeat =>
+            _currentTempo != null && _currentTempo.SecondsPerBeat > 0
+                ? _currentTempo.SecondsPerBeat
+                : DEFAULT_SECONDS_PER_BEAT;
 
         protected override void OnChartLoaded(SongChart chart)
         {
@@ -160,7 +164,7 @@ namespace YARG.Venue.Characters
                 GenerateDrumsAnimations();
             }
 
-            LipsyncEventsByPart.AddRange(chart.LipsyncEventsByPart);
+            LipsyncEventsByPart = chart.LipsyncEventsByPart.ToArray();
 
             // This will eventually be combined into the animation events stuff, but for now the text events from the
             // individual instrument difficulties are separate
@@ -208,7 +212,12 @@ namespace YARG.Venue.Characters
             GameManager.SetVenueCharacterManager(this);
         }
 
-        public void Initialize(bool usingCustomChar = false)
+        public void Initialize(bool usingCustomChar)
+        {
+            Initialize(usingCustomChar ? new HashSet<CharacterType> { CharacterType.Vocals } : null);
+        }
+
+        public void Initialize(HashSet<CharacterType> customCharacterSlots = null)
         {
             // Find all the characters in the venue, done here because OnChartLoaded can get called before any
             // replacement characters are loaded.
@@ -221,7 +230,8 @@ namespace YARG.Venue.Characters
                 {
                     continue;
                 }
-                character.Initialize(this, usingCustomChar);
+                bool isCustom = customCharacterSlots != null && customCharacterSlots.Contains(character.Type);
+                character.Initialize(this, isCustom);
                 _characters.Add(character.Type, character);
             }
             InitializeLipsync();
@@ -230,45 +240,29 @@ namespace YARG.Venue.Characters
 
         private void InitializeLipsync()
         {
-            YargLogger.LogFormatDebug("Initializing lipsync for {0} characters and {1} parts", _characters.Count, LipsyncEventsByPart.Count);
+            YargLogger.LogFormatDebug("Initializing lipsync for {0} characters and {1} parts", _characters.Count, LipsyncEventsByPart.Count(x => x is not null));
             YargLogger.LogFormatDebug("Singer Preference: {0}", string.Join(", ", GameManager.Chart.SingerPreference.Select(x => x.ToString())));
-            var unassignedLipsyncEventIndices = new List<int>();
-            for (int i = 0; i < LipsyncEventsByPart.Count; i++)
+            for (int i = 0; i < MiloLipsync.LIPSYNC_PART_COUNT; i++)
             {
-                if (i > GameManager.Chart.SingerPreference.Length - 1)
-                {
-                    unassignedLipsyncEventIndices.Add(i);
-                    continue;
-                }
 
                 var singerPreference = GameManager.Chart.SingerPreference[i];
-                if (singerPreference is Performer.None)
+
+                if (singerPreference == Performer.None)
                 {
-                    unassignedLipsyncEventIndices.Add(i);
+                    YargLogger.LogFormatDebug("Singer preference for part {0} is None, skipping assignment", i);
                     continue;
                 }
 
                 var characterType = VenueCharacter.CharacterTypeFromPerformer(singerPreference)!.Value;
                 var lipsyncEvents = LipsyncEventsByPart[i];
+                if (lipsyncEvents is null || lipsyncEvents.Count < 1)
+                {
+                    YargLogger.LogFormatDebug("No lipsync events found for part {0}, skipping assignment to character {1}", i, characterType);
+                    continue;
+                }
                 YargLogger.LogFormatDebug("Assigning lipsync events for part {0} to preferred character {1}", i,
                     characterType);
                 LipsyncDataByCharacter[characterType] = lipsyncEvents;
-            }
-
-            foreach (var lipsyncEventIndex in unassignedLipsyncEventIndices)
-            {
-                YargLogger.LogFormatDebug("Assigning unassigned lipsync events for part {0}", lipsyncEventIndex);
-                var lipsyncEvents = LipsyncEventsByPart[lipsyncEventIndex];
-                var characterType = GetFirstCharacterTypeWithoutLipsync();
-                if (characterType is null)
-                {
-                    YargLogger.LogWarning("No available character to assign unassigned lipsync events to");
-                    return;
-                }
-
-                YargLogger.LogFormatDebug("Assigning unassigned lipsync events for part {0} to character {1}",
-                    lipsyncEventIndex, characterType);
-                LipsyncDataByCharacter[characterType.Value] = lipsyncEvents;
             }
 
             foreach (var (characterType, character) in _characters)
@@ -331,13 +325,13 @@ namespace YARG.Venue.Characters
                 return;
             }
 
-            if (LipsyncDataByCharacter.TryGetValue(character.Type, out var lipsyncEvents))
+            if (LipsyncDataByCharacter.TryGetValue(character.Type, out var lipsyncEvents) && lipsyncEvents is not null)
             {
                 YargLogger.LogFormatDebug("Assigning {1} lipsync events to character {0}",
                     character.Type, lipsyncEvents.Count);
                 vrmCharacter.InitializeLipsync(lipsyncEvents, SingalongEventsByCharacter[character.Type]);
             }
-            else if (LipsyncEventsByPart.Count >= 1 && SingalongEventsByCharacter.TryGetValue(character.Type, out var singalongEvents) && singalongEvents.Count > 0)
+            else if (LipsyncEventsByPart[0] != null && LipsyncEventsByPart[0].Count > 0 && SingalongEventsByCharacter.TryGetValue(character.Type, out var singalongEvents) && singalongEvents.Count > 0)
             {
                 YargLogger.LogFormatDebug(
                     "Assigning {1} singalong lipsync events from Vocals to character {0}",
@@ -345,18 +339,6 @@ namespace YARG.Venue.Characters
                 vrmCharacter.InitializeLipsync(LipsyncEventsByPart[0],
                     SingalongEventsByCharacter[character.Type]);
             }
-        }
-
-        private CharacterType? GetFirstCharacterTypeWithoutLipsync()
-        {
-            foreach (var characterType in _lipsyncAssignmentPriority)
-            {
-                if (!LipsyncDataByCharacter.ContainsKey(characterType))
-                {
-                    return characterType;
-                }
-            }
-            return null;
         }
 
         private void Update()
@@ -376,7 +358,7 @@ namespace YARG.Venue.Characters
             {
                 var character = _characters[key];
 
-                if (tempoChanged)
+                if (tempoChanged && _currentTempo != null && _currentTempo.SecondsPerBeat > 0)
                 {
                     character.UpdateTempo(_currentTempo.SecondsPerBeat);
                 }
@@ -533,6 +515,12 @@ namespace YARG.Venue.Characters
             }
 
             _previousTempoIndex = Math.Max(0, _tempoIndex - 1);
+
+            // Let characters (and their IK drivers) clear any in-flight state
+            foreach (var character in _characters.Values)
+            {
+                character.OnTimeReset();
+            }
         }
 
         // TODO: Fix it so the lookahead for moving to the playing animation doesn't also cause us to switch
@@ -549,6 +537,16 @@ namespace YARG.Venue.Characters
                 character.OnAnimationEvent(mapEvent);
             }
 
+            // Process animation events separately so they still fire during sparse passages
+            while (_guitarAnimationEvents.Count > 0 && _guitarAnimationIndex < _guitarAnimationEvents.Count &&
+                _guitarAnimationEvents[_guitarAnimationIndex].Time - 0.1f <= GameManager.SongTime)
+            {
+                var animEvent = _guitarAnimationEvents[_guitarAnimationIndex];
+                _guitarAnimationIndex++;
+
+                character.OnAnimationEvent(animEvent.Type);
+            }
+
             while (_guitarNotes.Count > 0 && _guitarNoteIndex < _guitarNotes.Count && _guitarNotes[_guitarNoteIndex].Time - character.TimeToFirstHit <= GameManager.SongTime + character.TimeToFirstHit)
             {
                 if (_guitarNoteIndex >= _guitarNotes.Count)
@@ -559,26 +557,17 @@ namespace YARG.Venue.Characters
                 var note = _guitarNotes[_guitarNoteIndex];
                 _guitarNoteIndex++;
 
+                // The note that starts the animation still needs its chart event, so no early exit here
                 if (!character.IsAnimating())
                 {
-                    character.StartAnimation(_currentTempo.SecondsPerBeat);
-                    return;
+                    character.StartAnimation(CurrentSecondsPerBeat);
                 }
 
                 // If next note is more than secondsPerBeat away, stop animating
-                if (note.NextNote == null || note.NextNote.Time - character.TimeToFirstHit > GameManager.SongTime + (_currentTempo.SecondsPerBeat * 2))
+                if (note.NextNote == null || note.NextNote.Time - character.TimeToFirstHit > GameManager.SongTime + (CurrentSecondsPerBeat * 2))
                 {
                     // TODO: This actually needs to happen character.TimeToFirstHit after this point
                     character.StopAnimation();
-                }
-
-                while (_guitarAnimationEvents.Count > 0 && _guitarAnimationIndex < _guitarAnimationEvents.Count &&
-                    _guitarAnimationEvents[_guitarAnimationIndex].Time - 0.1f <= GameManager.SongTime)
-                {
-                    var animEvent = _guitarAnimationEvents[_guitarAnimationIndex];
-                    _guitarAnimationIndex++;
-
-                    character.OnAnimationEvent(animEvent.Type);
                 }
 
                 character.OnChartEvent(note);
@@ -596,6 +585,15 @@ namespace YARG.Venue.Characters
                 character.OnAnimationEvent(mapEvent);
             }
 
+            while (_bassAnimationEvents.Count > 0 && _bassAnimationIndex < _bassAnimationEvents.Count &&
+                _bassAnimationEvents[_bassAnimationIndex].Time - 0.1f <= GameManager.SongTime) // The -0.1f is on the assumption that the action is supposed to complete at the note on time
+            {
+                var animEvent = _bassAnimationEvents[_bassAnimationIndex];
+                _bassAnimationIndex++;
+
+                character.OnAnimationEvent(animEvent.Type);
+            }
+
             while (_bassNotes.Count > 0 && _bassNoteIndex < _bassNotes.Count && _bassNotes[_bassNoteIndex].Time - character.TimeToFirstHit <= GameManager.SongTime + character.TimeToFirstHit)
             {
                 if (_bassNoteIndex >= _bassNotes.Count)
@@ -606,30 +604,20 @@ namespace YARG.Venue.Characters
                 var note = _bassNotes[_bassNoteIndex];
                 _bassNoteIndex++;
 
+                // The note that starts the animation still needs its chart event, so no early exit here
                 if (!character.IsAnimating())
                 {
-                    character.StartAnimation(_currentTempo.SecondsPerBeat);
-                    return;
+                    character.StartAnimation(CurrentSecondsPerBeat);
                 }
 
                 // If next note is more than secondsPerBeat away, stop animating
-                if (note.NextNote == null || note.NextNote.Time - character.TimeToFirstHit > GameManager.SongTime + _currentTempo.SecondsPerBeat * 2)
+                if (note.NextNote == null || note.NextNote.Time - character.TimeToFirstHit > GameManager.SongTime + CurrentSecondsPerBeat * 2)
                 {
                     character.StopAnimation();
                 }
 
-
                 // Notify the character
                 character.OnChartEvent(note);
-            }
-
-            while (_bassAnimationEvents.Count > 0 && _bassAnimationIndex < _bassAnimationEvents.Count &&
-                _bassAnimationEvents[_bassAnimationIndex].Time - 0.1f <= GameManager.SongTime) // The -0.1f is on the assumption that the action is supposed to complete at the note on time
-            {
-                var animEvent = _bassAnimationEvents[_bassAnimationIndex];
-                _bassAnimationIndex++;
-
-                character.OnAnimationEvent(animEvent.Type);
             }
         }
 
@@ -693,12 +681,12 @@ namespace YARG.Venue.Characters
 
                 if (!character.IsAnimating())
                 {
-                    character.StartAnimation(_currentTempo.SecondsPerBeat);
+                    character.StartAnimation(CurrentSecondsPerBeat);
                     break;
                 }
 
                 // If next note is more than secondsPerBeat away, stop animating
-                if (note.NextNote == null || note.NextNote.Time > GameManager.SongTime + _currentTempo.SecondsPerBeat * 2)
+                if (note.NextNote == null || note.NextNote.Time > GameManager.SongTime + CurrentSecondsPerBeat * 2)
                 {
                     character.StopAnimation();
                 }
@@ -717,7 +705,7 @@ namespace YARG.Venue.Characters
 
                 _drumAnimationIndex++;
 
-                character.OnDrumAnimation(animEvent.Type);
+                character.OnDrumAnimation(animEvent);
 
                 if (animEvent.Type == AnimationEvent.AnimationType.OpenHiHat)
                 {

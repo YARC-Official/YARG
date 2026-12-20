@@ -89,7 +89,7 @@ namespace YARG
             int profileCount = PlayerContainer.LoadProfiles();
             YargLogger.LogFormatInfo("Loaded {0} profiles", profileCount);
 
-            int savedCount = PlayerContainer.SaveProfiles(false);
+            int savedCount = PlayerContainer.SaveProfiles();
             YargLogger.LogFormatInfo("Saved {0} profiles", savedCount);
 
             SettingsManager.LoadStartupSettings();

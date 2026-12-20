@@ -331,6 +331,13 @@ namespace YARG.Input.Bindings
                     new ReusableSingleButtonBindingConfig(ControllerFamily.ProKeyboard, ControlStrings.GAMEPAD_BUTTON_WEST)
                 )
             },
+            {
+                ActionStrings.MENU_ORANGE,
+                new ReusableButtonBinding(
+                    ReusableBindingSetTemplates.MENU[ActionStrings.MENU_ORANGE],
+                    new ReusableSingleButtonBindingConfig(ControllerFamily.ProKeyboard, ControlStrings.PRO_KEYBOARD_OVERDRIVE)
+                )
+            },
 
             {
                 ActionStrings.MENU_UP,

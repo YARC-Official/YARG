@@ -188,7 +188,8 @@ namespace YARG.Audio.BASS
 
             if (_bufferNeedsPrefill)
             {
-                if (!_readAhead.Prefill(PREFILL_TIMEOUT_MILLISECONDS))
+                int prefillTimeout = Math.Max(PREFILL_TIMEOUT_MILLISECONDS, _bufferLengthMilliseconds * 2);
+                if (!_readAhead.Prefill(prefillTimeout))
                 {
                     SetSongPaused(true);
                     YargLogger.LogError("Failed to prefill song read-ahead buffer");

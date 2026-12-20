@@ -60,6 +60,7 @@ namespace YARG.Gameplay.Player
         private static readonly int _laneCount = Shader.PropertyToID("_LaneCount");
 
         public Color[] Colors { get; } = new Color[3];
+        internal Instrument SourceInstrument => _originalVocalsTrack.Instrument;
         private readonly PartColorAssignment[] _partColorAssignments = new PartColorAssignment[3];
         private MaterialPropertyBlock _trackMaterialProperties;
 
@@ -541,9 +542,14 @@ namespace YARG.Gameplay.Player
         /// </summary>
         public void AssignPartColor(YargPlayer player)
         {
-            bool isHarmony = _originalVocalsTrack.Instrument is Instrument.Harmony or Instrument.PartyVocals;
+            var session = player.VocalSession;
+            if (session.SourceInstrument != SourceInstrument)
+            {
+                return;
+            }
 
-            if (isHarmony && player.Profile.CurrentInstrument == Instrument.PartyVocals)
+            bool isHarmony = session.SourceInstrument == Instrument.Harmony;
+            if (session.EffectiveSelection == VocalChartSelection.Harmonies)
             {
                 bool changed = false;
                 for (int partIndex = 0; partIndex < Colors.Length; partIndex++)
@@ -559,7 +565,7 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
-            int fixedPartIndex = isHarmony ? player.Profile.HarmonyIndex : 0;
+            int fixedPartIndex = session.EffectiveSelection.GetHarmonyPartIndex() ?? 0;
             if (TryAssignPartColor(player, fixedPartIndex, isHarmony, PartColorAssignment.FixedPart))
             {
                 RefreshTrackLaneColors();
