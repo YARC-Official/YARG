@@ -334,7 +334,6 @@ namespace YARG.Menu.Overshell
             }
             else
             {
-                AddMissingMicrophonesWarning(card, rows);
                 string readyKey = card.IsReady ? "Unready" : "Ready";
                 rows.Add(ShownRow.ReadyButton(_game.Text($"Menu.DifficultySelect.Band.{readyKey}")));
             }
@@ -369,23 +368,6 @@ namespace YARG.Menu.Overshell
                 screen: ScreenId.Adjustments,
                 enabled: !card.IsReady,
                 height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
-        }
-
-        private void AddMissingMicrophonesWarning(Card card, List<ShownRow> rows)
-        {
-            var devices = card.Player.DeviceInfo;
-            if (!card.UsesMicrophones || devices.UnresolvedMicrophones.Count == 0)
-            {
-                return;
-            }
-
-            int boundCount = devices.Microphones.Count;
-            int totalCount = boundCount + devices.UnresolvedMicrophones.Count;
-            var missingList = string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name));
-            string warning = _game.Text(
-                key: "Menu.DifficultySelect.WarningMissingBoundMicrophones",
-                args: new object[] { boundCount, totalCount, missingList });
-            rows.Add(ShownRow.Label(body: warning, bodyColor: Card.WARNING_COLOR));
         }
 
         private void AddBandRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
@@ -619,6 +601,7 @@ namespace YARG.Menu.Overshell
                 PartyVocalsChartPreference.Solo,
                 PartyVocalsChartPreference.Harmony,
             };
+            bool anyEnabled = false;
             foreach (var preference in preferences)
             {
                 bool isLeadersPreference = preference == leaderPreference;
@@ -628,6 +611,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 bool available = _band.Rules.CanPlayChartEverySong(preference, _band.Songs);
+                anyEnabled |= available;
                 var requestedChart = _game.VocalChartForPreference(preference);
                 rows.Add(ShownRow.TwoLine(
                     key: new RowKey(RowId.Option, preference),
@@ -638,19 +622,24 @@ namespace YARG.Menu.Overshell
                     isDefault: isLeadersPreference &&
                         card.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen));
             }
+
+            if (!anyEnabled && !isFirstScreen)
+            {
+                AddDoneRow(rows);
+            }
         }
 
         private void BuildAdjustments(Card card, List<ShownRow> rows)
         {
             var profile = card.Player.Profile;
-            AddScreenRow(
+            AddSummaryRow(
                 rows: rows,
                 header: _game.Text("Menu.DifficultySelect.Modifiers"),
                 body: _game.ModifierSummary(profile, card.Options.Modifiers, card.Options.ExcusableModifiers),
                 screen: ScreenId.Modifiers);
             if (_game.HasCardAccessibilityOptions(profile, possible: card.Options.Modifiers))
             {
-                AddScreenRow(
+                AddSummaryRow(
                     rows: rows,
                     header: _game.Text("Menu.DifficultySelect.Accessibility"),
                     body: _game.AccessibilitySummary(profile, possible: card.Options.Modifiers),
@@ -658,6 +647,17 @@ namespace YARG.Menu.Overshell
             }
 
             AddDoneRow(rows);
+        }
+
+        private void AddSummaryRow(List<ShownRow> rows, string header, string body, ScreenId screen)
+        {
+            int extraLines = Mathf.Max(0, body.Split('\n').Length - 1);
+            AddScreenRow(
+                rows: rows,
+                header: header,
+                body: body,
+                screen: screen,
+                height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
         }
 
         private void BuildModifiers(Card card, List<ShownRow> rows)
@@ -895,7 +895,8 @@ namespace YARG.Menu.Overshell
 
         private string CurrentPresetName(PresetKind kind, Guid presetId)
         {
-            foreach (var preset in _game.Presets(kind))
+            var presets = _game.Presets(kind);
+            foreach (var preset in presets)
             {
                 if (preset.Id == presetId)
                 {
@@ -903,7 +904,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            return string.Empty;
+            return presets.Count > 0 ? presets[0].Name : string.Empty;
         }
 
         private static string LabelKeyOf(ScreenId setting) => setting switch

@@ -451,6 +451,20 @@ namespace YARG.Menu.Overshell
             return SlideOffScreen(_card);
         }
 
+        internal void CancelSlideOut()
+        {
+            _isLeaving = false;
+            _canvasGroup.blocksRaycasts = true;
+            if (_card.anchoredPosition.y < 0f)
+            {
+                _card.DOKill();
+                _card.DOAnchorPosY(0f, StripView.SLIDE_SECONDS)
+                    .SetEase(Ease.OutCubic)
+                    .SetUpdate(true)
+                    .SetLink(_card.gameObject);
+            }
+        }
+
         internal void RiseFromBelowScreen()
         {
             if (!_isLeaving)
