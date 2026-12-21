@@ -230,7 +230,7 @@ namespace YARG.Menu.OnScreenKeyboard
                 _view = OnScreenKeyboardView.Create(transform);
             }
 
-            _view.Show(_model);
+            _view.Show(_model, field);
             RefreshScheme();
 
             // Someone who starts typing on a computer keyboard gets the text field back.

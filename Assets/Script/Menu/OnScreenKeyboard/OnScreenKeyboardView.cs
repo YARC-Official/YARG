@@ -60,6 +60,9 @@ namespace YARG.Menu.OnScreenKeyboard
         private readonly Image[] _stripes = new Image[3];
         private Transform _hintRow;
         private TMP_FontAsset _font;
+        // The font's look (face, outline, shadow) goes with it: a font asset's own default material can have a heavy
+        // outline that the menus never show.
+        private Material _fontMaterial;
         private bool _styled;
 
         public static OnScreenKeyboardView Create(Transform parent)
@@ -72,13 +75,14 @@ namespace YARG.Menu.OnScreenKeyboard
             return view;
         }
 
-        public void Show(KeyboardModel model)
+        public void Show(KeyboardModel model, TMP_InputField field = null)
         {
             if (!_styled)
             {
                 _styled = UseMenuStyle();
             }
 
+            UseFieldFont(field);
             gameObject.SetActive(true);
             Render(model);
         }
@@ -212,10 +216,7 @@ namespace YARG.Menu.OnScreenKeyboard
                 label.overflowMode = TextOverflowModes.Overflow;
                 label.color = HintColor;
                 label.text = entry.DisplayName;
-                if (_font != null)
-                {
-                    label.font = _font;
-                }
+                ApplyFont(label);
             }
         }
 
@@ -260,13 +261,48 @@ namespace YARG.Menu.OnScreenKeyboard
             if (helpBarText != null)
             {
                 _font = helpBarText.font;
-                foreach (var label in GetComponentsInChildren<TextMeshProUGUI>(true))
-                {
-                    label.font = _font;
-                }
+                _fontMaterial = helpBarText.fontSharedMaterial;
+                ApplyFontToAll();
             }
 
             return menuData != null && helpBarText != null;
+        }
+
+        // The text field being typed into sets the keyboard's font and its look, so the keyboard matches the screen it's
+        // on; the help bar's stays when the field has no text of its own.
+        private void UseFieldFont(TMP_InputField field)
+        {
+            var source = field != null ? field.textComponent : null;
+            if (source == null || source.font == null)
+            {
+                return;
+            }
+
+            _font = source.font;
+            _fontMaterial = source.fontSharedMaterial;
+            ApplyFontToAll();
+        }
+
+        private void ApplyFontToAll()
+        {
+            foreach (var label in GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                ApplyFont(label);
+            }
+        }
+
+        private void ApplyFont(TextMeshProUGUI label)
+        {
+            if (_font == null)
+            {
+                return;
+            }
+
+            label.font = _font;
+            if (_fontMaterial != null)
+            {
+                label.fontSharedMaterial = _fontMaterial;
+            }
         }
 
         #region Building
