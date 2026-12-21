@@ -69,6 +69,7 @@ namespace YARG.Input
         private static bool _gameFocused;
         private static bool _focusChanged;
         private static HashSet<InputDevice> _backgroundDisabledDevices = new();
+        private static readonly List<YargPlayer> _playersWithInputsEnabled = new();
         private static readonly List<YargPlayer> _playersToUpdate = new();
 
         public static bool SuppressDeviceToasts { get; set; } = false;
@@ -146,11 +147,13 @@ namespace YARG.Input
         public static void RegisterMenuInput(YargPlayer player)
         {
             player.MenuInput += OnMenuInput;
+            _playersWithInputsEnabled.Add(player);
         }
 
         public static void UnregisterMenuInput(YargPlayer player)
         {
             player.MenuInput -= OnMenuInput;
+            _playersWithInputsEnabled.Remove(player);
         }
 
         internal static void RegisterDevices(IEnumerable<InputDevice> devices)
@@ -231,9 +234,10 @@ namespace YARG.Input
                     StatsManager.Instance.UpdateActivePlayers();
             }
 
-            // Update bindings using the input update time
+            // Update bindings using the input update time. This includes players still choosing a profile in the
+            // overshell, who are not in PlayerContainer.Players yet: a release held back by debounce only arrives here.
             _playersToUpdate.Clear();
-            _playersToUpdate.AddRange(PlayerContainer.Players);
+            _playersToUpdate.AddRange(_playersWithInputsEnabled);
             foreach (var player in _playersToUpdate)
             {
                 player.DeviceInfo?.UpdateBindingsForFrame(InputUpdateTime);

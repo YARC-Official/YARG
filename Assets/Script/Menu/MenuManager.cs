@@ -82,7 +82,10 @@ namespace YARG.Menu
         {
             SettingsMenu.OpenStateChanged += OnSettingsOpenStateChanged;
             FiltersMenu.OpenStateChanged += OnFiltersOpenStateChanged;
-            RefreshOvershell();
+            if (_openMenus.Count > 0)
+            {
+                RefreshOvershell();
+            }
         }
 
         private void OnDisable()

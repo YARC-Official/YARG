@@ -362,6 +362,10 @@ namespace YARG.Menu.Overshell
         public bool IsFreeProfile(YargProfile profile) =>
             PlayerContainer.Profiles.Contains(profile) && !PlayerContainer.IsProfileTaken(profile);
 
+        public bool IsGuestProfile(YargProfile profile) => PlayerContainer.IsGuestProfile(profile);
+
+        public bool IsUnassignedProfile(YargProfile profile) => PlayerContainer.IsUnassignedProfile(profile);
+
         public void SaveMicBindings() => BindingsContainer.SaveBindings();
 
         public int BorderColorIndexFor(Guid profileId) => ProfileBorderColors.GetChoice(profileId);
@@ -369,25 +373,30 @@ namespace YARG.Menu.Overshell
         public void StepBorderColor(Guid profileId, int direction) =>
             ProfileBorderColors.StepChoice(profileId, direction);
 
-        public void IgnoreDevice(InputDevice device) => IgnoredDevices.Ignore(device);
-
-        public YargPlayer CreatePlayer(YargProfile profile, bool resolveDevices)
+        public void IgnoreDevice(InputDevice device)
         {
-            YargPlayer player = null;
+            IgnoredDevices.Ignore(device);
+            PlayerContainer.GetControllerUser(device)?.DeviceInfo?.RemoveController(device);
+        }
+
+        public YargPlayer CreatePlayer(YargProfile profile, bool resolveDevices) =>
             SuppressOwnPlayerChanges(() =>
-                player = PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices, claimProfile: false));
-            return player;
-        }
+                PlayerContainer.CreatePlayerFromProfile(profile, resolveDevices, claimProfile: false));
 
-        public YargPlayer CreateRehearsalPlayer()
-        {
-            var profile = new YargProfile { Name = "Rehearsal", GameMode = GameMode.FiveFretGuitar };
-            return new YargPlayer(profile, new PlayerDeviceInfo(profile));
-        }
+        public YargPlayer CreateRehearsalPlayer() => CreatePlaceholderPlayer("Rehearsal");
+
+        public YargPlayer CreatePlaceholderPlayer(string name) =>
+            PlayerContainer.CreatePlaceholderPlayer(TransientProfile(name));
+
+        public YargPlayer CreateGuestPlayer(string name) =>
+            SuppressOwnPlayerChanges(() => PlayerContainer.CreateGuestPlayer(TransientProfile(name)));
+
+        private static YargProfile TransientProfile(string name) =>
+            new() { Name = name, GameMode = GameMode.FiveFretGuitar };
 
         public void AttachJoinDevice(YargPlayer player, InputDevice device)
         {
-            if (device == null || PlayerContainer.IsControllerTaken(device))
+            if (device == null || IsIgnored(device) || PlayerContainer.IsControllerTaken(device))
             {
                 return;
             }
@@ -407,8 +416,15 @@ namespace YARG.Menu.Overshell
             player.EnableInputs();
         }
 
-        public void DisposePlayer(YargPlayer player) =>
-            SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
+        public void DisposePlayer(YargPlayer player)
+        {
+            bool disposed = SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
+            if (!disposed)
+            {
+                PlayerContainer.UntrackUnassignedProfile(player.Profile);
+                player.Dispose();
+            }
+        }
 
         public void NotifyProfileChanged(YargProfile profile) => PlayerContainer.NotifyProfileChanged(profile);
 
@@ -523,12 +539,12 @@ namespace YARG.Menu.Overshell
         public bool IsEnginePresetAllowed(GameMode mode, Guid enginePresetId) =>
             ProfileSettingsCatalog.IsEngineAllowed(mode, enginePresetId);
 
-        private void SuppressOwnPlayerChanges(Action action)
+        private T SuppressOwnPlayerChanges<T>(Func<T> action)
         {
             _ownPlayerChanges++;
             try
             {
-                action();
+                return action();
             }
             finally
             {

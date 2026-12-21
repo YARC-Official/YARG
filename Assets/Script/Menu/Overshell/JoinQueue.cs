@@ -34,7 +34,7 @@ namespace YARG.Menu.Overshell
         {
             foreach (var device in _pendingJoins)
             {
-                if (!_band.CanAcceptJoins || _game.IsControllerTaken(device))
+                if (!_band.CanAcceptJoins || _game.IsIgnored(device) || _game.IsControllerTaken(device))
                 {
                     continue;
                 }

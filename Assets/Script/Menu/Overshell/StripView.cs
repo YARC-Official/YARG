@@ -137,7 +137,7 @@ namespace YARG.Menu.Overshell
             view.DisposeView();
             view.gameObject.SetActive(false);
             Destroy(view.gameObject);
-            card.Player.Dispose();
+            _game.DisposePlayer(card.Player);
         }
 
         private void SubscribeBand()
@@ -212,6 +212,19 @@ namespace YARG.Menu.Overshell
         {
             _slideOut?.Kill();
             _slideOut = null;
+            foreach (var view in _cardsByModel.Values)
+            {
+                view.CancelSlideOut();
+            }
+
+            foreach (var slot in _slots)
+            {
+                slot.Card.DOKill();
+                slot.Card.DOAnchorPosY(0f, SLIDE_SECONDS)
+                    .SetEase(Ease.OutCubic)
+                    .SetUpdate(true)
+                    .SetLink(slot.Card.gameObject);
+            }
         }
 
         private void UnsubscribeBand()
@@ -321,22 +334,18 @@ namespace YARG.Menu.Overshell
                 _metering.SyncListening();
             }
 
-            bool removedAnyCard = false;
             if (!isSeatMove)
             {
-                removedAnyCard = RemoveUnseatedCards();
+                RemoveUnseatedCards();
             }
 
             var frames = MeasureSeats(_band.Seating.Seats, stripWidth: ((RectTransform) transform).rect.width);
             var newSlots = AssignJoinSlots(change, frames);
             UpdateJoinSlotPrompts();
             UpdateCardFocus();
-            if (change != SeatChange.Opened || removedAnyCard)
-            {
-                var timing = ComputeTiming(change, hadRemoval);
-                bool shouldAnimateCardResize = !isSeatMove;
-                ShiftToSeats(newSlots, frames, timing, animateResize: shouldAnimateCardResize);
-            }
+            var timing = ComputeTiming(change, hadRemoval);
+            bool shouldAnimateCardResize = !isSeatMove;
+            ShiftToSeats(newSlots, frames, timing, animateResize: shouldAnimateCardResize);
 
             RaiseArrivedCards(_arrivedViews, change);
             _arrivedViews.Clear();

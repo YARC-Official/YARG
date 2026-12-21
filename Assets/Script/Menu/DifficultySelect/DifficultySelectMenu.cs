@@ -60,7 +60,7 @@ namespace YARG.Menu.DifficultySelect
 
             _songTitleText.text = song.Name;
             _artistText.text = song.Artist;
-            _loadingPhrase.text = RichTextUtils.StripRichTextTags(song.LoadingPhrase, RichTextTags.BadTags);
+            _loadingPhrase.text = RichTextUtils.StripRichTextTags(song.LoadingPhrase, RichTextTags.BadTags | RichTextTags.Subscript | RichTextTags.Superscript);
 
             _sourceIcon.sprite = SongSources.SourceToIcon(song.Source);
             bool hasSourceIcon = _sourceIcon.sprite != null;

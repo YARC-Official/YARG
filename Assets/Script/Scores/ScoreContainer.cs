@@ -152,8 +152,16 @@ namespace YARG.Scores
 
                     if (!playerEntry.IsReplay)
                     {
-                        string name = PlayerContainer.GetProfileById(playerEntry.PlayerId).Name;
-                        RecordPlayerInfo(playerEntry.PlayerId, name);
+                        string name = PlayerContainer.GetProfileById(playerEntry.PlayerId)?.Name;
+                        if (name == null)
+                        {
+                            name = PlayerContainer.Players.FirstOrDefault(
+                                player => player.Profile.Id == playerEntry.PlayerId)?.Profile.Name;
+                        }
+                        if (name != null)
+                        {
+                            RecordPlayerInfo(playerEntry.PlayerId, name);
+                        }
                     }
                 }
 
@@ -448,6 +456,9 @@ namespace YARG.Scores
                     songChecksum, player.Profile.Id, player.Profile.CurrentInstrument);
         }
 
+        private static Difficulty CurrentDifficultyOf(Guid playerId) =>
+            PlayerContainer.GetProfileById(playerId)?.CurrentDifficulty ?? Difficulty.Expert;
+
         private static PlayerScoreRecord GetHighScoreFromDatabase(HashWrapper songChecksum, Guid playerId,
             Instrument instrument, VocalChartSelection? selection)
         {
@@ -455,7 +466,7 @@ namespace YARG.Scores
             {
                 return _db.QueryPlayerSongHighScoreForSelection(
                     songChecksum, playerId, instrument, HighestDifficultyOnly, CurrentDifficultyOnly,
-                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, selection);
+                    CurrentDifficultyOf(playerId), selection);
             }
             catch (Exception e)
             {
@@ -503,7 +514,7 @@ namespace YARG.Scores
             {
                 return _db.QueryPlayerSongHighestPercentageForSelection(
                     songChecksum, playerId, instrument, HighestDifficultyOnly, CurrentDifficultyOnly,
-                    PlayerContainer.GetProfileById(playerId).CurrentDifficulty, selection);
+                    CurrentDifficultyOf(playerId), selection);
             }
             catch (Exception e)
             {
@@ -516,8 +527,7 @@ namespace YARG.Scores
         {
             if (instruments == null || instruments.Count == 0) return;
 
-            var profile = PlayerContainer.GetProfileById(playerId);
-            var currentDifficulty = profile?.CurrentDifficulty ?? Difficulty.Expert;
+            var currentDifficulty = CurrentDifficultyOf(playerId);
             var currentHighScoreHistoryMode = SettingsManager.Settings.HighScoreHistory;
             string instrumentKey = BuildInstrumentSetKey(instruments);
 

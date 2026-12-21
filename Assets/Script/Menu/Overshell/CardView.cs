@@ -36,6 +36,8 @@ namespace YARG.Menu.Overshell
         private const float PROFILE_AVATAR_WIDTH_SHARE = 0.18f;
         internal const float LABEL_FONT_SIZE = 18f;
         internal const float VALUE_FONT_SIZE = 28f;
+        private const float SEAT_TAG_SIZE_SCALE = 0.65f;
+        private const string SEAT_TAG_ALPHA = "#99";
         private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
         private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
         private const float SMALL_FONT_SIZE = 20f;
@@ -447,6 +449,20 @@ namespace YARG.Menu.Overshell
         {
             Leave();
             return SlideOffScreen(_card);
+        }
+
+        internal void CancelSlideOut()
+        {
+            _isLeaving = false;
+            _canvasGroup.blocksRaycasts = true;
+            if (_card.anchoredPosition.y < 0f)
+            {
+                _card.DOKill();
+                _card.DOAnchorPosY(0f, StripView.SLIDE_SECONDS)
+                    .SetEase(Ease.OutCubic)
+                    .SetUpdate(true)
+                    .SetLink(_card.gameObject);
+            }
         }
 
         internal void RiseFromBelowScreen()
@@ -1047,10 +1063,15 @@ namespace YARG.Menu.Overshell
             item.Initialize(body: shown.Body, action: () => row.Pick());
             item.SetBodyColor(shown.BodyColor);
             EnableItem(item, enabled: true);
-            var avatarSprite = _game.AvatarSpriteFor(profile);
+            bool isGuestRow = shown.Pick.Kind == RowPickKind.GuestProfile;
+            var avatarSprite = isGuestRow ? null : _game.AvatarSpriteFor(profile);
             row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
             Track(row, shown);
-            if (avatarSprite != null)
+            if (isGuestRow)
+            {
+                item.SetAvatar(sprite: null, flipped: false);
+            }
+            else if (avatarSprite != null)
             {
                 item.SetAvatar(avatarSprite, flipped: true);
             }
@@ -1059,8 +1080,15 @@ namespace YARG.Menu.Overshell
                 item.SetAvatar(sprite: profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
             }
 
+            item.SetTag(shown.SeatTag.HasValue ? FormatSeatTag(shown.SeatTag.Value) : null);
             FitAvatar(row: row, cardWidth: Width);
             return row;
+        }
+
+        private static string FormatSeatTag(SeatTagInfo seatTag)
+        {
+            string dotColor = ColorUtility.ToHtmlStringRGB(seatTag.DotColor);
+            return $"<color=#{dotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seatTag.SeatNumber}";
         }
 
         private RowView RenderStepper(ShownRow shown)
@@ -1243,7 +1271,9 @@ namespace YARG.Menu.Overshell
                     top: 0,
                     bottom: 0);
                 float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, nameWidth));
-                row.Item.FixBodySize(Mathf.Min(sharedSize, ownSize));
+                float fittedSize = Mathf.Min(sharedSize, ownSize);
+                row.Item.FixBodySize(fittedSize);
+                row.Item.SetTagFontSize(fittedSize * SEAT_TAG_SIZE_SCALE);
             }
         }
 

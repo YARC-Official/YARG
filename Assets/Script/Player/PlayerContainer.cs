@@ -41,12 +41,15 @@ namespace YARG.Player
 
         private static readonly Dictionary<Guid, YargProfile>       _profilesById     = new();
         private static readonly Dictionary<YargProfile, YargPlayer> _playersByProfile = new();
+        private static readonly HashSet<YargProfile>                _guestProfiles    = new();
+        private static readonly HashSet<YargProfile>                _unassignedProfiles = new();
 
         public delegate void OnPlayerAdded(YargPlayer player);
         public delegate void OnPlayerRemoved(YargPlayer player);
 
         public static event OnPlayerAdded PlayerAdded;
         public static event OnPlayerRemoved PlayerRemoved;
+        public static event Action PlayerOrderChanged;
 
         /// <summary>
         /// A list of all of the profiles (taken or not).
@@ -170,6 +173,12 @@ namespace YARG.Player
             return _playersByProfile.ContainsKey(profile);
         }
 
+        public static bool IsGuestProfile(YargProfile profile) =>
+            profile != null && _guestProfiles.Contains(profile);
+
+        public static bool IsUnassignedProfile(YargProfile profile) =>
+            profile != null && _unassignedProfiles.Contains(profile);
+
         public static YargPlayer CreatePlayerFromProfile(YargProfile profile, bool resolveDevices,
             bool claimProfile = true)
         {
@@ -194,9 +203,7 @@ namespace YARG.Player
             var player = new YargPlayer(profile, deviceInfo);
             player.RefreshPresets();
             player.EnableInputs();
-            _players.Add(player);
-            _playersByProfile.Add(profile, player);
-            ActiveProfilesChanged();
+            TrackPlayer(player);
             if (claimProfile)
             {
                 profile.ClaimProfile();
@@ -204,6 +211,40 @@ namespace YARG.Player
 
             PlayerAdded?.Invoke(player);
             return player;
+        }
+
+        public static YargPlayer CreateGuestPlayer(YargProfile profile)
+        {
+            if (IsProfileTaken(profile))
+            {
+                return null;
+            }
+
+            var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
+            player.RefreshPresets();
+            player.EnableInputs();
+            _guestProfiles.Add(profile);
+            TrackPlayer(player);
+            PlayerAdded?.Invoke(player);
+            return player;
+        }
+
+        public static YargPlayer CreatePlaceholderPlayer(YargProfile profile)
+        {
+            var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
+            player.RefreshPresets();
+            _unassignedProfiles.Add(profile);
+            return player;
+        }
+
+        public static void UntrackUnassignedProfile(YargProfile profile) =>
+            _unassignedProfiles.Remove(profile);
+
+        private static void TrackPlayer(YargPlayer player)
+        {
+            _players.Add(player);
+            _playersByProfile.Add(player.Profile, player);
+            ActiveProfilesChanged();
         }
 
         public static bool DisposePlayer(YargPlayer player)
@@ -215,6 +256,8 @@ namespace YARG.Player
 
             _players.Remove(player);
             _playersByProfile.Remove(player.Profile);
+            _guestProfiles.Remove(player.Profile);
+            _unassignedProfiles.Remove(player.Profile);
 
             PlayerRemoved?.Invoke(player);
             player.Dispose();
@@ -235,12 +278,14 @@ namespace YARG.Player
             }
 
             _playersByProfile.Remove(player.Profile);
+            _guestProfiles.Remove(player.Profile);
+            _unassignedProfiles.Remove(player.Profile);
             _playersByProfile.Add(newProfile, player);
 
             var deviceInfo = BindingsContainer.GetDeviceInfoForProfile(newProfile);
             SurrenderClaimedDevices(deviceInfo, excludePlayer: player);
 
-            player.SwapToProfile(newProfile, deviceInfo, true);
+            player.SwapToProfile(newProfile, deviceInfo, resolveDevices: true);
             ActiveProfilesChanged();
             return true;
         }
@@ -416,6 +461,11 @@ namespace YARG.Player
 
         public static bool TryConnectProfile(InputDevice device)
         {
+            if (IgnoredDevices.IsIgnored(device))
+            {
+                return false;
+            }
+
             if (IsControllerTaken(device))
             {
                 return false;
@@ -474,6 +524,8 @@ namespace YARG.Player
             // Players must be disposed
             _players.ForEach(i => i.Dispose());
             _players.Clear();
+            _guestProfiles.Clear();
+            _unassignedProfiles.Clear();
 
             var main = LoadProfileFile(ProfilesPath, "profiles.json");
             bool usedBackup = false;
@@ -989,6 +1041,7 @@ namespace YARG.Player
 
             _players.RemoveAt(index);
             _players.Insert(index - 1, player);
+            PlayerOrderChanged?.Invoke();
         }
 
         public static void MoveDown(YargPlayer player)
@@ -1001,6 +1054,7 @@ namespace YARG.Player
 
             _players.RemoveAt(index);
             _players.Insert(index + 1, player);
+            PlayerOrderChanged?.Invoke();
         }
 
         public static void SetPlayerOrder(List<YargPlayer> order)
@@ -1015,6 +1069,7 @@ namespace YARG.Player
 
             _players.Clear();
             _players.AddRange(sorted);
+            PlayerOrderChanged?.Invoke();
         }
     }
 }

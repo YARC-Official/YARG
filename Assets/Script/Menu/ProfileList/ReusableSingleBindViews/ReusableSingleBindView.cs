@@ -216,7 +216,7 @@ namespace YARG.Menu.ProfileList
             }
         }
 
-        public void OnUnlocked()
+        public virtual void OnUnlocked()
         {
             _interactable = true;
             _recordButton.interactable = _centerPane.DummyController is not null;

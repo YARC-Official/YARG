@@ -305,6 +305,9 @@ namespace YARG.Menu.Overshell
                 case RowPickKind.Profile:
                     PickProfile(pick.Profile);
                     break;
+                case RowPickKind.GuestProfile:
+                    PickGuestProfile();
+                    break;
                 case RowPickKind.IgnoreDevice:
                     IgnoreDevice();
                     break;
@@ -537,10 +540,21 @@ namespace YARG.Menu.Overshell
             {
                 Band.DropOut(this);
             }
+            else if (IsJoining)
+            {
+                Back();
+            }
             else
             {
                 Collapse();
             }
+        }
+
+        private void PickGuestProfile()
+        {
+            _pendingProfileTake = null;
+            Band.PickGuestProfile(this);
+            Publish(CardUpdate.NewScreenFromTop(selectRow: null));
         }
 
         private void PickProfile(YargProfile target)
@@ -624,6 +638,7 @@ namespace YARG.Menu.Overshell
         private void StopSittingOut()
         {
             SetReadiness(CardReadiness.Open);
+            Band.UnreadyBlockedVocalistsIfSongMode(changed: this);
             Band.PublishCardsChanged();
             Publish(CardUpdate.RefreshFromTop());
         }
