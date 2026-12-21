@@ -274,6 +274,13 @@ namespace YARG.Gameplay.HUD
 
             foreach (var player in GameManager.Players)
             {
+                player.ResetEngineForReplaySeek();
+            }
+
+            GameManager.AwardUnisonBonuses(time);
+
+            foreach (var player in GameManager.Players)
+            {
                 player.SetReplayTime(time);
             }
 

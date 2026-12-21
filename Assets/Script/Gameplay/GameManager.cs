@@ -211,12 +211,15 @@ namespace YARG.Gameplay
         private        bool HasBots            => ActivePlayers.Any(player => player.IsBot);
         private static bool SaveScoresWithBots => SettingsManager.Settings.SaveScoresWithBots.Value;
 
+        private Action<EngineManager.EngineContainer, double> _updateUnisonParticipant;
+
         private void Awake()
         {
             // Set references
             PracticeManager = GetComponent<PracticeManager>();
             BackgroundManager = GetComponent<BackgroundManager>();
             EngineManager = new EngineManager();
+            _updateUnisonParticipant = UpdateUnisonParticipant;
 
             YargPlayers = PlayerContainer.Players;
 
@@ -295,6 +298,22 @@ namespace YARG.Gameplay
             Screen.sleepTimeout = _originalSleepTimeout;
         }
 
+        public void AwardUnisonBonuses(double inputTime)
+        {
+            EngineManager.AwardUnisonBonuses(inputTime, _updateUnisonParticipant);
+        }
+
+        private void UpdateUnisonParticipant(EngineManager.EngineContainer engineContainer, double decisionInputTime)
+        {
+            foreach (var player in _players)
+            {
+                if (player.EngineContainer == engineContainer)
+                {
+                    player.UpdateEngine(decisionInputTime);
+                }
+            }
+        }
+
         private void Update()
         {
             var keyboard = Keyboard.current;
@@ -327,10 +346,19 @@ namespace YARG.Gameplay
             CrowdEventHandler?.Update(_songRunner.SongTime);
 
             // Update players
-            int totalScore = 0;
+            if (Started && !Paused && !Rewinding)
+            {
+                AwardUnisonBonuses(InputTime);
+            }
+
             foreach (var player in _players)
             {
                 player.GameplayUpdate();
+            }
+
+            int totalScore = 0;
+            foreach (var player in _players)
+            {
                 totalScore += player.Score;
                 totalScore += player.BandBonusScore;
             }
