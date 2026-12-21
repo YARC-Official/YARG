@@ -550,6 +550,9 @@ namespace YARG.Input
 
         public bool AddController(InputDevice controller)
         {
+            if (IgnoredDevices.IsIgnored(controller))
+                return false;
+
             // Ignore already-added devices
             if (ContainsController(controller))
                 return false;

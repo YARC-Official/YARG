@@ -461,6 +461,11 @@ namespace YARG.Player
 
         public static bool TryConnectProfile(InputDevice device)
         {
+            if (IgnoredDevices.IsIgnored(device))
+            {
+                return false;
+            }
+
             if (IsControllerTaken(device))
             {
                 return false;
