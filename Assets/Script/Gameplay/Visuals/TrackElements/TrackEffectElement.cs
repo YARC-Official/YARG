@@ -116,12 +116,27 @@ namespace YARG.Gameplay.Visuals
 
         private CancellationTokenSource _visibilityToken;
 
-        internal void Prewarm(TrackEffect effect)
+        internal async UniTask PrewarmAsync(TrackEffect effect)
         {
-            EffectRef = effect;
-            EnableFromPool();
-            _preparedMaterials = effect.EffectType;
-            ParentPool.Return(this);
+            try
+            {
+                EffectRef = effect;
+                EnableFromPool();
+                _preparedMaterials = effect.EffectType;
+
+                // A future effect is outside the camera frustum. Draw it on the
+                // highway under the loading screen so the real render pass compiles
+                // its shader variants with the gameplay mesh and target format.
+                transform.localPosition = transform.localPosition.WithZ(0f);
+                await UniTask.WaitForEndOfFrame();
+            }
+            finally
+            {
+                if (this != null)
+                {
+                    ParentPool.Return(this);
+                }
+            }
         }
 
         public void Reinitialize()

@@ -236,7 +236,7 @@ namespace YARG.Gameplay
             CrowdEventHandler?.SetClapScheduler(_crowdClapScheduler);
 
             // Spawn players
-            CreatePlayers();
+            await CreatePlayersAsync();
             YargLogger.LogFormatDebug("Calculating star cutoffs for {0} players", _players.Count);
             EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.EngineContainer));
             YargLogger.LogFormatDebug("Star score thresholds: {0}", string.Join(", ", EngineManager.StarScoreThresholds));
@@ -454,7 +454,7 @@ namespace YARG.Gameplay
             _songLoaded?.Invoke();
         }
 
-        private void CreatePlayers()
+        private async UniTask CreatePlayersAsync()
         {
             try
             {
@@ -622,6 +622,16 @@ namespace YARG.Gameplay
                 }
 
                 PrepareStarPowerReverb();
+
+                // All tracks started warming together. Return their effects to the
+                // pools before practice mode can seek or playback can begin.
+                foreach (var player in _players)
+                {
+                    if (player is TrackPlayer track)
+                    {
+                        await track.EffectWarmup;
+                    }
+                }
             }
             catch (Exception ex)
             {
