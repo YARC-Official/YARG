@@ -1020,6 +1020,16 @@ namespace YARG.Menu.Overshell
 
             ReleasePlayer(holder);
             ReleasePlayer(picker);
+            if (holderStaysSeated)
+            {
+                AttachProfile(
+                    card: holder,
+                    profile: pickerPreviousProfile,
+                    previousKind: pickerPreviousKind,
+                    liveDevice: holderLiveDevice,
+                    joinDevice: holderJoinDevice);
+            }
+
             AttachProfile(
                 card: picker,
                 profile: target,
@@ -1032,12 +1042,6 @@ namespace YARG.Menu.Overshell
                 return null;
             }
 
-            AttachProfile(
-                card: holder,
-                profile: pickerPreviousProfile,
-                previousKind: pickerPreviousKind,
-                liveDevice: holderLiveDevice,
-                joinDevice: holderJoinDevice);
             return holder;
         }
 

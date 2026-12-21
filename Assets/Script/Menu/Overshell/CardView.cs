@@ -478,7 +478,7 @@ namespace YARG.Menu.Overshell
             _nav.SelectionChanged -= OnNavSelectionChanged;
             _nav.RemoveNavGroupFromStack();
             Leave();
-            SlideOffAndDestroy(_card, onComplete);
+            SlideOffAndDestroy(onComplete);
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -1433,13 +1433,13 @@ namespace YARG.Menu.Overshell
                 .SetUpdate(true);
         }
 
-        private static void SlideOffAndDestroy(RectTransform card, Action onComplete)
+        private void SlideOffAndDestroy(Action onComplete)
         {
-            SlideOffScreen(card)
-                .SetLink(card.gameObject)
+            SlideOffScreen(_card)
+                .SetLink(_card.gameObject)
                 .OnComplete(() =>
                 {
-                    Destroy(card.gameObject);
+                    Destroy(gameObject);
                     onComplete?.Invoke();
                 });
         }

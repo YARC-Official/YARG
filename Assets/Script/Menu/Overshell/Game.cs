@@ -421,7 +421,7 @@ namespace YARG.Menu.Overshell
             bool disposed = SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
             if (!disposed)
             {
-                PlayerContainer.UntrackUnassignedProfile(player.Profile);
+                PlayerContainer.UntrackPlaceholderPlayer(player);
                 player.Dispose();
             }
         }

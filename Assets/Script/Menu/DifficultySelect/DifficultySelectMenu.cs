@@ -84,23 +84,23 @@ namespace YARG.Menu.DifficultySelect
 
         private void LoadGameplay()
         {
-            string typed = _speedInput.text.TrimEnd('%');
-            float percent = float.Parse(typed);
-            float clampedPercent = Mathf.Clamp(percent, MIN_SPEED_PERCENT, MAX_SPEED_PERCENT);
-
-            _songSpeed = clampedPercent / 100f;
+            _songSpeed = ParseSpeedPercent(_speedInput.text) / 100f;
             GlobalVariables.State.SongSpeed = _songSpeed;
 
             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
         }
 
-        public void SongSpeedEndEdit(string text)
+        private static float ParseSpeedPercent(string text)
         {
             string typed = text.TrimEnd('%');
             bool parsed = float.TryParse(typed, NumberStyles.Number, null, out float typedPercent);
             float percent = parsed ? typedPercent : DEFAULT_SPEED_PERCENT;
-            float clampedPercent = Mathf.Clamp(percent, MIN_SPEED_PERCENT, MAX_SPEED_PERCENT);
-            int wholePercent = (int) clampedPercent;
+            return Mathf.Clamp(percent, MIN_SPEED_PERCENT, MAX_SPEED_PERCENT);
+        }
+
+        public void SongSpeedEndEdit(string text)
+        {
+            int wholePercent = (int) ParseSpeedPercent(text);
 
             _speedInput.SetTextWithoutNotify($"{wholePercent}%");
         }
