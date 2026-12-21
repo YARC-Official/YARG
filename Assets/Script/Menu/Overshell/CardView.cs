@@ -473,12 +473,17 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        internal void DismissAndDestroy(Action onComplete = null)
+        internal void DismissAndDestroy(Action onComplete)
         {
             _nav.SelectionChanged -= OnNavSelectionChanged;
             _nav.RemoveNavGroupFromStack();
-            Leave();
-            SlideOffAndDestroy(onComplete);
+            SlideOut()
+                .SetLink(_card.gameObject)
+                .OnComplete(() =>
+                {
+                    Destroy(gameObject);
+                    onComplete();
+                });
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -1431,17 +1436,6 @@ namespace YARG.Menu.Overshell
             return card.DOAnchorPosY(-StripView.SLIDE_DISTANCE, StripView.SLIDE_SECONDS)
                 .SetEase(Ease.InCubic)
                 .SetUpdate(true);
-        }
-
-        private void SlideOffAndDestroy(Action onComplete)
-        {
-            SlideOffScreen(_card)
-                .SetLink(_card.gameObject)
-                .OnComplete(() =>
-                {
-                    Destroy(gameObject);
-                    onComplete?.Invoke();
-                });
         }
 
         private readonly struct RowsToRestore
