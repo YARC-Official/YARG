@@ -15,9 +15,6 @@ namespace YARG.Menu.ScoreScreen
                 .WaitForCompletion();
         }
 
-        // Vocals has no advanced stats
-        public override void SetAdvancedStatsShown(bool showAdvanced)
-        {
-        }
+        protected override bool HasOffsetStats => false;
     }
 }

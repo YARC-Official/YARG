@@ -415,6 +415,20 @@ namespace YARG.Scores
             return BandHighScores.GetValueOrDefault(songChecksum);
         }
 
+        public static List<LeaderboardEntryRecord> GetSongLeaderboard(HashWrapper songChecksum, Instrument instrument,
+            VocalChartSelection? selection = null)
+        {
+            try
+            {
+                return _db.QuerySongLeaderboard(songChecksum, instrument, selection);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to load song leaderboard from database.");
+                return new List<LeaderboardEntryRecord>();
+            }
+        }
+
         public static PlayerScoreRecord GetPreferredHighScore(HashWrapper songChecksum, Guid playerId, Instrument instrument, bool allowCacheUpdate = true)
         {
             return UseHighestScore
