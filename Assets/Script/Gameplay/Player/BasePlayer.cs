@@ -134,7 +134,7 @@ namespace YARG.Gameplay.Player
             IsFc = true;
         }
 
-        private void Update()
+        protected virtual void Update()
         {
             //Ensure hud elements get repositioned on screen size change
             if (ScreenSizeDetector.HasScreenSizeChanged)

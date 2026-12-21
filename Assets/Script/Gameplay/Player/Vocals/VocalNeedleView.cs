@@ -44,7 +44,8 @@ namespace YARG.Gameplay.Player
             Reset();
         }
 
-        public void Update(VocalNote target, float pitch, bool singing, bool hitting, Color color,
+        /// <param name="unpitched">The voice has no pitch, so the needle sits at the bottom of the track.</param>
+        public void Update(VocalNote target, float pitch, bool unpitched, bool singing, bool hitting, Color color,
             GameManager gameManager, VocalsEngineParameters parameters, bool hide)
         {
             if (!singing || hide)
@@ -91,8 +92,9 @@ namespace YARG.Gameplay.Player
                 pitch += 12f;
             }
 
+            float targetZ = unpitched ? gameManager.VocalTrack.BottomPosition : gameManager.VocalTrack.GetPosForPitch(pitch);
             var position = _positionRoot.localPosition;
-            position.z = Mathf.Lerp(position.z, gameManager.VocalTrack.GetPosForPitch(pitch), Time.deltaTime * positionRate);
+            position.z = Mathf.Lerp(position.z, targetZ, Time.deltaTime * positionRate);
             _positionRoot.localPosition = position;
             _needleTransform.rotation = Quaternion.Lerp(_needleTransform.rotation,
                 Quaternion.Euler(0, rotation + 90f, 0), Time.deltaTime * ROTATION_LERP);
