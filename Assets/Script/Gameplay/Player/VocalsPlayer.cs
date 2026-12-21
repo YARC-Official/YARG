@@ -246,7 +246,7 @@ namespace YARG.Gameplay.Player
                 harmonyIndex: construction.RegistrationIndex,
                 chart: _chart,
                 rockMeterPreset: Player.RockMeterPreset,
-                inputCalibration: InputCalibration);
+                engineTimeOffset: InputCalibration);
 
             if (engine is PartyVocalsCoordinatorEngine coordinator)
                 coordinator.OnPartyVocalsPhrase += OnPartyVocalsPhrase;

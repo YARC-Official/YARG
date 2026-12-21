@@ -303,13 +303,13 @@ namespace YARG.Gameplay
             EngineManager.AwardUnisonBonuses(inputTime, _updateUnisonParticipant);
         }
 
-        private void UpdateUnisonParticipant(EngineManager.EngineContainer engineContainer, double decisionTime)
+        private void UpdateUnisonParticipant(EngineManager.EngineContainer engineContainer, double decisionInputTime)
         {
             foreach (var player in _players)
             {
                 if (player.EngineContainer == engineContainer)
                 {
-                    player.UpdateEngine(decisionTime);
+                    player.UpdateEngine(decisionInputTime);
                 }
             }
         }
