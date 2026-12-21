@@ -271,7 +271,7 @@ namespace YARG.Menu.ProfileList
             // Add InputSystem devices immediately — fast, no probe
             foreach (var controller in InputSystem.devices)
             {
-                if (!controller.enabled)
+                if (!controller.enabled || IgnoredDevices.IsIgnored(controller))
                 {
                     continue;
                 }
