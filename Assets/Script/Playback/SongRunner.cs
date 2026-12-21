@@ -73,8 +73,10 @@ namespace YARG.Playback
     {
         #region Times
 
-        public const  double SONG_START_DELAY       = 2;
-        private const double MAX_START_FRAME_LENGTH = 0.1;
+        public const  double SONG_START_DELAY           = 2;
+        public const  float  SEEK_ANIMATION_SECONDS     = 0.5f;
+        private const double FAST_FORWARD_SWEEP_SECONDS = 3;
+        private const double MAX_START_FRAME_LENGTH     = 0.1;
 
         /// <summary>
         /// The time into the song, accounting for song speed and audio calibration.<br/>
@@ -747,7 +749,27 @@ namespace YARG.Playback
             return !Paused;
         }
 
-        public async UniTask<bool> RewindAndResume(double seconds, double? overrideTargetTime = null)
+        public UniTask<bool> RewindAndResume(double seconds, double? overrideTargetTime = null)
+        {
+            return AnimatedSeekAndResume(
+                targetSongTime: SongTime - seconds,
+                cutToSongTime: null,
+                resumeAfterSongTime: overrideTargetTime ?? SongTime);
+        }
+
+        public UniTask<bool> FastForwardAndResume(double targetSongTime)
+        {
+            return AnimatedSeekAndResume(
+                targetSongTime: targetSongTime,
+                cutToSongTime: targetSongTime - FAST_FORWARD_SWEEP_SECONDS,
+                resumeAfterSongTime: targetSongTime);
+        }
+
+        public double GetFastForwardSweepStartVisualTime(double targetSongTime)
+            => GetVisualTime(targetSongTime - FAST_FORWARD_SWEEP_SECONDS);
+
+        private async UniTask<bool> AnimatedSeekAndResume(double targetSongTime, double? cutToSongTime,
+            double resumeAfterSongTime)
         {
             // We can only do this when paused
             if (!Paused)
@@ -760,37 +782,34 @@ namespace YARG.Playback
             _rewindSource = new CancellationTokenSource();
             var token = _rewindSource.Token;
 
-            var targetRewindTime = SongTime - seconds;
-            var targetVisualTime = GetVisualTime(targetRewindTime);
-            var targetResumeTime = overrideTargetTime ?? SongTime;
+            if (cutToSongTime.HasValue)
+            {
+                VisualTime = GetVisualTime(cutToSongTime.Value);
+            }
 
-            _rewindTween = DOTween.To(() => VisualTime, x => VisualTime = x, targetVisualTime, 0.5f);
+            var targetVisualTime = GetVisualTime(targetSongTime);
+            _rewindTween = DOTween.To(() => VisualTime, x => VisualTime = x, targetVisualTime, SEEK_ANIMATION_SECONDS);
 
-            var rewindCanceled = await _rewindTween
+            var animationCanceled = await _rewindTween
                 .AsyncWaitForCompletion()
                 .AsUniTask()
                 .AttachExternalCancellation(token)
                 .SuppressCancellationThrow();
 
-            if (rewindCanceled || token.IsCancellationRequested)
+            if (animationCanceled || token.IsCancellationRequested)
             {
                 _rewindTween?.Kill();
                 _rewindTween = null;
                 return true;
             }
 
-            SetSongTime(targetRewindTime - (AudioCalibration * SongSpeed), 0);
+            SetSongTime(targetSongTime - (AudioCalibration * SongSpeed), 0);
             Resume();
 
-            var waitCanceled = await UniTask.WaitUntil(() => SongTime > targetResumeTime, cancellationToken: token)
+            var waitCanceled = await UniTask.WaitUntil(() => SongTime > resumeAfterSongTime, cancellationToken: token)
                 .SuppressCancellationThrow();
 
-            if (waitCanceled || token.IsCancellationRequested)
-            {
-                return true;
-            }
-
-            return false;
+            return waitCanceled || token.IsCancellationRequested;
         }
 
         private static float ClampSongSpeed(float speed)

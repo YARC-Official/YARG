@@ -216,6 +216,15 @@ namespace YARG.Gameplay.Player
             UpdateVisuals(GameManager.VisualTime);
         }
 
+        public void UpdateVisualsWhileSeeking()
+        {
+            UpdateVisuals(GameManager.VisualTime);
+        }
+
+        public virtual void JumpVisualsTo(double visualTime)
+        {
+        }
+
         protected abstract void UpdateVisuals(double visualTime);
         protected abstract void ResetVisuals();
         public abstract void Rewind(double visualTime);
