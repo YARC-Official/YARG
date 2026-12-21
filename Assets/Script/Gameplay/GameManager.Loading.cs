@@ -632,6 +632,10 @@ namespace YARG.Gameplay
                         await track.EffectWarmup;
                         await track.NoteWarmup;
                     }
+                    else if (player is VocalsPlayer vocals)
+                    {
+                        await vocals.HitWarmup;
+                    }
                 }
             }
             catch (Exception ex)

@@ -234,11 +234,14 @@ namespace YARG.Gameplay.Visuals
             // Have to invert bounceAmount since we're moving the camera, not the track
             var strength = new Vector3(0f, bounceAmount * -1, 0f);
 
-            _bounce = DOTween.Sequence().Append(
-                transform.DOPunchPosition(strength, 0.125f, 10, 1f, false))
+            // Prepare the punch after the camera has finished moving into place.
+            var punch = transform.DOPunchPosition(strength, 0.125f, 10, 1f, false);
+            punch.ForceInit();
+            _bounce = DOTween.Sequence().Append(punch)
                 .SetAutoKill(false)
                 .Pause()
                 .SetLink(gameObject);
+            _bounce.ForceInit();
         }
 
         private void RaiseHighway(bool isGameplayStart)

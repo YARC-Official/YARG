@@ -522,21 +522,9 @@ namespace YARG.Gameplay.Player
             {
                 GameManager.ChangeStemMuteState(stem, muted);
                 _stemMuteStates[stem] = muted;
-                IsStemMuted = AreAllStemsMuted();
+                // A hit can restore one stem while others are still muted.
+                IsStemMuted = muted || _stemMuteStates.ContainsValue(true);
             }
-        }
-
-        private bool AreAllStemsMuted()
-        {
-            foreach (var muteState in _stemMuteStates)
-            {
-                if (!muteState.Value)
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         private SongStem GetStem(DrumStem drumStem)

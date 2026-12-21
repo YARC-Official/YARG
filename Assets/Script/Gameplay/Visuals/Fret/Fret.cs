@@ -314,15 +314,12 @@ namespace YARG.Gameplay.Visuals
 
         internal void PrewarmHit()
         {
-            // Cancel the trigger before the animator updates. Only render particles,
-            // since the normal light fade can outlast the loading screen.
+            // Cancel the trigger before the animator updates. Render the burst
+            // with its lights so the lit shader variant is ready for the first hit.
             PlayHitAnimation();
             ThemeBind.Animator.ResetTrigger(_hit);
-            foreach (var particle in ThemeBind.HitEffect.EffectParticles)
-            {
-                particle.Play();
-                particle.FastForward(1f / 30f);
-            }
+            PlayHitParticles();
+            ThemeBind.HitEffect.FastForward(1f / 30f);
         }
 
         internal void EndHitWarmup()
@@ -330,6 +327,10 @@ namespace YARG.Gameplay.Visuals
             foreach (var particle in ThemeBind.HitEffect.EffectParticles)
             {
                 particle.StopImmediate();
+            }
+            foreach (var light in ThemeBind.HitEffect.EffectLights)
+            {
+                light.StopImmediate();
             }
         }
 

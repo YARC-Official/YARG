@@ -110,6 +110,13 @@ namespace YARG.Helpers.Authoring
             _playing = false;
         }
 
+        internal void StopImmediate()
+        {
+            _playing = false;
+            _timeRemaining = 0f;
+            _light.intensity = 0f;
+        }
+
         private float GetIntensity()
         {
             return IsBrightened ? BrightIntensity : _initialIntensity;

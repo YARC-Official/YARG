@@ -20,6 +20,7 @@ namespace YARG.Gameplay.HUD
         protected override void OnChartLoaded(SongChart chart)
         {
             _starObjects[0].PopNew();
+            SetStars(0f);
         }
 
         private void Update()
