@@ -332,14 +332,46 @@ namespace YARG.Menu.MusicLibrary
 
             if (measureText.Length > maxCharsBeforeWrap && !displayText.Contains('\n'))
             {
-                var wrapIndex = displayText.LastIndexOf(' ', maxCharsBeforeWrap);
-                if (wrapIndex <= 0 || wrapIndex >= displayText.Length - 1)
-                    wrapIndex = maxCharsBeforeWrap;
+                var wrapIndex = GetWrapIndex(displayText, maxCharsBeforeWrap);
 
                 displayText = displayText[..wrapIndex].TrimEnd() + "\n" + displayText[wrapIndex..].TrimStart();
             }
 
             label.text = displayText;
+        }
+
+        private static int GetWrapIndex(string text, int maxVisibleChars)
+        {
+            int visibleCount = 0;
+            int lastSpaceIndex = -1;
+            int fallbackIndex = -1;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '<')
+                {
+                    int closeIndex = text.IndexOf('>', i);
+                    if (closeIndex != -1)
+                    {
+                        i = closeIndex;
+                        continue;
+                    }
+                }
+
+                if (fallbackIndex < 0 && visibleCount == maxVisibleChars)
+                    fallbackIndex = i;
+
+                if (c == ' ' && visibleCount <= maxVisibleChars)
+                    lastSpaceIndex = i;
+
+                visibleCount++;
+            }
+
+            if (lastSpaceIndex <= 0 || lastSpaceIndex >= text.Length - 1)
+                return fallbackIndex >= 0 ? fallbackIndex : maxVisibleChars;
+
+            return lastSpaceIndex;
         }
 
         private void SetWrappedGenreText(string genreText, string subgenreText)
