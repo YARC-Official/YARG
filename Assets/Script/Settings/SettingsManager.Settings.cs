@@ -513,6 +513,20 @@ namespace YARG.Settings
                     GenrelizerMode.Off,
                 };
 
+            public ToggleSetting UseFretworkDifficulties { get; } = new(false, _ => FretworkCache.Refresh());
+
+            public DropdownSetting<FretworkScoringMode> FretworkScoring { get; } =
+                new(FretworkScoringMode.RemapDiff, _ => FretworkCache.Refresh())
+                {
+                    FretworkScoringMode.RemapDiff,
+                    FretworkScoringMode.CalcTier,
+                };
+
+            public async void CalculateFretworkDifficulties()
+            {
+                await FretworkCache.Generate();
+            }
+
             public ToggleSetting ShowHighScorePercent { get; } =
                 new(true, _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
 
