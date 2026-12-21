@@ -137,19 +137,19 @@ If you would like to help translate YARG into your language, please check out ou
    2. Also download [Git LFS](https://git-lfs.com), and install it with the `git lfs install` command.
    3. Open the command prompt in the directory you want to store the repository.
    4. Clone the project repository:
-   5. Type in `git clone -b dev --recursive <repository url>.git`, replacing `<repository url>` with either:
+   5. Type in `git clone -b dev <repository url>.git`, replacing `<repository url>` with either:
       - your fork's URL if you made one, or
       - the main repository's URL (`https://github.com/YARC-Official/YARG`) if you just want to build the game.
-      - A complete example using the main repository's URL is `git clone -b dev --recursive https://github.com/YARC-Official/YARG.git`.
+      - A complete example using the main repository's URL is `git clone -b dev https://github.com/YARC-Official/YARG.git`.
    6. Assets are stored in LFS, if you receive an error that assets can not be loaded or assets are missing, you may need to change into the YARG directory and retrieve assets from LFS by typing in `git lfs fetch` followed by `git lfs checkout` to use them when things get updated.
-   7. Because YARG contains submodules, you may need to do `git submodule update` when things get updated.
+   7. [YARG.Core](YARG.Core/) is included in this checkout. See the [migration guide](docs/core-mirror.md) if you previously cloned it as a submodule.
 4. Install Unity 6000.3.5f2. Easiest method will be using Unity Hub:
    1. Download and install [Unity Hub](https://unity.com/download).
    2. Sign-in/create an account with a personal license (free).
    3. In Unity Hub, hit the arrow next to Add and select `Add project from disk`, then select the folder you cloned YARG to.
    4. Click on the added entry for YARG. It will warn you about a missing editor version, select 6000.3.5f2 and install it.
       - Unselect Visual Studio in the list of modules if you wish to use another editor or already have it installed.
-5. Install the [.NET SDK](https://dotnet.microsoft.com/en-us/download/visual-studio-sdks). This is required to develop the submodules and their supporting projects.
+5. Install the [.NET SDK](https://dotnet.microsoft.com/en-us/download/visual-studio-sdks). This is required to develop YARG.Core and its supporting projects.
    - You will need the SDK specifically, not the runtime!
 6. Open the project in Unity. When prompted about Safe Mode, click "Ignore".
    - Do *not* enter Safe Mode, otherwise scripts necessary to build/install dependencies will not run, and the errors will not resolve.
@@ -206,6 +206,7 @@ Some libraries/assets are **packaged** with the source code have licenses that m
 
 | Library                                                                                                                                                                                                                                                                                                                                              | License                                                                               |
 | --- | --- |
+| [YARG.Core](YARG.Core/) | [LGPL v3.0 or later](YARG.Core/LICENSE) |
 | [NuGet for Unity](https://github.com/GlitchEnzo/NuGetForUnity) | [MIT](https://github.com/GlitchEnzo/NuGetForUnity/blob/master/LICENSE)
 | [Unity Standalone File Browser](https://github.com/gkngkc/UnityStandaloneFileBrowser) | [MIT](https://github.com/gkngkc/UnityStandaloneFileBrowser/blob/master/LICENSE.txt)
 | [Discord GameSDK](https://discord.com/developers/docs/game-sdk/sdk-starter-guide) | Licenseless
@@ -217,15 +218,14 @@ Some libraries/assets are **packaged** with the source code have licenses that m
 | [aperitif chatter.wav by soundslikewillem](https://freesound.org/s/449550/)|[Attribution NonCommercial 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
 | [Crowd after Encore.wav by soundslikewillem](https://freesound.org/s/193064/)|[Attribution NonCommercial 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
 
-Please note that other libraries are **not** directly packaged within the source code, and are to be installed by NuGet, Unity's packaged manager, or via a Git submodule.
+Please note that other libraries are **not** directly packaged within the source code, and are to be installed by NuGet or Unity's package manager.
 
 ## 📦 External Assets and Libraries
 
-These are assets that are installed by NuGet, Unity's packaged manager, or via a Git submodule. These have varying licenses, but can all be downloaded/accessed by the links given.
+These are assets that are installed by NuGet or Unity's package manager. These have varying licenses, but can all be downloaded/accessed by the links given.
 
 | Link                                                                                    | Type      | Use                                                     |
 | --- | --- | --- |
-| [YARG.Core](https://github.com/YARC-Official/YARG.Core) | Library | Provides most of YARG's backend (engine, replays, etc.)
 | [PlasticBand](https://github.com/TheNathannator/PlasticBand) | Reference | Controller Support Info
 | [GuitarGame_ChartFormats](https://github.com/TheNathannator/GuitarGame_ChartFormats) | Reference | File Format Documentation
 | [PlasticBand-Unity](https://github.com/TheNathannator/PlasticBand-Unity) | Library | GH/RB Controller Support
