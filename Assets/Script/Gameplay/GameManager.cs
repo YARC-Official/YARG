@@ -339,6 +339,11 @@ namespace YARG.Gameplay
             // Skip the rest if paused
             if (_songRunner.Paused)
             {
+                if (Rewinding)
+                {
+                    UpdatePlayerVisualsWhileSeeking();
+                }
+
                 return;
             }
 
@@ -391,8 +396,13 @@ namespace YARG.Gameplay
             _songRunner.SetSongTime(time, delayTime);
             ApplySongSpeed();
 
-            BeatEventHandler.Reset();
             BackgroundManager.SetTime(GetVideoPlaybackTime());
+            ResetTimeFollowers(time);
+        }
+
+        private void ResetTimeFollowers(double time)
+        {
+            BeatEventHandler.Reset();
             VenueCameraManager?.ResetTime(time);
             VenueCharacterManager?.ResetTime(time);
             SongTimeSet?.Invoke(time);
@@ -404,6 +414,14 @@ namespace YARG.Gameplay
             if (_unisonDisplay.gameObject.activeSelf)
             {
                 _unisonDisplay.SetSongTime(time);
+            }
+        }
+
+        private void UpdatePlayerVisualsWhileSeeking()
+        {
+            foreach (var player in _players)
+            {
+                player.UpdateVisualsWhileSeeking();
             }
         }
 
@@ -606,7 +624,7 @@ namespace YARG.Gameplay
 
         private double? PlaytimeSkipTarget => PlaytimeSkip.FindTarget(Chart.SyncTrack, _players, SongTime);
 
-        public void SkipToPlaytime()
+        public async void SkipToPlaytime()
         {
             var target = PlaytimeSkipTarget;
             if (!IsPlaytimeSkipAllowed || !target.HasValue)
@@ -614,11 +632,48 @@ namespace YARG.Gameplay
                 return;
             }
 
-            YargLogger.LogFormatDebug("Skipping to playtime at {0} from {1}", target.Value, SongTime);
+            YargLogger.LogFormatDebug("Fast-forwarding to playtime at {0} from {1}", target.Value, SongTime);
 
-            RecordPauseLength();
-            SetSongTime(target.Value, delayTime: 0);
-            ResumeWithoutRewind();
+            _resumeInProgress = true;
+            Rewinding = true;
+
+            try
+            {
+                _pauseMenu.PopAllMenus();
+                CloseAllPlayerMenus();
+                Time.timeScale = 1f;
+                RecordPauseLength();
+
+                GlobalAudioHandler.PlaySoundEffect(SfxSample.FastForward);
+                StartFastForwardVisuals(target.Value);
+
+                var canceled = await _songRunner.FastForwardAndResume(target.Value);
+                if (canceled)
+                {
+                    return;
+                }
+
+                ResumeCore();
+            }
+            finally
+            {
+                _resumeInProgress = false;
+            }
+        }
+
+        private void StartFastForwardVisuals(double targetSongTime)
+        {
+            double targetVisualTime = _songRunner.GetVisualTime(targetSongTime);
+            BackgroundManager.SetPaused(true, GetVideoPlaybackTime(targetVisualTime));
+            BackgroundManager.ResyncVideoWhenSongResumes();
+
+            ResetTimeFollowers(targetSongTime);
+
+            double sweepStartVisualTime = _songRunner.GetFastForwardSweepStartVisualTime(targetSongTime);
+            foreach (var player in _players)
+            {
+                player.JumpVisualsTo(sweepStartVisualTime);
+            }
         }
 
         private void ResumeWithoutRewind()
@@ -1199,7 +1254,7 @@ namespace YARG.Gameplay
 
             if (_lyricBar.gameObject.activeSelf)
             {
-                _lyricBar.Rewind(VisualTime - seconds, 0.5f);
+                _lyricBar.Rewind(VisualTime - seconds, SongRunner.SEEK_ANIMATION_SECONDS);
             }
 
             // Rewind players

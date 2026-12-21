@@ -704,6 +704,16 @@ namespace YARG.Gameplay.Player
 
         }
 
+        public override void JumpVisualsTo(double visualTime)
+        {
+            BeatlinePool.ReturnAllObjects();
+
+            while (BeatlineIndex < Beatlines.Count && Beatlines[BeatlineIndex].Time < visualTime)
+            {
+                BeatlineIndex++;
+            }
+        }
+
         protected override void UpdateVisuals(double visualTime)
         {
             // Allow the HUD to track the highway with animations
