@@ -310,7 +310,7 @@ namespace YARG.Gameplay
             context.Queue(BackgroundManager.VenueReady.Timeout(TimeSpan.FromSeconds(10))
                     .SuppressCancellationThrow(),
                 "Loading venue...",
-                RichTextUtils.StripRichTextTags(Song.LoadingPhrase, RichTextTags.BadTags));
+                RichTextUtils.StripRichTextTags(Song.LoadingPhrase, RichTextTags.BadTags | RichTextTags.Subscript | RichTextTags.Superscript));
             await context.Wait();
 
             // Loaded, enable updates
