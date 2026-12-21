@@ -22,6 +22,7 @@ namespace YARG.Menu.MusicLibrary
 {
     public class Sidebar : MonoBehaviour
     {
+        private const RichTextTags WRAP_BREAKING_TAGS = RichTextTags.Subscript | RichTextTags.Superscript;
 
         [SerializeField]
         private Transform _difficultyRingsTopContainer;
@@ -322,7 +323,7 @@ namespace YARG.Menu.MusicLibrary
             }
 
             var measureText = RichTextUtils.StripRichTextTags(text);
-            var displayText = text;
+            var displayText = RichTextUtils.StripRichTextTags(text, WRAP_BREAKING_TAGS);
 
             SetLabelSettings(label, baseFontSize);
 
@@ -386,8 +387,8 @@ namespace YARG.Menu.MusicLibrary
             }
             _genre.transform.SetAsFirstSibling();
             _subgenre.transform.SetAsLastSibling();
-            _genre.text = genreText.Trim() + (string.IsNullOrEmpty(subgenreText) ? string.Empty : ", ");
-            _subgenre.text = subgenreText is null ? string.Empty : subgenreText.Trim();
+            _genre.text = RichTextUtils.StripRichTextTags(genreText.Trim(), WRAP_BREAKING_TAGS) + (string.IsNullOrEmpty(subgenreText) ? string.Empty : ", ");
+            _subgenre.text = subgenreText is null ? string.Empty : RichTextUtils.StripRichTextTags(subgenreText.Trim(), WRAP_BREAKING_TAGS);
         }
 
         private static void SetLabelSettings(TextMeshProUGUI label, float baseFontSize)
