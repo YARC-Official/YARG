@@ -365,7 +365,13 @@ namespace YARG.Gameplay.Visuals
                 // vocals shift sideways and players after the vocal slot get an
                 // off-by-one world offset vs their NDC tile.
                 bool isVocal = _vocalTrack != null && camera == _vocalTrack.GetTrackCamera();
-                if (!isVocal)
+                if (isVocal)
+                {
+                    // The shared camera culls against all highways at once. The
+                    // centered, orthographic vocal projection has a narrower view.
+                    _vocalTrack.UpdateNoteVisibility(1f / Mathf.Abs(_camProjMatrices[i].m00));
+                }
+                else
                 {
                     float multiplayerXOffset = GetMultiplayerXOffset(highwayIndex, HighwayCount(),
                         -1f * SettingsManager.Settings.HighwayTiltMultiplier.Value);
