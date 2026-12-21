@@ -620,6 +620,8 @@ namespace YARG.Gameplay
                         bgState.Audible += 2;
                     }
                 }
+
+                PrepareStarPowerReverb();
             }
             catch (Exception ex)
             {
