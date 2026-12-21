@@ -87,8 +87,7 @@ namespace YARG.Menu.Overshell
                 activity: _activity,
                 rows: rows,
                 footerBackground: _footerBackground);
-            _holdStartButton.DisableButton();
-            _holdStartButton.gameObject.SetActive(false);
+            UpdateHoldStartButton();
             _strip.JoinClicked += HandleJoinSlotClicked;
             _strip.SlideOutFinished += OnStripSlidOut;
             _metering.MicTaken += _band.SaveTakenMicrophone;
@@ -240,49 +239,36 @@ namespace YARG.Menu.Overshell
             _holdStartButton.SetInfoFromSchemeEntry(new NavigationScheme.Entry(
                 action: MenuAction.Green,
                 localizationKey: "Menu.DifficultySelect.Band.HoldStartAll",
-                handler: (NavigationContext _) => { },
+                handler: null,
                 onHoldHandler: context => HandleHoldStart(context.Player),
                 holdSeconds: StripInput.GREEN_HOLD_SECONDS));
             _holdStartButton.SetDefaultButtonState(HelpBarButton.ButtonState.HOVER);
-            _holdStartButton.DisableButton();
-            _holdStartButton.gameObject.SetActive(false);
         }
 
         private void UpdateHoldStartButton()
         {
-            bool show = !_band.IsEverywhere && _openSong.HasValue && !_band.IsSongStarting;
-            bool enabled = show && _band.CanStartAll;
+            bool isSettingUpSong = _openSong.HasValue && !_band.IsSongStarting;
+            bool canHold = isSettingUpSong && _band.CanStartAll;
+            bool couldHold = !_holdStartButton.IsDisabledState;
 
-            if (enabled && _holdStartButton.IsDisabledState)
+            if (canHold && !couldHold)
             {
                 _holdStartButton.EnableButton();
             }
-            else if (!enabled && !_holdStartButton.IsDisabledState)
+            else if (!canHold && couldHold)
             {
                 _holdStartButton.DisableButton();
             }
 
-            if (_holdStartButton.gameObject.activeSelf != show)
-            {
-                _holdStartButton.gameObject.SetActive(show);
-            }
+            _holdStartButton.gameObject.SetActive(isSettingUpSong);
         }
 
         private void HandleHoldStart(YargPlayer player)
         {
-            bool playerMayControlMenus = player == null || player.Profile.CanControlMenus;
-            if (!playerMayControlMenus)
+            if (CanControlMenus(player) && _band.CanStartAll)
             {
-                return;
+                StartSong();
             }
-
-            bool songScreenOpen = !_band.IsEverywhere && _openSong.HasValue;
-            if (!songScreenOpen || !_band.CanStartAll)
-            {
-                return;
-            }
-
-            StartSong();
         }
 
         private void OnBandCardsChanged()
@@ -405,12 +391,14 @@ namespace YARG.Menu.Overshell
 
         private void ExitMenuIfPlayerAllowed(YargPlayer player)
         {
-            bool playerCanControlMenus = player == null || player.Profile.CanControlMenus;
-            if (playerCanControlMenus)
+            if (CanControlMenus(player))
             {
                 _openSong?.ExitMenu?.Invoke();
             }
         }
+
+        private static bool CanControlMenus(YargPlayer player) =>
+            player == null || player.Profile.CanControlMenus;
 
         private void StartSong()
         {

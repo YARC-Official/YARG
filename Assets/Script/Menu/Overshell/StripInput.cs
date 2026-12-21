@@ -95,17 +95,15 @@ namespace YARG.Menu.Overshell
             new(
                 action: action,
                 localizationKey: localizationKey,
-                handler: context => InvokeKey(context, onKey),
+                handler: context =>
+                {
+                    var key = KeyFor(context);
+                    if (key.HasValue)
+                    {
+                        onKey(key.Value);
+                    }
+                },
                 hide: hide);
-
-        private static void InvokeKey(NavigationContext context, Action<StripKey> onKey)
-        {
-            var key = KeyFor(context);
-            if (key.HasValue)
-            {
-                onKey(key.Value);
-            }
-        }
 
         private async UniTaskVoid PushWhenNoDialog(NavigationScheme scheme)
         {
