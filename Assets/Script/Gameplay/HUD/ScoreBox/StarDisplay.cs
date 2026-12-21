@@ -1,4 +1,5 @@
 using DG.Tweening;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Serialization;
 using UnityEngine.UI;
@@ -7,6 +8,10 @@ namespace YARG.Gameplay.HUD
 {
     public class StarDisplay : MonoBehaviour
     {
+#if ENABLE_PROFILER
+        private static readonly ProfilerMarker _goldMarker = new("YARG.Score.HideGoldProgress");
+#endif
+
         private enum State
         {
             Hidden,
@@ -33,6 +38,7 @@ namespace YARG.Gameplay.HUD
         private RawImage _goldProgressLine;
 
         private float _goldMeterHeight;
+        private float _goldPulse;
 
         private Sequence _popNewSequence;
         private Sequence _completedStarSequence;
@@ -41,6 +47,7 @@ namespace YARG.Gameplay.HUD
 
         private void Awake()
         {
+            _goldPulse = _goldProgressGroup.alpha;
             _goldMeterHeight = _goldProgress.rectTransform.rect.height;
             var t = gameObject.transform;
             _popNewSequence = DOTween.Sequence().Append(t.DOScale(1.4f, 0.3f)).Append(t.DOScale(1f, 0.2f))
@@ -78,7 +85,7 @@ namespace YARG.Gameplay.HUD
             _starProgress.enabled = true;
             _completedStar.fillAmount = 0;
 
-            _goldProgressGroup.gameObject.SetActive(true);
+            _goldProgressGroup.alpha = _goldPulse;
             _goldProgress.fillAmount = 0;
             _goldProgressLine.rectTransform.anchoredPosition = Vector2.zero;
 
@@ -87,7 +94,11 @@ namespace YARG.Gameplay.HUD
 
         public void SetGoldPulse(float pulse)
         {
-            _goldProgressGroup.alpha = pulse;
+            _goldPulse = pulse;
+            if (_state != State.CompletedGold)
+            {
+                _goldProgressGroup.alpha = pulse;
+            }
         }
 
         public void SetProgress(float progress)
@@ -125,7 +136,7 @@ namespace YARG.Gameplay.HUD
                 }
 
                 _completedGoldSequence.Rewind();
-                _goldProgressGroup.gameObject.SetActive(true);
+                _goldProgressGroup.alpha = _goldPulse;
                 _goldProgress.fillAmount = 0;
                 _goldProgressLine.rectTransform.anchoredPosition = Vector2.zero;
             }
@@ -135,7 +146,7 @@ namespace YARG.Gameplay.HUD
                 {
                     _state = State.Completed;
                     _completedGoldSequence.Rewind();
-                    _goldProgressGroup.gameObject.SetActive(true);
+                    _goldProgressGroup.alpha = _goldPulse;
                 }
 
                 _goldProgress.fillAmount = progress;
@@ -143,9 +154,20 @@ namespace YARG.Gameplay.HUD
             }
             else
             {
+                if (_state == State.CompletedGold)
+                {
+                    return;
+                }
+
                 // Finish the gold star
                 _goldProgress.fillAmount = 1;
-                _goldProgressGroup.gameObject.SetActive(false);
+#if ENABLE_PROFILER
+                using (_goldMarker.Auto())
+#endif
+                {
+                    // Keep the soft mask registered when the star finishes.
+                    _goldProgressGroup.alpha = 0f;
+                }
                 if (_state == State.Completed)
                 {
                     _state = State.CompletedGold;

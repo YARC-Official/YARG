@@ -1,5 +1,6 @@
 using ManagedBass;
 using ManagedBass.Mix;
+using Unity.Profiling;
 using UnityEngine;
 using YARG.Audio.BASS.Effects;
 using YARG.Core.Audio;
@@ -10,6 +11,11 @@ namespace YARG.Audio.BASS
 {
     public sealed class BassStemChannel : StemChannel
     {
+#if ENABLE_PROFILER
+        private static readonly ProfilerMarker _setupMarker = new("YARG.Reverb.Setup");
+        private static readonly ProfilerMarker _dspMarker = new("YARG.Reverb.CreateDSP");
+#endif
+
         private readonly int                        _sourceHandle;
         private          StreamHandle               _streamHandles;
         private          StreamHandle               _reverbHandles;
@@ -18,6 +24,7 @@ namespace YARG.Audio.BASS
 
         private          double _volume;
         private          bool   _isReverbing;
+        private          bool   _reverbPrimed;
         private readonly long   _length;
 
         internal BassStemChannel(AudioManager manager, SongStem stem, bool clampStemVolume, int sourceStream, in StreamHandle streamHandles, in StreamHandle reverbHandles)
@@ -118,38 +125,67 @@ namespace YARG.Audio.BASS
             }
         }
 
+        // Called while loading with the wet stream muted. Keep the lazy path for
+        // settings changes, missing stems and retrying a failed initialization.
+        internal void PrewarmReverb()
+        {
+            _reverbPrimed = PrepareReverb();
+        }
+
+        private bool PrepareReverb()
+        {
+            if (_reverbDsp != null)
+            {
+                return true;
+            }
+
+#if ENABLE_PROFILER
+            using var setupSample = _setupMarker.Auto();
+#endif
+            _reverbHandles.LowEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.LowEqParams);
+            _reverbHandles.MidEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.MidEqParams);
+            _reverbHandles.HighEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.HighEqParams);
+            if (_reverbHandles.LowEQ == 0 || _reverbHandles.MidEQ == 0 ||
+                _reverbHandles.HighEQ == 0)
+            {
+                RemoveReverbEq();
+                return false;
+            }
+
+#if ENABLE_PROFILER
+            using var dspSample = _dspMarker.Auto();
+#endif
+            _reverbDsp = BassHelpers.CreateReverb(SettingsManager.Settings.CurrentReverbMode,
+                _reverbHandles.Stream,
+                dryMix: 0.0f,
+                wetMix: 1.0f,
+                roomSize: 0.8f,
+                damp: 0.5f,
+                width: 1.0f);
+            if (_reverbDsp == null)
+            {
+                RemoveReverbEq();
+                return false;
+            }
+            return true;
+        }
+
         protected override void SetReverb_Internal(bool reverb)
         {
             _isReverbing = reverb;
             if (reverb)
             {
-                // Set reverb FX
-                if (_reverbDsp == null)
+                if (!PrepareReverb())
                 {
-                    _reverbHandles.LowEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.LowEqParams);
-                    _reverbHandles.MidEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.MidEqParams);
-                    _reverbHandles.HighEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.HighEqParams);
-                    if (_reverbHandles.LowEQ == 0 || _reverbHandles.MidEQ == 0 ||
-                        _reverbHandles.HighEQ == 0)
-                    {
-                        _isReverbing = false;
-                        RemoveReverbEq();
-                        return;
-                    }
+                    _isReverbing = false;
+                    return;
+                }
 
-                    _reverbDsp = BassHelpers.CreateReverb(SettingsManager.Settings.CurrentReverbMode,
-                        _reverbHandles.Stream,
-                        dryMix: 0.0f,
-                        wetMix: 1.0f,
-                        roomSize: 0.8f,
-                        damp: 0.5f,
-                        width: 1.0f);
-                    if (_reverbDsp == null)
-                    {
-                        _isReverbing = false;
-                        RemoveReverbEq();
-                        return;
-                    }
+                // Discard any audio processed while muted before the first activation.
+                if (_reverbPrimed)
+                {
+                    _reverbDsp.RequestReset();
+                    _reverbPrimed = false;
                 }
 
                 float volume = (float) (_volume * BassHelpers.REVERB_VOLUME_MULTIPLIER);
