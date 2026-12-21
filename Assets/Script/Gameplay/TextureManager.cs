@@ -294,6 +294,12 @@ namespace YARG.Gameplay
 
             if (_soundTexture != null && _updateTask.Status.IsCompleted())
             {
+                // Checking Status alone never returns the completed FFT task to UniTask's pool.
+                // Clear the field before consuming it so shutdown cannot await it twice.
+                var completedTask = _updateTask;
+                _updateTask = UniTask.CompletedTask;
+                completedTask.Forget();
+
                 if (_pixelData.IsCreated)
                 {
                     _soundTexture.Apply(false, false);
