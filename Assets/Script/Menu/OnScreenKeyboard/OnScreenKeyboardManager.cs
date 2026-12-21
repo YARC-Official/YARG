@@ -600,10 +600,12 @@ namespace YARG.Menu.OnScreenKeyboard
             return fields.Count == 1 ? fields[0] : null;
         }
 
-        // Number fields are left alone: typing into them would skip their validation.
+        // Number fields are left alone: typing into them would skip their validation. So are the profile screen's name
+        // fields: they end the rename when they lose focus, and the keyboard has to take the focus to get menu input.
         private static bool IsTypeable(TMP_InputField field)
         {
             return field != null && field.isActiveAndEnabled && field.interactable && !field.readOnly &&
+                field.GetComponentInParent<ProfilesMenu>(true) == null &&
                 field.contentType is TMP_InputField.ContentType.Standard or TMP_InputField.ContentType.Autocorrected
                     or TMP_InputField.ContentType.Alphanumeric or TMP_InputField.ContentType.Name;
         }
