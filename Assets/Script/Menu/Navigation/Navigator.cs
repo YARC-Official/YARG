@@ -194,14 +194,15 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            foreach (var hold in _holdInputs)
+            for (int i = 0; i < _holdInputs.Count; i++)
             {
-                hold.Tracker.Tick();
+                _holdInputs[i].Tracker.Tick();
             }
 
             var time = Time.realtimeSinceStartupAsDouble;
-            foreach (var repeat in _repeatInputs)
+            for (int i = 0; i < _repeatInputs.Count; i++)
             {
+                var repeat = _repeatInputs[i];
                 if (time >= repeat.NextRepeatTime)
                 {
                     repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
