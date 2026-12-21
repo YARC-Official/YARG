@@ -743,11 +743,11 @@ RectTransform:
   - {fileID: 8936920726498791901}
   m_Father: {fileID: 7294406145391884531}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 28, y: -172.5}
-  m_SizeDelta: {x: 350, y: 85}
-  m_Pivot: {x: 0, y: 1}
+  m_AnchorMin: {x: 1, y: 1}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: -44, y: -265}
+  m_SizeDelta: {x: 310, y: 85}
+  m_Pivot: {x: 1, y: 1}
 --- !u!223 &6192360704150503587
 Canvas:
   m_ObjectHideFlags: 0
@@ -801,7 +801,7 @@ GameObject:
   - component: {fileID: 1675288013984015505}
   - component: {fileID: 2390204429796135282}
   m_Layer: 5
-  m_Name: Button Backing
+  m_Name: Button Tint
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -847,7 +847,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.075, g: 0.145, b: 0.239, a: 1}
+  m_Color: {r: 0.09, g: 0.886, b: 0.537, a: 0.05}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -1092,6 +1092,10 @@ PrefabInstance:
       propertyPath: m_fontSizeBase
       value: 26
       objectReference: {fileID: 0}
+    - target: {fileID: 2066481331629264645, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
+      propertyPath: _buttonBackground
+      value: 
+      objectReference: {fileID: 1675288013984015505}
     - target: {fileID: 4008179247140915981, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
       propertyPath: m_Name
       value: Hold Start Button
@@ -1180,13 +1184,29 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7617404234607777830, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
+      propertyPath: m_Color.a
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7617404234607777830, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
+      propertyPath: m_Color.b
+      value: 0.039
+      objectReference: {fileID: 0}
+    - target: {fileID: 7617404234607777830, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
+      propertyPath: m_Color.g
+      value: 0.02
+      objectReference: {fileID: 0}
+    - target: {fileID: 7617404234607777830, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
+      propertyPath: m_Color.r
+      value: 0.012
+      objectReference: {fileID: 0}
     - target: {fileID: 8783942127278859059, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
       propertyPath: m_Padding.m_Left
-      value: 120
+      value: 100
       objectReference: {fileID: 0}
     - target: {fileID: 9154763036977806440, guid: 8d66523691e71cd4c9a529b0324dfed2, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 69
+      value: 49
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
