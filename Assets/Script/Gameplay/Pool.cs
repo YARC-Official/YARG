@@ -33,10 +33,13 @@ namespace YARG.Gameplay
 
         public IReadOnlyList<IPoolable> AllSpawned => _spawnedObjects;
 
+        internal GameManager Manager { get; private set; }
+
         protected virtual void Awake()
         {
             // Don't prewarm gameplay pools outside the gameplay scene
-            if (FindAnyObjectByType<GameManager>() == null)
+            Manager = FindAnyObjectByType<GameManager>();
+            if (Manager == null)
             {
                 return;
             }

@@ -43,6 +43,7 @@ namespace YARG.Gameplay.Player
         public double SpawnTimeOffset => (ZeroFadePosition + _spawnAheadDelay + -STRIKE_LINE_POS) / NoteSpeed;
 
         protected TrackView TrackView { get; private set; }
+        internal UniTask NoteWarmup { get; private protected set; }
         internal UniTask EffectWarmup { get; private protected set; }
 
         private readonly HoldTracker _startHold = new(
@@ -468,6 +469,7 @@ namespace YARG.Gameplay.Player
             ResetNoteCounters();
 
             FinishInitialization();
+            NoteWarmup = PrewarmNotesAsync();
 
             SongLength = (float) chart.GetEndTime();
 
@@ -824,6 +826,53 @@ namespace YARG.Gameplay.Player
             {
                 _didLowerTrack = false;
                 CameraPositioner.Raise(false);
+            }
+        }
+
+        private async UniTask PrewarmNotesAsync()
+        {
+            // Warm the opening chord and the first sustain under the loading screen.
+            // Skip lane events and leave NoteIndex and hit state untouched.
+            if (NotePool.AllSpawned.Count != 0) return;
+
+            try
+            {
+                bool warmedChord = false;
+                bool warmedSustain = false;
+                foreach (var chord in Notes)
+                {
+                    if (chord.IsBigRockEnding) continue;
+
+                    foreach (var note in chord.AllNotes)
+                    {
+                        if (warmedChord && (warmedSustain || note.TickLength == 0)) continue;
+
+                        SpawnNote(note);
+                        warmedSustain |= note.TickLength > 0;
+                    }
+
+                    warmedChord = true;
+                    if (warmedSustain || chord is DrumNote) break;
+                }
+
+                if (NotePool.AllSpawned.Count == 0) return;
+
+                // Future notes would otherwise be outside the highway camera's view.
+                foreach (BaseElement element in NotePool.AllSpawned)
+                {
+                    var position = element.transform.localPosition;
+                    position.z = 0f;
+                    element.transform.localPosition = position;
+                }
+
+                await UniTask.WaitForEndOfFrame();
+            }
+            finally
+            {
+                if (NotePool != null)
+                {
+                    NotePool.ReturnAllObjects();
+                }
             }
         }
 
