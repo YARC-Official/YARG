@@ -1476,7 +1476,11 @@ namespace YARG.Gameplay.Player
 
             if (!GameManager.IsSeekingReplay)
             {
-                UpdateMuteState(note, false);
+                if (IsStemMuted)
+                {
+                    UpdateMuteState(note, false);
+                }
+
                 if (_currentMultiplier != _previousMultiplier)
                 {
                     _previousMultiplier = _currentMultiplier;
