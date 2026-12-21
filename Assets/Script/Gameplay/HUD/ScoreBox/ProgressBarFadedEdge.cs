@@ -39,9 +39,18 @@ namespace YARG.Gameplay.HUD
             float mW = useCustomPosition ? customPosition : progressMask.rect.width;
             float iW = progressImg.rect.width;
             var mPos = progressMask.anchoredPosition;
-            var iPos = progressImg.anchoredPosition;
+            float targetX = progress * mW - iW;
 
-            mPos.x = progress * mW - iW;
+            // Moving the soft mask redraws its entire buffer. In the overlay HUD,
+            // wait for a quarter pixel of motion, but always reach both endpoints.
+            if (Application.isPlaying && progress > 0f && progress < 1f &&
+                Mathf.Abs((targetX - mPos.x) * progressMask.lossyScale.x) < 0.25f)
+            {
+                return;
+            }
+
+            var iPos = progressImg.anchoredPosition;
+            mPos.x = targetX;
             iPos.x = -mPos.x;
 
             progressMask.anchoredPosition = mPos;
