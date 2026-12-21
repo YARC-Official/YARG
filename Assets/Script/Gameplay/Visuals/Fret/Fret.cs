@@ -312,6 +312,27 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
+        internal void PrewarmHit()
+        {
+            // Cancel the trigger before the animator updates. Only render particles,
+            // since the normal light fade can outlast the loading screen.
+            PlayHitAnimation();
+            ThemeBind.Animator.ResetTrigger(_hit);
+            foreach (var particle in ThemeBind.HitEffect.EffectParticles)
+            {
+                particle.Play();
+                particle.FastForward(1f / 30f);
+            }
+        }
+
+        internal void EndHitWarmup()
+        {
+            foreach (var particle in ThemeBind.HitEffect.EffectParticles)
+            {
+                particle.StopImmediate();
+            }
+        }
+
         public void PlayHitAnimation()
         {
             // Cuts off any still-playing MissEffect burst from a previous overhit on this same

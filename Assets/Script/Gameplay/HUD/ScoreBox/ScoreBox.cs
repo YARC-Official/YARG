@@ -104,8 +104,8 @@ namespace YARG.Gameplay.HUD
 
         private void Start()
         {
-            _scoreText.text = SCORE_PREFIX + "0";
-            _bandComboText.text = SCORE_PREFIX + "0";
+            _scoreText.SetTextFormat("{0}{1:N0}", SCORE_PREFIX, 0);
+            _bandComboText.SetTextFormat("{0}{1:N0}", SCORE_PREFIX, 0);
             _songTimer.text = string.Empty;
             _displayedCountUpSeconds = -1;
             _displayedCountDownSeconds = -1;

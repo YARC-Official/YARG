@@ -829,12 +829,16 @@ namespace YARG.Gameplay.Player
             }
         }
 
+        // Exercise scoring on a detached one-note bot with no live notes or player callbacks.
+        protected virtual Fret PrewarmHit() => null;
+
         private async UniTask PrewarmNotesAsync()
         {
             // Warm the opening chord and the first sustain under the loading screen.
             // Skip lane events and leave NoteIndex and hit state untouched.
             if (NotePool.AllSpawned.Count != 0) return;
 
+            Fret fret = null;
             try
             {
                 bool warmedChord = false;
@@ -865,10 +869,20 @@ namespace YARG.Gameplay.Player
                     element.transform.localPosition = position;
                 }
 
+                fret = PrewarmHit();
                 await UniTask.WaitForEndOfFrame();
+
+                if (NotePool == null) return;
+
+                // HitNote may return the element to the pool.
+                for (int i = NotePool.AllSpawned.Count - 1; i >= 0; i--)
+                {
+                    if (NotePool.AllSpawned[i] is INoteElement note) note.HitNote();
+                }
             }
             finally
             {
+                if (fret != null) fret.EndHitWarmup();
                 if (NotePool != null)
                 {
                     NotePool.ReturnAllObjects();

@@ -228,6 +228,19 @@ namespace YARG.Gameplay.Player
             return engine;
         }
 
+        protected override Fret PrewarmHit()
+        {
+            if (Engine.GetType() != typeof(YargFiveFretGuitarEngine)) return null;
+
+            uint tick = SyncTrack.Resolution;
+            double time = SyncTrack.TickToTime(tick);
+            var track = new InstrumentDifficulty<GuitarNote>(NoteTrack.Instrument, NoteTrack.Difficulty);
+            track.Notes.Add(new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum, 0, 0, time, 0, tick, 0));
+            var warmup = new YargFiveFretGuitarEngine(track, SyncTrack, EngineParams, true);
+            warmup.Update(time);
+            return _fretArray.PrewarmHit();
+        }
+
         protected override void FinishInitialization()
         {
             base.FinishInitialization();
