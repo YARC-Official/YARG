@@ -45,17 +45,16 @@ namespace YARG.Gameplay.Visuals
 
         public RenderTexture HighwaysOutputTexture { get; private set; }
         public event Action<RenderTexture> OnHighwaysTextureCreated;
-        private ScriptableRenderPass       _fadeCalcPass;
-        private bool                       _allowTextureRecreation = true;
-        private bool                       _needsInitialization    = true;
-        private bool                       _needsCameraReset;
-        private float                      _horizontalOffsetPx;
-        private float                      _scaleMultiplier = 1f;
+        private FadePass _fadeCalcPass;
+        private bool _allowTextureRecreation = true;
+        private float _renderScale;
+        private bool _needsCameraReset;
+        private float _horizontalOffsetPx;
+        private float _scaleMultiplier = 1f;
         private VocalTrack _vocalTrack;
 
         private readonly float[] _curveFactors = new float[MAX_MATRICES];
         private readonly float[] _zeroFadePositions = new float[MAX_MATRICES];
-        private readonly float[] _fadeSize = new float[MAX_MATRICES];
         private readonly float[] _fadeParams = new float[MAX_MATRICES * 2];
         private readonly Matrix4x4[] _camViewMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly Matrix4x4[] _camInvViewMatrices = new Matrix4x4[MAX_MATRICES];
@@ -80,7 +79,7 @@ namespace YARG.Gameplay.Visuals
             // The settings preview uses CameraPreviewTexture for its output.
             if (_highwaysOutput != null)
             {
-                RecreateHighwayOutputTexture();
+                EnsureHighwayOutputTexture();
             }
 
             Shader.SetGlobalInteger(YargHighwaysNumberID, 0);
@@ -100,24 +99,48 @@ namespace YARG.Gameplay.Visuals
             RecalculateCameraBounds();
         }
 
-        private void RecreateHighwayOutputTexture()
+        private float RenderScale => _highwaysOutput != null
+            ? (SettingsManager.Settings?.HighwayRenderScale.Value ?? 100f) / 100f
+            : 1f;
+
+        private void EnsureHighwayOutputTexture()
         {
-            if (HighwaysOutputTexture != null)
-            {
-                HighwaysOutputTexture.Release();
-                HighwaysOutputTexture.DiscardContents();
-            }
+            int screenWidth = Screen.width;
+            int screenHeight = Screen.height;
+            if (screenWidth <= 0 || screenHeight <= 0) return;
 
-            var descriptor = new RenderTextureDescriptor(Screen.width, Screen.height, RenderTextureFormat.DefaultHDR, 32, 0);
+            // The HUD and lane projections remain in screen coordinates.
+            _renderScale = RenderScale;
+            int width = Mathf.Max(1, Mathf.RoundToInt(screenWidth * _renderScale));
+            int height = Mathf.Max(1, Mathf.RoundToInt(screenHeight * _renderScale));
+            if (HighwaysOutputTexture != null && HighwaysOutputTexture.width == width &&
+                HighwaysOutputTexture.height == height) return;
 
+            ReleaseHighwayOutputTexture();
+            var descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.DefaultHDR, 32, 0);
             HighwaysOutputTexture = new RenderTexture(descriptor);
             _highwaysOutput.texture = HighwaysOutputTexture;
 
-            if (_renderCamera != null)
-            {
-                _renderCamera.targetTexture = HighwaysOutputTexture;
-            }
+            _renderCamera.targetTexture = HighwaysOutputTexture;
             OnHighwaysTextureCreated?.Invoke(HighwaysOutputTexture);
+        }
+
+        private void ReleaseHighwayOutputTexture()
+        {
+            if (HighwaysOutputTexture == null) return;
+
+            if (_renderCamera != null && _renderCamera.targetTexture == HighwaysOutputTexture)
+            {
+                _renderCamera.targetTexture = null;
+            }
+            if (_highwaysOutput != null && _highwaysOutput.texture == HighwaysOutputTexture)
+            {
+                _highwaysOutput.texture = null;
+            }
+
+            HighwaysOutputTexture.Release();
+            CoreUtils.Destroy(HighwaysOutputTexture);
+            HighwaysOutputTexture = null;
         }
 
         public Vector2 WorldToViewport(Vector3 positionWs, int index)
@@ -133,14 +156,6 @@ namespace YARG.Gameplay.Visuals
 
             Vector2 viewportPos = new Vector2(viewportX, viewportY);
             return viewportPos;
-        }
-
-        private Vector2 CalculateFadeParams(int index, Vector3 trackPosition, float zeroFadePosition, float fadeSize)
-        {
-            // Tracks are always spawned at Z = 0, with Z increasing along the highway and
-            // we never rotate highways. Use fade parameters as simple threshold
-            // for elements' Z coordinate
-            return new Vector2(zeroFadePosition - fadeSize, zeroFadePosition);
         }
 
         private void RecalculateCameraBounds()
@@ -260,22 +275,11 @@ namespace YARG.Gameplay.Visuals
             Shader.SetGlobalFloatArray(YargCurveFactorsID, _curveFactors);
         }
 
-        private void RecalculateFadeParams()
-        {
-            for (int index = 0; index < _cameras.Count; ++index)
-            {
-                var fadeParams = CalculateFadeParams(index, _highwayPositions[index], _zeroFadePositions[index], _fadeSize[index]);
-                _fadeParams[index * 2] = fadeParams.x;
-                _fadeParams[index * 2 + 1] = fadeParams.y;
-            }
-            Shader.SetGlobalFloatArray(YargFadeParamsID, _fadeParams);
-        }
-
         public void UpdateFadeParams(int index, float zeroFadePosition, float fadeSize)
         {
-            _fadeSize[index] = fadeSize > 0.0 ? fadeSize : 0.0001f;
             _zeroFadePositions[index] = zeroFadePosition;
-            RecalculateFadeParams();
+            _fadeParams[index * 2] = zeroFadePosition - (fadeSize > 0f ? fadeSize : 0.0001f);
+            _fadeParams[index * 2 + 1] = zeroFadePosition;
         }
 
         public void AddTrackPlayer(TrackPlayer trackPlayer)
@@ -317,12 +321,12 @@ namespace YARG.Gameplay.Visuals
             RenderPipelineManager.beginCameraRendering -= OnPreCameraRender;
             RenderPipelineManager.endCameraRendering -= OnEndCameraRender;
 
-            if (HighwaysOutputTexture != null)
-            {
-                HighwaysOutputTexture.Release();
-                HighwaysOutputTexture.DiscardContents();
-                HighwaysOutputTexture = null;
-            }
+            ReleaseHighwayOutputTexture();
+        }
+
+        private void OnDestroy()
+        {
+            _fadeCalcPass?.Dispose();
         }
 
         private void OnEndCameraRender(ScriptableRenderContext ctx, Camera cam)
@@ -352,7 +356,7 @@ namespace YARG.Gameplay.Visuals
                 _needsCameraReset = false;
             }
 
-            RecalculateFadeParams();
+            Shader.SetGlobalFloatArray(YargFadeParamsID, _fadeParams);
 
             int highwayIndex = 0;
             for (int i = 0; i < _cameras.Count; ++i)
@@ -391,10 +395,9 @@ namespace YARG.Gameplay.Visuals
                 return;
             }
 
-            if (ScreenSizeDetector.HasScreenSizeChanged || _needsInitialization)
+            if (ScreenSizeDetector.HasScreenSizeChanged || _renderScale != RenderScale)
             {
-                RecreateHighwayOutputTexture();
-                _needsInitialization = false;
+                EnsureHighwayOutputTexture();
             }
         }
 
@@ -439,8 +442,8 @@ namespace YARG.Gameplay.Visuals
                     highwayIndex++;
                 }
                 _camProjMatrices[i] = GL.GetGPUProjectionMatrix(projMatrix, SystemInfo.graphicsUVStartsAtTop);
-                Shader.SetGlobalMatrixArray(YargHighwayCamProjMatricesID, _camProjMatrices);
             }
+            Shader.SetGlobalMatrixArray(YargHighwayCamProjMatricesID, _camProjMatrices);
         }
 
         private static Matrix4x4 GetOrthographicProjectionMatrix(Camera camera, Rect layoutRect)
@@ -542,6 +545,8 @@ namespace YARG.Gameplay.Visuals
                 renderPassEvent = RenderPassEvent.AfterRendering;
                 _material = new Material(Shader.Find("HighwaysAlphaMask"));
             }
+
+            public void Dispose() => CoreUtils.Destroy(_material);
 
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
             {
@@ -652,7 +657,11 @@ namespace YARG.Gameplay.Visuals
 
         public static void OffsetLocalPosition(Transform transform, float xOffset)
         {
-            transform.localPosition = new Vector3(xOffset, transform.localPosition.y, transform.localPosition.z);
+            var position = transform.localPosition;
+            if (position.x == xOffset) return;
+
+            position.x = xOffset;
+            transform.localPosition = position;
         }
 
         /// <summary>

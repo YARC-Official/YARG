@@ -2295,6 +2295,10 @@
                     "ReleaseDate": "Release Date"
                 }
             },
+            "HighwayRenderScale": {
+                "Name": "Highway Render Scale (%)",
+                "Description": "Lower the resolution of highways and vocals to improve performance. Lower values may soften notes and pitch lines. The HUD and venue keep their own resolution."
+            },
             "HighwayTiltMultiplier": {
                 "Name": "Highway Tilt Multiplier",
                 "Description": "Controls the amount that the tracks should tilt inward during multiplayer gameplay only."
