@@ -55,6 +55,7 @@ namespace YARG.Scores
     {
         public static string ScoreDirectory { get; private set; }
         public static string ScoreReplayDirectory { get; private set; }
+        public static int Revision { get; private set; }
         public static CareerDatabase Careers { get; private set; }
 
         private static string _scoreDatabaseFile;
@@ -194,6 +195,7 @@ namespace YARG.Scores
                 }
 
                 SongContainer.InvalidateStarsCache();
+                Revision++;
                 YargLogger.LogInfo("Recorded score for song.");
 
                 try

@@ -35,6 +35,7 @@ namespace YARG.Menu.MusicLibrary
         public readonly Difficulty Difficulty;
         public readonly int HumanPlayerCount;
         public readonly int PlayerSelectionHash;
+        public readonly int ScoreRevision;
         public readonly HighScoreHistoryMode HighScoreHistoryMode;
 
         private ScoreContext(
@@ -43,6 +44,7 @@ namespace YARG.Menu.MusicLibrary
             Difficulty difficulty,
             int humanPlayerCount,
             int playerSelectionHash,
+            int scoreRevision,
             HighScoreHistoryMode highScoreHistoryMode)
         {
             ProfileId = profileId;
@@ -50,6 +52,7 @@ namespace YARG.Menu.MusicLibrary
             Difficulty = difficulty;
             HumanPlayerCount = humanPlayerCount;
             PlayerSelectionHash = playerSelectionHash;
+            ScoreRevision = scoreRevision;
             HighScoreHistoryMode = highScoreHistoryMode;
         }
 
@@ -79,6 +82,7 @@ namespace YARG.Menu.MusicLibrary
                 profile?.CurrentDifficulty ?? Difficulty.Expert,
                 PlayerContainer.Players.Count(player => !player.Profile.IsBot),
                 playerSelectionHash,
+                ScoreContainer.Revision,
                 SettingsManager.Settings.HighScoreHistory);
         }
 
@@ -89,6 +93,7 @@ namespace YARG.Menu.MusicLibrary
                 Difficulty == other.Difficulty &&
                 HumanPlayerCount == other.HumanPlayerCount &&
                 PlayerSelectionHash == other.PlayerSelectionHash &&
+                ScoreRevision == other.ScoreRevision &&
                 HighScoreHistoryMode == other.HighScoreHistoryMode;
         }
     }
