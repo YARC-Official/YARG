@@ -437,6 +437,23 @@ namespace YARG.Menu.ProfileList
             RefreshProfileList(GetSelectedProfile());
         }
 
+        private DrumsHighwayConfigurationMenu WakeDrumsHighwayConfigurationMenu()
+        {
+            var menu = DrumsHighwayConfigurationMenu.Instance;
+            if (menu != null)
+            {
+                return menu;
+            }
+
+            menu = GetComponentInChildren<DrumsHighwayConfigurationMenu>(includeInactive: true);
+            if (menu != null)
+            {
+                menu.gameObject.SetActive(true);
+            }
+
+            return menu;
+        }
+
         private void OpenDrumsHighwayConfigurationMenu(
             Dictionary<DrumsHighwayItem, HighwayOrderingItemSpec> specs,
             IFretColorProvider colorProvider,
@@ -447,7 +464,7 @@ namespace YARG.Menu.ProfileList
             YargProfile profile
         )
         {
-            var menu = DrumsHighwayConfigurationMenu.Instance;
+            var menu = WakeDrumsHighwayConfigurationMenu();
             if (menu == null)
                 return;
 
