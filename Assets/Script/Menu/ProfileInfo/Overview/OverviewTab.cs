@@ -11,6 +11,7 @@ using YARG.Core.Game;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
+using YARG.Menu.Data;
 using YARG.Menu.Navigation;
 using YARG.Settings;
 using YARG.Settings.Customization;
@@ -21,28 +22,6 @@ namespace YARG.Menu.ProfileInfo.Overview
 {
     public class OverviewTab : MonoBehaviour
     {
-        [SerializeField]
-        private bool _showProfileHeader = true;
-
-        [Space]
-        [SerializeField]
-        private TextMeshProUGUI _profileName;
-        [SerializeField]
-        private Image _profilePicture;
-        [SerializeField]
-        private RawImage _avatar;
-        [SerializeField]
-        private TextMeshProUGUI _profileExtras;
-
-        [Space]
-        [SerializeField]
-        private TextMeshProUGUI _totalScore;
-        [SerializeField]
-        private TextMeshProUGUI _totalStars;
-        [SerializeField]
-        private TextMeshProUGUI _totalFcs;
-
-        [Space]
         [SerializeField]
         private RectTransform _statsViewport;
         [SerializeField]
@@ -58,13 +37,12 @@ namespace YARG.Menu.ProfileInfo.Overview
         private RectTransform _profileSummaryContent;
         private NavigationGroup _profileSummaryNavigationGroup;
         private ScrollRect _profileSummaryScrollRect;
-        private TextMeshProUGUI _profileSummaryHeader;
         private int? _profileSummarySelectedIndex;
         private int? _statsSelectedIndex;
         private readonly TextMeshProUGUI[] _profileSummaryValues = new TextMeshProUGUI[14];
         private static readonly Dictionary<string, Sprite> InstrumentIconCache = new();
         private const float StatColumnInset = 25f;
-        private const float LargeStatFontSize = 40f;
+        private const float LARGE_STAT_FONT_SIZE = 40f;
 
         private static readonly Instrument[] Instruments = CreateInstrumentList();
 
@@ -118,18 +96,8 @@ namespace YARG.Menu.ProfileInfo.Overview
             CreateTwoPanelLayout();
         }
 
-        private void OnEnable()
-        {
-            if (GetComponentInParent<ProfileInfoMenu>()?.CurrentProfile is { } profile)
-            {
-                ShowProfile(profile);
-                Focus();
-            }
-        }
-
         public void ShowProfile(YargProfile profile)
         {
-            ClearAvatar();
             _profileSummarySelectedIndex = null;
             _statsSelectedIndex = null;
             DeactivateNavigationGroup(_profileSummaryNavigationGroup);
@@ -137,9 +105,6 @@ namespace YARG.Menu.ProfileInfo.Overview
             List<PlayerScoreWithChecksum> allScores =
                 ScoreContainer.GetAllScoresWithChecksumsByPlayerId(profile.Id);
             List<PlayerScoreWithChecksum> scores = new(allScores.Count);
-            double totalScore = 0;
-            double totalStars = 0;
-            long totalFcs = 0;
             foreach (PlayerScoreWithChecksum score in allScores)
             {
                 HashWrapper songHash = HashWrapper.Create(score.SongChecksum);
@@ -148,58 +113,18 @@ namespace YARG.Menu.ProfileInfo.Overview
                     continue;
 
                 scores.Add(score);
-                totalScore += score.Score;
-                totalStars += GetProfileStarPoints(score.Stars);
-                if (score.IsFc)
-                    totalFcs++;
             }
 
-            _profilePicture.enabled = true;
-            _avatar.gameObject.SetActive(false);
-            _profileName.text = profile.Name;
-            _profileExtras.text = Localize.KeyFormat("Menu.ProfileInfo.Stats.SongPlays", scores.Count);
-
-            _totalScore.text = totalScore.ToString("N0");
-            _totalStars.text = totalStars.ToString("N0");
-            _totalFcs.text = totalFcs.ToString("N0");
-
-            PopulateProfileSummary(profile.Name, scores);
+            PopulateProfileSummary(scores);
             PopulateInstrumentStats(ScoreContainer.GetScoresInCurrentLibraryByPlayerId(profile.Id));
             _profileSummaryScrollRect.verticalNormalizedPosition = 1;
             _statsScrollRect.verticalNormalizedPosition = 1;
-
-            if (!_showProfileHeader || profile.Avatar == null) return;
-
-            _avatar.gameObject.SetActive(true);
-            _avatar.texture = profile.Avatar.LoadTexture(false);
-            _profilePicture.enabled = false;
-        }
-
-        private void OnDisable() => ClearAvatar();
-
-        private void ClearAvatar()
-        {
-            if (_avatar.texture != null)
-            {
-                Destroy(_avatar.texture);
-                _avatar.texture = null;
-            }
         }
 
         public void Focus() => FocusProfileSummary(true);
 
         public bool HasFocus => NavigationGroup.CurrentNavigationGroup is { } group &&
             (group == _profileSummaryNavigationGroup || group == _statsNavigationGroup);
-
-        public void NavigateUp(bool isRepeat)
-        {
-            GetFocusedNavigationGroup()?.SelectPrevious(isRepeat);
-        }
-
-        public void NavigateDown(bool isRepeat)
-        {
-            GetFocusedNavigationGroup()?.SelectNext(isRepeat);
-        }
 
         public void SwapSide()
         {
@@ -216,16 +141,6 @@ namespace YARG.Menu.ProfileInfo.Overview
                 Debug.LogError($"{nameof(OverviewTab)} is missing its stats viewport or scroll view prefab.", this);
                 return;
             }
-
-            // The original summary occupied a full-width strip above the stats. It is replaced
-            // by independently scrollable profile and instrument panes that use the full height.
-            _profileName.transform.parent.parent.gameObject.SetActive(false);
-            var placeholderText = _statsViewport.GetComponent<TextMeshProUGUI>();
-            placeholderText.enabled = false;
-            _statsViewport.anchorMin = new Vector2(0.5f, 0);
-            _statsViewport.anchorMax = Vector2.one;
-            _statsViewport.anchoredPosition = Vector2.zero;
-            _statsViewport.sizeDelta = Vector2.zero;
 
             // Reuse the same ScrollView prefab as Settings and Filters. This supplies the
             // standard vertical scrollbar, viewport mask, drag behavior, and visuals.
@@ -299,29 +214,12 @@ namespace YARG.Menu.ProfileInfo.Overview
             sizeFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             sizeFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            if (_showProfileHeader)
-            {
-                var header = CreateHeader(_profileSummaryContent, Localize.Key("Menu.ProfileInfo.ProfileHeader"),
-                    headerHeight: 105);
-                _profileSummaryHeader = header.GetComponentInChildren<TextMeshProUGUI>();
-                _profileSummaryHeader.fontSize = LargeStatFontSize;
-                _profileSummaryHeader.fontStyle = FontStyles.Bold;
-                AttachProfilePicture(header);
-            }
-
             for (int i = 0; i < ProfileSummaryLabelKeys.Length; i++)
             {
                 _profileSummaryValues[i] = CreateValueRow(_profileSummaryContent,
                     Localize.Key(ProfileSummaryLabelKeys[i]), string.Empty, i, true, i >= 2 && i <= 4,
                     _profileSummaryNavigationGroup);
             }
-        }
-
-        private NavigationGroup GetFocusedNavigationGroup()
-        {
-            return NavigationGroup.CurrentNavigationGroup == _statsNavigationGroup
-                ? _statsNavigationGroup
-                : _profileSummaryNavigationGroup;
         }
 
         private void FocusProfileSummary(bool selectFirst)
@@ -391,14 +289,9 @@ namespace YARG.Menu.ProfileInfo.Overview
                 navigationGroup.ClearSelection();
         }
 
-        private void PopulateProfileSummary(string profileName, List<PlayerScoreWithChecksum> scores)
+        private void PopulateProfileSummary(List<PlayerScoreWithChecksum> scores)
         {
             if (_profileSummaryContent == null) return;
-
-            if (_profileSummaryHeader != null)
-            {
-                _profileSummaryHeader.text = profileName;
-            }
 
             long songsOwned = 0;
             foreach (List<SongEntry> songs in SongContainer.SongsByHash.Values)
@@ -899,45 +792,22 @@ namespace YARG.Menu.ProfileInfo.Overview
             }
         }
 
-        private GameObject CreateHeader(Transform parent, string label, Sprite icon = null, float headerHeight = 70)
+        private void CreateHeader(Transform parent, string label, Sprite icon)
         {
+            const float HEADER_HEIGHT = 70f;
             var header = Instantiate(_settingsHeaderPrefab, parent, false);
             header.name = $"{label} Header";
             var headerRect = (RectTransform) header.transform;
             headerRect.anchorMin = new Vector2(0, 1);
             headerRect.anchorMax = new Vector2(1, 1);
             headerRect.pivot = new Vector2(0.5f, 1);
-            headerRect.sizeDelta = new Vector2(0, headerHeight);
+            headerRect.sizeDelta = new Vector2(0, HEADER_HEIGHT);
             headerRect.anchoredPosition = Vector2.zero;
             var headerText = header.GetComponentInChildren<TextMeshProUGUI>();
             headerText.text = label;
             if (icon != null)
                 AddHeaderIcon(header, headerText, icon, 40, 20);
-            header.AddComponent<LayoutElement>().preferredHeight = headerHeight;
-            return header;
-        }
-
-        private void AttachProfilePicture(GameObject header)
-        {
-            var pictureContainer = (RectTransform) _profilePicture.transform.parent;
-            pictureContainer.SetParent(header.transform, false);
-            pictureContainer.anchorMin = new Vector2(0, 0.5f);
-            pictureContainer.anchorMax = new Vector2(0, 0.5f);
-            pictureContainer.pivot = new Vector2(0, 0.5f);
-            pictureContainer.anchoredPosition = new Vector2(15, 0);
-            pictureContainer.sizeDelta = new Vector2(75, 75);
-
-            foreach (RectTransform child in pictureContainer)
-            {
-                child.anchorMin = Vector2.zero;
-                child.anchorMax = Vector2.one;
-                child.offsetMin = Vector2.zero;
-                child.offsetMax = Vector2.zero;
-            }
-
-            var headerText = header.GetComponentInChildren<TextMeshProUGUI>();
-            var textRect = (RectTransform) headerText.transform;
-            textRect.offsetMin = new Vector2(105, textRect.offsetMin.y);
+            header.AddComponent<LayoutElement>().preferredHeight = HEADER_HEIGHT;
         }
 
         private static void AddHeaderIcon(GameObject header, TextMeshProUGUI headerText, Sprite sprite,
@@ -1028,8 +898,15 @@ namespace YARG.Menu.ProfileInfo.Overview
             // totals at the same size as the profile name instead.
             if (largeValue)
             {
-                valueText.enableAutoSizing = false;
-                valueText.fontSize = LargeStatFontSize;
+                if (valueText.TryGetComponent<MenuStyleBinding>(out var style))
+                {
+                    style.UseFixedFontSize(LARGE_STAT_FONT_SIZE);
+                }
+                else
+                {
+                    valueText.enableAutoSizing = false;
+                    valueText.fontSize = LARGE_STAT_FONT_SIZE;
+                }
             }
             valueText.alignment = TextAlignmentOptions.Right;
             valueText.textWrappingMode = TextWrappingModes.NoWrap;

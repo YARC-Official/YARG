@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core.Input;
 using YARG.Localization;
+using YARG.Menu.Data;
 using YARG.Menu.Navigation;
 using YARG.Menu.Settings;
 using YARG.Settings;
@@ -68,7 +69,14 @@ namespace YARG.Menu.Settings.Visuals
 
         public virtual void AssignIndex(int index)
         {
-            _evenBackground.SetActive(index % 2 == 0);
+            if (_evenBackground.TryGetComponent<SettingRowBackground>(out var background))
+            {
+                background.AssignIndex(index);
+            }
+            else
+            {
+                _evenBackground.SetActive(index % 2 == 0);
+            }
         }
 
         public virtual void SetEditable(bool editable, bool dim = true)

@@ -783,13 +783,17 @@
             "ProfilesTab": "Profiles",
             "BindingsTab": "Binding Sets",
             "OpenControls": "Open Controls",
-            "StatisticsTab": "Overview",
+            "StatisticsTab": "Statistics",
+            "AchievementsTab": "Challenges",
+            "AchievementsUnavailable": "Challenges are not available yet.",
             "ChangeProfilePicture": "Change Profile Picture",
             "RemoveProfilePicture": "Remove Profile Picture",
             "RenameProfile": "Rename Profile",
             "ControllersHeading": "Controllers",
+            "OvershellHeading": "Overshell",
             "AddNewController": "Add New Controller",
             "DisconnectProfile": "Disconnect",
+            "ConnectProfile": "Connect",
             "ActiveProfiles": "Active Profiles",
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",
@@ -1045,7 +1049,7 @@
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
                         "BorderColor": {
-                            "Title": "Color",
+                            "Title": "Overshell Color",
                             "Text": "The color of this profile's card in the overshell."
                         },
                         "OvershellControl": {

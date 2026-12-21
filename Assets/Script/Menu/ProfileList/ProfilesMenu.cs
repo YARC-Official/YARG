@@ -15,6 +15,7 @@ using YARG.Helpers.Extensions;
 using YARG.Input.Bindings;
 using YARG.Input.Serialization;
 using YARG.Localization;
+using YARG.Menu.Data;
 using YARG.Menu.HighwayConfiguration;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -31,6 +32,7 @@ namespace YARG.Menu.ProfileList
         private const string PROFILES_TAB = "profiles";
         private const string BINDINGS_TAB = "bindings";
         private const string STATISTICS_TAB = "statistics";
+        private const string ACHIEVEMENTS_TAB = "achievements";
         public const string YARGBINDS_EXTENSION = "yargbinds";
 
         private enum ProfileMenuTab
@@ -38,6 +40,7 @@ namespace YARG.Menu.ProfileList
             Profiles,
             Bindings,
             Statistics,
+            Achievements,
         }
 
         private static ProfileMenuTab _currentTab = ProfileMenuTab.Profiles;
@@ -79,7 +82,11 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Sprite _statisticsIcon;
         [SerializeField]
+        private Sprite _achievementsIcon;
+        [SerializeField]
         private OverviewTab _statistics;
+        [SerializeField]
+        private GameObject _achievementsPane;
         [SerializeField]
         private GameObject _helpPane;
         [SerializeField]
@@ -104,6 +111,8 @@ namespace YARG.Menu.ProfileList
         private readonly List<Selectable> _selectables = new();
         private readonly List<RuntimeNavigatable> _activeControls = new();
         private NavigationGroup _controlsNavigation;
+        private NavigationScheme _navigationScheme;
+        private NavigationScheme _numericEditScheme;
         private TMP_InputField _editingInput;
 
         public bool CanConnectProfile => PlayerContainer.Players.Count < _maxConnected;
@@ -118,6 +127,7 @@ namespace YARG.Menu.ProfileList
                 new(PROFILES_TAB, Localize.Key("Menu.ProfileList.ProfilesTab"), _profilesIcon),
                 new(BINDINGS_TAB, Localize.Key("Menu.ProfileList.BindingsTab"), _bindingsIcon),
                 new(STATISTICS_TAB, Localize.Key("Menu.ProfileList.StatisticsTab"), _statisticsIcon),
+                new(ACHIEVEMENTS_TAB, Localize.Key("Menu.ProfileList.AchievementsTab"), _achievementsIcon),
             });
         }
 
@@ -138,22 +148,25 @@ namespace YARG.Menu.ProfileList
 
             _controls = LayoutHelper.GetAllControlsForControllerFamily(CurrentBindingSetFilter);
 
-            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
+            _navigationScheme = new NavigationScheme(new()
             {
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
                 new NavigationScheme.Entry(MenuAction.Left, "Menu.Common.Back", FocusPreviousPane, hide: true),
-                new NavigationScheme.Entry(MenuAction.Right, "Menu.ProfileList.OpenControls", FocusNextPane),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.ProfileList.OpenControls", FocusNextPane, hide: true),
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up", context => MoveSelection(context, false)),
                 new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down", context => MoveSelection(context, true)),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", ConfirmSelection),
                 new NavigationScheme.Entry(MenuAction.Yellow, "Menu.ProfileInfo.SwapSide", SwapStatisticsPane, hide: true),
-            }, true));
+            }, true);
+            _ = Navigator.Instance.PushScheme(_navigationScheme);
 
             PlayerContainer.PlayerAdded += OnPlayerAdded;
         }
 
         private void OnDisable()
         {
+            NavigationGroup.CurrentChanged -= UpdateSidebar;
+            EndNumericEdit();
             _editingInput?.DeactivateInputField();
             _navigationGroup.SelectionChanged -= ScrollListSelection;
             _controlsNavigation.SelectionChanged -= ScrollControlSelection;
@@ -167,13 +180,13 @@ namespace YARG.Menu.ProfileList
             StatsManager.Instance?.UpdateActivePlayers();
 
             Navigator.Instance?.PopScheme();
+            _navigationScheme = null;
 
             PlayerContainer.PlayerAdded -= OnPlayerAdded;
             _sidebar.CategoryChanged -= OnTabChanged;
             _sidebar.CategoryClicked -= EnterTab;
             _sidebar.CategoryConfirmed -= EnterTab;
             _sidebar.SidebarClicked -= FocusTabs;
-            NavigationGroup.CurrentChanged -= UpdateSidebar;
         }
 
         private void EnterTab(string _)
@@ -190,9 +203,27 @@ namespace YARG.Menu.ProfileList
         private void UpdateSidebar()
         {
             var current = NavigationGroup.CurrentNavigationGroup;
+            if (current != _controlsNavigation)
+            {
+                EndNumericEdit();
+            }
             if (current != null && current.transform.IsChildOf(transform))
             {
                 _sidebar.SetCollapsed(current != _sidebar.NavigationGroup);
+            }
+
+            if (_navigationScheme == null)
+            {
+                return;
+            }
+
+            bool hideSwapSide = !_statistics.HasFocus;
+            var swapSide = _navigationScheme.Entries.First(entry => entry.Action == MenuAction.Yellow);
+            if (swapSide.Hide != hideSwapSide)
+            {
+                Navigator.Instance.ReplaceSchemeEntry(_navigationScheme,
+                    new NavigationScheme.Entry(MenuAction.Yellow, "Menu.ProfileInfo.SwapSide",
+                        SwapStatisticsPane, hide: hideSwapSide));
             }
         }
 
@@ -276,6 +307,7 @@ namespace YARG.Menu.ProfileList
 
         public void RefreshProfileList(YargProfile selectedProfile = null)
         {
+            EndNumericEdit();
             if (_currentTab == ProfileMenuTab.Bindings)
             {
                 return;
@@ -299,12 +331,19 @@ namespace YARG.Menu.ProfileList
             AddProfileListGroup("Players", otherProfiles.Where(e => !e.IsBot), canAddProfiles ? _addProfileButton : null);
             AddProfileListGroup("Bots", otherProfiles.Where(e => e.IsBot), canAddProfiles ? _addBotButton : null);
 
+            int rowIndex = 0;
+            foreach (var background in _leftPaneList.GetComponentsInChildren<SettingRowBackground>())
+            {
+                background.AssignIndex(rowIndex++);
+            }
+
             if (selectedProfile != null)
             {
                 SetSelectedProfile(selectedProfile);
             }
 
-            if (_currentTab == ProfileMenuTab.Statistics && _navigationGroup.SelectedBehaviour == null)
+            if ((_currentTab is ProfileMenuTab.Statistics or ProfileMenuTab.Achievements) &&
+                _navigationGroup.SelectedBehaviour == null)
             {
                 _navigationGroup.SelectFirst();
             }
@@ -681,6 +720,7 @@ namespace YARG.Menu.ProfileList
 
         private void OnTabChanged(string tabId)
         {
+            EndNumericEdit();
             if (_currentTab != ProfileMenuTab.Bindings)
             {
                 _selectedProfile = GetSelectedProfile();
@@ -694,8 +734,9 @@ namespace YARG.Menu.ProfileList
             _importBindingSetButton.gameObject.SetActive(tabId == BINDINGS_TAB);
             _bindingSetsCenterPane.gameObject.SetActive(tabId == BINDINGS_TAB);
             _bindingSetsFilter.gameObject.SetActive(tabId == BINDINGS_TAB);
-            _helpPane.SetActive(tabId != STATISTICS_TAB);
+            _helpPane.SetActive(tabId is PROFILES_TAB or BINDINGS_TAB);
             _statistics.gameObject.SetActive(false);
+            _achievementsPane.SetActive(tabId == ACHIEVEMENTS_TAB);
             UpdatePaneWidths(tabId == BINDINGS_TAB);
 
             switch (tabId)
@@ -710,6 +751,10 @@ namespace YARG.Menu.ProfileList
                     break;
                 case STATISTICS_TAB:
                     _currentTab = ProfileMenuTab.Statistics;
+                    RefreshProfileList(_selectedProfile);
+                    break;
+                case ACHIEVEMENTS_TAB:
+                    _currentTab = ProfileMenuTab.Achievements;
                     RefreshProfileList(_selectedProfile);
                     break;
                 default:
@@ -794,6 +839,11 @@ namespace YARG.Menu.ProfileList
 
         private void FocusSelectedPane()
         {
+            if (_currentTab == ProfileMenuTab.Achievements)
+            {
+                return;
+            }
+
             if (_currentTab == ProfileMenuTab.Statistics)
             {
                 if (_statistics.isActiveAndEnabled)
@@ -814,8 +864,13 @@ namespace YARG.Menu.ProfileList
             }
         }
 
-        internal bool TryShowStatistics(YargProfile profile)
+        internal bool TryShowReadOnlyTab(YargProfile profile)
         {
+            if (_currentTab == ProfileMenuTab.Achievements)
+            {
+                return true;
+            }
+
             if (_currentTab != ProfileMenuTab.Statistics)
             {
                 return false;
@@ -938,6 +993,12 @@ namespace YARG.Menu.ProfileList
                 if (!control.isActiveAndEnabled || !control.IsInteractable())
                     continue;
 
+                if (control is Button && control.GetComponentInParent<ControllerEntryView>() is ControllerEntryView entry &&
+                    entry.IsHeaderButton(control))
+                {
+                    continue;
+                }
+
                 if (control is Button or TMP_Dropdown or Toggle or TMP_InputField { readOnly: false })
                 {
                     var navigation = GetControlNavigation(control);
@@ -987,7 +1048,7 @@ namespace YARG.Menu.ProfileList
                     toggle.isOn = !toggle.isOn;
                     break;
                 case TMP_InputField input:
-                    BeginTextEdit(input);
+                    BeginInputEdit(input);
                     break;
             }
         }
@@ -1003,18 +1064,50 @@ namespace YARG.Menu.ProfileList
 
         private void ScrollListSelection(NavigatableBehaviour selected, SelectionOrigin origin)
         {
+            EndNumericEdit();
             if (selected != null && origin == SelectionOrigin.Navigation)
             {
                 ScrollLeftPaneTo(selected.transform);
             }
         }
 
-        private static void ScrollControlSelection(NavigatableBehaviour selected, SelectionOrigin origin)
+        private void ScrollControlSelection(NavigatableBehaviour selected, SelectionOrigin origin)
         {
+            EndNumericEdit();
             if (selected != null && origin == SelectionOrigin.Navigation)
             {
                 ScrollToControl(selected.GetComponentInParent<ScrollRect>(), selected.transform);
             }
+        }
+
+        private void BeginInputEdit(TMP_InputField input)
+        {
+            var adjust = _profileCenterPane.GetNumericAdjustment(input);
+            if (adjust != null)
+                BeginNumericEdit(input, adjust);
+            else
+                BeginTextEdit(input);
+        }
+
+        private void BeginNumericEdit(TMP_InputField input, Action<int> adjust)
+        {
+            EndNumericEdit();
+            _numericEditScheme = NavigationScheme.NumericEdit(adjust);
+            input.onSelect.AddListener(OnNumericFieldSelected);
+            _numericEditScheme.PopCallback = () =>
+            {
+                input.onSelect.RemoveListener(OnNumericFieldSelected);
+                _numericEditScheme = null;
+            };
+            Navigator.Instance.PushSchemeImmediate(_numericEditScheme);
+        }
+
+        private void OnNumericFieldSelected(string _) => EndNumericEdit();
+
+        private void EndNumericEdit()
+        {
+            if (_numericEditScheme != null)
+                Navigator.Instance?.RemoveScheme(_numericEditScheme);
         }
 
         private void BeginTextEdit(TMP_InputField input)

@@ -1,7 +1,6 @@
 using System.Globalization;
 using TMPro;
 using UnityEngine;
-using YARG.Core.Input;
 using YARG.Menu.Navigation;
 using YARG.Settings.Types;
 
@@ -19,20 +18,11 @@ namespace YARG.Menu.Settings.Visuals
 
         public override NavigationScheme GetNavigationScheme()
         {
-            return new NavigationScheme(new()
+            return NavigationScheme.NumericEdit(direction =>
             {
-                NavigateFinish,
-                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Increase", () =>
-                {
-                    Setting.Value++;
-                    RefreshVisual();
-                }),
-                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Decrease", () =>
-                {
-                    Setting.Value--;
-                    RefreshVisual();
-                })
-            }, true);
+                Setting.Value += direction;
+                RefreshVisual();
+            });
         }
 
         public void OnTextFieldChange()

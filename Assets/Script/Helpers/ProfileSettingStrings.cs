@@ -11,6 +11,8 @@ namespace YARG.Assets.Script.Helpers
         // Universal
         public const string INSTRUMENT_SELECT = "Instrument Select";
         public const string CONTROLLERS = "Controllers";
+        public const string PRESETS_HEADER = "Presets Header";
+        public const string OVERSHELL_HEADER = "Overshell Header";
         public const string ENGINE_PRESET = "Engine Preset";
         public const string THEME_SELECT = "Theme Select";
         public const string COLOR_PROFILE_SELECT = "Color Profile Select";

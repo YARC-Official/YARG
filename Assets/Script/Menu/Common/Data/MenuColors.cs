@@ -34,6 +34,8 @@ namespace YARG.Menu.Data
         public Color RowSelected;
         public Color RowHovered;
         public Color RowInactiveText;
+        public Color SettingRowEven;
+        public Color SettingRowOdd;
 
         [Header("MusicLibrary")]
         public Color TrackDefaultPrimary;

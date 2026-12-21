@@ -126,7 +126,7 @@ namespace YARG.Menu.ProfileList
 
             if (selected)
             {
-                if (_profileListMenu.TryShowStatistics(Profile))
+                if (_profileListMenu.TryShowReadOnlyTab(Profile))
                 {
                     return;
                 }

@@ -33,6 +33,8 @@ MonoBehaviour:
   RowSelected: {r: 0.035, g: 0.3, b: 0.42, a: 0.9}
   RowHovered: {r: 0.28, g: 0.55, b: 0.65, a: 0.15}
   RowInactiveText: {r: 0.5, g: 0.62, b: 0.7, a: 1}
+  SettingRowEven: {r: 0.003921569, g: 0.03137255, b: 0.08627451, a: 1}
+  SettingRowOdd: {r: 0, g: 0, b: 0.050980393, a: 1}
   TrackDefaultPrimary: {r: 0.62352943, g: 0.6392157, b: 0.78431374, a: 1}
   TrackDefaultSecondary: {r: 0.2627451, g: 0.4117647, b: 0.57254905, a: 1}
   TrackSelectedPrimary: {r: 1, g: 1, b: 1, a: 1}

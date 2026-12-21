@@ -19,6 +19,7 @@ namespace YARG.Menu.Data
             HelpHeading,
             HelpBody,
             TabLabel,
+            SettingLabel,
         }
 
         [SerializeField] private Image _surface;
@@ -29,6 +30,14 @@ namespace YARG.Menu.Data
         [SerializeField] private MenuTypography _typography;
         [SerializeField] private TextRole _textRole;
         [SerializeField] private bool _useMutedText;
+
+        private float? _fixedFontSize;
+
+        public void UseFixedFontSize(float size)
+        {
+            _fixedFontSize = size;
+            ApplyLabelStyle();
+        }
 
         private void OnEnable()
         {
@@ -48,20 +57,32 @@ namespace YARG.Menu.Data
                 };
             }
 
-            if (_label != null)
+            ApplyLabelStyle();
+        }
+
+        private void ApplyLabelStyle()
+        {
+            if (_label == null)
             {
-                var style = _textRole switch
-                {
-                    TextRole.HelpHeading => _typography.HelpHeading,
-                    TextRole.HelpBody => _typography.HelpBody,
-                    TextRole.TabLabel => _typography.TabLabel,
-                    _ => _typography.RowLabel,
-                };
-                style.Apply(_label);
-                if (_useMutedText)
-                {
-                    _label.color = _colors.RowInactiveText;
-                }
+                return;
+            }
+
+            var style = _textRole switch
+            {
+                TextRole.HelpHeading => _typography.HelpHeading,
+                TextRole.HelpBody => _typography.HelpBody,
+                TextRole.TabLabel => _typography.TabLabel,
+                TextRole.SettingLabel => _typography.SettingLabel,
+                _ => _typography.RowLabel,
+            };
+            style.Apply(_label, _fixedFontSize);
+            if (_useMutedText)
+            {
+                _label.color = _colors.RowInactiveText;
+            }
+            else if (_textRole == TextRole.SettingLabel)
+            {
+                _label.color = _colors.BrightText;
             }
         }
     }

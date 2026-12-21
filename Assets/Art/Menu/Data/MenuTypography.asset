@@ -11,11 +11,16 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 63e54707858e4ad69f44630db92d3772, type: 3}
   m_Name: MenuTypography
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   RowLabel:
     Font: {fileID: 11400000, guid: 69b34e9e884c55947b52d9bbbd4258d7, type: 2}
     Material: {fileID: 4264900350419322127, guid: 69b34e9e884c55947b52d9bbbd4258d7, type: 2}
     Size: 25
+    Weight: 400
+  SettingLabel:
+    Font: {fileID: 11400000, guid: ae170e91fd29a90479e906ddffb1d8ee, type: 2}
+    Material: {fileID: -5480317595949376055, guid: ae170e91fd29a90479e906ddffb1d8ee, type: 2}
+    Size: 24
     Weight: 400
   HelpHeading:
     Font: {fileID: 11400000, guid: 65a8a6500dc773741bd815e54cd7c1ec, type: 2}

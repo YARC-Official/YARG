@@ -39,10 +39,6 @@ namespace YARG.Menu.ProfileList
         private TextMeshProUGUI _gameplayBindingsTitle;
         [SerializeField]
         private TextMeshProUGUI _menuBindingsTitle;
-        [SerializeField]
-        private Button _jumpToGameplayBindingsButton;
-        [SerializeField]
-        private Button _jumpToMenuBindingsButton;
 
         public YargProfile Profile { get; private set; }
         private ProfileView _profileView;
@@ -61,6 +57,8 @@ namespace YARG.Menu.ProfileList
 
         public bool DrawerOpen => _drawer.activeSelf;
 
+        internal bool IsHeaderButton(Selectable control) => control.transform == _name.transform.parent;
+
         public void Init(YargProfile profile, ProfileView profileView, ProfileCenterPane centerPane, InputDevice controller, bool drawerOpen)
         {
             _name.text = YARG.Input.DeviceIdentity.GetName(controller);
@@ -68,9 +66,6 @@ namespace YARG.Menu.ProfileList
             _profileView = profileView;
             _centerPane = centerPane;
             Controller = controller;
-            var gameplayRow = (RectTransform) _gameplayBindingsTitle.transform.parent;
-            var menuRow = (RectTransform) _menuBindingsTitle.transform.parent;
-            centerPane.StyleControllerRows((RectTransform) _name.transform.parent, gameplayRow, menuRow);
             PopulateDropdownOptions();
             SetDrawerOpen(drawerOpen);
 
@@ -182,6 +177,7 @@ namespace YARG.Menu.ProfileList
         public void ToggleDrawer()
         {
             SetDrawerOpen(!DrawerOpen);
+            _centerPane.RefreshRowBackgrounds();
         }
 
         private void SetDrawerOpen(bool open)

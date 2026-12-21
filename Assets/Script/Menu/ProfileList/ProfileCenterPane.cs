@@ -38,10 +38,6 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Sprite _downIcon;
         [SerializeField]
-        private Image _settingsRowStripe;
-        [SerializeField]
-        private Image _settingsRowDivider;
-        [SerializeField]
         private RectTransform _controllersHeaderSlot;
         [SerializeField]
         private RectTransform _settingsHeaderPrefab;
@@ -114,12 +110,6 @@ namespace YARG.Menu.ProfileList
 
         [Space]
         [SerializeField]
-        private TextMeshProUGUI _tooltipTitleText;
-        [SerializeField]
-        private TextMeshProUGUI _tooltipText;
-
-        [Space]
-        [SerializeField]
         private GameObject _connectGroup;
         [SerializeField]
         private ColoredButton _connectButton;
@@ -147,9 +137,6 @@ namespace YARG.Menu.ProfileList
         private void Awake()
         {
             var connectionRow = (RectTransform) _disconnectGroup.transform;
-            AddSettingsRowGraphic(connectionRow, _settingsRowStripe, stretch: true);
-            AddSettingsRowGraphic(connectionRow, _settingsRowDivider, stretch: false);
-            AddSettingsRowGraphic(_profileActionsRow, _settingsRowDivider, stretch: false);
 
             const string listTooltip = "Profiles.List.";
             const string tooltipTitle = "Menu.ProfileList.Tooltip.Profiles.List.";
@@ -161,9 +148,9 @@ namespace YARG.Menu.ProfileList
                 destructive: true, tooltip: listTooltip + "Disconnect");
 
             _changePictureButton = CreateProfileAction(_profileActionsRow, "Menu.ProfileList.ChangeProfilePicture",
-                EditProfilePicture, 24, 250, icon: _trashIcon).gameObject;
+                EditProfilePicture, 24, 250, icon: _pencilIcon).gameObject;
             _removePictureButton = CreateProfileAction(_profileActionsRow, "Menu.ProfileList.RemoveProfilePicture",
-                DeleteProfilePicture, 284, 250, icon: _pencilIcon, destructive: true).gameObject;
+                DeleteProfilePicture, 284, 250, icon: _trashIcon, destructive: true).gameObject;
             CreateProfileAction(_profileActionsRow, "Menu.ProfileList.RenameProfile", RenameProfile, -24, 210,
                 icon: _pencilIcon);
             CreateControllersHeader();
@@ -362,6 +349,7 @@ namespace YARG.Menu.ProfileList
             }
             _controllersHeaderSlot.gameObject.SetActive(
                 _controllersList.activeSelf && _controllersList.transform.parent.gameObject.activeSelf);
+            RefreshRowBackgrounds();
         }
 
         public void ShowUnloadedProfile(ProfileView profileView)
@@ -397,6 +385,11 @@ namespace YARG.Menu.ProfileList
                 else
                     _connectButton.DisableButton();
             }
+
+            if (!connected)
+            {
+                RefreshRowBackgrounds();
+            }
         }
 
         public void ConnectButtonAction() => _profileView?.ConnectButtonAction();
@@ -421,8 +414,9 @@ namespace YARG.Menu.ProfileList
             var header = Instantiate(_settingsHeaderPrefab, _controllersHeaderSlot);
             header.anchorMin = Vector2.zero;
             header.anchorMax = Vector2.one;
-            header.offsetMin = Vector2.zero;
-            header.offsetMax = Vector2.zero;
+            var padding = _sidebarContent.GetComponent<VerticalLayoutGroup>().padding;
+            header.offsetMin = new Vector2(-padding.left, 0);
+            header.offsetMax = new Vector2(padding.right, 0);
             header.GetComponentInChildren<TMP_Text>().text = Localize.Key("Menu.ProfileList.ControllersHeading");
 
             var addButton = CreateProfileAction(header, "Menu.ProfileList.AddNewController", AddController, -24, 240);
@@ -432,29 +426,14 @@ namespace YARG.Menu.ProfileList
             pill.sizeDelta = new Vector2(pill.sizeDelta.x, 34);
         }
 
-        internal void StyleControllerRows(RectTransform controller, RectTransform gameplay, RectTransform menu)
+        internal void RefreshRowBackgrounds()
         {
-            AddSettingsRowGraphic(controller, _settingsRowStripe, stretch: true);
-            AddSettingsRowGraphic(controller, _settingsRowDivider, stretch: false);
-            AddSettingsRowGraphic(gameplay, _settingsRowDivider, stretch: false);
-            AddSettingsRowGraphic(menu, _settingsRowStripe, stretch: true);
-            AddSettingsRowGraphic(menu, _settingsRowDivider, stretch: false);
-        }
-
-        private static void AddSettingsRowGraphic(RectTransform row, Image template, bool stretch)
-        {
-            var graphic = Instantiate(template, row);
-            graphic.gameObject.SetActive(true);
-            var rect = graphic.rectTransform;
-            if (stretch)
+            int index = 0;
+            var content = _connectGroup.activeSelf ? _connectGroup : _sidebarContent;
+            foreach (var background in content.GetComponentsInChildren<SettingRowBackground>())
             {
-                rect.SetAsFirstSibling();
+                background.AssignIndex(index++);
             }
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = new Vector2(1, stretch ? 1 : 0);
-            rect.pivot = new Vector2(0.5f, 0);
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(0, stretch ? 0 : template.rectTransform.sizeDelta.y);
         }
 
         private ColoredButton CreateProfileAction(RectTransform row, string key, UnityEngine.Events.UnityAction action,
@@ -559,7 +538,7 @@ namespace YARG.Menu.ProfileList
                 .Select(e => e.Controller)
                 .ToHashSet();
 
-            _controllersList.transform.DestroyChildren();
+            ClearDeviceRows(_controllersList.transform);
             foreach (var controller in player.DeviceInfo.Controllers)
             {
                 var entry = Instantiate(_controllerEntryViewPrefab, _controllersList.transform);
@@ -567,12 +546,13 @@ namespace YARG.Menu.ProfileList
             }
 
             _noControllersText.gameObject.SetActive(player.DeviceInfo.Controllers.Count is 0);
+            RefreshRowBackgrounds();
         }
 
         public void RefreshMicrophones()
         {
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
-            _microphonesList.transform.DestroyChildren();
+            ClearDeviceRows(_microphonesList.transform);
             foreach (var microphone in player.DeviceInfo.Microphones)
             {
                 var entry = Instantiate(_microphoneEntryViewPrefab, _microphonesList.transform);
@@ -587,6 +567,16 @@ namespace YARG.Menu.ProfileList
 
             _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count +
                 player.DeviceInfo.UnresolvedMicrophones.Count is 0);
+            RefreshRowBackgrounds();
+        }
+
+        private static void ClearDeviceRows(Transform list)
+        {
+            foreach (Transform child in list)
+            {
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
         }
 
         public void ChangeGameMode()
@@ -602,26 +592,49 @@ namespace YARG.Menu.ProfileList
             UpdateCenterPane(Profile, _profileView);
         }
 
+        internal Action<int> GetNumericAdjustment(TMP_InputField input)
+        {
+            if (input == _noteSpeedField)
+                return direction => SetNoteSpeed(Profile.NoteSpeed + direction * ProfileSettingsCatalog.NOTE_SPEED_STEP);
+            if (input == _highwayLengthField)
+                return direction => SetHighwayLength(Profile.HighwayLength + direction * ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP);
+            if (input == _inputCalibrationField)
+                return AdjustInputCalibration;
+
+            return null;
+        }
+
+        private void AdjustInputCalibration(int direction)
+        {
+            long value = Profile.InputCalibrationMilliseconds;
+            if ((direction > 0 && value < long.MaxValue) || (direction < 0 && value > long.MinValue))
+                Profile.InputCalibrationMilliseconds = value + direction;
+
+            _inputCalibrationField.SetTextWithoutNotify(Profile.InputCalibrationMilliseconds.ToString());
+        }
+
+        private void SetNoteSpeed(float value)
+        {
+            Profile.NoteSpeed = ProfileSettingsCatalog.ClampNoteSpeed(value);
+            _noteSpeedField.SetTextWithoutNotify(Profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture));
+        }
+
+        private void SetHighwayLength(float value)
+        {
+            Profile.HighwayLength = ProfileSettingsCatalog.ClampHighwayLength(value);
+            _highwayLengthField.SetTextWithoutNotify(Profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture));
+        }
+
         public void ChangeNoteSpeed()
         {
-            if (float.TryParse(_noteSpeedField.text, out var speed))
-            {
-                Profile.NoteSpeed = ProfileSettingsCatalog.ClampNoteSpeed(speed);
-            }
-
-            // Always format it after
-            _noteSpeedField.text = Profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            SetNoteSpeed(float.TryParse(_noteSpeedField.text, out var speed) && !float.IsNaN(speed)
+                ? speed : Profile.NoteSpeed);
         }
 
         public void ChangeHighwayLength()
         {
-            if (float.TryParse(_highwayLengthField.text, out var speed))
-            {
-                Profile.HighwayLength = ProfileSettingsCatalog.ClampHighwayLength(speed);
-            }
-
-            // Always format it after
-            _highwayLengthField.text = Profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            SetHighwayLength(float.TryParse(_highwayLengthField.text, out var length) && !float.IsNaN(length)
+                ? length : Profile.HighwayLength);
         }
 
         public void ChangeInputCalibration()
