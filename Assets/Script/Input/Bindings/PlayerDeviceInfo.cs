@@ -153,11 +153,65 @@ namespace YARG.Input
             {
                 serialized.ModeMappings.Remove(mode);
             }
+
+            if (!serialized.InputCalibrationMigrated && profile.InputCalibrationMilliseconds != 0)
+            {
+                MigrateInputCalibration(profile.InputCalibrationMilliseconds);
+            }
+        }
+
+        private void MigrateInputCalibration(long calibration)
+        {
+            foreach (var context in _preferredBindsByContext.Keys.ToArray())
+            {
+                var original = _preferredBindsByContext[context];
+                if (context.mode != GameMode.Menu && original != null)
+                {
+                    _preferredBindsByContext[context] = CopyWithCalibration(original, calibration);
+                }
+            }
+
+            foreach (var controller in _unresolvedControllers)
+            {
+                var family = LayoutHelper.LayoutStringToControllerFamily(controller.BaseLayout);
+                var context = (Profile.GameMode, family);
+                if (_preferredBindsByContext.ContainsKey(context))
+                    continue;
+
+                InputDevice connected = null;
+                foreach (var device in InputSystem.devices)
+                {
+                    if (controller.MatchesDevice(device))
+                    {
+                        connected = device;
+                        break;
+                    }
+                }
+
+                var original = connected != null
+                    ? GetBindingSetForController(connected, Profile.GameMode)
+                    : BindingsContainer.GetBindingSetsForControllerInMode(family, Profile.GameMode).FirstOrDefault();
+                if (original != null)
+                    _preferredBindsByContext[context] = CopyWithCalibration(original, calibration);
+            }
+        }
+
+        private ReusableBindingSet CopyWithCalibration(ReusableBindingSet original, long calibration)
+        {
+            var copy = new ReusableBindingSet(original)
+            {
+                Name = BindingsContainer.GetNameWithNumber(
+                    $"{original.Name} ({Profile.Name})", original.ControllerFamily, original.Mode),
+                Description = original.Description,
+                InputCalibrationMilliseconds = calibration
+            };
+            BindingsContainer.AddBindingSet(copy);
+            return copy;
         }
 
         public SerializedPlayerDeviceInfo Serialize()
         {
-            var serialized = new SerializedPlayerDeviceInfo();
+            var serialized = new SerializedPlayerDeviceInfo { InputCalibrationMigrated = true };
 
             foreach (var device in _controllers)
             {
@@ -530,14 +584,29 @@ namespace YARG.Input
             }
         }
 
-        public void SubscribeToGameplayInputs(GameInputProcessed onInputProcessed)
+        public void SubscribeToGameplayInputs(CalibratedGameInputProcessed onInputProcessed)
         {
-            _gameplayInputAggregator.InputProcessed += onInputProcessed;
+            _gameplayInputAggregator.CalibratedInputProcessed += onInputProcessed;
         }
 
-        public void UnsubscribeFromGameplayInputs(GameInputProcessed onInputProcessed)
+        public void UnsubscribeFromGameplayInputs(CalibratedGameInputProcessed onInputProcessed)
         {
-            _gameplayInputAggregator.InputProcessed -= onInputProcessed;
+            _gameplayInputAggregator.CalibratedInputProcessed -= onInputProcessed;
+        }
+
+        public double? MaximumGameplayCalibration
+        {
+            get
+            {
+                double? maximum = null;
+                foreach (var bindings in _activeGameplayRuntimeBindings.Values)
+                {
+                    double calibration = bindings.Source.InputCalibrationMilliseconds / 1000.0;
+                    maximum = maximum.HasValue ? Math.Max(maximum.Value, calibration) : calibration;
+                }
+
+                return maximum;
+            }
         }
 
         public void SubscribeToMenuInputs(GameInputProcessed onInputProcessed)

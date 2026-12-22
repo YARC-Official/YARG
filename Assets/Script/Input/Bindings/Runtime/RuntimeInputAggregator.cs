@@ -6,20 +6,51 @@ using YARG.Core.Logging;
 
 namespace YARG.Input.Bindings
 {
+    public delegate void CalibratedGameInputProcessed(ref GameInput input, double calibrationSeconds);
+
     public class RuntimeInputAggregator
     {
+        private readonly struct AggregatedValue<T>
+        {
+            public readonly T Value;
+            public readonly RuntimeBindingSet Source;
+
+            public AggregatedValue(T value, RuntimeBindingSet source)
+            {
+                Value = value;
+                Source = source;
+            }
+        }
+
+        private readonly struct ButtonTransition
+        {
+            public readonly RuntimeBindingSet Source;
+            public readonly RuntimeButtonBinding Button;
+            public readonly GameInput Input;
+            public double Time => Input.Time - CalibrationSeconds(Source);
+
+            public ButtonTransition(RuntimeBindingSet source, RuntimeButtonBinding button, GameInput input)
+            {
+                Source = source;
+                Button = button;
+                Input = input;
+            }
+        }
+
         private readonly List<RuntimeBindingSet> _sources = new();
+        private readonly List<ButtonTransition> _pendingButtons = new();
 
         private readonly Dictionary<int, HashSet<RuntimeButtonBinding>> _pressedButtons = new();
         private readonly Dictionary<RuntimeButtonBinding, GameInputProcessed> _buttonHandlers = new();
 
-        private readonly Dictionary<int, float> _axisStates = new();
-        private readonly Dictionary<int, float> _newAxisStates = new();
+        private readonly Dictionary<int, AggregatedValue<float>> _axisStates = new();
+        private readonly Dictionary<int, AggregatedValue<float>> _newAxisStates = new();
 
-        private readonly Dictionary<int, int> _integerStates = new();
-        private readonly Dictionary<int, int> _newIntegerStates = new();
+        private readonly Dictionary<int, AggregatedValue<int>> _integerStates = new();
+        private readonly Dictionary<int, AggregatedValue<int>> _newIntegerStates = new();
 
         public event GameInputProcessed InputProcessed;
+        public event CalibratedGameInputProcessed CalibratedInputProcessed;
 
         private InputDevice _suppressedController;
         public void SuppressController(InputDevice controller) {
@@ -44,11 +75,13 @@ namespace YARG.Input.Bindings
             {
                 if (binding is RuntimeImpulseBinding impulse)
                 {
-                    impulse.Pressed += OnButtonPressed;
+                    GameInputProcessed handler = (ref GameInput input) => Emit(source, ref input);
+                    _buttonHandlers[impulse] = handler;
+                    impulse.Pressed += handler;
                 }
                 else if (binding is RuntimeButtonBinding button)
                 {
-                    GameInputProcessed handler = (ref GameInput input) => OnButtonInputProcessed(source, button, ref input);
+                    GameInputProcessed handler = (ref GameInput input) => ReceiveButtonInput(source, button, ref input);
                     _buttonHandlers[button] = handler;
                     button.InputProcessed += handler;
 
@@ -63,13 +96,15 @@ namespace YARG.Input.Bindings
         public void Remove(RuntimeBindingSet source)
         {
             _sources.Remove(source);
+            _pendingButtons.RemoveAll(transition => transition.Source == source);
 
             var releasedActions = new List<int>();
             foreach (var binding in source)
             {
                 if (binding is RuntimeImpulseBinding impulse)
                 {
-                    impulse.Pressed -= OnButtonPressed;
+                    impulse.Pressed -= _buttonHandlers[impulse];
+                    _buttonHandlers.Remove(impulse);
                 }
                 else if (binding is RuntimeButtonBinding button)
                 {
@@ -94,6 +129,7 @@ namespace YARG.Input.Bindings
 
         public void UpdateForFrame(double time)
         {
+            ProcessPendingButtons(time);
             _newAxisStates.Clear();
             _newIntegerStates.Clear();
 
@@ -109,16 +145,16 @@ namespace YARG.Input.Bindings
                     switch (binding) {
                         case RuntimeAxisBinding axis:
                             if (!_newAxisStates.TryGetValue(axis.Action, out var axisState) ||
-                                    Math.Abs(axis.State) > Math.Abs(axisState))
+                                    Math.Abs(axis.State) > Math.Abs(axisState.Value))
                             {
-                                _newAxisStates[axis.Action] = axis.State;
+                                _newAxisStates[axis.Action] = new(axis.State, source);
                             }
                             break;
                         case RuntimeIntegerBinding integer:
                             if (!_newIntegerStates.TryGetValue(integer.Action, out var intState) ||
-                                    integer.State > intState)
+                                    integer.State > intState.Value)
                             {
-                                _newIntegerStates[integer.Action] = integer.State;
+                                _newIntegerStates[integer.Action] = new(integer.State, source);
                             }
                             break;
                     }
@@ -131,17 +167,18 @@ namespace YARG.Input.Bindings
             var releasedAxes = new List<int>();
             foreach (var (action, oldState) in _axisStates)
             {
-                if (oldState is not 0 && !_newAxisStates.ContainsKey(action))
+                if (oldState.Value is not 0 && !_newAxisStates.ContainsKey(action))
                 {
                     releasedAxes.Add(action);
                 }
             }
             foreach (var action in releasedAxes)
             {
-                _axisStates[action] = 0;
+                var source = _axisStates[action].Source;
+                _axisStates.Remove(action);
 
                 var input = new GameInput(time, action, 0f);
-                InputProcessed?.Invoke(ref input);
+                Emit(source, ref input);
             }
 
             // Automatically zero-out integer actions that were nonzero last frame but no longer have
@@ -149,17 +186,18 @@ namespace YARG.Input.Bindings
             var releasedIntegers = new List<int>();
             foreach (var (action, oldState) in _integerStates)
             {
-                if (oldState is not 0 && !_newIntegerStates.ContainsKey(action))
+                if (oldState.Value is not 0 && !_newIntegerStates.ContainsKey(action))
                 {
                     releasedIntegers.Add(action);
                 }
             }
             foreach (var action in releasedIntegers)
             {
-                _integerStates[action] = 0;
+                var source = _integerStates[action].Source;
+                _integerStates.Remove(action);
 
                 var input = new GameInput(time, action, 0);
-                InputProcessed?.Invoke(ref input);
+                Emit(source, ref input);
             }
 
 
@@ -169,36 +207,76 @@ namespace YARG.Input.Bindings
             {
                 _axisStates.TryGetValue(action, out var oldState);
 
-                if (oldState == newState)
+                _axisStates[action] = newState;
+                if (oldState.Value == newState.Value)
                 {
                     continue;
                 }
 
-                _axisStates[action] = newState;
-
-                var input = new GameInput(time, action, newState);
-                InputProcessed?.Invoke(ref input);
+                var input = new GameInput(time, action, newState.Value);
+                Emit(newState.Value == 0 ? oldState.Source : newState.Source, ref input);
             }
 
             foreach (var (action, newState) in _newIntegerStates)
             {
                 _integerStates.TryGetValue(action, out var oldState);
 
-                if (oldState == newState)
+                _integerStates[action] = newState;
+                if (oldState.Value == newState.Value)
                 {
                     continue;
                 }
 
-                _integerStates[action] = newState;
-
-                var input = new GameInput(time, action, newState);
-                InputProcessed?.Invoke(ref input);
+                var input = new GameInput(time, action, newState.Value);
+                Emit(newState.Value == 0 ? oldState.Source : newState.Source, ref input);
             }
         }
 
-        private void OnButtonPressed(ref GameInput input)
+        private void Emit(RuntimeBindingSet source, ref GameInput input)
         {
             InputProcessed?.Invoke(ref input);
+            CalibratedInputProcessed?.Invoke(ref input, CalibrationSeconds(source));
+        }
+
+        private static double CalibrationSeconds(RuntimeBindingSet source) =>
+            (source?.Source?.InputCalibrationMilliseconds ?? 0) / 1000.0;
+
+        private void ReceiveButtonInput(RuntimeBindingSet source, RuntimeButtonBinding button, ref GameInput input)
+        {
+            if (CalibratedInputProcessed == null)
+            {
+                OnButtonInputProcessed(source, button, ref input);
+                return;
+            }
+
+            var transition = new ButtonTransition(source, button, input);
+            int index = _pendingButtons.Count;
+            while (index > 0 && _pendingButtons[index - 1].Time > transition.Time)
+                index--;
+            _pendingButtons.Insert(index, transition);
+        }
+
+        private void ProcessPendingButtons(double time)
+        {
+            if (_pendingButtons.Count == 0)
+                return;
+
+            double maximum = double.NegativeInfinity;
+            foreach (var source in _sources)
+                maximum = Math.Max(maximum, CalibrationSeconds(source));
+
+            double cutoff = time - maximum;
+            int processed = 0;
+            foreach (var transition in _pendingButtons)
+            {
+                if (transition.Time > cutoff)
+                    break;
+
+                var input = transition.Input;
+                OnButtonInputProcessed(transition.Source, transition.Button, ref input);
+                processed++;
+            }
+            _pendingButtons.RemoveRange(0, processed);
         }
 
         private void OnButtonInputProcessed(RuntimeBindingSet source, RuntimeButtonBinding button, ref GameInput input)
@@ -228,7 +306,7 @@ namespace YARG.Input.Bindings
                 return;
             }
 
-            InputProcessed?.Invoke(ref input);
+            Emit(source, ref input);
         }
 
         private HashSet<RuntimeButtonBinding> GetPressedButtons(int action)

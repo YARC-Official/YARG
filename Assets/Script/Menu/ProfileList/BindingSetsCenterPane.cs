@@ -15,9 +15,11 @@ using YARG.Helpers.Extensions;
 using YARG.Input;
 using YARG.Input.Bindings;
 using YARG.Localization;
+using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Menu.ProfileInfo;
 using YARG.Player;
+using YARG.Settings.Metadata;
 
 namespace YARG.Menu.ProfileList
 {
@@ -34,9 +36,6 @@ namespace YARG.Menu.ProfileList
         private GameObject _contents;
         [SerializeField]
         private Transform _bindsList;
-        [SerializeField]
-        private TextMeshProUGUI _name;
-
         [Space]
         [SerializeField]
         private ReusableButtonBindGroup _buttonGroupPrefab;
@@ -51,24 +50,34 @@ namespace YARG.Menu.ProfileList
 
         public ReusableBindingSet BindingSet { get; private set; }
 
-        [Space]
-        [SerializeField]
-        private GameObject _nameContainer;
-        [SerializeField]
-        private GameObject _editNameContainer;
-        [SerializeField]
-        private TMP_InputField _nameInput;
-        [SerializeField]
-        private Button _nameEditButton;
+        internal Action<int> GetNumericAdjustment(TMP_InputField input) => _settingsPanel.GetNumericAdjustment(input);
 
         [Space]
         [SerializeField]
-        private Button _exportButton;
+        private Button _renameButton;
+        [SerializeField]
+        private Button _deleteButton;
+        [SerializeField]
+        private Button _exportActionButton;
 
         [Space]
         [SerializeField]
         private BindingsCenterPaneSettingsPanel _settingsPanel;
         private InputDevice _dummyController;
+        private bool _rowBackgroundsDirty;
+
+        internal void RequestRowBackgroundRefresh() => _rowBackgroundsDirty = true;
+
+        private void LateUpdate()
+        {
+            if (!_rowBackgroundsDirty)
+                return;
+
+            _rowBackgroundsDirty = false;
+            int index = 0;
+            foreach (var background in _bindsList.GetComponentsInChildren<SettingRowBackground>())
+                background.AssignIndex(index++);
+        }
 
         public InputDevice DummyController {
             get => _dummyController;
@@ -198,6 +207,9 @@ namespace YARG.Menu.ProfileList
             ShowContents();
 
             RefreshFromBindingSet(BindingSet);
+            var scroll = _bindsList.GetComponentInParent<ScrollRect>();
+            scroll.StopMovement();
+            scroll.verticalNormalizedPosition = 1;
         }
 #nullable disable
 
@@ -236,6 +248,7 @@ namespace YARG.Menu.ProfileList
             {
                 if (t != _settingsPanel.transform)
                 {
+                    t.gameObject.SetActive(false);
                     Destroy(t.gameObject);
                 }
             }
@@ -243,8 +256,9 @@ namespace YARG.Menu.ProfileList
 
         private void RefreshFromBindingSet(ReusableBindingSet bindingSet)
         {
-            _nameEditButton.interactable = !bindingSet.IsHardcoded;
-            _exportButton.interactable = !bindingSet.IsHardcoded;
+            _renameButton.interactable = !bindingSet.IsHardcoded;
+            _deleteButton.interactable = !bindingSet.IsHardcoded;
+            _exportActionButton.interactable = !bindingSet.IsHardcoded;
 
             DestroyBindsList();
 
@@ -297,7 +311,7 @@ namespace YARG.Menu.ProfileList
                 }
             }
 
-            _name.text = bindingSet.Name;
+            RequestRowBackgroundRefresh();
         }
 
         public void RefreshDummyControllers()
@@ -347,30 +361,77 @@ namespace YARG.Menu.ProfileList
             ShowLeftyNames = lefty;
         }
 
-        public void SetNameEditMode(bool editing)
+        public void RenameBindingSet()
         {
-            _nameContainer.SetActive(!editing);
-            _editNameContainer.SetActive(editing);
+            var bindingSet = BindingSet;
+            if (bindingSet == null || bindingSet.IsHardcoded)
+                return;
 
-            if (editing)
+            var view = _profilesMenu.GetSelectedBindingSetView();
+            DialogManager.Instance.ShowRenameDialog(Localize.Key("Menu.ProfileList.RenameBindingSet"), name =>
             {
-                _nameInput.text = BindingSet.Name;
-                _nameInput.Select();
-            }
-            else
-            {
-                // Set the name. Make sure to record the name change in the scores.
-                BindingSet.Name = ReusableBindingSet.SanitizeName(_nameInput.text);
+                bindingSet.Name = ReusableBindingSet.SanitizeName(name);
+                if (view != null)
+                    view.UpdateDisplay(bindingSet);
+            }, bindingSet.Name, characterLimit: 32);
+        }
 
-                // Update the UI
-                _name.text = BindingSet.Name;
-                _profilesMenu.GetSelectedBindingSetView()?.UpdateDisplay(BindingSet);
-            }
+        public void CopyBindingSet()
+        {
+            if (BindingSet == null)
+                return;
+
+            var copy = new ReusableBindingSet(BindingSet);
+            BindingsContainer.AddBindingSet(copy);
+            _profilesMenu.RefreshBindingSetList(copy);
+        }
+
+        public void DeleteBindingSet()
+        {
+            var bindingSet = BindingSet;
+            if (bindingSet == null || bindingSet.IsHardcoded)
+                return;
+
+            var (allUsers, activeUsers) = BindingSetHelper.GetUsersOfBindingSet(bindingSet);
+            const string messageKeyPrefix = "Menu.ProfileList.DeleteBindingSet.";
+            string message = allUsers.Count switch
+            {
+                0 => Localize.Key($"{messageKeyPrefix}Zero"),
+                1 => Localize.KeyFormat($"{messageKeyPrefix}One{(activeUsers.Count > 0 ? "Active" : "Inactive")}", allUsers[0].Name),
+                _ => Localize.KeyFormat($"{messageKeyPrefix}Multiple", allUsers.Count.ToString())
+            };
+
+            PresetSubTab.ShowCompactConfirmation(
+                Localize.KeyFormat("Menu.Dialog.ConfirmDelete.Title", bindingSet.Name),
+                message,
+                "Menu.Common.Delete",
+                MenuData.Colors.CancelButton,
+                () =>
+                {
+                    DialogManager.Instance.ClearDialog();
+                    var selected = _profilesMenu.GetSelectedBindingSet();
+                    BindingsContainer.DeleteBindingSet(bindingSet);
+                    if (selected == bindingSet)
+                    {
+                        ClearBindingSet();
+                        _profilesMenu.RefreshBindingSetList();
+                    }
+                    else
+                    {
+                        _profilesMenu.RefreshBindingSetList(selected);
+                    }
+                },
+                cancelColor: MenuData.Colors.BrightButton,
+                armDelaySeconds: allUsers.Count == 0 ? 0f : 2f);
         }
 
         public void Export()
         {
-            FileExplorerHelper.OpenSaveFile(null, BindingSet.Name, ProfilesMenu.YARGBINDS_EXTENSION, path =>
+            var bindingSet = BindingSet;
+            if (bindingSet == null || bindingSet.IsHardcoded)
+                return;
+
+            FileExplorerHelper.OpenSaveFile(null, bindingSet.Name, ProfilesMenu.YARGBINDS_EXTENSION, path =>
             {
                 if (File.Exists(path))
                 {
@@ -379,7 +440,7 @@ namespace YARG.Menu.ProfileList
 
                 try
                 {
-                    var serializable = BindingSet.Serialize(export: true);
+                    var serializable = bindingSet.Serialize(export: true);
                     var text = JsonConvert.SerializeObject(
                         serializable,
                         _serializationSettings

@@ -94,8 +94,6 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private RectTransform _addBotButton;
         [SerializeField]
-        private GameObject _importBindingSetButton;
-        [SerializeField]
         private GameObject _profileViewPrefab;
         [SerializeField]
         private GameObject _bindingSetViewPrefab;
@@ -246,10 +244,18 @@ namespace YARG.Menu.ProfileList
                 return;
             }
 
+            EndNumericEdit();
+            bool restoreFilterSelection = _navigationGroup.SelectedBehaviour != null &&
+                _navigationGroup.SelectedBehaviour.transform.IsChildOf(_bindingSetsFilter.transform);
+
             // Deselect
             _bindingSetsCenterPane.HideContents();
 
             ClearListRows();
+            _bindingSetsFilter.gameObject.SetActive(true);
+            _bindingSetsFilter.transform.SetAsFirstSibling();
+            var filterNavigation = GetControlNavigation(_bindingSetsFilter.Dropdown);
+            _navigationGroup.AddNavigatable(filterNavigation);
 
             var someExist = false;
 
@@ -292,16 +298,21 @@ namespace YARG.Menu.ProfileList
                 someExist = true;
             }
 
-            if (remainingGameModes.Count is not 0)
-            {
-                var footerGo = Instantiate(_bindingSetListFooterPrefab, _leftPaneList);
-                footerGo.Init(CurrentBindingSetFilter, remainingGameModes, this, someExist);
-                RegisterListButton(footerGo);
-            }
+            var footerGo = Instantiate(_bindingSetListFooterPrefab, _leftPaneList);
+            footerGo.Init(CurrentBindingSetFilter, remainingGameModes, this, someExist);
+            RegisterListButtons(footerGo);
+
+            int rowIndex = 0;
+            foreach (var background in _leftPaneList.GetComponentsInChildren<SettingRowBackground>())
+                background.AssignIndex(rowIndex++);
 
             if (selected is not null)
             {
                 SetSelectedBindingSet(selected);
+            }
+            else if (restoreFilterSelection)
+            {
+                filterNavigation.SetSelected(true, SelectionOrigin.Programmatically);
             }
         }
 
@@ -356,6 +367,13 @@ namespace YARG.Menu.ProfileList
             _addBotButton.gameObject.SetActive(false);
             foreach (Transform child in _leftPaneList)
             {
+                if (child == _bindingSetsFilter.transform)
+                {
+                    if (_currentTab != ProfileMenuTab.Bindings)
+                        child.gameObject.SetActive(false);
+                    continue;
+                }
+
                 child.gameObject.SetActive(false);
                 if (child != _addProfileButton && child != _addBotButton)
                 {
@@ -387,7 +405,7 @@ namespace YARG.Menu.ProfileList
                 addButton.SetParent(_leftPaneList, false);
                 addButton.SetAsLastSibling();
                 addButton.gameObject.SetActive(true);
-                RegisterListButton(addButton);
+                RegisterListButtons(addButton);
                 LayoutRebuilder.MarkLayoutForRebuild((RectTransform) _leftPaneList);
             }
         }
@@ -404,7 +422,7 @@ namespace YARG.Menu.ProfileList
             foreach (var bindingSet in bindingSets)
             {
                 var go = Instantiate(_bindingSetViewPrefab, _leftPaneList);
-                go.GetComponent<BindingSetView>().Init(this, bindingSet, _bindingSetsCenterPane);
+                go.GetComponent<BindingSetView>().Init(bindingSet, _bindingSetsCenterPane);
                 _navigationGroup.AddNavigatable(go);
             }
         }
@@ -420,7 +438,7 @@ namespace YARG.Menu.ProfileList
         {
             var headerGo = Instantiate(_bindingSetListHeaderPrefab, _leftPaneList);
             headerGo.Init(CurrentBindingSetFilter, mode, this, typical);
-            RegisterListButton(headerGo);
+            RegisterListButtons(headerGo);
         }
 
         private void AddUnloadedGroup(string header)
@@ -731,7 +749,6 @@ namespace YARG.Menu.ProfileList
             }
 
             _profileCenterPane.gameObject.SetActive(tabId == PROFILES_TAB);
-            _importBindingSetButton.gameObject.SetActive(tabId == BINDINGS_TAB);
             _bindingSetsCenterPane.gameObject.SetActive(tabId == BINDINGS_TAB);
             _bindingSetsFilter.gameObject.SetActive(tabId == BINDINGS_TAB);
             _helpPane.SetActive(tabId is PROFILES_TAB or BINDINGS_TAB);
@@ -949,13 +966,7 @@ namespace YARG.Menu.ProfileList
             }
             else
             {
-                CollectControls(_bindingSetsFilter.gameObject);
-                if (_navigationGroup.SelectedBehaviour is BindingSetView binding)
-                {
-                    CollectControls(binding.gameObject);
-                }
                 CollectControls(_bindingSetsCenterPane.gameObject);
-                CollectControls(_importBindingSetButton);
             }
 
             var previous = _controlsNavigation.SelectedBehaviour;
@@ -1053,12 +1064,12 @@ namespace YARG.Menu.ProfileList
             }
         }
 
-        private void RegisterListButton(Component row)
+        private void RegisterListButtons(Component row)
         {
-            var button = row.GetComponentInChildren<Button>();
-            if (button != null && button.IsInteractable())
+            foreach (var button in row.GetComponentsInChildren<Button>())
             {
-                _navigationGroup.AddNavigatable(GetControlNavigation(button));
+                if (button.IsInteractable())
+                    _navigationGroup.AddNavigatable(GetControlNavigation(button));
             }
         }
 
@@ -1082,7 +1093,7 @@ namespace YARG.Menu.ProfileList
 
         private void BeginInputEdit(TMP_InputField input)
         {
-            var adjust = _profileCenterPane.GetNumericAdjustment(input);
+            var adjust = _profileCenterPane.GetNumericAdjustment(input) ?? _bindingSetsCenterPane.GetNumericAdjustment(input);
             if (adjust != null)
                 BeginNumericEdit(input, adjust);
             else

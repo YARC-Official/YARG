@@ -169,7 +169,7 @@ namespace YARG.Assets.Script.Gameplay.Player
                 instrumentDifficulty: NoteTrack,
                 chart: Chart,
                 rockMeterPreset: Player.RockMeterPreset,
-                engineTimeOffset: InputCalibration);
+                engineTimeOffset: InputTimeOffset);
 
             HitWindow = EngineParams.HitWindow;
 

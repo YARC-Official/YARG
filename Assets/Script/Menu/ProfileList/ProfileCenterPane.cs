@@ -60,8 +60,6 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private TMP_InputField _highwayLengthField;
         [SerializeField]
-        private TMP_InputField _inputCalibrationField;
-        [SerializeField]
         private Toggle _leftyFlipToggle;
         [SerializeField]
         private Toggle _canControlMenusToggle;
@@ -259,7 +257,6 @@ namespace YARG.Menu.ProfileList
                 .IndexOf(profile.StarPowerActivationType);
             _noteSpeedField.text = profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
             _highwayLengthField.text = profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
-            _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
             _leftyFlipToggle.isOn = profile.LeftyFlip;
             _canControlMenusToggle.isOn = profile.CanControlMenus;
             _canControlOvershellToggle.isOn = profile.CanControlOvershell;
@@ -598,19 +595,7 @@ namespace YARG.Menu.ProfileList
                 return direction => SetNoteSpeed(Profile.NoteSpeed + direction * ProfileSettingsCatalog.NOTE_SPEED_STEP);
             if (input == _highwayLengthField)
                 return direction => SetHighwayLength(Profile.HighwayLength + direction * ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP);
-            if (input == _inputCalibrationField)
-                return AdjustInputCalibration;
-
             return null;
-        }
-
-        private void AdjustInputCalibration(int direction)
-        {
-            long value = Profile.InputCalibrationMilliseconds;
-            if ((direction > 0 && value < long.MaxValue) || (direction < 0 && value > long.MinValue))
-                Profile.InputCalibrationMilliseconds = value + direction;
-
-            _inputCalibrationField.SetTextWithoutNotify(Profile.InputCalibrationMilliseconds.ToString());
         }
 
         private void SetNoteSpeed(float value)
@@ -635,17 +620,6 @@ namespace YARG.Menu.ProfileList
         {
             SetHighwayLength(float.TryParse(_highwayLengthField.text, out var length) && !float.IsNaN(length)
                 ? length : Profile.HighwayLength);
-        }
-
-        public void ChangeInputCalibration()
-        {
-            if (long.TryParse(_inputCalibrationField.text, out long calibration))
-            {
-                Profile.InputCalibrationMilliseconds = calibration;
-            }
-
-            // Always format it after
-            _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
         }
 
         public void ChangeLeftyFlip()

@@ -49,6 +49,7 @@ namespace YARG.Menu.ProfileList
         protected BindingSetsCenterPane _centerPane;
         protected DummyControllerRecordDialogMenu _quickBindDialog;
         private bool _interactable { get; set; }
+        private DropdownDrawer _drawer;
 
         protected InputControl _dummyInputControl;
 
@@ -71,6 +72,9 @@ namespace YARG.Menu.ProfileList
             SingleBinding = singleBinding;
             _allControls = controls;
             _interactable = interactable;
+            _drawer = GetComponentInChildren<DropdownDrawer>(true);
+            if (_drawer != null)
+                _drawer.DrawerChanged += _centerPane.RequestRowBackgroundRefresh;
 
             bindGroup.Unlocked += OnUnlocked;
 
@@ -114,6 +118,8 @@ namespace YARG.Menu.ProfileList
 
         private void OnDestroy()
         {
+            if (_drawer != null)
+                _drawer.DrawerChanged -= _centerPane.RequestRowBackgroundRefresh;
             _centerPane.DummyControllerChanged -= OnDummyControllerChanged;
             BindGroup.Unlocked -= OnUnlocked;
 

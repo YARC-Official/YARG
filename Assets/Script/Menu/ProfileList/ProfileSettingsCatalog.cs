@@ -50,7 +50,6 @@ namespace YARG.Menu.ProfileList
         {
             ProfileSettingStrings.CONTROLLERS,
             ProfileSettingStrings.MICROPHONES,
-            ProfileSettingStrings.INPUT_CALIBRATION,
             ProfileSettingStrings.MENU_CONTROL,
             ProfileSettingStrings.OVERSHELL_CONTROL,
         };

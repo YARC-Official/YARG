@@ -10,6 +10,7 @@ namespace YARG.Menu.ProfileList
     {
         [SerializeField]
         private TMP_Dropdown _dropdown;
+        public TMP_Dropdown Dropdown => _dropdown;
         [SerializeField]
         private ProfilesMenu _profilesMenu;
 

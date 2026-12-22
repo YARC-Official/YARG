@@ -46,7 +46,6 @@ namespace YARG.Helpers.Extensions
                 (ProfileSettingStrings.ENGINE_PRESET, null),
                 (ProfileSettingStrings.COLOR_PROFILE_SELECT, null),
                 (ProfileSettingStrings.ROCK_METER_PRESET, null),
-                (ProfileSettingStrings.INPUT_CALIBRATION, null),
                 (ProfileSettingStrings.MENU_CONTROL, null),
                 (ProfileSettingStrings.OVERSHELL_CONTROL, null),
                 (ProfileSettingStrings.BORDER_COLOR, null),

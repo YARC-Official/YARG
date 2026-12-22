@@ -809,7 +809,10 @@
                 "Mint": "Mint"
             },
             "ImportBindingSet": "Import Binding Set",
+            "ShowBindingSetsFor": "Show Binding Sets For:",
             "ExportBindingSet": "Export",
+            "RenameBindingSet": "Rename",
+            "DuplicateBindingSet": "Duplicate",
             "Bots": "Bots",
             "Players": "Players",
             "CouldNotLoad": "Couldn't Load",
@@ -1082,7 +1085,7 @@
                         },
                         "InputCalibration": {
                             "Title": "Input Calibration",
-                            "Text": "Apply a global timing offset to all of your gameplay inputs. Higher values mean your inputs are treated as if they occurred earlier."
+                            "Text": "Set the input timing offset in milliseconds for this gameplay binding set. Higher values mean inputs from controllers using this binding set are treated as if they occurred earlier. Duplicate built-in binding sets to change their calibration."
                         },
                         "ConfigureFourLaneDrumsHighway": {
                             "Title": "4-Lane Drums Highway Configuration",

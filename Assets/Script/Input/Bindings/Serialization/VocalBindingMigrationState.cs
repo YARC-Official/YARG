@@ -172,6 +172,7 @@ namespace YARG.Input.Serialization
                 var original = new SerializedReusableBindingSetV4(set);
                 var migrated = original.Deserialize(target);
                 migrated.Mode = GameMode.Vocals;
+                migrated.InputCalibrationMilliseconds = set.InputCalibrationMilliseconds;
                 OriginalSets[source] = original;
                 GuidMap.Add(source, target);
                 bindings.ReusableBindingSets.Add(target, migrated);

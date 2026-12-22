@@ -1,0 +1,204 @@
+<linker>
+  <assembly fullname="Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="YARG.Gameplay.KeyedPool" preserve="all" />
+    <type fullname="YARG.Gameplay.Pool" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.BeatlineElement" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.CameraPositioner" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.ComboMeter" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.FretArray" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.GuitarRangeIndicatorElement" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.GuitarShiftIndicatorElement" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.HighwayCameraRendering" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.IndicatorStripes" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.KickFretFlash" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.LaneElement" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.NoteGroup" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.StarpowerBar" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.StarPowerEffectElement" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.StrikelineAnimator" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.StrikelinePositioner" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.SunburstEffects" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.TrackEffectElement" preserve="all" />
+    <type fullname="YARG.Gameplay.Visuals.TrackMaterial" preserve="all" />
+    <type fullname="YARG.Helpers.Authoring.EffectGroup" preserve="all" />
+    <type fullname="YARG.Helpers.Authoring.EffectLight" preserve="all" />
+    <type fullname="YARG.Helpers.Authoring.EffectParticle" preserve="all" />
+    <type fullname="YARG.Helpers.Authoring.Spin" preserve="all" />
+    <type fullname="YARG.Helpers.CameraPreviewTexture" preserve="all" />
+    <type fullname="YARG.Helpers.UI.ScrollRectDragInterceptor" preserve="all" />
+    <type fullname="YARG.Localization.LocalizeText" preserve="all" />
+    <type fullname="YARG.Menu.ColoredButton" preserve="all" />
+    <type fullname="YARG.Menu.Data.MenuColors" preserve="all" />
+    <type fullname="YARG.Menu.Data.MenuStyleBinding" preserve="all" />
+    <type fullname="YARG.Menu.Data.MenuTypography" preserve="all" />
+    <type fullname="YARG.Menu.Data.SettingRowBackground" preserve="all" />
+    <type fullname="YARG.Menu.DurationInputField" preserve="all" />
+    <type fullname="YARG.Menu.IconButton" preserve="all" />
+    <type fullname="YARG.Menu.Navigation.NavigatableUnityButton" preserve="all" />
+    <type fullname="YARG.Menu.Navigation.NavigationGroup" preserve="all" />
+    <type fullname="YARG.Menu.Navigation.NavigationTextColorizer" preserve="all" />
+    <type fullname="YARG.Menu.Navigation.RuntimeNavigatable" preserve="all" />
+    <type fullname="YARG.Menu.Navigation.ScrollViewNavigationUpdater" preserve="all" />
+    <type fullname="YARG.Menu.Settings.AllSettings.SearchResultPopulator" preserve="all" />
+    <type fullname="YARG.Menu.Settings.AllSettings.SettingCategoryView" preserve="all" />
+    <type fullname="YARG.Menu.Settings.AllSettings.SettingSearchResult" preserve="all" />
+    <type fullname="YARG.Menu.Settings.BaseSettingNavigatable" preserve="all" />
+    <type fullname="YARG.Menu.Settings.PresetActions" preserve="all" />
+    <type fullname="YARG.Menu.Settings.PresetDropdown" preserve="all" />
+    <type fullname="YARG.Menu.Settings.PresetTypeDropdown" preserve="all" />
+    <type fullname="YARG.Menu.Settings.SettingsButton" preserve="all" />
+    <type fullname="YARG.Menu.Settings.SettingsDirectory" preserve="all" />
+    <type fullname="YARG.Menu.Settings.SettingsItemVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.SongManagerHeader" preserve="all" />
+    <type fullname="YARG.Menu.Settings.ToastHistory.ToastHistoryEntryVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.ColorPresetHeader" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.ColorSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.DMXChannelsSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.DropdownSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.DurationSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.FileInfoSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.HitWindowSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.IntSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.IPv4SettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.SliderSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.StringSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.ToggleSettingVisual" preserve="all" />
+    <type fullname="YARG.Menu.Settings.Visuals.TrackPreviewUI" preserve="all" />
+    <type fullname="YARG.Menu.ValueSlider" preserve="all" />
+    <type fullname="YARG.Settings.CareerHeader" preserve="all" />
+    <type fullname="YARG.Settings.Preview.CharacterPreview" preserve="all" />
+    <type fullname="YARG.Settings.Preview.CharacterPreviewUI" preserve="all" />
+    <type fullname="YARG.Settings.Preview.FakeHitWindowDisplay" preserve="all" />
+    <type fullname="YARG.Settings.Preview.FakeNote" preserve="all" />
+    <type fullname="YARG.Settings.Preview.FakeTrackPlayer" preserve="all" />
+    <type fullname="YARG.Themes.ThemeComponent" preserve="all" />
+    <type fullname="YARG.Themes.ThemeFret" preserve="all" />
+    <type fullname="YARG.Themes.ThemeKickFret" preserve="all" />
+    <type fullname="YARG.Themes.ThemeNote" preserve="all" />
+    <type fullname="YARG.Menu.Data.MenuTypography/TextStyle" preserve="nothing" serialized="true" />
+    <type fullname="YARG.Themes.MeshEmissionMaterialIndex" preserve="nothing" serialized="true" />
+    <type fullname="YARG.Themes.MeshMaterialIndex" preserve="nothing" serialized="true" />
+  </assembly>
+  <assembly fullname="Coffee.SoftMaskForUGUI, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="Coffee.UISoftMask.SoftMask" preserve="all" />
+    <type fullname="Coffee.UISoftMaskInternal.MinMax01" preserve="nothing" serialized="true" />
+  </assembly>
+  <assembly fullname="Unity.Addressables, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null" preserve="all">
+    <type fullname="UnityEngine.AddressableAssets.Addressables" preserve="all" />
+  </assembly>
+  <assembly fullname="Unity.RenderPipelines.Universal.Runtime, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.Rendering.Universal.UniversalAdditionalCameraData" preserve="all" />
+    <type fullname="UnityEngine.Rendering.Universal.UniversalAdditionalLightData" preserve="all" />
+    <type fullname="UnityEngine.Rendering.Universal.TemporalAA/Settings" preserve="nothing" serialized="true" />
+  </assembly>
+  <assembly fullname="Unity.ResourceManager, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null" preserve="all">
+    <type fullname="UnityEngine.ResourceManagement.ResourceProviders.AssetBundleProvider" preserve="all" />
+    <type fullname="UnityEngine.ResourceManagement.ResourceProviders.BundledAssetProvider" preserve="all" />
+    <type fullname="UnityEngine.ResourceManagement.ResourceProviders.InstanceProvider" preserve="all" />
+    <type fullname="UnityEngine.ResourceManagement.ResourceProviders.SceneProvider" preserve="all" />
+  </assembly>
+  <assembly fullname="Unity.TextMeshPro, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="TMPro.TextMeshPro" preserve="all" />
+    <type fullname="TMPro.TextMeshProUGUI" preserve="all" />
+    <type fullname="TMPro.TMP_Dropdown" preserve="all" />
+    <type fullname="TMPro.TMP_FontAsset" preserve="all" />
+    <type fullname="TMPro.TMP_InputField" preserve="all" />
+    <type fullname="TMPro.FaceInfo_Legacy" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.FontAssetCreationSettings" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.KerningTable" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_Character" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_Dropdown/DropdownEvent" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_Dropdown/OptionData" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_Dropdown/OptionDataList" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_FontFeatureTable" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_FontWeightPair" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_InputField/OnChangeEvent" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_InputField/SelectionEvent" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_InputField/SubmitEvent" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_InputField/TextSelectionEvent" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.TMP_InputField/TouchScreenKeyboardEvent" preserve="nothing" serialized="true" />
+    <type fullname="TMPro.VertexGradient" preserve="nothing" serialized="true" />
+  </assembly>
+  <assembly fullname="UnityEngine.AnimationModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.Animation" preserve="all" />
+    <type fullname="UnityEngine.AnimationClip" preserve="all" />
+    <type fullname="UnityEngine.Animator" preserve="all" />
+    <type fullname="UnityEngine.AnimatorOverrideController" preserve="all" />
+    <type fullname="UnityEngine.RuntimeAnimatorController" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.AudioModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.AudioListener" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.Camera" preserve="all" />
+    <type fullname="UnityEngine.GameObject" preserve="all" />
+    <type fullname="UnityEngine.Light" preserve="all" />
+    <type fullname="UnityEngine.Material" preserve="all" />
+    <type fullname="UnityEngine.Mesh" preserve="all" />
+    <type fullname="UnityEngine.MeshFilter" preserve="all" />
+    <type fullname="UnityEngine.MeshRenderer" preserve="all" />
+    <type fullname="UnityEngine.Object" preserve="all" />
+    <type fullname="UnityEngine.RectTransform" preserve="all" />
+    <type fullname="UnityEngine.Shader" preserve="all" />
+    <type fullname="UnityEngine.SkinnedMeshRenderer" preserve="all" />
+    <type fullname="UnityEngine.Sprite" preserve="all" />
+    <type fullname="UnityEngine.SpriteRenderer" preserve="all" />
+    <type fullname="UnityEngine.Texture2D" preserve="all" />
+    <type fullname="UnityEngine.Transform" preserve="all" />
+    <type fullname="UnityEngine.Events.ArgumentCache" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Events.PersistentCallGroup" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Events.PersistentListenerMode" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Events.UnityEvent`1" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.RectOffset" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.RenderingLayerMask" preserve="nothing" serialized="true" />
+  </assembly>
+  <assembly fullname="UnityEngine.ParticleSystemModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.ParticleSystem" preserve="all" />
+    <type fullname="UnityEngine.ParticleSystemRenderer" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.PhysicsModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.BoxCollider" preserve="all" />
+    <type fullname="UnityEngine.MeshCollider" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.TextRenderingModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.Font" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.UI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.UI.Button" preserve="all" />
+    <type fullname="UnityEngine.UI.ContentSizeFitter" preserve="all" />
+    <type fullname="UnityEngine.UI.HorizontalLayoutGroup" preserve="all" />
+    <type fullname="UnityEngine.UI.Image" preserve="all" />
+    <type fullname="UnityEngine.UI.LayoutElement" preserve="all" />
+    <type fullname="UnityEngine.UI.Mask" preserve="all" />
+    <type fullname="UnityEngine.UI.RawImage" preserve="all" />
+    <type fullname="UnityEngine.UI.RectMask2D" preserve="all" />
+    <type fullname="UnityEngine.UI.Scrollbar" preserve="all" />
+    <type fullname="UnityEngine.UI.ScrollRect" preserve="all" />
+    <type fullname="UnityEngine.UI.Slider" preserve="all" />
+    <type fullname="UnityEngine.UI.Toggle" preserve="all" />
+    <type fullname="UnityEngine.UI.VerticalLayoutGroup" preserve="all" />
+    <type fullname="UnityEngine.UI.AnimationTriggers" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.Button/ButtonClickedEvent" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.ColorBlock" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.MaskableGraphic/CullStateChangedEvent" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.Navigation" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.ScrollRect/ScrollRectEvent" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.Scrollbar/ScrollEvent" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.Slider/SliderEvent" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.SpriteState" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.UI.Toggle/ToggleEvent" preserve="nothing" serialized="true" />
+  </assembly>
+  <assembly fullname="UnityEngine.UIModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.Canvas" preserve="all" />
+    <type fullname="UnityEngine.CanvasRenderer" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.TextCoreFontEngineModule">
+    <type fullname="UnityEngine.TextCore.FaceInfo" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.TextCore.Glyph" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.TextCore.GlyphMetrics" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.TextCore.GlyphRect" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.TextCore.LowLevel.GlyphAdjustmentRecord" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.TextCore.LowLevel.GlyphPairAdjustmentRecord" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.TextCore.LowLevel.GlyphValueRecord" preserve="nothing" serialized="true" />
+  </assembly>
+</linker>
