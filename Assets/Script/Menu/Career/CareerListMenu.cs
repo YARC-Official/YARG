@@ -51,6 +51,13 @@ namespace YARG.Menu.Career
             _careerDescriptionText.text = CurrentSelection?.GetSecondaryText(true);
         }
 
+        protected override void OnDisable()
+        {
+            base.OnDisable();
+
+            Navigator.Instance.PopScheme();
+        }
+
         protected override List<ViewType> CreateViewList()
         {
             var viewList = new List<ViewType>();
