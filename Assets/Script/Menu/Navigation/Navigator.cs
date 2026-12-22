@@ -406,8 +406,9 @@ namespace YARG.Menu.Navigation
         }
 
         /// <summary>
-        /// True when the context's player has menu control turned off and the current menu doesn't accept them.
-        /// Only applies in the menu scene, so restricted players can still pause and resume gameplay.
+        /// True when the context's player has menu control turned off and the current menu doesn't accept this action
+        /// from them. Only applies in the menu and score scenes, so restricted players can still pause and resume
+        /// gameplay.
         /// </summary>
         private bool IsBlockedFromMenus(NavigationContext ctx)
         {
@@ -417,13 +418,14 @@ namespace YARG.Menu.Navigation
                 return false;
             }
 
-            if (GlobalVariables.Instance.CurrentScene != SceneIndex.Menu)
+            bool isInMenus = GlobalVariables.Instance.CurrentScene is SceneIndex.Menu or SceneIndex.Score;
+            if (!isInMenus)
             {
                 return false;
             }
 
-            bool schemeAcceptsRestrictedPlayers = _schemeStack.Count > 0 && _schemeStack.Peek().AllowsRestrictedPlayers;
-            return !schemeAcceptsRestrictedPlayers;
+            bool schemeAcceptsAction = _schemeStack.Count > 0 && _schemeStack.Peek().AcceptsRestrictedPlayers(ctx.Action);
+            return !schemeAcceptsAction;
         }
 
         private void InvokeNavigationEvent(NavigationContext ctx)

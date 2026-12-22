@@ -29,7 +29,8 @@ namespace YARG.Menu.Overshell
                 handler: null,
                 onHoldHandler: context => onHoldStart(context.Player),
                 holdSeconds: GREEN_HOLD_SECONDS,
-                hide: true);
+                hide: true,
+                allowsRestrictedPlayers: true);
             _songScheme = new NavigationScheme(new()
             {
                 SongEntry(MenuAction.Up, "Menu.Common.Up", onKey),
@@ -39,10 +40,7 @@ namespace YARG.Menu.Overshell
                 SongEntry(MenuAction.Red, "Menu.Common.Back", onKey),
                 SongEntry(MenuAction.Left, "Menu.Common.Left", onKey, hide: true),
                 SongEntry(MenuAction.Right, "Menu.Common.Right", onKey, hide: true),
-            }, allowsMusicPlayer: false)
-            {
-                AllowsRestrictedPlayers = true,
-            };
+            }, allowsMusicPlayer: false);
             PushWhenNoDialog(_songScheme).Forget();
         }
 
@@ -103,7 +101,8 @@ namespace YARG.Menu.Overshell
                         onKey(key.Value);
                     }
                 },
-                hide: hide);
+                hide: hide,
+                allowsRestrictedPlayers: true);
 
         private async UniTaskVoid PushWhenNoDialog(NavigationScheme scheme)
         {
