@@ -1030,13 +1030,13 @@
                     "Expanded": "Estendido"
                 }
             },
-            "DisableBloom": {
-                "Name": "Desabilitar Bloom",
-                "Description": "Desabilita o pós-processamento de bloom (o efeito brilhante). Pode aumentar a performance."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Adiciona um brilho suave ao redor de objetos luminosos."
             },
-            "DisableFilmGrain": {
-                "Name": "Desativar Grão de Filme",
-                "Description": "Desativa o efeito de pós-processamento de grão de filme. Pode melhorar o desempenho."
+            "EnableFilmGrain": {
+                "Name": "Grão de filme",
+                "Description": "Adiciona uma granulação fina à imagem."
             },
             "DisableDefaultBackground": {
                 "Name": "Desativar Fundo Padrão",

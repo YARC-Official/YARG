@@ -828,13 +828,13 @@
                     "Expanded": "Expanded"
                 }
             },
-            "DisableBloom": {
-                "Name": "Disable Bloom",
-                "Description": "Disables post-processing bloom (the glowly effect). May increase performance."
+            "EnableBloom": {
+                "Name": "블룸",
+                "Description": "밝은 물체 주변에 부드러운 빛 번짐을 추가합니다."
             },
-            "DisableFilmGrain": {
-                "Name": "Disable Film Grain",
-                "Description": "Disables post-processing film grain effect. May increase performance."
+            "EnableFilmGrain": {
+                "Name": "필름 그레인",
+                "Description": "화면에 미세한 필름 입자 효과를 추가합니다."
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",

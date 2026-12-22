@@ -1030,13 +1030,13 @@
                     "Expanded": "Rozszerzony"
                 }
             },
-            "DisableBloom": {
-                "Name": "Wyłącz bloom",
-                "Description": "Wyłącza efekt bloom (efekt \"świecenia\"). Może pomóc w wydajności."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Dodaje delikatną poświatę wokół jasnych obiektów."
             },
-            "DisableFilmGrain": {
-                "Name": "Wyłącz ziarno filmu",
-                "Description": "Wyłącza efekt ziarna filmu. Może pomóc w wydajności."
+            "EnableFilmGrain": {
+                "Name": "Ziarno filmowe",
+                "Description": "Dodaje do obrazu drobne ziarno filmowe."
             },
             "DisableDefaultBackground": {
                 "Name": "Wyłącz domyślne tło",

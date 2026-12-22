@@ -192,6 +192,16 @@ namespace YARG.Settings
 
         private static void MigrateGraphics(JObject settings)
         {
+            // Older saves stored whether each effect was disabled.
+            if (settings["DisableBloom"]?.Type == JTokenType.Boolean)
+            {
+                settings[nameof(SettingsManager.SettingContainer.EnableBloom)] ??= !(bool) settings["DisableBloom"];
+            }
+            if (settings["DisableFilmGrain"]?.Type == JTokenType.Boolean)
+            {
+                settings[nameof(SettingsManager.SettingContainer.EnableFilmGrain)] ??= !(bool) settings["DisableFilmGrain"];
+            }
+
             // Preserve the old quality level and any independent highway overrides.
             // Applying the new Low preset here would also lower highway resolution.
             bool low = settings["LowQuality"]?.Type == JTokenType.Boolean && (bool) settings["LowQuality"];

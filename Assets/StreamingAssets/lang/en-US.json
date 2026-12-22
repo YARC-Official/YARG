@@ -2118,13 +2118,13 @@
                     "Pages": "Pages"
                 }
             },
-            "DisableBloom": {
-                "Name": "Disable Bloom",
-                "Description": "Disables post-processing bloom (the glowly effect). May increase performance."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Add a soft glow around bright objects."
             },
-            "DisableFilmGrain": {
-                "Name": "Disable Film Grain",
-                "Description": "Disables post-processing film grain effect. May increase performance."
+            "EnableFilmGrain": {
+                "Name": "Film Grain",
+                "Description": "Add a fine grain texture to the image."
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",
@@ -2348,7 +2348,7 @@
             },
             "HighwayBloomQuality": {
                 "Name": "Highway Bloom Quality",
-                "Description": "Low reduces the spread of the glow around bright highway and vocal effects. Disable Bloom overrides this setting.",
+                "Description": "Low reduces the spread of the glow around bright highway and vocal effects. This setting applies when Bloom is on.",
                 "Dropdown": {
                     "High": "High",
                     "Low": "Low"

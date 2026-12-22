@@ -1034,13 +1034,13 @@
                     "Expanded": "Étendu"
                 }
             },
-            "DisableBloom": {
-                "Name": "Désactiver le flou lumineux",
-                "Description": "Désactive le flou lumineux. Peut augmenter les performances."
+            "EnableBloom": {
+                "Name": "Halo lumineux",
+                "Description": "Ajoute un halo autour des objets lumineux."
             },
-            "DisableFilmGrain": {
-                "Name": "Désactiver le grain de film",
-                "Description": "Désactive l'effet de grain de film. Peut augmenter les performances."
+            "EnableFilmGrain": {
+                "Name": "Grain de film",
+                "Description": "Ajoute un grain fin à l’image."
             },
             "DisableDefaultBackground": {
                 "Name": "Désactiver l'arrière-plan par défaut",

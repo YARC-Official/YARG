@@ -1030,13 +1030,13 @@
                     "Expanded": "拡張された"
                 }
             },
-            "DisableBloom": {
-                "Name": "ブルームをオフにする",
-                "Description": "Disables post-processing bloom (the glowly effect). May increase performance."
+            "EnableBloom": {
+                "Name": "ブルーム",
+                "Description": "明るい部分の周囲に柔らかな光を加えます。"
             },
-            "DisableFilmGrain": {
-                "Name": "粒状性をオフにする",
-                "Description": "ポストプロセッシング粒状性エフェクトをオフにされます。GPU負荷を下げることができます。"
+            "EnableFilmGrain": {
+                "Name": "フィルムグレイン",
+                "Description": "映像にフィルムのような細かい粒子を加えます。"
             },
             "DisableDefaultBackground": {
                 "Name": "デフォルト背景をオフにする",

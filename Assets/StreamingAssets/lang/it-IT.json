@@ -1030,13 +1030,13 @@
                     "Expanded": "Esteso"
                 }
             },
-            "DisableBloom": {
-                "Name": "Disablita Bloom",
-                "Description": "Disabilita il bloom del post-processing (l'effetto luminoso). Potrebbe migliorare le prestazioni."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Aggiunge un alone intorno agli oggetti luminosi."
             },
-            "DisableFilmGrain": {
-                "Name": "Disabilita Grana Film",
-                "Description": "Disabilita l'effetto della grana della pellicola in post-lavorazione. Può aumentare le prestazioni."
+            "EnableFilmGrain": {
+                "Name": "Grana della pellicola",
+                "Description": "Aggiunge una grana fine all’immagine."
             },
             "DisableDefaultBackground": {
                 "Name": "Disabilita Sfondo Predefinito",

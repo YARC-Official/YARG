@@ -1030,13 +1030,13 @@
                     "Expanded": "Expandido"
                 }
             },
-            "DisableBloom": {
-                "Name": "Desactivar Bloom",
-                "Description": "Deshabilita el Bloom de postprocesamiento (el efecto brillante). Puede aumentar el rendimiento."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Añade un resplandor suave alrededor de los objetos brillantes."
             },
-            "DisableFilmGrain": {
-                "Name": "Desactivar Textura de Ruido",
-                "Description": "Desactiva el efecto de Ruido de película. Puede aumentar el rendimiento."
+            "EnableFilmGrain": {
+                "Name": "Grano de película",
+                "Description": "Añade una textura de grano fino a la imagen."
             },
             "DisableDefaultBackground": {
                 "Name": "Desactivar fondo por defecto",

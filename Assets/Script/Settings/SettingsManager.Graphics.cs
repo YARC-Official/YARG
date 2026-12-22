@@ -78,7 +78,7 @@ namespace YARG.Settings
                 // Register after startup callbacks so loading cannot overwrite saved overrides.
                 GraphicsPreset.OnChange = ApplyGraphicsPreset;
                 SoftShadows.EditableWhen = () => ShadowRange.Value != ShadowDistance.Off;
-                HighwayBloomQuality.EditableWhen = () => !DisableBloom.Value;
+                HighwayBloomQuality.EditableWhen = () => EnableBloom.Value;
 
                 _graphicsOptions.Clear();
                 Register(SceneDetail, DetailLevel.High, DetailLevel.Low, global: true);
