@@ -52,6 +52,7 @@ namespace YARG.Menu.Overshell
             sensitivityDb: SettingsManager.Settings.MicrophoneSensitivity.Value,
             vocalMonitoringLevel: SettingsManager.Settings.VocalMonitoring.Value);
         public bool DialogShowing => DialogManager.Instance != null && DialogManager.Instance.IsDialogShowing;
+        public bool DialogBlocksJoining => DialogManager.Instance != null && DialogManager.Instance.IsJoiningBlocked;
         public bool KeyboardPlayerConnected => PlayerContainer.HasConnectedKeyboardProfile();
         public bool SuppressingOwnPlayerChanges => _ownPlayerChanges > 0;
 

@@ -25,6 +25,8 @@ namespace YARG.Menu.Persistent
         [SerializeField]
         private OneTimeMessageDialog _oneTimeMessagePrefab;
         [SerializeField]
+        private FlashingLightsDialog _flashingLightsDialog;
+        [SerializeField]
         private ListDialog _listPrefab;
         [SerializeField]
         private ListWithSettingsDialog _listWithSettingsPrefab;
@@ -54,6 +56,8 @@ namespace YARG.Menu.Persistent
         private Dialog _currentDialog;
 
         public bool IsDialogShowing => _currentDialog != null;
+
+        public bool IsJoiningBlocked => IsDialogShowing && !_currentDialog.AllowsJoining;
 
         // <inheritdoc> doesn't respect type parameters correctly
 
@@ -94,6 +98,20 @@ namespace YARG.Menu.Persistent
                 MenuData.Colors.ConfirmButton,
                 ClearDialog
             );
+
+            return dialog;
+        }
+
+        public FlashingLightsDialog ShowFlashingLightsDialog()
+        {
+            var dialog = ShowDialog(_flashingLightsDialog);
+
+            dialog.Title.text = Localize.Key("Menu.Dialog.FlashingLights.Title");
+            dialog.Message.text = Localize.Key("Menu.Dialog.FlashingLights.Description");
+
+            dialog.ClearButtons();
+            dialog.Initialize();
+            dialog.AddDialogButton("Menu.Dialog.FlashingLights.Confirm", MenuData.Colors.ConfirmButton, SubmitAndClearDialog);
 
             return dialog;
         }

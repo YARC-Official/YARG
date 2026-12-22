@@ -334,6 +334,11 @@
                 "Title": "Choose Your Fate",
                 "Select": "That's Plenty"
             },
+            "FlashingLights": {
+                "Title": "Flashing Lights Warning",
+                "Description": "<b>YARG contains flashing lights and patterns that may trigger seizures,</b> even in people with no history of epilepsy. If you feel dizzy, disoriented, or notice changes in your vision or muscle twitching, stop playing immediately and seek medical advice.\n\nReduce Flashing Lights tones down flashing in venues, but does not remove all of it. You can change this at any time in the Graphics settings.",
+                "Confirm": "I Understand"
+            },
             "FriendlyBindingDialog": {
                 "Skip": "Skip"
             },
