@@ -1032,11 +1032,11 @@
             },
             "EnableBloom": {
                 "Name": "ブルーム",
-                "Description": "明るい部分の周囲に柔らかな光を加えます。"
+                "Description": "明るい部分に光のにじみを加えます。オフにするとテストではFPSが約3～4%向上し、レーンのブルーム品質設定は無効になります。"
             },
             "EnableFilmGrain": {
                 "Name": "フィルムグレイン",
-                "Description": "映像にフィルムのような細かい粒子を加えます。"
+                "Description": "映像に細かい粒子を加えます。オフにするとFPSがわずかに向上する場合があります。"
             },
             "DisableDefaultBackground": {
                 "Name": "デフォルト背景をオフにする",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "ベニューアンチエイジング",
-                "Description": "ベニュー背景のアンチエイジング方法。",
+                "Description": "背景の輪郭を滑らかにします。オフにするとFPSが小～中程度向上する場合があります。",
                 "Dropdown": {
                     "None": "なし",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "ベニューポストプロセッシング",
-                "Description": "Determines if post-processing effects are applied to venue backgrounds."
+                "Description": "背景に映像効果を適用します。オフにした場合のFPSの向上幅は使用する効果によって異なります。"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "ベニューレンダー画質",
-                "Description": "The quality/resolution to use for venue backgrounds.",
+                "Description": "背景の解像度を下げると、複雑なステージではFPSが大幅に向上する場合があります。",
                 "Dropdown": {
                     "NativeAA": "ネイティブ",
                     "UltraQuality": "ウルトラ",

@@ -1032,11 +1032,11 @@
             },
             "EnableBloom": {
                 "Name": "Bloom",
-                "Description": "Adiciona um brilho suave ao redor de objetos luminosos."
+                "Description": "Adiciona um brilho suave. Desativar o efeito ignora a qualidade do bloom da pista e aumentou os FPS em cerca de 3–4% nos testes."
             },
             "EnableFilmGrain": {
                 "Name": "Grão de filme",
-                "Description": "Adiciona uma granulação fina à imagem."
+                "Description": "Adiciona granulação à imagem. Desativar o efeito pode melhorar um pouco os FPS."
             },
             "DisableDefaultBackground": {
                 "Name": "Desativar Fundo Padrão",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Anti-Aliasing de Cenários",
-                "Description": "Define o algoritmo de anti-aliasing para usar em cenários.",
+                "Description": "Suaviza as bordas do cenário. Desativar pode gerar um ganho pequeno a moderado de FPS.",
                 "Dropdown": {
                     "None": "Desativado",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Pós-processamento do cenário",
-                "Description": "Determina se os efeitos de pós-processamento são aplicados aos planos de fundo do cenário."
+                "Description": "Aplica efeitos ao cenário. O ganho de FPS ao desativá-los depende dos efeitos usados."
             },
             "ReduceFlashingLights": {
                 "Name": "Diminuir Luzes Piscantes",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Qualidade de Cenários",
-                "Description": "Define a qualidade/resolução usada em cenários.",
+                "Description": "Reduzir a resolução do fundo pode aumentar muito os FPS em cenários complexos.",
                 "Dropdown": {
                     "NativeAA": "Nativa",
                     "UltraQuality": "Ultra Qualidade",

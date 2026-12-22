@@ -2120,11 +2120,11 @@
             },
             "EnableBloom": {
                 "Name": "Bloom",
-                "Description": "Add a soft glow around bright objects."
+                "Description": "Adds a soft glow around bright objects. Turning it off overrides Highway Bloom Quality and raised FPS by 3–4% in tests."
             },
             "EnableFilmGrain": {
                 "Name": "Film Grain",
-                "Description": "Add a fine grain texture to the image."
+                "Description": "Adds fine grain to the image. Turning it off may slightly improve FPS."
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",
@@ -2299,7 +2299,7 @@
             },
             "GraphicsPreset": {
                 "Name": "Graphics Preset",
-                "Description": "High and Low set the advanced graphics and highway options together. Adjust any of them to customize your settings. Venue-specific options stay unchanged.",
+                "Description": "Low trades detail for speed. Its highway changes alone raised FPS by about 14% in tests. Adjust options for Custom. Gains vary by hardware.",
                 "Dropdown": {
                     "High": "High",
                     "Low": "Low",
@@ -2308,7 +2308,7 @@
             },
             "SceneDetail": {
                 "Name": "Scene Detail",
-                "Description": "Control model and texture detail, lighting, reflections and shadow resolution across the game, including venues.",
+                "Description": "Controls textures, models, lighting and reflections. Low may give a large FPS boost in complex venues and little change in simple scenes.",
                 "Dropdown": {
                     "High": "High",
                     "Low": "Low"
@@ -2316,7 +2316,7 @@
             },
             "Multisampling": {
                 "Name": "Multisampling (MSAA)",
-                "Description": "Smooth geometry edges on cameras and render targets that support MSAA. Higher sample counts use more GPU time and memory.",
+                "Description": "Smooths edges on supported cameras. Lower sample counts may give a small to moderate FPS boost where MSAA is active.",
                 "Dropdown": {
                     "Off": "Off",
                     "X2": "2×",
@@ -2326,7 +2326,7 @@
             },
             "ShadowRange": {
                 "Name": "Shadow Distance",
-                "Description": "Choose how far from the camera real-time shadows are visible throughout the game, including venues.",
+                "Description": "Sets how far real-time shadows are visible. A shorter range can greatly improve FPS in scenes with many shadows.",
                 "Dropdown": {
                     "Off": "Off",
                     "Near": "Near",
@@ -2336,19 +2336,19 @@
             },
             "SoftShadows": {
                 "Name": "Soft Shadows",
-                "Description": "Allow lights to soften shadow edges. Turn this off to use less GPU time."
+                "Description": "Softens shadow edges. Turning it off may give a small to moderate FPS boost when shadows are visible."
             },
             "HighwayAmbientOcclusion": {
                 "Name": "Highway Ambient Occlusion",
-                "Description": "Add subtle contact shadows around notes and other highway objects. Turn this off for higher FPS without changing venue lighting."
+                "Description": "Adds contact shadows around notes. Turning it off raised FPS by 6–7% in tests without changing venue lighting."
             },
             "HighwayAntiAliasing": {
                 "Name": "Highway Anti-Aliasing (SMAA)",
-                "Description": "Smooth jagged edges on highways and vocals. Turn this off for higher FPS."
+                "Description": "Smooths jagged edges on highways and vocals. Turning it off raised FPS by about 4% in tests."
             },
             "HighwayBloomQuality": {
                 "Name": "Highway Bloom Quality",
-                "Description": "Low reduces the spread of the glow around bright highway and vocal effects. This setting applies when Bloom is on.",
+                "Description": "Low reduces the glow around bright notes and vocals. With Bloom on, Low raised FPS by about 1% in tests.",
                 "Dropdown": {
                     "High": "High",
                     "Low": "Low"
@@ -2356,7 +2356,7 @@
             },
             "HighwayRenderScale": {
                 "Name": "Highway Render Scale",
-                "Description": "Lower the resolution of highways and vocals to improve performance. Lower values may soften notes and pitch lines. The HUD and venue keep their own resolution."
+                "Description": "Lower values soften notes and vocals without changing the HUD or venue. In tests, 75% scale raised FPS by about 5% and 50% by 9% versus native."
             },
             "HighwayTiltMultiplier": {
                 "Name": "Highway Tilt Multiplier",
@@ -2731,7 +2731,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Venue Anti Aliasing",
-                "Description": "The anti-aliasing method to use for venue backgrounds.",
+                "Description": "Smooths jagged edges in the venue. Choosing None may give a small to moderate FPS boost.",
                 "Dropdown": {
                     "None": "None",
                     "FXAA": "FXAA",
@@ -2741,7 +2741,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Venue Post-Processing",
-                "Description": "Determines if post-processing effects are applied to venue backgrounds."
+                "Description": "Applies visual effects to the venue. Turning them off can improve FPS depending on the effects used."
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -2749,7 +2749,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Venue Rendering Quality",
-                "Description": "The quality/resolution to use for venue backgrounds.",
+                "Description": "Lower resolutions soften the venue background and can greatly improve FPS in demanding venues.",
                 "Dropdown": {
                     "NativeAA": "Native",
                     "UltraQuality": "Ultra Quality",
