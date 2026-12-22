@@ -34,6 +34,11 @@ namespace YARG.Gameplay.Visuals
         private const float MULTI_LANE_SCALE_FACTOR = 0.90f;
 
         [SerializeField]
+        private Volume _gameplayVolume;
+
+        private VolumeProfile _localProfile;
+
+        [SerializeField]
         private RawImage _highwaysOutput;
 
         private readonly List<Camera> _cameras = new();
@@ -94,6 +99,28 @@ namespace YARG.Gameplay.Visuals
             Shader.SetGlobalInteger(YargHighwaysNumberID, 0);
             RenderPipelineManager.beginCameraRendering += OnPreCameraRender;
             RenderPipelineManager.endCameraRendering += OnEndCameraRender;
+        }
+
+        private void Start()
+        {
+            if (!Application.isPlaying || _highwaysOutput == null) return;
+
+            if (SettingsManager.Settings.HighwayPostProcessing.Value != HighwayPostProcessingMode.Reduced) return;
+
+            _renderCamera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
+
+            // The menu uses the same shared profile. Only change the gameplay volume's copy.
+            if (_gameplayVolume != null && !SettingsManager.Settings.DisableBloom.Value)
+            {
+                if (!_gameplayVolume.HasInstantiatedProfile())
+                {
+                    _localProfile = _gameplayVolume.profile;
+                }
+                if (_gameplayVolume.profile.TryGet<Bloom>(out var bloom))
+                {
+                    bloom.maxIterations.Override(4);
+                }
+            }
         }
 
         private void ResetCameras()
@@ -335,6 +362,20 @@ namespace YARG.Gameplay.Visuals
 
         private void OnDestroy()
         {
+            if (_localProfile != null)
+            {
+                if (_gameplayVolume != null && _gameplayVolume.HasInstantiatedProfile() &&
+                    _gameplayVolume.profile == _localProfile)
+                {
+                    _gameplayVolume.profile = null;
+                }
+                foreach (var component in _localProfile.components)
+                {
+                    CoreUtils.Destroy(component);
+                }
+                CoreUtils.Destroy(_localProfile);
+            }
+
             _fadeCalcPass?.Dispose();
         }
 

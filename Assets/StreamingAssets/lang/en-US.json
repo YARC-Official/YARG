@@ -2295,6 +2295,14 @@
                     "ReleaseDate": "Release Date"
                 }
             },
+            "HighwayPostProcessing": {
+                "Name": "Highway Post-Processing",
+                "Description": "Reduced limits bloom and turns off edge smoothing on highways and vocals.",
+                "Dropdown": {
+                    "Full": "Full",
+                    "Reduced": "Reduced"
+                }
+            },
             "DisableHighwayAmbientOcclusion": {
                 "Name": "Disable Highway Ambient Occlusion",
                 "Description": "Remove subtle shading around notes and other highway objects to improve performance. Venue lighting stays the same. Low Quality already disables this effect."

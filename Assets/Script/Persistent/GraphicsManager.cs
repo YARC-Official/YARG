@@ -12,6 +12,12 @@ namespace YARG
         Off
     }
 
+    public enum HighwayPostProcessingMode
+    {
+        Full,
+        Reduced
+    }
+
     public enum VenueAntiAliasingMethod
     {
         None,
