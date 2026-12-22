@@ -1275,11 +1275,7 @@ namespace YARG.Gameplay.Player
         {
             // despawn any existing track effects, rebuild track effect structures, spawn any that are now in current
             _upcomingEffects.Clear();
-            for(var i = 0; i < EffectPool.AllSpawned.Count; i++)
-            {
-                var poolable = EffectPool.AllSpawned[i];
-                poolable.ParentPool.Return(poolable);
-            }
+            EffectPool.ReturnAllObjects();
 
             foreach (var effect in TrackEffect.SliceEffects(NoteSpeed, _trackEffects))
             {

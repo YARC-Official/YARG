@@ -182,12 +182,12 @@ namespace YARG.Gameplay
 
         public void SetPracticeSection(Section start, Section end)
         {
-            bool includesLastSection = _chart.Sections[^1] == end;
-
             if (start.Time > end.Time)
             {
                 (start, end) = (end, start);
             }
+
+            bool includesLastSection = _chart.Sections[^1] == end;
 
             _sectionStartTick = start.Tick;
             _sectionStartTime = start.Time;
@@ -217,6 +217,8 @@ namespace YARG.Gameplay
             TimeStart = timeStart;
             TimeEnd = timeEnd;
 
+            EndStarPowerEffects();
+
             // Engines are all recreated, so reset everything here
             GameManager.EngineManager.Reset();
 
@@ -232,7 +234,7 @@ namespace YARG.Gameplay
 
             GameManager.SetSongTime(timeStart, SettingsManager.Settings.PracticeRestartDelay.Value);
 
-            _practiceHud.SetSections(GetSectionsInPractice(_sectionStartTick, _sectionEndTick));
+            _practiceHud.SetSections(GetSectionsInPractice(_tickStart, _tickEnd));
             HasSelectedSection = true;
         }
 
@@ -295,6 +297,7 @@ namespace YARG.Gameplay
                 return;
             }
 
+            EndStarPowerEffects();
             GameManager.EngineManager.ResetState();
 
             foreach (var player in GameManager.Players)
@@ -307,9 +310,20 @@ namespace YARG.Gameplay
             GameManager.Resume();
         }
 
+        private void EndStarPowerEffects()
+        {
+            foreach (var player in GameManager.Players)
+            {
+                player.EndStarPowerEffects();
+            }
+        }
+
         private Section[] GetSectionsInPractice(uint start, uint end)
         {
-            return _chart.Sections.Where(s => s.Tick >= start && s.TickEnd <= end).ToArray();
+            var sections = _chart.Sections;
+            int firstIndex = Math.Max(0, sections.FindLastIndex(s => s.Tick <= start));
+            int lastIndex = Math.Max(firstIndex, sections.FindLastIndex(s => s.Tick < end));
+            return sections.GetRange(firstIndex, lastIndex - firstIndex + 1).ToArray();
         }
 
         private Section FindSectionAtTime(double time)

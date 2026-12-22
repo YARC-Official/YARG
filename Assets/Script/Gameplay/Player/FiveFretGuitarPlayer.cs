@@ -282,9 +282,18 @@ namespace YARG.Gameplay.Player
         public override void ResetPracticeSection()
         {
             base.ResetPracticeSection();
+            ResetSustains();
             ResetRangeShift(_practiceSectionStartTime);
 
             _fretArray.ResetAll();
+        }
+
+        private void ResetSustains()
+        {
+            _openSustaining = false;
+            _sustainCount = 0;
+            WhammyFactor = 0;
+            GameManager.ChangeStemWhammyPitch(_stem, 0);
         }
 
         public override void SetPracticeSection(uint start, uint end)
