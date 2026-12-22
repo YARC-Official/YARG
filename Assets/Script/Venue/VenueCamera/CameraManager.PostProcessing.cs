@@ -68,9 +68,6 @@ namespace YARG.Venue.VenueCamera
         private readonly List<ColorAnimation>        _colorAnimations        = new();
         private readonly List<ClampedIntAnimation>   _clampedIntAnimations   = new();
 
-        // Reduce flashing effects to one every 2 seconds
-        private const float REDUCED_FLASHING_INTERVAL = 2.0f;
-
         public void InitializePostProcessing()
         {
             if (_profile.TryGet<Bloom>(out var bloom))
@@ -129,54 +126,6 @@ namespace YARG.Venue.VenueCamera
             _isPostProcessingEnabled = SettingsManager.Settings.VenuePostProcessing.Value;
             SettingsManager.Settings.VenuePostProcessing.OnChange += SetPostProcessingEnabled;
         }
-
-        private static List<PostProcessingEvent> ReduceFlashingPostProcessingEvents(List<PostProcessingEvent> sourceEvents)
-        {
-            var replacedEvents = ReplaceFlashingPostProcessingEvents(sourceEvents);
-
-            return ChartEvent.FilterByInterval(
-                replacedEvents,
-                REDUCED_FLASHING_INTERVAL
-            );
-        }
-
-        private static List<PostProcessingEvent> ReplaceFlashingPostProcessingEvents(List<PostProcessingEvent> sourceEvents)
-        {
-            var mapped = new List<PostProcessingEvent>(sourceEvents.Count);
-            foreach (var ev in sourceEvents)
-            {
-                var replacement = GetReducedPostProcessingType(ev.Type);
-                mapped.Add(replacement.HasValue
-                    ? new PostProcessingEvent(replacement.Value, ev.Time, ev.Tick)
-                    : ev);
-            }
-
-            return mapped;
-        }
-
-        private static PostProcessingType? GetReducedPostProcessingType(PostProcessingType type) => type switch
-        {
-            PostProcessingType.PhotoNegative => PostProcessingType.BlackAndWhite,
-            PostProcessingType.PhotoNegative_RedAndBlack => PostProcessingType.BlackAndWhite,
-            PostProcessingType.Mirror => PostProcessingType.Default,
-            PostProcessingType.Polarized_RedAndBlue => PostProcessingType.BlackAndWhite,
-            PostProcessingType.Choppy_BlackAndWhite => PostProcessingType.BlackAndWhite,
-            PostProcessingType.Polarized_BlackAndWhite => PostProcessingType.BlackAndWhite,
-            PostProcessingType.Trails_Flickery => PostProcessingType.Trails,
-            PostProcessingType.Trails_Spacey => PostProcessingType.Trails,
-            PostProcessingType.Trails_Desaturated => PostProcessingType.Trails,
-            PostProcessingType.Grainy_ChromaticAbberation => PostProcessingType.Grainy_Film,
-            PostProcessingType.Scanlines_Security => PostProcessingType.Scanlines,
-            PostProcessingType.Bright => PostProcessingType.Bloom,
-            PostProcessingType.SepiaTone => PostProcessingType.Bloom,
-            PostProcessingType.Scanlines_Blue => PostProcessingType.Scanlines,
-            PostProcessingType.Desaturated_Red => PostProcessingType.Bloom,
-            PostProcessingType.Desaturated_Blue => PostProcessingType.Bloom,
-            PostProcessingType.Contrast_Red => PostProcessingType.Contrast,
-            PostProcessingType.Contrast_Green => PostProcessingType.Contrast,
-            PostProcessingType.Contrast_Blue => PostProcessingType.Contrast,
-            _ => null,
-        };
 
         private void ApplyEffect(PostProcessingEvent effect, PostProcessingEvent previousEffect)
         {

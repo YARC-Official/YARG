@@ -56,8 +56,10 @@ namespace YARG.Venue
                 .ToList();
             subjects.Remove(CameraCutEvent.CameraCutSubject.Random);
 
+            var cameraCuts = VenueFlashReducer.GetCameraCuts(chart.VenueTrack);
+
             // Handle case where chart has no camera cuts
-            if (chart.VenueTrack.CameraCuts.Count == 0)
+            if (cameraCuts.Count == 0)
             {
                 // Switch to a random subject every 3-6 seconds for the duration of the chart, starting at the first note
                 // At the last note, switch to the stage subject
@@ -113,7 +115,7 @@ namespace YARG.Venue
                 return;
             }
 
-            foreach (var cam in chart.VenueTrack.CameraCuts)
+            foreach (var cam in cameraCuts)
             {
                 double t = cam.Time - _leadingFrames / 60.0;
 
