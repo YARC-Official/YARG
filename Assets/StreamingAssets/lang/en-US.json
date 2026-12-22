@@ -1980,6 +1980,9 @@
             "Graphics": "Graphics",
             "Camera": "Camera",
             "Visuals": "Visuals",
+            "AdvancedGraphics": "Advanced Graphics",
+            "HighwayGraphics": "Advanced Highway Graphics",
+            "VenueGraphics": "Venue Graphics",
             "SongFolders": "Song Folders",
             "SongUpgrades": "Song Upgrades",
             "Cache": "Cache",
@@ -2295,17 +2298,62 @@
                     "ReleaseDate": "Release Date"
                 }
             },
-            "HighwayPostProcessing": {
-                "Name": "Highway Post-Processing",
-                "Description": "Reduced limits bloom and turns off edge smoothing on highways and vocals.",
+            "GraphicsPreset": {
+                "Name": "Graphics Preset",
+                "Description": "High and Low set the advanced graphics and highway options together. Adjust any of them to customize your settings. Venue-specific options stay unchanged.",
                 "Dropdown": {
-                    "Full": "Full",
-                    "Reduced": "Reduced"
+                    "High": "High",
+                    "Low": "Low",
+                    "Custom": "Custom"
                 }
             },
-            "DisableHighwayAmbientOcclusion": {
-                "Name": "Disable Highway Ambient Occlusion",
-                "Description": "Remove subtle shading around notes and other highway objects to improve performance. Venue lighting stays the same. Low Quality already disables this effect."
+            "SceneDetail": {
+                "Name": "Scene Detail",
+                "Description": "Control model and texture detail, lighting, reflections and shadow resolution across the game, including venues.",
+                "Dropdown": {
+                    "High": "High",
+                    "Low": "Low"
+                }
+            },
+            "Multisampling": {
+                "Name": "Multisampling (MSAA)",
+                "Description": "Smooth geometry edges on cameras and render targets that support MSAA. Higher sample counts use more GPU time and memory.",
+                "Dropdown": {
+                    "Off": "Off",
+                    "X2": "2×",
+                    "X4": "4×",
+                    "X8": "8×"
+                }
+            },
+            "ShadowRange": {
+                "Name": "Shadow Distance",
+                "Description": "Choose how far from the camera real-time shadows are visible throughout the game, including venues.",
+                "Dropdown": {
+                    "Off": "Off",
+                    "Near": "Near",
+                    "Medium": "Medium",
+                    "Far": "Far"
+                }
+            },
+            "SoftShadows": {
+                "Name": "Soft Shadows",
+                "Description": "Allow lights to soften shadow edges. Turn this off to use less GPU time."
+            },
+            "HighwayAmbientOcclusion": {
+                "Name": "Highway Ambient Occlusion",
+                "Description": "Add subtle contact shadows around notes and other highway objects. Turn this off for higher FPS without changing venue lighting."
+            },
+            "HighwayAntiAliasing": {
+                "Name": "Highway Anti-Aliasing (SMAA)",
+                "Description": "Smooth jagged edges on highways and vocals. Turn this off for higher FPS."
+            },
+            "HighwayBloomQuality": {
+                "Name": "Highway Bloom Quality",
+                "Description": "Low reduces the spread of the glow around bright highway and vocal effects. Disable Bloom overrides this setting.",
+                "Dropdown": {
+                    "High": "High",
+                    "Low": "Low"
+                }
             },
             "HighwayRenderScale": {
                 "Name": "Highway Render Scale (%)",
@@ -2335,10 +2383,6 @@
             "KickBounceMultiplier": {
                 "Name": "Drum Kick Bounce Multiplier",
                 "Description": "Controls the amount the track should bounce when you hit a kick note (drums only). Set to \"0\" if you want to disable."
-            },
-            "LowQuality": {
-                "Name": "Low Quality Mode",
-                "Description": "If enabled, the game will disable anti-aliasing, and use lower quality models and textures. This will significantly increase performance."
             },
             "LyricDisplay": {
                 "Name": "Lyric Display",

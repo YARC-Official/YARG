@@ -253,7 +253,7 @@ namespace YARG.Settings
 
     public static partial class SettingsManager
     {
-        public class SettingContainer
+        public partial class SettingContainer
         {
             /// <summary>
             /// Have the settings been initialized?
@@ -720,7 +720,6 @@ namespace YARG.Settings
             public ResolutionSetting Resolution { get; } = new(ResolutionCallback);
             public ToggleSetting FpsStats { get; } = new(false, FpsCounterCallback);
 
-            public ToggleSetting LowQuality { get; } = new(false, LowQualityCallback);
             public ToggleSetting DisableBloom { get; } = new(false, DisableBloomCallback);
             public ToggleSetting DisableFilmGrain { get; } = new(false, DisableFilmGrainCallback);
 
@@ -732,15 +731,6 @@ namespace YARG.Settings
                     StarPowerHighwayFxMode.Off
                 };
 
-            public DropdownSetting<HighwayPostProcessingMode> HighwayPostProcessing { get; }
-                = new(HighwayPostProcessingMode.Full)
-                {
-                    HighwayPostProcessingMode.Full,
-                    HighwayPostProcessingMode.Reduced
-                };
-
-            public ToggleSetting DisableHighwayAmbientOcclusion { get; } = new(false);
-            public SliderSetting HighwayRenderScale { get; } = new(100f, 50f, 100f, wholeNumbers: true);
             public SliderSetting SongBackgroundOpacity { get; } = new(1f, 0f, 1f);
             public ToggleSetting StaticVocalsMode { get; } = new(false);
             public ToggleSetting UseThreeLaneLyricsInHarmony { get; } = new(true);
@@ -1240,14 +1230,6 @@ namespace YARG.Settings
 
                 // Make sure to refresh the preview since it'll look stretched if we don't
                 SettingsMenu.Instance?.RefreshPreview(true);
-            }
-
-            private static void LowQualityCallback(bool value)
-            {
-                if (GraphicsManager.Instance != null)
-                {
-                    GraphicsManager.Instance.LowQuality = value;
-                }
             }
 
             private static void DisableBloomCallback(bool value)

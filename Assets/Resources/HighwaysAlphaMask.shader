@@ -47,6 +47,8 @@ Shader "HighwaysAlphaMask"
                 // Each triangle belongs to one highway. Only distance varies across it.
                 int offset = WorldPosToIndex(positionWS) * 2;
                 OUT.fade = float2(_YargFadeParams[offset], _YargFadeParams[offset + 1]);
+                // Fade bounds use world Z along the highway. Keep this aligned with
+                // TrackPlayer's strike line and zero-fade position if the layout changes.
                 OUT.distanceWS = positionWS.z;
                 return OUT;
             }
