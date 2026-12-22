@@ -121,6 +121,12 @@ namespace YARG.Gameplay
                 return;
             }
 
+            bool isPlaybackControl = ctx.Action is MenuAction.Left or MenuAction.Right or MenuAction.Select;
+            if (isPlaybackControl && ctx.IsFromRestrictedPlayer)
+            {
+                return;
+            }
+
             switch (ctx.Action)
             {
                 // Song speed

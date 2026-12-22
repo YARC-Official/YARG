@@ -29,8 +29,19 @@ namespace YARG.Gameplay.HUD
             _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
                 NavigationScheme.Entry.NavigateSelect,
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back),
-                new NavigationScheme.Entry(MenuAction.Start, "Menu.Pause.Generic.Resume", Back, hide: true),
+                new NavigationScheme.Entry(
+                    MenuAction.Red,
+                    "Menu.Common.Back",
+                    Back,
+                    allowsRestrictedPlayers: true
+                ),
+                new NavigationScheme.Entry(
+                    MenuAction.Start,
+                    "Menu.Pause.Generic.Resume",
+                    Back,
+                    hide: true,
+                    allowsRestrictedPlayers: true
+                ),
                 NavigationScheme.Entry.NavigateUp,
                 NavigationScheme.Entry.NavigateDown,
             }, false));
