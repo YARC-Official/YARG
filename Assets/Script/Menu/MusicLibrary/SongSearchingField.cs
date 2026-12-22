@@ -9,6 +9,7 @@ using YARG.Core;
 using YARG.Core.Input;
 using YARG.Helpers.Extensions;
 using YARG.Menu.Navigation;
+using YARG.Menu.OnScreenKeyboard;
 using YARG.Song;
 
 namespace YARG.Menu.MusicLibrary
@@ -33,6 +34,7 @@ namespace YARG.Menu.MusicLibrary
         public bool IsCurrentSearchInField => _fullSearchQuery == _searchField.text;
         public bool IsUnspecified => _searchContext.IsUnspecified();
         public string FullSearchQuery => _fullSearchQuery;
+        public TMP_InputField InputField => _searchField;
 
         public event Action<bool> OnSearchQueryUpdated;
 
@@ -42,6 +44,7 @@ namespace YARG.Menu.MusicLibrary
             _searchField.onDeselect.AddListener(OnSearchFieldDeselected);
             _searchField.onSubmit.AddListener(_ => ClearSearchFocus());
             _searchField.onValueChanged.AddListener(OnSearchFieldValueChanged);
+            OnScreenKeyboardManager.EditingChanged += OnKeyboardEditingChanged;
 
             _focusBorder.SetActive(_searchField.isFocused);
             if (_focusBackground != null)
@@ -164,6 +167,7 @@ namespace YARG.Menu.MusicLibrary
             _searchField.onSelect.RemoveListener(OnSearchFieldSelected);
             _searchField.onDeselect.RemoveListener(OnSearchFieldDeselected);
             _searchField.onSubmit.RemoveListener(_ => ClearSearchFocus());
+            OnScreenKeyboardManager.EditingChanged -= OnKeyboardEditingChanged;
             DisableSearchNavigation();
         }
 
@@ -174,12 +178,7 @@ namespace YARG.Menu.MusicLibrary
 
         private void OnSearchFieldSelected(string _)
         {
-            _focusBorder.SetActive(true);
-
-            if (_focusBackground != null)
-            {
-                _focusBackground.enabled = true;
-            }
+            SetFocusLook(true);
 
             if (_searchNavigationActive)
             {
@@ -198,14 +197,33 @@ namespace YARG.Menu.MusicLibrary
 
         private void OnSearchFieldDeselected(string _)
         {
-            _focusBorder.SetActive(false);
+            SetFocusLook(IsOnScreenKeyboardEditing());
+            DisableSearchNavigation();
+        }
+
+        // The on-screen keyboard takes focus away from the field, so controller input keeps reaching the menus, but
+        // the field should still look focused (with the rest of the screen dimmed) while it's being typed into.
+        private void OnKeyboardEditingChanged(TMP_InputField field, bool editing)
+        {
+            if (field == _searchField)
+            {
+                SetFocusLook(editing || _searchField.isFocused);
+            }
+        }
+
+        private bool IsOnScreenKeyboardEditing()
+        {
+            return OnScreenKeyboardManager.Instance != null && OnScreenKeyboardManager.Instance.IsEditing(_searchField);
+        }
+
+        private void SetFocusLook(bool focused)
+        {
+            _focusBorder.SetActive(focused);
 
             if (_focusBackground != null)
             {
-                _focusBackground.enabled = false;
+                _focusBackground.enabled = focused;
             }
-
-            DisableSearchNavigation();
         }
 
         private static void ClearSearchFocus()
