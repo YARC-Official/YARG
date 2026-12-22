@@ -36,6 +36,20 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
+        public void BloomAndFilmGrainDefaultOnAndBloomControlsQualityAvailability()
+        {
+            Assert.AreEqual("True", Get("EnableBloom"));
+            Assert.AreEqual("True", Get("EnableFilmGrain"));
+
+            var quality = Setting("HighwayBloomQuality");
+            var editable = quality.GetType().GetProperty("IsEditable");
+            Set("EnableBloom", false);
+            Assert.AreEqual(false, editable.GetValue(quality));
+            Set("EnableBloom", true);
+            Assert.AreEqual(true, editable.GetValue(quality));
+        }
+
+        [Test]
         public void PresetsApplyTogetherAndHighwayOverridesLeaveSceneDetailAlone()
         {
             Assert.AreEqual("High", Get("GraphicsPreset"));
