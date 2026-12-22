@@ -177,6 +177,11 @@ namespace YARG.Helpers
             }
 
             double accuracy = (hitTime - noteTime) * 1000;
+            if (!IsCalibratingOffset)
+            {
+                accuracy /= _gameManager.SongSpeed;
+            }
+
             _accuracyList.Add(accuracy);
 
             if (_accuracyList.Count < SAMPLE_SIZE)

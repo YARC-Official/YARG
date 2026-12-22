@@ -287,7 +287,7 @@ namespace YARG.Playback
             _chartSongOffset = chartSongOffset;
             SongOffsetOverride = songOffsetOverride;
             SongOffset = -(_chartSongOffset + SongOffsetOverride);
-            InitializeSongTime(startTime + SongOffset, startDelay);
+            InitializeSongTime(Math.Min(startTime, startTime + SongOffset), startDelay);
             UpdateCalibration();
         }
 

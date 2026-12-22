@@ -60,7 +60,7 @@ namespace YARG.Gameplay.Player
                 positionRate *= APPEAR_SNAP_MULTIPLIER;
             }
 
-            float targetPitch = target?.PitchAtSongTime(gameManager.SongTime) ?? -1f;
+            float targetPitch = target?.PitchAtSongTime(gameManager.VisualTime) ?? -1f;
             float rotation = 0f;
             bool onNote = target != null && hitting;
             SetFeedback(onNote && !gameManager.Rewinding, color);
