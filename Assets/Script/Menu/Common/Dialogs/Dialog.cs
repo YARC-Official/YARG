@@ -117,6 +117,8 @@ namespace YARG.Menu.Dialogs
         {
         }
 
+        public virtual bool AllowsJoining => false;
+
         public bool IsOpen => this != null && gameObject.activeSelf;
 
         public UniTask WaitUntilClosed()

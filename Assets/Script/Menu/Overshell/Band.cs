@@ -160,7 +160,7 @@ namespace YARG.Menu.Overshell
         public bool IsFull => Game.Players.Count +
             Seating.CardsInSeatOrder.Count(card => card.IsJoining) >= MAX_PLAYERS;
         public bool CanClickCards => !IsSongStarting && !IsHidden && !Game.DialogShowing;
-        public bool CanAcceptJoins => CanClickCards && !IsFull;
+        public bool CanAcceptJoins => !IsSongStarting && !IsHidden && !Game.DialogBlocksJoining && !IsFull;
 
         public bool CanStart
         {
