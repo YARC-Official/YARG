@@ -16,7 +16,7 @@ namespace YARG.Gameplay
         private const    float  SILENCE_THRESHOLD_DBFS = -65.22f;
         private readonly float  _silenceThreshold      = Mathf.Pow(10, SILENCE_THRESHOLD_DBFS / 20);
 
-        private double _lastAudioCheck;
+        private double? _lastAudioCheck;
         private double _silenceLength;
         private readonly float[] _audioLevel = new float[1];
 
@@ -219,21 +219,26 @@ namespace YARG.Gameplay
 
         private bool CheckForSilence(double silenceTime = MAX_END_SILENCE)
         {
+            double audioTime = _songRunner.AudioTime;
+
+            if (!_lastAudioCheck.HasValue)
+            {
+                _lastAudioCheck = audioTime;
+                return false;
+            }
+
+            double elapsedTime = audioTime - _lastAudioCheck.Value;
+            _lastAudioCheck = audioTime;
+
             int status = _mixer.GetLevel(_audioLevel);
 
-            if (status == -1)
+            if (status != 0 || _audioLevel[0] > _silenceThreshold)
             {
-                // There was an error, so do the safe thing and don't indicate silence
+                _silenceLength = 0;
                 return false;
             }
 
-            if (_audioLevel[0] > _silenceThreshold)
-            {
-                return false;
-            }
-
-            _silenceLength += _songRunner.AudioTime - _lastAudioCheck;
-            _lastAudioCheck = _songRunner.AudioTime;
+            _silenceLength += elapsedTime;
 
             if (_silenceLength > silenceTime)
             {
