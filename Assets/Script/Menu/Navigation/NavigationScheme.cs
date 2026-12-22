@@ -122,12 +122,6 @@ namespace YARG.Menu.Navigation
         public bool SuppressHelpBar;
 
         /// <summary>
-        /// Whether players whose profile can't control menus may still send every input to this scheme.
-        /// Set this for schemes that route each player's input to their own UI, like the band overshell.
-        /// </summary>
-        public bool AllowsRestrictedPlayers;
-
-        /// <summary>
         /// When set, the help bar displays its combined directional icon vertically while this
         /// action is held. This is useful for modifier chords that remap up/down navigation.
         /// </summary>
@@ -139,8 +133,7 @@ namespace YARG.Menu.Navigation
 
         public bool AcceptsRestrictedPlayers(MenuAction action)
         {
-            return AllowsRestrictedPlayers ||
-                _entries.Any(entry => entry.Action == action && entry.AllowsRestrictedPlayers);
+            return _entries.Any(entry => entry.Action == action && entry.AllowsRestrictedPlayers);
         }
 
         public bool SetActionDisabled(MenuAction action, bool disabled)

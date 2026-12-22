@@ -418,7 +418,8 @@ namespace YARG.Menu.Navigation
                 return false;
             }
 
-            if (GlobalVariables.Instance.CurrentScene is not (SceneIndex.Menu or SceneIndex.Score))
+            bool isInMenus = GlobalVariables.Instance.CurrentScene is SceneIndex.Menu or SceneIndex.Score;
+            if (!isInMenus)
             {
                 return false;
             }

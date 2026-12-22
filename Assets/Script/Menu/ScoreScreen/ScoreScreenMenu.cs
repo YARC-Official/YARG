@@ -523,15 +523,19 @@ namespace YARG.Menu.ScoreScreen
                     ScrollScoresHorizontal(ScrollDirection.Right, context.IsRepeat);
                 });
 
-            _scrollUpEntry = new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Scroll", context =>
-                {
-                    ScrollScoreCard(context.Player, _verticalScrollRate);
-                }, allowsRestrictedPlayers: true);
+            _scrollUpEntry = new NavigationScheme.Entry(
+                MenuAction.Up,
+                "Menu.Common.Scroll",
+                context => ScrollScoreCard(context.Player, _verticalScrollRate),
+                allowsRestrictedPlayers: true
+            );
 
-            _scrollDownEntry = new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Scroll", context =>
-                {
-                    ScrollScoreCard(context.Player, -1 * _verticalScrollRate);
-                }, allowsRestrictedPlayers: true);
+            _scrollDownEntry = new NavigationScheme.Entry(
+                MenuAction.Down,
+                "Menu.Common.Scroll",
+                context => ScrollScoreCard(context.Player, -_verticalScrollRate),
+                allowsRestrictedPlayers: true
+            );
 
             UpdateNavigationScheme();
         }
