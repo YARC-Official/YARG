@@ -122,13 +122,7 @@ namespace YARG.Menu.Overshell
             {
                 ScreenId.ProfilePicker => ShownHeader.Titled(_game.Text("Menu.DifficultySelect.Band.ChooseProfile")),
                 ScreenId.BotPicker => ShownHeader.Titled(_game.Text("Menu.ProfileList.Bots")),
-                _ => ShownHeader.ForPlayer(
-                    profile: card.Player.Profile,
-                    isReady: card.IsReady,
-                    isSatOut: card.IsSatOut,
-                    satOutHeading: _game.Text(
-                        key: "Menu.DifficultySelect.Band.SittingOutHeader",
-                        args: new object[] { card.Player.Profile.Name })),
+                _ => ShownHeader.ForPlayer(card.Player.Profile, isReady: card.IsReady),
             };
         }
 
@@ -331,7 +325,7 @@ namespace YARG.Menu.Overshell
 
             if (blocker.HasValue)
             {
-                rows.Add(ShownRow.SitOutButton(_game.Text("Menu.DifficultySelect.Band.SitOut")));
+                rows.Add(ShownRow.SittingOutButton(_game.Text("Menu.DifficultySelect.Band.SittingOutButton")));
             }
             else
             {

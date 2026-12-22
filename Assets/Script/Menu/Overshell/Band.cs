@@ -179,7 +179,7 @@ namespace YARG.Menu.Overshell
             get
             {
                 var playingCards = Seating.CardsInSeatOrder.Where(card => !IsSittingOut(card)).ToList();
-                return playingCards.Count > 0 && playingCards.All(CanPlayNow);
+                return playingCards.Count > 0 && playingCards.All(card => card.Screen == ScreenId.Main);
             }
         }
 
@@ -447,19 +447,6 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public bool SitOut(Card card)
-        {
-            bool blocked = BlockerFor(card).HasValue;
-            if (!card.TrySitOut(blocked))
-            {
-                return false;
-            }
-
-            UnreadyBlockedVocalists(changed: card);
-            PublishCardsChanged();
-            return true;
-        }
-
         public bool PickInstrument(Card card, Instrument instrument, PartyVocalsChartPreference? chart)
         {
             bool pickable = Rules.IsPickable(card, instrument, playableOnly: false);
@@ -626,17 +613,7 @@ namespace YARG.Menu.Overshell
 
         public void RefreshMicrophones()
         {
-            foreach (var card in Seating.CardsInSeatOrder)
-            {
-                bool lostMicrophone = card.IsReady &&
-                    card.Player.Profile.GameMode == GameMode.Vocals &&
-                    Game.IsMissingMicrophone(card.Player);
-                if (lostMicrophone)
-                {
-                    card.ClearReady();
-                }
-            }
-
+            ClearReadyOnBlockedVocalists(except: null);
             NotifyBandChange(change: BandChange.Microphones, source: null);
             PublishCardsChanged();
         }
@@ -685,6 +662,22 @@ namespace YARG.Menu.Overshell
                     : new ReadyBlocker(Game.NoPlayableInstrumentsText(player), place: ReadyBlockerPlace.TopLabel);
             }
 
+            var singingBlocker = SingingBlockerFor(player);
+            if (singingBlocker.HasValue)
+            {
+                return singingBlocker;
+            }
+
+            bool leaderChartPlayable = Rules.CanPlayChartEverySong(LeaderChartPreference(card), _songs);
+            return leaderChartPlayable
+                ? null
+                : new ReadyBlocker(
+                    text: Game.Text("Menu.DifficultySelect.ChartUnavailable"),
+                    place: ReadyBlockerPlace.InstrumentRow);
+        }
+
+        private ReadyBlocker? SingingBlockerFor(YargPlayer player)
+        {
             if (!_songInstruments.Contains(Instrument.PartyVocals))
             {
                 return new ReadyBlocker(
@@ -706,12 +699,7 @@ namespace YARG.Menu.Overshell
                     place: ReadyBlockerPlace.MicrophonesRow);
             }
 
-            bool leaderChartPlayable = Rules.CanPlayChartEverySong(LeaderChartPreference(card), _songs);
-            return leaderChartPlayable
-                ? null
-                : new ReadyBlocker(
-                    text: Game.Text("Menu.DifficultySelect.ChartUnavailable"),
-                    place: ReadyBlockerPlace.InstrumentRow);
+            return null;
         }
 
         public CardClassification ClassificationOf(Card card)
@@ -721,7 +709,7 @@ namespace YARG.Menu.Overshell
                 return SittingOutKind(card);
             }
 
-            if (!CanPlayNow(card))
+            if (card.Screen != ScreenId.Main)
             {
                 return CardClassification.Undecided;
             }
@@ -734,12 +722,9 @@ namespace YARG.Menu.Overshell
             return card.Player.Profile.IsBot ? CardClassification.StandingBy : CardClassification.Undecided;
         }
 
-        private bool CanPlayNow(Card card) => card.Screen == ScreenId.Main && !BlockerFor(card).HasValue;
-
         public bool IsSittingOut(Card card)
         {
-            bool satOutByChoice = card.Screen == ScreenId.Main && card.IsSatOut;
-            if (card.Screen == ScreenId.SittingOut || satOutByChoice)
+            if (card.Screen == ScreenId.SittingOut)
             {
                 return true;
             }
@@ -751,7 +736,8 @@ namespace YARG.Menu.Overshell
                 return true;
             }
 
-            return !IsEverywhere && card.Screen == ScreenId.Main && !Rules.HasPickableInstrument(card);
+            bool isOnSongMain = !IsEverywhere && card.Screen == ScreenId.Main;
+            return isOnSongMain && (BlockerFor(card).HasValue || !Rules.HasPickableInstrument(card));
         }
 
         public bool IsInstrumentLocked(Card card) => _songs.IsCareer && card.Player.Profile.IsBot;
@@ -1147,15 +1133,25 @@ namespace YARG.Menu.Overshell
 
                 bool isSinger = card.HasChosenInstrument &&
                     !card.Player.IsReplay &&
-                    card.Player.Profile.GameMode == GameMode.Vocals &&
-                    !IsSittingOut(card);
-                if (isSinger)
+                    card.Player.Profile.GameMode == GameMode.Vocals;
+                if (isSinger && CanLeadVocals(card))
                 {
                     return card;
                 }
             }
 
             return null;
+        }
+
+        private bool CanLeadVocals(Card card)
+        {
+            if (IsEverywhere)
+            {
+                return true;
+            }
+
+            var ownChart = card.Player.Profile.PartyVocalsChartPreference;
+            return !SingingBlockerFor(card.Player).HasValue && Rules.CanPlayChartEverySong(ownChart, _songs);
         }
 
         internal void UnreadyBlockedVocalistsIfSongMode(Card changed)
@@ -1168,9 +1164,15 @@ namespace YARG.Menu.Overshell
 
         private void UnreadyBlockedVocalists(Card changed)
         {
+            ClearReadyOnBlockedVocalists(except: changed);
+            NotifyBandChange(change: BandChange.Vocals, source: changed);
+        }
+
+        private void ClearReadyOnBlockedVocalists(Card except)
+        {
             foreach (var card in Seating.CardsInSeatOrder)
             {
-                bool readyVocalist = card != changed &&
+                bool readyVocalist = card != except &&
                     card.IsReady &&
                     card.Player.Profile.GameMode == GameMode.Vocals;
                 if (readyVocalist && BlockerFor(card).HasValue)
@@ -1178,8 +1180,6 @@ namespace YARG.Menu.Overshell
                     card.ClearReady();
                 }
             }
-
-            NotifyBandChange(change: BandChange.Vocals, source: changed);
         }
 
         private void NotifyBandChange(BandChange change, Card source)

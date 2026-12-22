@@ -1180,15 +1180,12 @@ namespace YARG.Menu.Overshell
             if (header.Profile != null)
             {
                 ShowProfileImage(header.Profile);
-                text = header.IsSatOut ? header.Heading : header.Profile.Name;
+                text = header.Profile.Name;
             }
 
             _heading.text = text;
             bool isReadyProfile = header.Profile != null && header.IsReady;
-            bool isSatOutProfile = header.Profile != null && header.IsSatOut;
-            _nameColor = isReadyProfile ? READY_COLOR
-                : isSatOutProfile ? Card.SITTING_OUT_COLOR
-                : _defaultNameColor;
+            _nameColor = isReadyProfile ? READY_COLOR : _defaultNameColor;
             KillNameTween();
             _heading.color = IsLit ? LitNameColor : _nameColor;
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
