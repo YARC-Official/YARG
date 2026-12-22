@@ -184,13 +184,13 @@ namespace YARG.Menu.Overshell
             var neighbor = _seats[destination];
             _seats[destination] = card;
             _seats[current] = neighbor;
-            if (neighbor == null)
-            {
-                SeatMemory.SetHome(card.Player, destination);
-            }
-            else
+            if (neighbor != null)
             {
                 UpdateHomes(card, neighbor);
+            }
+            else if (!SeatMemory.HasOutgrownFixedSeats)
+            {
+                SeatMemory.SetHome(card.Player, destination);
             }
 
             return true;

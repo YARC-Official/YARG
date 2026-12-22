@@ -731,6 +731,20 @@ namespace YARG.Tests.EditMode
         });
 
         [Test]
+        public void MovingIntoAGapInAShiftedRowKeepsTheOrder() => WithControllers(6, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[0], cards[1], cards[5]);
+            Assert.That(Row(band, pads), Is.EqualTo("CDE_"));
+            Assert.That(Call(SeatingOf(band), "Move", cards[4], 1), Is.True);
+            Settle(band);
+            Assert.That(Row(band, pads), Is.EqualTo("CD_E"));
+            Leave(band, cards[4]);
+            JoinWith(band, pads[4]);
+            Assert.That(Row(band, pads), Is.EqualTo("CDE_"));
+        });
+
+        [Test]
         public void ControllerReturnsToTheSameSideOfANewcomer() => WithControllers(6, (band, pads) =>
         {
             var cards = pads.Take(5).Select(pad => JoinWith(band, pad)).ToArray();
