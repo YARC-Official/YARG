@@ -75,12 +75,14 @@ namespace YARG.Gameplay.Visuals
             _renderCamera = GetComponent<Camera>();
             if (_highwaysOutput != null && Application.isPlaying)
             {
-                // High.asset exposes the renderer without SSAO in slot 1. Low already omits SSAO.
-                const int noOcclusionRenderer = 1;
-                bool disableOcclusion = SettingsManager.Settings?.DisableHighwayAmbientOcclusion.Value == true
-                    && UniversalRenderPipeline.asset != null
-                    && UniversalRenderPipeline.asset.rendererDataList.Length > noOcclusionRenderer;
-                _renderCamera.GetUniversalAdditionalCameraData().SetRenderer(disableOcclusion ? noOcclusionRenderer : -1);
+                // Both quality assets put their alternate SSAO choice in slot 1.
+                const int alternateRenderer = 1;
+                var settings = SettingsManager.Settings;
+                bool useAlternate = settings != null &&
+                    settings.HighwayAmbientOcclusion.Value != (settings.SceneDetail.Value == DetailLevel.High) &&
+                    UniversalRenderPipeline.asset != null &&
+                    UniversalRenderPipeline.asset.rendererDataList.Length > alternateRenderer;
+                _renderCamera.GetUniversalAdditionalCameraData().SetRenderer(useAlternate ? alternateRenderer : -1);
             }
 
             _fadeCalcPass ??= new FadePass();
@@ -100,12 +102,20 @@ namespace YARG.Gameplay.Visuals
 
         private void Start()
         {
-            if (!Application.isPlaying || _highwaysOutput == null) return;
+            var settings = SettingsManager.Settings;
+            if (!Application.isPlaying || _highwaysOutput == null || settings == null)
+            {
+                return;
+            }
 
-            if (SettingsManager.Settings?.HighwayPostProcessing.Value != HighwayPostProcessingMode.Reduced) return;
-
-            _reducedCameraData = _renderCamera.GetUniversalAdditionalCameraData();
-            _reducedCameraData.antialiasing = AntialiasingMode.None;
+            var data = _renderCamera.GetUniversalAdditionalCameraData();
+            data.antialiasing = settings.HighwayAntiAliasing.Value
+                ? AntialiasingMode.SubpixelMorphologicalAntiAliasing
+                : AntialiasingMode.None;
+            if (settings.HighwayBloomQuality.Value == DetailLevel.Low)
+            {
+                _reducedCameraData = data;
+            }
         }
 
         private void UpdateHighwayBloom()
@@ -127,10 +137,11 @@ namespace YARG.Gameplay.Visuals
                 _renderCamera.UpdateVolumeStack(_reducedCameraData);
             }
 
+            const int maxBloomIterations = 4;
             var bloom = _reducedCameraData.volumeStack.GetComponent<Bloom>();
-            if (bloom != null && bloom.maxIterations.value > 4)
+            if (bloom != null && bloom.maxIterations.value > maxBloomIterations)
             {
-                bloom.maxIterations.Override(4);
+                bloom.maxIterations.Override(maxBloomIterations);
             }
         }
 
@@ -714,7 +725,11 @@ namespace YARG.Gameplay.Visuals
         public static void OffsetLocalPosition(Transform transform, float xOffset)
         {
             var position = transform.localPosition;
-            if (position.x == xOffset) return;
+            // Avoid marking the transform dirty when the highway hasn't moved.
+            if (position.x == xOffset)
+            {
+                return;
+            }
 
             position.x = xOffset;
             transform.localPosition = position;

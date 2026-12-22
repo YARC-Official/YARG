@@ -161,18 +161,29 @@ namespace YARG.Settings
                 nameof(Settings.FpsStats),
 
                 new HeaderMetadata("Visuals", showPreview: true),
-                nameof(Settings.LowQuality),
+                nameof(Settings.GraphicsPreset),
                 nameof(Settings.DisableBloom),
                 nameof(Settings.DisableFilmGrain),
                 nameof(Settings.StarPowerHighwayFx),
                 nameof(Settings.SongBackgroundOpacity),
-                nameof(Settings.HighwayPostProcessing),
-                nameof(Settings.DisableHighwayAmbientOcclusion),
+                nameof(Settings.ReduceFlashingLights),
+
+                new HeaderMetadata("AdvancedGraphics"),
+                nameof(Settings.SceneDetail),
+                nameof(Settings.Multisampling),
+                nameof(Settings.ShadowRange),
+                nameof(Settings.SoftShadows),
+
+                new HeaderMetadata("HighwayGraphics"),
                 nameof(Settings.HighwayRenderScale),
+                nameof(Settings.HighwayAmbientOcclusion),
+                nameof(Settings.HighwayAntiAliasing),
+                nameof(Settings.HighwayBloomQuality),
+
+                new HeaderMetadata("VenueGraphics"),
                 nameof(Settings.VenueRenderingQuality),
                 nameof(Settings.VenueAntiAliasing),
                 nameof(Settings.VenuePostProcessing),
-                nameof(Settings.ReduceFlashingLights),
 
                 new HeaderMetadata("Gameplay", showPreview: true),
                 nameof(Settings.StaticVocalsMode),
@@ -307,11 +318,6 @@ namespace YARG.Settings
         public static void LoadSettings()
         {
             Settings = SettingsFile.Load() ?? new SettingContainer();
-            if (Settings.HighwayPostProcessing.CurrentIndex < 0)
-            {
-                Settings.HighwayPostProcessing.SetValueWithoutNotify(HighwayPostProcessingMode.Full);
-            }
-
             AudioOutputMode outputMode = GlobalAudioHandler.GetOutputMode(Settings.OutputDevice.Value);
             Settings.OutputMode.SetValueWithoutNotify(outputMode);
             Settings.RememberOutputDevice(outputMode, Settings.OutputDevice.Value);
@@ -333,6 +339,8 @@ namespace YARG.Settings
 
                 settingType.ForceInvokeCallback();
             }
+
+            Settings.InitializeGraphics();
         }
 
         public static void SaveSettings()

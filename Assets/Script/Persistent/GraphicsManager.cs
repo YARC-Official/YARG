@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using YARG.Core.Logging;
+using YARG.Settings;
 
 namespace YARG
 {
@@ -10,12 +11,6 @@ namespace YARG
         On,
         Reduced,
         Off
-    }
-
-    public enum HighwayPostProcessingMode
-    {
-        Full,
-        Reduced
     }
 
     public enum VenueAntiAliasingMethod
@@ -49,10 +44,67 @@ namespace YARG
             get => filmGrain.active;
         }
 
-        public bool LowQuality
+        private UniversalRenderPipelineAsset _originalPipeline;
+        private UniversalRenderPipelineAsset _customPipeline;
+
+        internal void ApplyQuality(SettingsManager.SettingContainer settings)
         {
-            set => QualitySettings.SetQualityLevel(value ? 0 : 1, true);
-            get => QualitySettings.GetQualityLevel() == 0;
+            // Restore the previous level before switching. Unity keeps the pipeline
+            // override on the quality level even while a different level is active.
+            RestorePipeline();
+            int level = settings.SceneDetail.Value == DetailLevel.High ? 1 : 0;
+            if (QualitySettings.GetQualityLevel() != level)
+            {
+                int vSync = QualitySettings.vSyncCount;
+                QualitySettings.SetQualityLevel(level, true);
+                QualitySettings.vSyncCount = vSync;
+            }
+
+            var asset = QualitySettings.renderPipeline as UniversalRenderPipelineAsset;
+            int samples = (int) settings.Multisampling.Value;
+            int range = (int) settings.ShadowRange.Value;
+            bool soft = settings.SoftShadows.Value;
+            if (asset == null || (asset.msaaSampleCount == samples &&
+                asset.shadowDistance == range && asset.supportsSoftShadows == soft))
+            {
+                return;
+            }
+
+            // Never write custom values into the shared project assets in the editor.
+            _originalPipeline = asset;
+            _customPipeline = Instantiate(asset);
+            if (asset.supportsSoftShadows != soft)
+            {
+                // URP exposes only an internal setter for this serialized capability.
+                JsonUtility.FromJsonOverwrite(soft
+                    ? "{\"m_SoftShadowsSupported\":true}"
+                    : "{\"m_SoftShadowsSupported\":false}", _customPipeline);
+                if (_customPipeline.supportsSoftShadows != soft)
+                {
+                    YargLogger.LogWarning("The active render pipeline could not apply the soft shadow setting.");
+                }
+            }
+            _customPipeline.msaaSampleCount = samples;
+            _customPipeline.shadowDistance = range;
+            QualitySettings.renderPipeline = _customPipeline;
+        }
+
+        private void RestorePipeline()
+        {
+            if (_customPipeline == null)
+            {
+                return;
+            }
+
+            QualitySettings.renderPipeline = _originalPipeline;
+            Destroy(_customPipeline);
+            _customPipeline = null;
+            _originalPipeline = null;
+        }
+
+        protected override void SingletonDestroy()
+        {
+            RestorePipeline();
         }
 
         protected override void SingletonAwake()
@@ -74,7 +126,8 @@ namespace YARG
             // For some reason, UNITY EDITOR SAVES THIS IN THE VOLUME PROFILE!!!!
             BloomEnabled = true;
             FilmGrainEnabled = true;
-            LowQuality = false;
+            RestorePipeline();
+            QualitySettings.SetQualityLevel(1, true);
 
 #endif
         }

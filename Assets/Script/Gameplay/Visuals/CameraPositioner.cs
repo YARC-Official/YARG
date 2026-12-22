@@ -55,7 +55,7 @@ namespace YARG.Gameplay.Visuals
         {
             // Set anti-aliasing
             var info = GetComponent<UniversalAdditionalCameraData>();
-            if (SettingsManager.Settings.LowQuality.Value)
+            if (!SettingsManager.Settings.HighwayAntiAliasing.Value)
             {
                 info.antialiasing = AntialiasingMode.None;
             }
