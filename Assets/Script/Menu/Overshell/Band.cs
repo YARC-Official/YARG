@@ -43,7 +43,7 @@ namespace YARG.Menu.Overshell
 
     internal enum ReadyBlockerPlace
     {
-        TopLabel,
+        SittingOutRow,
         InstrumentRow,
         MicrophonesRow,
     }
@@ -659,7 +659,7 @@ namespace YARG.Menu.Overshell
             {
                 return Rules.HasPlayableInstrument(card)
                     ? null
-                    : new ReadyBlocker(Game.NoPlayableInstrumentsText(player), place: ReadyBlockerPlace.TopLabel);
+                    : new ReadyBlocker(Game.NoPlayableInstrumentsText(player), place: ReadyBlockerPlace.SittingOutRow);
             }
 
             var singingBlocker = SingingBlockerFor(player);
@@ -682,7 +682,7 @@ namespace YARG.Menu.Overshell
             {
                 return new ReadyBlocker(
                     text: Game.Text("Menu.DifficultySelect.Band.NoVocalsPart"),
-                    place: ReadyBlockerPlace.TopLabel);
+                    place: ReadyBlockerPlace.SittingOutRow);
             }
 
             if (Game.IsMissingMicrophone(player))

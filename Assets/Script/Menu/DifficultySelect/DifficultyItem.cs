@@ -9,6 +9,8 @@ namespace YARG.Menu.DifficultySelect
 {
     public class DifficultyItem : MonoBehaviour
     {
+        public const float DISABLED_ALPHA = 0.3f;
+
         private const float MIN_SHRINK = 0.5f;
         private const float TINY_FONT_SIZE = 4f;
 
@@ -96,10 +98,12 @@ namespace YARG.Menu.DifficultySelect
         /// </summary>
         public void SetInteractable(bool interactable)
         {
-            _canvasGroup.alpha = interactable ? 1f : 0.3f;
+            _canvasGroup.alpha = interactable ? 1f : DISABLED_ALPHA;
             _canvasGroup.interactable = interactable;
             _canvasGroup.blocksRaycasts = interactable;
         }
+
+        public void RemoveDimming() => _canvasGroup.alpha = 1f;
 
         public void SetTextColor(Color color)
         {

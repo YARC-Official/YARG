@@ -316,16 +316,12 @@ namespace YARG.Menu.Overshell
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
         {
             var profile = card.Player.Profile;
-            bool blockerBelongsOnTopLabel =
-                blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel;
-            if (blockerBelongsOnTopLabel)
-            {
-                rows.Add(ShownRow.Label(body: blocker.Value.Text, bodyColor: Card.WARNING_COLOR, wrapIfLong: true));
-            }
-
             if (blocker.HasValue)
             {
-                rows.Add(ShownRow.SittingOutButton(_game.Text("Menu.DifficultySelect.Band.SittingOutButton")));
+                bool showsReasonHere = blocker.Value.Place == ReadyBlockerPlace.SittingOutRow;
+                rows.Add(ShownRow.SittingOut(
+                    body: _game.Text("Menu.DifficultySelect.Band.SittingOutButton"),
+                    reason: showsReasonHere ? blocker.Value.Text : null));
             }
             else
             {

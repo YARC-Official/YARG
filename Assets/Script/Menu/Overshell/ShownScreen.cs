@@ -84,6 +84,7 @@ namespace YARG.Menu.Overshell
         Button,
         TwoLine,
         ReadyButton,
+        SittingOut,
         SmallButton,
         Instrument,
         Profile,
@@ -239,6 +240,7 @@ namespace YARG.Menu.Overshell
         public RowPick Pick { get; }
         public string Header { get; private set; }
         public string Body { get; private set; }
+        public string Reason { get; private set; }
         public Color? AccentColor { get; private set; }
         public Color? SelectedAccentColor { get; private set; }
         public Color? BodyColor { get; private set; }
@@ -299,12 +301,15 @@ namespace YARG.Menu.Overshell
                 Body = body,
             };
 
-        public static ShownRow SittingOutButton(string body) =>
-            new(key: RowId.SittingOut, kind: RowKind.ReadyButton, pick: RowPick.NONE)
+        public static ShownRow SittingOut(string body, string reason) =>
+            new(key: RowId.SittingOut, kind: RowKind.SittingOut, pick: RowPick.NONE)
             {
                 Body = body,
+                Reason = reason,
                 BodyColor = Color.white,
                 IsEnabled = false,
+                WrapIfLong = reason != null,
+                BaseHeight = reason != null ? CardView.TWO_LINE_ROW_HEIGHT : null,
             };
 
         public static ShownRow SmallButton(RowKey key, string body, RowPick pick,

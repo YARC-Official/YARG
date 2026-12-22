@@ -41,6 +41,7 @@ namespace YARG.Menu.Overshell
         private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
         private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
         private const float SMALL_FONT_SIZE = 20f;
+        private const string REASON_TEXT_SIZE = "70%";
         private const float SCROLLBAR_WIDTH = 15f;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
         private const int COLLAPSED_BOTTOM_PADDING_TRIM = 18;
@@ -966,6 +967,7 @@ namespace YARG.Menu.Overshell
                 RowKind.Label => RenderLabel(shown),
                 RowKind.Toggle => RenderToggle(shown),
                 RowKind.ReadyButton => RenderButton(_readyPrefab, shown),
+                RowKind.SittingOut => RenderSittingOut(shown),
                 RowKind.SmallButton => RenderSmallButton(shown),
                 RowKind.Instrument => RenderButton(_instrumentPrefab, shown),
                 RowKind.Profile => RenderProfile(shown),
@@ -1045,6 +1047,25 @@ namespace YARG.Menu.Overshell
             toggle.CenterTitle();
             _nav.AddNavigatable(toggle);
             return Track(row, shown);
+        }
+
+        private RowView RenderSittingOut(ShownRow shown)
+        {
+            var row = RenderButton(_readyPrefab, shown);
+            if (shown.Reason != null)
+            {
+                row.Item.SetBody(FormatSittingOut(shown.Body, shown.Reason));
+                row.Item.RemoveDimming();
+            }
+
+            return row;
+        }
+
+        private static string FormatSittingOut(string body, string reason)
+        {
+            string dimmed = ColorUtility.ToHtmlStringRGBA(Color.white.WithAlpha(DifficultyItem.DISABLED_ALPHA));
+            string warning = ColorUtility.ToHtmlStringRGB(Card.WARNING_COLOR);
+            return $"<color=#{dimmed}>{body}</color>\n<size={REASON_TEXT_SIZE}><color=#{warning}>{reason}</color></size>";
         }
 
         private RowView RenderSmallButton(ShownRow shown)
