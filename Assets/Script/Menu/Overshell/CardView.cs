@@ -1184,8 +1184,7 @@ namespace YARG.Menu.Overshell
             }
 
             _heading.text = text;
-            bool isReadyProfile = header.Profile != null && header.IsReady;
-            _nameColor = isReadyProfile ? READY_COLOR : _defaultNameColor;
+            _nameColor = header.IsReady ? READY_COLOR : _defaultNameColor;
             KillNameTween();
             _heading.color = IsLit ? LitNameColor : _nameColor;
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));

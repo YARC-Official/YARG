@@ -722,23 +722,16 @@ namespace YARG.Menu.Overshell
             return card.Player.Profile.IsBot ? CardClassification.StandingBy : CardClassification.Undecided;
         }
 
-        public bool IsSittingOut(Card card)
+        public bool IsSittingOut(Card card) => card.Screen switch
         {
-            if (card.Screen == ScreenId.SittingOut)
-            {
-                return true;
-            }
+            ScreenId.SittingOut => true,
+            ScreenId.Instrument => !Rules.HasPickableInstrument(card),
+            ScreenId.Main => !IsEverywhere && CannotPlaySong(card),
+            _ => false,
+        };
 
-            bool instrumentScreenHasNothingPlayable =
-                card.Screen == ScreenId.Instrument && !Rules.HasPickableInstrument(card);
-            if (instrumentScreenHasNothingPlayable)
-            {
-                return true;
-            }
-
-            bool isOnSongMain = !IsEverywhere && card.Screen == ScreenId.Main;
-            return isOnSongMain && (BlockerFor(card).HasValue || !Rules.HasPickableInstrument(card));
-        }
+        private bool CannotPlaySong(Card card) =>
+            BlockerFor(card).HasValue || !Rules.HasPickableInstrument(card);
 
         public bool IsInstrumentLocked(Card card) => _songs.IsCareer && card.Player.Profile.IsBot;
 
@@ -1131,10 +1124,7 @@ namespace YARG.Menu.Overshell
                     break;
                 }
 
-                bool isSinger = card.HasChosenInstrument &&
-                    !card.Player.IsReplay &&
-                    card.Player.Profile.GameMode == GameMode.Vocals;
-                if (isSinger && CanLeadVocals(card))
+                if (CanLeadVocals(card))
                 {
                     return card;
                 }
@@ -1145,16 +1135,25 @@ namespace YARG.Menu.Overshell
 
         private bool CanLeadVocals(Card card)
         {
+            bool isSinger = card.HasChosenInstrument &&
+                !card.Player.IsReplay &&
+                card.Player.Profile.GameMode == GameMode.Vocals;
+            if (!isSinger)
+            {
+                return false;
+            }
+
             if (IsEverywhere)
             {
                 return true;
             }
 
+            bool canSing = !SingingBlockerFor(card.Player).HasValue;
             var ownChart = card.Player.Profile.PartyVocalsChartPreference;
-            return !SingingBlockerFor(card.Player).HasValue && Rules.CanPlayChartEverySong(ownChart, _songs);
+            return canSing && Rules.CanPlayChartEverySong(ownChart, _songs);
         }
 
-        internal void UnreadyBlockedVocalistsIfSongMode(Card changed)
+        private void UnreadyBlockedVocalistsIfSongMode(Card changed)
         {
             if (!IsEverywhere)
             {
