@@ -254,7 +254,7 @@ namespace YARG.Gameplay.HUD
             // Reset replay time for user-driven speed changes to prevent inconsistencies
             if (reseek)
             {
-                SetReplayTime(GameManager.SongTime);
+                SetReplayTime(GameManager.InputTime);
             }
 
             _speedInput.text = $"{GameManager.SongSpeed * 100f:0}%";

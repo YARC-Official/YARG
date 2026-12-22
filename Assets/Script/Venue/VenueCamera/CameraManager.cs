@@ -236,7 +236,7 @@ namespace YARG.Venue.VenueCamera
             if (_useCameraTimer)
             {
                 // Subscribe to beat handler for camera cut timing
-                GameManager.BeatEventHandler?.Audio.Subscribe(BeatHandler, BeatEventType.StrongBeat);
+                GameManager.BeatEventHandler?.Visual.Subscribe(BeatHandler, BeatEventType.StrongBeat);
             }
 
             GameManager.SetVenueCameraManager(this);
@@ -582,7 +582,7 @@ namespace YARG.Venue.VenueCamera
             CurrentCamera.enabled = true;
 
             SettingsManager.Settings.VenuePostProcessing.OnChange -= SetPostProcessingEnabled;
-            GameManager.BeatEventHandler?.Audio.Unsubscribe(BeatHandler);
+            GameManager.BeatEventHandler?.Visual.Unsubscribe(BeatHandler);
             base.GameplayDestroy();
         }
 
