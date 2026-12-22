@@ -34,11 +34,6 @@ namespace YARG.Gameplay.Visuals
         private const float MULTI_LANE_SCALE_FACTOR = 0.90f;
 
         [SerializeField]
-        private Volume _gameplayVolume;
-
-        private VolumeProfile _localProfile;
-
-        [SerializeField]
         private RawImage _highwaysOutput;
 
         private readonly List<Camera> _cameras = new();
@@ -46,6 +41,7 @@ namespace YARG.Gameplay.Visuals
         private readonly List<float> _raisedRotations = new();
 
         private Camera _renderCamera;
+        private UniversalAdditionalCameraData _reducedCameraData;
         private GameManager _gameManager;
 
         public RenderTexture HighwaysOutputTexture { get; private set; }
@@ -107,19 +103,33 @@ namespace YARG.Gameplay.Visuals
 
             if (SettingsManager.Settings.HighwayPostProcessing.Value != HighwayPostProcessingMode.Reduced) return;
 
-            _renderCamera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
+            _reducedCameraData = _renderCamera.GetUniversalAdditionalCameraData();
+            _reducedCameraData.antialiasing = AntialiasingMode.None;
+        }
 
-            // The menu uses the same shared profile. Only change the gameplay volume's copy.
-            if (_gameplayVolume != null && !SettingsManager.Settings.DisableBloom.Value)
+        private void UpdateHighwayBloom()
+        {
+            // Custom venue cameras can see the same global volume. Apply the cap
+            // only to the highway camera's blended stack, once URP is initialized.
+            if (_reducedCameraData.volumeStack is { isValid: false })
             {
-                if (!_gameplayVolume.HasInstantiatedProfile())
-                {
-                    _localProfile = _gameplayVolume.profile;
-                }
-                if (_gameplayVolume.profile.TryGet<Bloom>(out var bloom))
-                {
-                    bloom.maxIterations.Override(4);
-                }
+                _renderCamera.DestroyVolumeStack(_reducedCameraData);
+            }
+
+            if (_reducedCameraData.requiresVolumeFrameworkUpdate)
+            {
+                // Switching from automatic updates also populates the stack.
+                _renderCamera.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.ViaScripting);
+            }
+            else
+            {
+                _renderCamera.UpdateVolumeStack(_reducedCameraData);
+            }
+
+            var bloom = _reducedCameraData.volumeStack.GetComponent<Bloom>();
+            if (bloom != null && bloom.maxIterations.value > 4)
+            {
+                bloom.maxIterations.Override(4);
             }
         }
 
@@ -362,20 +372,6 @@ namespace YARG.Gameplay.Visuals
 
         private void OnDestroy()
         {
-            if (_localProfile != null)
-            {
-                if (_gameplayVolume != null && _gameplayVolume.HasInstantiatedProfile() &&
-                    _gameplayVolume.profile == _localProfile)
-                {
-                    _gameplayVolume.profile = null;
-                }
-                foreach (var component in _localProfile.components)
-                {
-                    CoreUtils.Destroy(component);
-                }
-                CoreUtils.Destroy(_localProfile);
-            }
-
             _fadeCalcPass?.Dispose();
         }
 
@@ -385,6 +381,10 @@ namespace YARG.Gameplay.Visuals
             {
                 return;
             }
+            if (_reducedCameraData != null && VolumeManager.instance.stack == _reducedCameraData.volumeStack)
+            {
+                VolumeManager.instance.ResetMainStack();
+            }
             Shader.SetGlobalInteger(YargHighwaysNumberID, 0);
         }
 
@@ -393,6 +393,11 @@ namespace YARG.Gameplay.Visuals
             if (cam != _renderCamera)
             {
                 return;
+            }
+
+            if (_reducedCameraData != null)
+            {
+                UpdateHighwayBloom();
             }
 
             if (_cameras.Count == 0)
