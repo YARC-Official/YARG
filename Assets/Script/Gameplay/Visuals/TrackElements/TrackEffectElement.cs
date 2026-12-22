@@ -409,9 +409,8 @@ namespace YARG.Gameplay.Visuals
 
             var cachedTransform = _meshRenderer.transform;
 
-            // This is necessary to avoid the rescaling of the
-            // parent from messing up the scaling of the children
-            var children = cachedTransform.GetComponentsInChildren<Transform>();
+            // A transition hidden during warmup may be enabled again after scaling.
+            var children = cachedTransform.GetComponentsInChildren<Transform>(true);
             var scaleFactor = zScale / zSize;
             foreach (var child in children)
             {
