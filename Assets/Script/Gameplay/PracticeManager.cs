@@ -121,8 +121,8 @@ namespace YARG.Gameplay
                 return;
             }
 
-            bool isPlaybackControl = ctx.Action is MenuAction.Left or MenuAction.Right or MenuAction.Select;
-            if (isPlaybackControl && ctx.IsFromRestrictedPlayer)
+            bool isGuidePitchToggle = ctx.Action == MenuAction.Orange;
+            if (ctx.IsFromRestrictedPlayer && !isGuidePitchToggle)
             {
                 return;
             }

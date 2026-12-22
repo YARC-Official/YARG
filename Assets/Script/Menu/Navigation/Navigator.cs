@@ -419,20 +419,18 @@ namespace YARG.Menu.Navigation
                 return false;
             }
 
-            bool hasScheme = _schemeStack.Count > 0;
-            bool isInMenus = GlobalVariables.Instance.CurrentScene switch
-            {
-                SceneIndex.Menu or SceneIndex.Score => true,
-                SceneIndex.Gameplay                 => hasScheme,
-                _                                   => false,
-            };
-            if (!isInMenus)
+            bool isMenuOpen = _schemeStack.Count > 0;
+            if (isMenuOpen && _schemeStack.Peek().AcceptsRestrictedPlayers(ctx.Action))
             {
                 return false;
             }
 
-            bool schemeAcceptsAction = hasScheme && _schemeStack.Peek().AcceptsRestrictedPlayers(ctx.Action);
-            return !schemeAcceptsAction;
+            return GlobalVariables.Instance.CurrentScene switch
+            {
+                SceneIndex.Menu or SceneIndex.Score => true,
+                SceneIndex.Gameplay                 => isMenuOpen,
+                _                                   => false,
+            };
         }
 
         private void InvokeNavigationEvent(NavigationContext ctx)
