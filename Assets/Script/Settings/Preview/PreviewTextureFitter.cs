@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
+using YARG.Menu.Settings;
 
 namespace YARG.Settings.Preview
 {
@@ -29,7 +30,7 @@ namespace YARG.Settings.Preview
 
         private void LateUpdate()
         {
-            CameraPreviewTexture.RecreateIfScreenResized();
+            CameraPreviewTexture.SetAllPreviews(SettingsMenu.Instance.PreviewRenderScale);
 
             if (_rawImage.texture == CameraPreviewTexture.PreviewTexture)
             {

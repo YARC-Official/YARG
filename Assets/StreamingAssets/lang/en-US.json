@@ -1981,7 +1981,6 @@
             "Camera": "Camera",
             "Visuals": "Visuals",
             "AdvancedGraphics": "Advanced Graphics",
-            "HighwayGraphics": "Advanced Highway Graphics",
             "VenueGraphics": "Venue Graphics",
             "SongFolders": "Song Folders",
             "SongUpgrades": "Song Upgrades",
@@ -2356,7 +2355,7 @@
                 }
             },
             "HighwayRenderScale": {
-                "Name": "Highway Render Scale (%)",
+                "Name": "Highway Render Scale",
                 "Description": "Lower the resolution of highways and vocals to improve performance. Lower values may soften notes and pitch lines. The HUD and venue keep their own resolution."
             },
             "HighwayTiltMultiplier": {

@@ -12,6 +12,7 @@ namespace YARG.Helpers
         private void Awake()
         {
             _previews.Add(this);
+            UpdateRenderTexture();
         }
 
         private void OnDestroy()
@@ -24,52 +25,33 @@ namespace YARG.Helpers
             GetComponent<Camera>().targetTexture = PreviewTexture;
         }
 
-        /// <summary>
-        /// Recreates the preview texture if the window was resized since it was created, so the
-        /// previews keep the screen's aspect ratio. Skipped while the screen has no size (minimized).
-        /// </summary>
-        public static void RecreateIfScreenResized()
+        public static void SetAllPreviews(float scale = 1f)
         {
-            bool screenHasSize = Screen.width > 0 && Screen.height > 0;
-            if (!screenHasSize || MatchesScreenSize())
+            if (Screen.width <= 0 || Screen.height <= 0)
             {
                 return;
             }
 
-            SetAllPreviews();
-        }
-
-        private static bool MatchesScreenSize()
-        {
-            if (PreviewTexture == null)
+            int width = Mathf.Max(1, Mathf.RoundToInt(Screen.width * scale));
+            int height = Mathf.Max(1, Mathf.RoundToInt(Screen.height * scale));
+            if (PreviewTexture != null && PreviewTexture.width == width && PreviewTexture.height == height)
             {
-                return false;
+                return;
             }
 
-            bool widthMatches = PreviewTexture.width == Screen.width;
-            bool heightMatches = PreviewTexture.height == Screen.height;
-            return widthMatches && heightMatches;
-        }
-
-        public static void SetAllPreviews()
-        {
-            if (PreviewTexture != null)
-            {
-                PreviewTexture.Release();
-            }
-
-            // Create render texture
-            var descriptor = new RenderTextureDescriptor(
-                Screen.width, Screen.height,
-                RenderTextureFormat.ARGBHalf,
-                32
-            );
+            var previous = PreviewTexture;
+            var descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGBHalf, 32);
             descriptor.mipCount = 0;
             PreviewTexture = new RenderTexture(descriptor);
-
             foreach (var script in _previews)
             {
                 script.UpdateRenderTexture();
+            }
+
+            if (previous != null)
+            {
+                previous.Release();
+                Destroy(previous);
             }
         }
     }

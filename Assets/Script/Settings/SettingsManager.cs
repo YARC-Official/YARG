@@ -162,6 +162,10 @@ namespace YARG.Settings
 
                 new HeaderMetadata("Visuals", showPreview: true),
                 nameof(Settings.GraphicsPreset),
+                nameof(Settings.HighwayRenderScale),
+                nameof(Settings.HighwayAmbientOcclusion),
+                nameof(Settings.HighwayAntiAliasing),
+                nameof(Settings.HighwayBloomQuality),
                 nameof(Settings.DisableBloom),
                 nameof(Settings.DisableFilmGrain),
                 nameof(Settings.StarPowerHighwayFx),
@@ -173,12 +177,6 @@ namespace YARG.Settings
                 nameof(Settings.Multisampling),
                 nameof(Settings.ShadowRange),
                 nameof(Settings.SoftShadows),
-
-                new HeaderMetadata("HighwayGraphics"),
-                nameof(Settings.HighwayRenderScale),
-                nameof(Settings.HighwayAmbientOcclusion),
-                nameof(Settings.HighwayAntiAliasing),
-                nameof(Settings.HighwayBloomQuality),
 
                 new HeaderMetadata("VenueGraphics"),
                 nameof(Settings.VenueRenderingQuality),
