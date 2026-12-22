@@ -166,6 +166,7 @@ namespace YARG.Settings
                 nameof(Settings.DisableFilmGrain),
                 nameof(Settings.StarPowerHighwayFx),
                 nameof(Settings.SongBackgroundOpacity),
+                nameof(Settings.HighwayPostProcessing),
                 nameof(Settings.DisableHighwayAmbientOcclusion),
                 nameof(Settings.HighwayRenderScale),
                 nameof(Settings.VenueRenderingQuality),
@@ -306,6 +307,10 @@ namespace YARG.Settings
         public static void LoadSettings()
         {
             Settings = SettingsFile.Load() ?? new SettingContainer();
+            if (Settings.HighwayPostProcessing.CurrentIndex < 0)
+            {
+                Settings.HighwayPostProcessing.SetValueWithoutNotify(HighwayPostProcessingMode.Full);
+            }
 
             AudioOutputMode outputMode = GlobalAudioHandler.GetOutputMode(Settings.OutputDevice.Value);
             Settings.OutputMode.SetValueWithoutNotify(outputMode);

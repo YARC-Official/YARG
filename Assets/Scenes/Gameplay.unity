@@ -7951,6 +7951,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 19b73f8c1d10b1f5ca0912eeefcc50b6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _gameplayVolume: {fileID: 1757985209}
   _highwaysOutput: {fileID: 428528605}
 --- !u!114 &1516249584
 MonoBehaviour:
