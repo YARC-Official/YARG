@@ -830,11 +830,11 @@
             },
             "EnableBloom": {
                 "Name": "블룸",
-                "Description": "밝은 부분에 빛 번짐을 추가합니다. 끄면 레인의 블룸 품질 설정이 무시되며 테스트에서 FPS가 약 3~4% 향상되었습니다."
+                "Description": "밝은 부분에 빛 번짐을 추가합니다.\n예상 성능 영향: 보통"
             },
             "EnableFilmGrain": {
                 "Name": "필름 그레인",
-                "Description": "화면에 미세한 입자를 추가합니다. 끄면 FPS가 약간 향상될 수 있습니다."
+                "Description": "화면에 미세한 입자를 추가합니다.\n예상 성능 영향: 낮음"
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",
@@ -1213,7 +1213,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Venue Anti Aliasing",
-                "Description": "무대의 계단 현상을 줄입니다. 끄면 FPS가 소폭 또는 중간 정도 향상될 수 있습니다.",
+                "Description": "무대의 계단 현상을 줄입니다.\n예상 성능 영향: 보통",
                 "Dropdown": {
                     "None": "None",
                     "FXAA": "FXAA",
@@ -1223,11 +1223,11 @@
             },
             "VenuePostProcessing": {
                 "Name": "Venue Post-Processing",
-                "Description": "무대에 시각 효과를 적용합니다. 끌 때의 FPS 향상 폭은 사용된 효과에 따라 다릅니다."
+                "Description": "무대에 시각 효과를 적용합니다.\n예상 성능 영향: 보통"
             },
             "VenueRenderingQuality": {
                 "Name": "Venue Rendering Quality",
-                "Description": "배경 해상도를 낮추면 복잡한 무대에서 FPS가 크게 향상될 수 있습니다.",
+                "Description": "무대 배경의 해상도를 설정합니다.\n예상 성능 영향: 높음",
                 "Dropdown": {
                     "NativeAA": "Native",
                     "UltraQuality": "Ultra Quality",

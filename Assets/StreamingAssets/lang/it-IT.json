@@ -1032,11 +1032,11 @@
             },
             "EnableBloom": {
                 "Name": "Bloom",
-                "Description": "Aggiunge un alone luminoso. Disattivarlo ha aumentato gli FPS del 3–4% nei test e annulla la qualità del bloom della pista."
+                "Description": "Aggiunge un alone luminoso.\nImpatto previsto: medio"
             },
             "EnableFilmGrain": {
                 "Name": "Grana della pellicola",
-                "Description": "Aggiunge grana all’immagine. Disattivarla può migliorare leggermente gli FPS."
+                "Description": "Aggiunge grana all’immagine.\nImpatto previsto: basso"
             },
             "DisableDefaultBackground": {
                 "Name": "Disabilita Sfondo Predefinito",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Anti Aliasing Ambientazione",
-                "Description": "Smussa i bordi dello scenario. Disattivarlo può dare un aumento degli FPS da lieve a moderato.",
+                "Description": "Smussa i bordi dello scenario.\nImpatto previsto: medio",
                 "Dropdown": {
                     "None": "Nessuno",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Post-Elaborazione Ambientazione",
-                "Description": "Applica effetti allo scenario. Il guadagno di FPS disattivandoli dipende dagli effetti usati."
+                "Description": "Applica effetti allo scenario.\nImpatto previsto: medio"
             },
             "ReduceFlashingLights": {
                 "Name": "Riduci Luci Lampeggianti",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Qualità Rendering Ambientazione",
-                "Description": "Ridurre la risoluzione dello sfondo può aumentare molto gli FPS negli scenari complessi.",
+                "Description": "Regola la risoluzione dello sfondo dello scenario.\nImpatto previsto: alto",
                 "Dropdown": {
                     "NativeAA": "Nativa",
                     "UltraQuality": "Qualità Ultra",

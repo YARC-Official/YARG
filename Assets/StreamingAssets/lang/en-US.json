@@ -2120,11 +2120,11 @@
             },
             "EnableBloom": {
                 "Name": "Bloom",
-                "Description": "Adds a soft glow around bright objects. Turning it off overrides Highway Bloom Quality and raised FPS by 3–4% in tests."
+                "Description": "Adds a soft glow around bright objects. Turning this off also disables Highway Bloom Quality.\nExpected impact: Medium"
             },
             "EnableFilmGrain": {
                 "Name": "Film Grain",
-                "Description": "Adds fine grain to the image. Turning it off may slightly improve FPS."
+                "Description": "Adds fine grain to the image.\nExpected impact: Low"
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",
@@ -2299,7 +2299,7 @@
             },
             "GraphicsPreset": {
                 "Name": "Graphics Preset",
-                "Description": "Low trades detail for speed. Its highway changes alone raised FPS by about 14% in tests. Adjust options for Custom. Gains vary by hardware.",
+                "Description": "High favors detail. Low favors performance. Adjust individual options for Custom. FPS gains vary by hardware.\nExpected impact: High",
                 "Dropdown": {
                     "High": "High",
                     "Low": "Low",
@@ -2308,7 +2308,7 @@
             },
             "SceneDetail": {
                 "Name": "Scene Detail",
-                "Description": "Controls textures, models, lighting and reflections. Low may give a large FPS boost in complex venues and little change in simple scenes.",
+                "Description": "Controls textures, models, lighting and reflections.\nExpected impact: High",
                 "Dropdown": {
                     "High": "High",
                     "Low": "Low"
@@ -2316,7 +2316,7 @@
             },
             "Multisampling": {
                 "Name": "Multisampling (MSAA)",
-                "Description": "Smooths edges on supported cameras. Lower sample counts may give a small to moderate FPS boost where MSAA is active.",
+                "Description": "Smooths edges on supported cameras.\nExpected impact: Medium",
                 "Dropdown": {
                     "Off": "Off",
                     "X2": "2×",
@@ -2326,7 +2326,7 @@
             },
             "ShadowRange": {
                 "Name": "Shadow Distance",
-                "Description": "Sets how far real-time shadows are visible. A shorter range can greatly improve FPS in scenes with many shadows.",
+                "Description": "Sets how far real-time shadows are visible.\nExpected impact: High",
                 "Dropdown": {
                     "Off": "Off",
                     "Near": "Near",
@@ -2336,19 +2336,19 @@
             },
             "SoftShadows": {
                 "Name": "Soft Shadows",
-                "Description": "Softens shadow edges. Turning it off may give a small to moderate FPS boost when shadows are visible."
+                "Description": "Softens shadow edges.\nExpected impact: Medium"
             },
             "HighwayAmbientOcclusion": {
                 "Name": "Highway Ambient Occlusion",
-                "Description": "Adds contact shadows around notes. Turning it off raised FPS by 6–7% in tests without changing venue lighting."
+                "Description": "Adds contact shadows around notes without changing venue lighting.\nExpected impact: High"
             },
             "HighwayAntiAliasing": {
                 "Name": "Highway Anti-Aliasing (SMAA)",
-                "Description": "Smooths jagged edges on highways and vocals. Turning it off raised FPS by about 4% in tests."
+                "Description": "Smooths jagged edges on highways and vocals.\nExpected impact: Medium"
             },
             "HighwayBloomQuality": {
                 "Name": "Highway Bloom Quality",
-                "Description": "Low reduces the glow around bright notes and vocals. With Bloom on, Low raised FPS by about 1% in tests.",
+                "Description": "Controls the spread of the glow around bright notes and vocals when Bloom is on.\nExpected impact: Low",
                 "Dropdown": {
                     "High": "High",
                     "Low": "Low"
@@ -2356,7 +2356,7 @@
             },
             "HighwayRenderScale": {
                 "Name": "Highway Render Scale",
-                "Description": "Lower values soften notes and vocals without changing the HUD or venue. In tests, 75% scale raised FPS by about 5% and 50% by 9% versus native."
+                "Description": "Lower resolutions soften notes and vocals. The HUD and venue keep their own resolution.\nExpected impact: High"
             },
             "HighwayTiltMultiplier": {
                 "Name": "Highway Tilt Multiplier",
@@ -2731,7 +2731,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Venue Anti Aliasing",
-                "Description": "Smooths jagged edges in the venue. Choosing None may give a small to moderate FPS boost.",
+                "Description": "Smooths jagged edges in the venue.\nExpected impact: Medium",
                 "Dropdown": {
                     "None": "None",
                     "FXAA": "FXAA",
@@ -2741,7 +2741,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Venue Post-Processing",
-                "Description": "Applies visual effects to the venue. Turning them off can improve FPS depending on the effects used."
+                "Description": "Applies visual effects to the venue.\nExpected impact: Medium"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -2749,7 +2749,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Venue Rendering Quality",
-                "Description": "Lower resolutions soften the venue background and can greatly improve FPS in demanding venues.",
+                "Description": "Sets the resolution of the venue background. Lower resolutions look softer.\nExpected impact: High",
                 "Dropdown": {
                     "NativeAA": "Native",
                     "UltraQuality": "Ultra Quality",

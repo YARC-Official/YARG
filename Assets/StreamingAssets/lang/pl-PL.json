@@ -1032,11 +1032,11 @@
             },
             "EnableBloom": {
                 "Name": "Bloom",
-                "Description": "Dodaje poświatę. Wyłączenie pomija ustawienie jakości poświaty toru i w testach zwiększyło FPS o około 3–4%."
+                "Description": "Dodaje poświatę.\nPrzewidywany wpływ: średni"
             },
             "EnableFilmGrain": {
                 "Name": "Ziarno filmowe",
-                "Description": "Dodaje ziarno do obrazu. Wyłączenie może nieznacznie zwiększyć FPS."
+                "Description": "Dodaje ziarno do obrazu.\nPrzewidywany wpływ: niski"
             },
             "DisableDefaultBackground": {
                 "Name": "Wyłącz domyślne tło",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Antyaliasing sceny",
-                "Description": "Wygładza krawędzie tła. Wyłączenie może dać niewielki lub umiarkowany wzrost FPS.",
+                "Description": "Wygładza krawędzie tła.\nPrzewidywany wpływ: średni",
                 "Dropdown": {
                     "None": "Brak",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Postprocessing sceny",
-                "Description": "Dodaje efekty wizualne do tła. Wzrost FPS po wyłączeniu zależy od użytych efektów."
+                "Description": "Dodaje efekty wizualne do tła.\nPrzewidywany wpływ: średni"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Jakość renderowania sceny",
-                "Description": "Obniżenie rozdzielczości tła może znacznie zwiększyć FPS na złożonych scenach.",
+                "Description": "Ustawia rozdzielczość tła sceny.\nPrzewidywany wpływ: wysoki",
                 "Dropdown": {
                     "NativeAA": "Natywna",
                     "UltraQuality": "Ultra Jakość",

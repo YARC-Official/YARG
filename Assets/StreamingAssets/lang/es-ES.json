@@ -1032,11 +1032,11 @@
             },
             "EnableBloom": {
                 "Name": "Bloom",
-                "Description": "Añade un resplandor suave. Desactivarlo mejoró los FPS un 3–4 % en las pruebas y anula el ajuste de bloom de la pista."
+                "Description": "Añade un resplandor suave.\nImpacto previsto: medio"
             },
             "EnableFilmGrain": {
                 "Name": "Grano de película",
-                "Description": "Añade grano a la imagen. Desactivarlo puede mejorar ligeramente los FPS."
+                "Description": "Añade grano a la imagen.\nImpacto previsto: bajo"
             },
             "DisableDefaultBackground": {
                 "Name": "Desactivar fondo por defecto",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Antialiasing del Escenario",
-                "Description": "Suaviza los bordes del escenario. Desactivarlo puede mejorar los FPS de forma leve o moderada.",
+                "Description": "Suaviza los bordes del escenario.\nImpacto previsto: medio",
                 "Dropdown": {
                     "None": "Ninguno",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Postprocesamiento de Escenario",
-                "Description": "Aplica efectos al escenario. La mejora de FPS al desactivarlos depende de los efectos utilizados."
+                "Description": "Aplica efectos al escenario.\nImpacto previsto: medio"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Calidad de Renderizado del escenario",
-                "Description": "Reducir la resolución del fondo puede mejorar mucho los FPS en escenarios complejos.",
+                "Description": "Ajusta la resolución del fondo del escenario.\nImpacto previsto: alto",
                 "Dropdown": {
                     "NativeAA": "Nativa",
                     "UltraQuality": "Calidad Ultra",
