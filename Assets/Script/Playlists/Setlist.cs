@@ -35,8 +35,7 @@ namespace YARG.Playlists
 
         /// <summary>
         /// Resolves the setlist's songs in the current library, allocating a new list. Hashes that don't resolve
-        /// (for example, songs hidden by the content-rating settings) stay in <see cref="Playlist"/> but are skipped,
-        /// until a sort rebuilds the playlist from this list and drops them.
+        /// (for example, songs hidden by the content-rating settings) stay in <see cref="Playlist"/> but are skipped.
         /// </summary>
         public static List<SongEntry> ResolveSongs() => Playlist.ToList();
 

@@ -65,8 +65,13 @@ namespace YARG.Menu.MusicLibrary
                 Localize.Key("Menu.MusicLibrary.Popup.Item.CreateNewPlaylist"),
                 "MusicLibraryIcons[Playlists]", () =>
             {
-                DialogManager.Instance.ShowRenameDialog("New Playlist Name", playlistName =>
+                DialogManager.Instance.ShowRenameDialog("New Playlist Name", input =>
                 {
+                    if (!TryGetPlaylistName(input, renamedPlaylist: null, out string playlistName))
+                    {
+                        return;
+                    }
+
                     var playlist = PlaylistContainer.CreatePlaylist(playlistName);
                     ToastManager.ToastSuccess($"Created '{playlistName}'");
                     RefreshAndSelectPlaylist(playlist);
@@ -216,12 +221,41 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            DialogManager.Instance.ShowRenameDialog(SelectedPlaylist.Name, newName =>
+            DialogManager.Instance.ShowRenameDialog(SelectedPlaylist.Name, input =>
             {
+                if (!TryGetPlaylistName(input, SelectedPlaylist, out string newName))
+                {
+                    return;
+                }
+
                 PlaylistContainer.RenamePlaylist(SelectedPlaylist, newName);
                 ToastManager.ToastSuccess($"Renamed to '{newName}'");
                 RefreshAndReselect();
             });
+        }
+
+        public static bool TryGetPlaylistName(string input, Playlist renamedPlaylist, out string name)
+        {
+            name = input.Trim();
+            if (name.Length == 0)
+            {
+                ToastManager.ToastError("A playlist needs a name");
+                return false;
+            }
+
+            string candidate = name;
+            bool isTaken = IsSameName(PlaylistContainer.FavoritesPlaylist.Name) ||
+                IsSameName(Localize.Key("Menu.MusicLibrary.CurrentSetlist")) ||
+                PlaylistContainer.Playlists.Any(playlist => playlist != renamedPlaylist && IsSameName(playlist.Name));
+            if (isTaken)
+            {
+                ToastManager.ToastError("A playlist with that name already exists");
+                return false;
+            }
+
+            return true;
+
+            bool IsSameName(string other) => string.Equals(other, candidate, StringComparison.OrdinalIgnoreCase);
         }
 
         private void SortPlaylistAscending()
@@ -387,8 +421,24 @@ namespace YARG.Menu.MusicLibrary
             _sidebar.UpdateSidebar(true);
         }
 
+        private static bool HasSongsForShow()
+        {
+            if (SongContainer.Count > 0)
+            {
+                return true;
+            }
+
+            ToastManager.ToastError(Localize.Key("Menu.MusicLibrary.NoSongsMatchCriteria"));
+            return false;
+        }
+
         public void EnterShowMode()
         {
+            if (!HasSongsForShow())
+            {
+                return;
+            }
+
             // Save the current selected index if we're in the main library
             if (MenuState == MenuState.Library)
             {
@@ -410,6 +460,11 @@ namespace YARG.Menu.MusicLibrary
 
         public void OpenShowPicker()
         {
+            if (!HasSongsForShow())
+            {
+                return;
+            }
+
             SelectedIndex = 0;
             DialogManager.Instance.ShowSongPickerDialog("Pick Your Poison", this);
         }

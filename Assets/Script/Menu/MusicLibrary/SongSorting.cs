@@ -294,6 +294,11 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
+        internal static SortString GetSubgenreOrGenre(SongEntry entry)
+        {
+            return string.IsNullOrEmpty(entry.Subgenre) ? entry.Genre : entry.Subgenre;
+        }
+
         private static void SortBySubgenre(SongCache cache, SortedSongs sorted)
         {
             foreach (var list in cache.Entries)
@@ -305,7 +310,7 @@ namespace YARG.Menu.MusicLibrary
                         continue;
                     }
 
-                    var subgenre = string.IsNullOrEmpty(entry.Subgenre) ? entry.Genre : entry.Subgenre;
+                    var subgenre = GetSubgenreOrGenre(entry);
 
                     if (!sorted.Subgenres.TryGetValue(subgenre, out var category))
                     {
