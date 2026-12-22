@@ -34,46 +34,28 @@ Shader "HighwaysAlphaMask"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float3 positionWS : TEXCOORD0;
+                float distanceWS : TEXCOORD0;
+                nointerpolation float2 fade : TEXCOORD1;
             };
 
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
-                OUT.positionWS = TransformObjectToWorld(IN.positionOS.xyz);
-                OUT.positionCS = YargTransformWorldToHClip(OUT.positionWS);
+                float3 positionWS = TransformObjectToWorld(IN.positionOS.xyz);
+                OUT.positionCS = YargTransformWorldToHClip(positionWS);
+
+                // Each triangle belongs to one highway. Only distance varies across it.
+                int offset = WorldPosToIndex(positionWS) * 2;
+                OUT.fade = float2(_YargFadeParams[offset], _YargFadeParams[offset + 1]);
+                OUT.distanceWS = positionWS.z;
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                int index = WorldPosToIndex(IN.positionWS);
-                float fadeStartPos = _YargFadeParams[index * 2];
-                float fadeEndPos   = _YargFadeParams[index * 2 + 1];
-                // public const float STRIKE_LINE_POS       = -2f;
-                // the above in TrackPlayer needs to be kept in sync
-                // for the fade to stay the same
-                // ie the `dist` below relies on highways placed
-                // at z = -2 and aligned with Z axis
-                float dist = IN.positionWS.z;
-                float alpha = 0.0;
-
-                if (dist < fadeStartPos)
-                {
-                    alpha = 1.0;
-                }
-                else if (dist > fadeEndPos)
-                {
-                    alpha = 0.0;
-                }
-                else
-                {
-                    float rate = 1.0 / (fadeEndPos - fadeStartPos);
-                    float fadeValue = (dist - fadeStartPos) * rate;
-                    alpha = 1.0 - smoothstep(0.0, 1.0, fadeValue);
-                }
-
-                // Only write into R channel, others zero
+                // Vocals use float.MaxValue for both edges and always have full coverage.
+                float alpha = IN.distanceWS < IN.fade.x ? 1.0 :
+                    1.0 - smoothstep(IN.fade.x, IN.fade.y, IN.distanceWS);
                 return half4(alpha, 0, 0, 0);
             }
             ENDHLSL

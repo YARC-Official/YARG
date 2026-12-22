@@ -732,6 +732,7 @@ namespace YARG.Settings
                     StarPowerHighwayFxMode.Off
                 };
 
+            public ToggleSetting DisableHighwayAmbientOcclusion { get; } = new(false);
             public SliderSetting HighwayRenderScale { get; } = new(100f, 50f, 100f, wholeNumbers: true);
             public SliderSetting SongBackgroundOpacity { get; } = new(1f, 0f, 1f);
             public ToggleSetting StaticVocalsMode { get; } = new(false);

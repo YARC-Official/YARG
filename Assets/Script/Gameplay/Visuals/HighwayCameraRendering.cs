@@ -72,6 +72,15 @@ namespace YARG.Gameplay.Visuals
         {
             _gameManager = FindAnyObjectByType<GameManager>();
             _renderCamera = GetComponent<Camera>();
+            if (_highwaysOutput != null && Application.isPlaying)
+            {
+                // High.asset exposes the renderer without SSAO in slot 1. Low already omits SSAO.
+                const int noOcclusionRenderer = 1;
+                bool disableOcclusion = SettingsManager.Settings?.DisableHighwayAmbientOcclusion.Value == true
+                    && UniversalRenderPipeline.asset.rendererDataList.Length > noOcclusionRenderer;
+                _renderCamera.GetUniversalAdditionalCameraData().SetRenderer(disableOcclusion ? noOcclusionRenderer : -1);
+            }
+
             _fadeCalcPass ??= new FadePass();
             _horizontalOffsetPx = 0f;
             _scaleMultiplier = 1f;

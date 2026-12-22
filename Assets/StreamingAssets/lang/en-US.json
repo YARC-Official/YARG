@@ -2295,6 +2295,10 @@
                     "ReleaseDate": "Release Date"
                 }
             },
+            "DisableHighwayAmbientOcclusion": {
+                "Name": "Disable Highway Ambient Occlusion",
+                "Description": "Remove subtle shading around notes and other highway objects to improve performance. Venue lighting stays the same. Low Quality already disables this effect."
+            },
             "HighwayRenderScale": {
                 "Name": "Highway Render Scale (%)",
                 "Description": "Lower the resolution of highways and vocals to improve performance. Lower values may soften notes and pitch lines. The HUD and venue keep their own resolution."
