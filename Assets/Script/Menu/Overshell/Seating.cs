@@ -5,13 +5,10 @@ using System.Linq;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// The band's seats and which card has focus. There are always at least four seats; an empty
-    /// seat beyond four is a spare seat (shown as an add tab) and settling moves spares to the end.
-    /// Settling also remembers every seated player's seat so a reopened strip restores it, and gives
-    /// each player and controller without a home seat one. Only moving cards changes a home. Rows of
-    /// more than four close their gaps, so once a session has had one, a home is a place in the
-    /// left-to-right order rather than a fixed seat, and a newcomer's home goes right before the next
-    /// card's. Focus is empty only when no seat holds a card.
+    /// The row of seats in the overshell, and which card has focus. There are always at least four
+    /// seats. Each player and controller has a home, the place they return to when they rejoin.
+    /// With up to four players, a home is a seat number. Once there have been more than four, it is
+    /// their place in the left-to-right order. Moving a card moves its home.
     /// </summary>
     internal sealed class Seating
     {
@@ -64,14 +61,9 @@ namespace YARG.Menu.Overshell
             var withoutRememberedSeat = new List<Card>();
             foreach (var card in cards)
             {
-                bool restored = SeatMemory.TryRememberedSeat(
-                    player: card.Player,
-                    seatIndex: out int rememberedSeat) && IsEmptySeat(rememberedSeat);
-                if (restored)
-                {
-                    _seats[rememberedSeat] = card;
-                }
-                else
+                bool hasRememberedSeat = SeatMemory.TryRememberedSeat(card.Player, out int rememberedSeat);
+                bool restored = hasRememberedSeat && SeatAt(rememberedSeat, card);
+                if (!restored)
                 {
                     withoutRememberedSeat.Add(card);
                 }
@@ -101,38 +93,38 @@ namespace YARG.Menu.Overshell
 
         public void SeatAtHomeOrNew(Card card, int? home)
         {
-            if (home.HasValue)
+            if (!home.HasValue)
             {
-                SeatByHome(card, home.Value);
+                SeatNew(card);
+                return;
             }
-            else
+
+            bool homesAreInOrder = SeatMemory.HasOutgrownFixedSeats || OccupiedCount >= MIN_SEATS;
+            if (homesAreInOrder)
+            {
+                SeatInOrder(card, home.Value);
+                return;
+            }
+
+            bool backInFixedSeat = SeatAt(seatIndex: home.Value, card);
+            if (!backInFixedSeat)
             {
                 SeatNew(card);
             }
         }
 
-        private void SeatByHome(Card card, int homeSeat)
+        private void SeatInOrder(Card card, int home)
         {
-            bool seatByOrder = SeatMemory.HasOutgrownFixedSeats || OccupiedCount >= MIN_SEATS;
-            if (!seatByOrder)
-            {
-                if (!SeatAt(homeSeat, card))
-                {
-                    SeatNew(card);
-                }
-
-                return;
-            }
-
-            int nextInOrder = _seats.FindIndex(seated => HomeOf(seated) >= homeSeat);
-            bool homeIsInOrder = nextInOrder < 0 || homeSeat < nextInOrder;
-            if (homeIsInOrder && SeatAt(homeSeat, card))
+            int nextCardSeat = _seats.FindIndex(seated => HomeOf(seated) >= home);
+            bool isLastInOrder = nextCardSeat < 0;
+            bool sameNumberedSeatIsInOrder = isLastInOrder || home < nextCardSeat;
+            if (sameNumberedSeatIsInOrder && SeatAt(seatIndex: home, card))
             {
                 return;
             }
 
             int afterLastCard = _seats.FindLastIndex(seated => seated != null) + 1;
-            Insert(card, seatIndex: nextInOrder >= 0 ? nextInOrder : afterLastCard);
+            Insert(card, seatIndex: isLastInOrder ? afterLastCard : nextCardSeat);
         }
 
         public static int? HomeOf(Card card) => card == null ? null : SeatMemory.HomeOf(card.Player);
@@ -272,11 +264,15 @@ namespace YARG.Menu.Overshell
 
             for (int i = 0; i < _seats.Count; i++)
             {
-                if (_seats[i] != null)
+                var card = _seats[i];
+                if (card == null)
                 {
-                    SeatMemory.Remember(_seats[i].Player, i);
-                    SeatMemory.GiveHome(_seats[i].Player, HomeOf(_seats[i]) ?? MakeHomeAt(i));
+                    continue;
                 }
+
+                int home = HomeOf(card) ?? MakeHomeAt(i);
+                SeatMemory.Remember(card.Player, i);
+                SeatMemory.GiveHome(card.Player, home);
             }
         }
 
@@ -315,7 +311,8 @@ namespace YARG.Menu.Overshell
         {
             for (int i = 0; i < _seats.Count; i++)
             {
-                if (_seats[i] == null && !SeatMemory.ControllerHomes.Contains(i))
+                bool isControllerHome = SeatMemory.ControllerHomes.Contains(i);
+                if (_seats[i] == null && !isControllerHome)
                 {
                     return i;
                 }
@@ -343,7 +340,8 @@ namespace YARG.Menu.Overshell
                 return seatIndex;
             }
 
-            int? nextHome = _seats.Skip(seatIndex + 1).Select(HomeOf).FirstOrDefault(home => home.HasValue);
+            var cardsToTheRight = _seats.Skip(seatIndex + 1);
+            int? nextHome = cardsToTheRight.Select(HomeOf).FirstOrDefault(home => home.HasValue);
             return nextHome.HasValue ? SeatMemory.MakeHomeBefore(nextHome.Value) : SeatMemory.MakeLastHome();
         }
 
@@ -359,10 +357,8 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            SeatMemory.ReorderHomes(movedCards
-                .OrderBy(card => _seats.IndexOf(card))
-                .Select(card => card.Player)
-                .ToList());
+            var cardsInSeatOrder = movedCards.OrderBy(card => _seats.IndexOf(card));
+            SeatMemory.ReorderHomes(cardsInSeatOrder.Select(card => card.Player).ToList());
         }
 
         private void Resize(int seatCount)

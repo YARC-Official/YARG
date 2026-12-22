@@ -1113,7 +1113,7 @@ namespace YARG.Menu.Overshell
 
         private void SeatWhereItWas(Card card)
         {
-            int? home = Seating.HomeOf(card) ?? SeatMemory.DropOutOf(card.Player.Profile)?.Seat;
+            int? home = Seating.HomeOf(card) ?? SeatMemory.DropOutOf(card.Player.Profile)?.Home;
             Seating.SeatAtHomeOrNew(card, home);
         }
 
@@ -1121,13 +1121,13 @@ namespace YARG.Menu.Overshell
         {
             var player = card.Player;
             bool wasPlaying = !card.IsJoining && !player.Profile.IsBot && !player.IsReplay;
-            var seat = Seating.HomeOf(card);
-            if (!wasPlaying || !seat.HasValue)
+            int? home = Seating.HomeOf(card);
+            if (!wasPlaying || !home.HasValue)
             {
                 return;
             }
 
-            SeatMemory.RememberDropOut(new DroppedProfile(player.Profile, seat.Value));
+            SeatMemory.RememberDropOut(new DroppedProfile(player.Profile, home.Value));
             player.Profile.ClaimProfile();
             Game.SaveProfiles();
         }
