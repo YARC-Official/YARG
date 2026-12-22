@@ -78,7 +78,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in withoutRememberedSeat)
             {
-                _seats[_seats.IndexOf(null)] = card;
+                SeatAtHomeOrNew(card, HomeOf(card));
             }
 
             _focused = NearestCard(startIndex: 0, step: 1);
@@ -98,7 +98,19 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void SeatByHome(Card card, int homeSeat)
+        public void SeatAtHomeOrNew(Card card, int? home)
+        {
+            if (home.HasValue)
+            {
+                SeatByHome(card, home.Value);
+            }
+            else
+            {
+                SeatNew(card);
+            }
+        }
+
+        private void SeatByHome(Card card, int homeSeat)
         {
             bool seatByOrder = SeatMemory.HasOutgrownFixedSeats || OccupiedCount >= MIN_SEATS;
             if (!seatByOrder)
@@ -122,16 +134,7 @@ namespace YARG.Menu.Overshell
             Insert(card, seatIndex: nextInOrder >= 0 ? nextInOrder : afterLastCard);
         }
 
-        public static int? HomeOf(Card card)
-        {
-            if (card == null)
-            {
-                return null;
-            }
-
-            var controllerHomes = card.Player.DeviceInfo.Controllers.Select(SeatMemory.HomeOf);
-            return controllerHomes.FirstOrDefault(home => home.HasValue) ?? SeatMemory.HomeOf(card.Player);
-        }
+        public static int? HomeOf(Card card) => card == null ? null : SeatMemory.HomeOf(card.Player);
 
         public bool SeatAt(int seatIndex, Card card)
         {
@@ -190,7 +193,7 @@ namespace YARG.Menu.Overshell
             _seats[current] = neighbor;
             if (neighbor == null)
             {
-                SetHome(card, destination);
+                SeatMemory.SetHome(card.Player, destination);
             }
             else
             {
@@ -271,7 +274,7 @@ namespace YARG.Menu.Overshell
                 if (_seats[i] != null)
                 {
                     SeatMemory.Remember(_seats[i].Player, i);
-                    GiveHome(_seats[i], i);
+                    SeatMemory.GiveHome(_seats[i].Player, newHome: NewHomeAt(i));
                 }
             }
         }
@@ -332,29 +335,10 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static void GiveHome(Card card, int seatIndex)
-        {
-            int cardHome = HomeOf(card) ?? NewHomeAt(seatIndex);
-            SeatMemory.SetHome(card.Player, cardHome);
-            foreach (var controller in card.Player.DeviceInfo.Controllers)
-            {
-                SeatMemory.SetHome(controller, SeatMemory.HomeOf(controller) ?? cardHome);
-            }
-        }
-
         private static int NewHomeAt(int seatIndex)
         {
             bool belongsToAnother = SeatMemory.HasOutgrownFixedSeats && SeatMemory.AllHomes.Contains(seatIndex);
             return belongsToAnother ? SeatMemory.AllHomes.Max() + 1 : seatIndex;
-        }
-
-        private static void SetHome(Card card, int seatIndex)
-        {
-            SeatMemory.SetHome(card.Player, seatIndex);
-            foreach (var controller in card.Player.DeviceInfo.Controllers)
-            {
-                SeatMemory.SetHome(controller, seatIndex);
-            }
         }
 
         private void UpdateHomes(params Card[] movedCards)
@@ -363,20 +347,16 @@ namespace YARG.Menu.Overshell
             {
                 foreach (var card in movedCards)
                 {
-                    SetHome(card, _seats.IndexOf(card));
+                    SeatMemory.SetHome(card.Player, _seats.IndexOf(card));
                 }
 
                 return;
             }
 
-            var cardsInSeatOrder = movedCards.OrderBy(card => _seats.IndexOf(card)).ToList();
-            var homesInOrder = movedCards.Select(card => HomeOf(card) ?? _seats.IndexOf(card))
-                .OrderBy(home => home)
-                .ToList();
-            for (int i = 0; i < cardsInSeatOrder.Count; i++)
-            {
-                SetHome(cardsInSeatOrder[i], homesInOrder[i]);
-            }
+            SeatMemory.ReorderHomes(movedCards
+                .OrderBy(card => _seats.IndexOf(card))
+                .Select(card => card.Player)
+                .ToList());
         }
 
         private void Resize(int seatCount)

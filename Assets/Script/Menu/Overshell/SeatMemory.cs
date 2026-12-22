@@ -65,8 +65,11 @@ namespace YARG.Menu.Overshell
         public static int? HomeOf(InputDevice controller) =>
             _controllerHomes.TryGetValue(KnownDeviceFor(controller), out int seat) ? seat : null;
 
-        public static int? HomeOf(YargPlayer player) =>
-            _playerHomes.TryGetValue(player, out int seat) ? seat : null;
+        public static int? HomeOf(YargPlayer player)
+        {
+            int? controllerHome = player.DeviceInfo.Controllers.Select(HomeOf).FirstOrDefault(home => home.HasValue);
+            return controllerHome ?? (_playerHomes.TryGetValue(player, out int seat) ? seat : null);
+        }
 
         public static void SetHome(InputDevice controller, int seat)
         {
@@ -74,7 +77,34 @@ namespace YARG.Menu.Overshell
             _controllerHomes[controller] = seat;
         }
 
-        public static void SetHome(YargPlayer player, int seat) => _playerHomes[player] = seat;
+        public static void SetHome(YargPlayer player, int seat)
+        {
+            _playerHomes[player] = seat;
+            foreach (var controller in player.DeviceInfo.Controllers)
+            {
+                SetHome(controller, seat);
+            }
+        }
+
+        public static void GiveHome(YargPlayer player, int newHome)
+        {
+            int home = HomeOf(player) ?? newHome;
+            _playerHomes[player] = home;
+            foreach (var controller in player.DeviceInfo.Controllers)
+            {
+                SetHome(controller, HomeOf(controller) ?? home);
+            }
+        }
+
+        public static void ReorderHomes(IReadOnlyList<YargPlayer> playersInOrder)
+        {
+            var knownHomes = playersInOrder.Select(HomeOf).OfType<int>().OrderBy(home => home).ToList();
+            bool everyoneHasHome = knownHomes.Count == playersInOrder.Count;
+            for (int i = 0; i < playersInOrder.Count; i++)
+            {
+                SetHome(playersInOrder[i], everyoneHasHome ? knownHomes[i] : i);
+            }
+        }
 
         public static bool TryRememberedSeat(YargPlayer player, out int seatIndex)
         {

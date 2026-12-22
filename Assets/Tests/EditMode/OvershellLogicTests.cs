@@ -730,6 +730,50 @@ namespace YARG.Tests.EditMode
             Assert.That(Row(band, pads), Is.EqualTo("ABCED_"));
         });
 
+        private static object NewPlayerWith(object controller)
+        {
+            var player = NewPlayer(new YargProfile());
+            ((IList) Get(Get(player, "DeviceInfo"), "Controllers")).Add(controller);
+            return player;
+        }
+
+        private static object Reopen(params object[] players)
+        {
+            var band = NewBand();
+            var cards = players.Select(player => Activator.CreateInstance(CardType, band, player, null)).ToArray();
+            Call(SeatingOf(band), "SeatAll", CardList(cards));
+            Settle(band);
+            return band;
+        }
+
+        [Test]
+        public void ControllerThatRejoinsWhileClosedReturnsHomeOnReopen([Values(4, 5)] int count) =>
+            WithControllers(count, (band, pads) =>
+            {
+                var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+                Leave(band, cards[0], cards[2]);
+                var stayed = new[] { 1, 3, 4 }.Where(i => i < count).Select(i => Get(cards[i], "Player"));
+                var reopened = Reopen(stayed.Append(NewPlayerWith(pads[2])).ToArray());
+                Assert.That(Row(reopened, pads).Trim('_'), Is.EqualTo("ABCDE".Substring(1, count - 1)));
+                JoinWith(reopened, pads[0]);
+                Assert.That(Row(reopened, pads).TrimEnd('_'), Is.EqualTo("ABCDE".Substring(0, count)));
+            });
+
+        [Test]
+        public void ReorderingWhileClosedIsKeptOnReopen([Values(3, 5)] int count) =>
+            WithControllers(count, (band, pads) =>
+            {
+                var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+                var reversed = cards.Select(card => Get(card, "Player")).Reverse().ToArray();
+                var players = Array.CreateInstance(PlayerType, count);
+                Array.Copy(reversed, players, count);
+                var flags = BindingFlags.Public | BindingFlags.Static;
+                SeatMemoryType.GetMethod("ClearSeats", flags).Invoke(null, null);
+                SeatMemoryType.GetMethod("ReorderHomes", flags).Invoke(null, new object[] { players });
+                var reopened = Reopen(reversed);
+                Assert.That(Row(reopened, pads).TrimEnd('_'), Is.EqualTo("EDCBA".Substring(5 - count)));
+            });
+
         [Test]
         public void ReconnectedControllerKeepsItsHome() => WithControllers(3, (band, pads) =>
         {

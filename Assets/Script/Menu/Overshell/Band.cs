@@ -555,6 +555,7 @@ namespace YARG.Menu.Overshell
             if (!IsOpen)
             {
                 SeatMemory.ClearSeats();
+                SeatMemory.ReorderHomes(Game.Players);
                 return;
             }
 
@@ -1113,14 +1114,7 @@ namespace YARG.Menu.Overshell
         private void SeatWhereItWas(Card card)
         {
             int? home = Seating.HomeOf(card) ?? SeatMemory.DropOutOf(card.Player.Profile)?.Seat;
-            if (home.HasValue)
-            {
-                Seating.SeatByHome(card, home.Value);
-            }
-            else
-            {
-                Seating.SeatNew(card);
-            }
+            Seating.SeatAtHomeOrNew(card, home);
         }
 
         private void RememberDropOut(Card card)
