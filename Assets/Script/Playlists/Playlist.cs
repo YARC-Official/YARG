@@ -90,7 +90,7 @@ namespace YARG.Playlists
             // Get the index of the song
             var index = SongHashes.IndexOf(song.Hash);
 
-            if (index == 0)
+            if (index <= 0)
             {
                 return;
             }

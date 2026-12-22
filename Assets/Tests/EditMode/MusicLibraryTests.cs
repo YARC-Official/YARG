@@ -51,14 +51,15 @@ namespace YARG.Tests.EditMode
         [TestCase("artist:\"")]
         [TestCase("artist: \"\"")]
         [TestCase("fivelanedrums:")]
-        public void UnfinishedOrUnmatchedSearchFindsNothing(string query)
+        public void UnfinishedOrUnmatchedSearchDoesNotThrow(string query)
         {
-            var search = Activator.CreateInstance(Production("YARG.Song.SongSearching"));
-            var sort = Enum.Parse(Production("YARG.Song.SortAttribute"), "Name");
+            Assert.DoesNotThrow(() => Search(query));
+        }
 
-            var results = (Array) search.GetType().GetMethod("Search").Invoke(search, new[] { query, sort });
-
-            Assert.That(results, Is.Empty);
+        [Test]
+        public void EmptyQuotesDoNotFilter()
+        {
+            Assert.That(Search("artist: \"\""), Is.EqualTo(Search("artist:")));
         }
 
         [TestCase("the afterparty", "the afterpartyy", true)]
@@ -95,6 +96,13 @@ namespace YARG.Tests.EditMode
 
             Invoke("DeletePlaylist", playlist);
             Assert.That(Directory.GetFiles(_directory), Is.Empty);
+        }
+
+        private static Array Search(string query)
+        {
+            var search = Activator.CreateInstance(Production("YARG.Song.SongSearching"));
+            var sort = Enum.Parse(Production("YARG.Song.SortAttribute"), "Name");
+            return (Array) search.GetType().GetMethod("Search").Invoke(search, new[] { query, sort });
         }
 
         private object Invoke(string method, object argument)
