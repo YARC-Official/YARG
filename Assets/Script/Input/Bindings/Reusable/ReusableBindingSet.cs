@@ -40,7 +40,7 @@ namespace YARG.Input.Bindings
         }
 
         // For making a copy
-        public ReusableBindingSet(ReusableBindingSet original) : this($"Copy of {original.Name}", original.Mode, original.ControllerFamily, Guid.NewGuid(), false)
+        public ReusableBindingSet(ReusableBindingSet original) : this(BindingsContainer.GetNameWithNumber($"Copy of {original.Name}", original.ControllerFamily, original.Mode), original.Mode, original.ControllerFamily, Guid.NewGuid(), false)
         {
             foreach (var (key, binding) in original.Bindings)
             {
