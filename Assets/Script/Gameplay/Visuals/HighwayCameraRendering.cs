@@ -78,6 +78,7 @@ namespace YARG.Gameplay.Visuals
                 // High.asset exposes the renderer without SSAO in slot 1. Low already omits SSAO.
                 const int noOcclusionRenderer = 1;
                 bool disableOcclusion = SettingsManager.Settings?.DisableHighwayAmbientOcclusion.Value == true
+                    && UniversalRenderPipeline.asset != null
                     && UniversalRenderPipeline.asset.rendererDataList.Length > noOcclusionRenderer;
                 _renderCamera.GetUniversalAdditionalCameraData().SetRenderer(disableOcclusion ? noOcclusionRenderer : -1);
             }
@@ -101,7 +102,7 @@ namespace YARG.Gameplay.Visuals
         {
             if (!Application.isPlaying || _highwaysOutput == null) return;
 
-            if (SettingsManager.Settings.HighwayPostProcessing.Value != HighwayPostProcessingMode.Reduced) return;
+            if (SettingsManager.Settings?.HighwayPostProcessing.Value != HighwayPostProcessingMode.Reduced) return;
 
             _reducedCameraData = _renderCamera.GetUniversalAdditionalCameraData();
             _reducedCameraData.antialiasing = AntialiasingMode.None;
