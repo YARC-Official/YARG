@@ -30,6 +30,8 @@ namespace YARG.Menu.Navigation
         /// </summary>
         public readonly bool IsRepeat;
 
+        public bool IsFromRestrictedPlayer => Player != null && !Player.Profile.CanControlMenus;
+
         public NavigationContext(MenuAction action, YargPlayer player, bool repeat = false)
         {
             Action = action;
@@ -407,25 +409,28 @@ namespace YARG.Menu.Navigation
 
         /// <summary>
         /// True when the context's player has menu control turned off and the current menu doesn't accept this action
-        /// from them. Only applies in the menu and score scenes, so restricted players can still pause and resume
-        /// gameplay.
+        /// from them. During a song this only applies while a menu is open, so restricted players can still play and
+        /// pause.
         /// </summary>
         private bool IsBlockedFromMenus(NavigationContext ctx)
         {
-            var player = ctx.Player;
-            if (player == null || player.Profile.CanControlMenus)
+            if (!ctx.IsFromRestrictedPlayer)
             {
                 return false;
             }
 
-            bool isInMenus = GlobalVariables.Instance.CurrentScene is SceneIndex.Menu or SceneIndex.Score;
-            if (!isInMenus)
+            bool isMenuOpen = _schemeStack.Count > 0;
+            if (isMenuOpen && _schemeStack.Peek().AcceptsRestrictedPlayers(ctx.Action))
             {
                 return false;
             }
 
-            bool schemeAcceptsAction = _schemeStack.Count > 0 && _schemeStack.Peek().AcceptsRestrictedPlayers(ctx.Action);
-            return !schemeAcceptsAction;
+            return GlobalVariables.Instance.CurrentScene switch
+            {
+                SceneIndex.Menu or SceneIndex.Score => true,
+                SceneIndex.Gameplay                 => isMenuOpen,
+                _                                   => false,
+            };
         }
 
         private void InvokeNavigationEvent(NavigationContext ctx)
