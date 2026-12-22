@@ -228,7 +228,7 @@ namespace YARG.Menu.Overshell
 
             if (device != null)
             {
-                AddIgnoreDeviceRow(rows, DeviceIdentity.GetName(device));
+                AddIgnoreDeviceRow(rows);
             }
 
             if (unassigned)
@@ -244,11 +244,11 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void AddIgnoreDeviceRow(List<ShownRow> rows, string deviceName)
+        private void AddIgnoreDeviceRow(List<ShownRow> rows)
         {
             rows.Add(ShownRow.SmallButton(
                 key: RowId.IgnoreDevice,
-                body: _game.Text("Menu.DifficultySelect.Band.IgnoreDevice", new object[] { deviceName }),
+                body: _game.Text("Menu.DifficultySelect.Band.IgnoreDevice"),
                 pick: RowPick.IGNORE_DEVICE,
                 accentColor: IGNORE_COLOR,
                 selectedAccentColor: Color.white));
