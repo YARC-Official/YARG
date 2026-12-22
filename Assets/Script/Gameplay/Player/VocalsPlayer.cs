@@ -381,6 +381,7 @@ namespace YARG.Gameplay.Player
         public override void ResetPracticeSection()
         {
             Engine.Reset(true);
+            TotalNotes = BaseStats.TotalNotes;
 
             if (NoteTrack.Notes.Count > 0)
             {

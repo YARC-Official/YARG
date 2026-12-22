@@ -23,7 +23,6 @@ namespace YARG.Gameplay.HUD
         private PauseMenuManager _pauseMenuManager;
 
         private bool _navigationPushed;
-        private bool _hasSelectedSections;
         private bool _allowWrapAround;
 
         private List<Section> _sections;
@@ -217,15 +216,13 @@ namespace YARG.Gameplay.HUD
 
                 GameManager.PracticeManager.SetPracticeSection(_sections[first], _sections[last]);
                 GameManager.Resume();
-
-                _hasSelectedSections = true;
             }
         }
 
         private void Back()
         {
             // No sections have been played yet so we must exit
-            if (!_hasSelectedSections && FirstSelectedIndex == null)
+            if (!GameManager.PracticeManager.HasSelectedSection && FirstSelectedIndex == null)
             {
                 GameManager.ForceQuitSong();
             }

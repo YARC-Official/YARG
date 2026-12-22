@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Assertions;
@@ -812,6 +813,12 @@ namespace YARG.Gameplay.Player
             }
 
             _vocalsTrack = _originalVocalsTrack.CloneInTickRange(start, end);
+            if (_vocalsTrack.RangeShifts.Count == 0)
+            {
+                var originalRanges = _originalVocalsTrack.RangeShifts;
+                _vocalsTrack.RangeShifts.Add(originalRanges.LastOrDefault(r => r.Tick <= start) ?? originalRanges[0]);
+            }
+
             var parts = _vocalsTrack.Parts;
             for (int i = 0; i < parts.Count; i++)
             {

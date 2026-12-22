@@ -457,6 +457,22 @@ namespace YARG.Gameplay.Player
                 SetStarPowerFX(active);
             }
 
+            ChangeStarPowerStatus(active);
+        }
+
+        public void EndStarPowerEffects()
+        {
+            if (!BaseEngine.BaseStats.IsStarPowerActive)
+            {
+                return;
+            }
+
+            SetStarPowerFX(false);
+            ChangeStarPowerStatus(false);
+        }
+
+        private void ChangeStarPowerStatus(bool active)
+        {
             GameManager.ChangeStarPowerStatus(active);
 
             foreach (var haptics in SantrollerHaptics)
