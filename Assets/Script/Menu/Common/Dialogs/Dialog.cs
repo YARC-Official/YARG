@@ -9,6 +9,7 @@ using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Navigation;
+using YARG.Menu.Persistent;
 
 namespace YARG.Menu.Dialogs
 {
@@ -46,6 +47,7 @@ namespace YARG.Menu.Dialogs
                     ctx => NavigationGroup.SelectNext(ctx.IsRepeat)),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
                     () => NavigationGroup.ConfirmSelection()),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Cancel),
             }, null);
         }
 
@@ -101,6 +103,11 @@ namespace YARG.Menu.Dialogs
 
         public virtual void Submit()
         {
+        }
+
+        protected virtual void Cancel()
+        {
+            DialogManager.Instance.ClearDialog();
         }
 
         public void Close()

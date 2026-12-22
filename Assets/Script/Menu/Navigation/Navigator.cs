@@ -225,6 +225,9 @@ namespace YARG.Menu.Navigation
         {
             if (ShouldBlockInputs()) return;
 
+            bool isTyping = input.Button && IsTextInputBlocking() && !IsPressedOnController(player, input.Action);
+            if (isTyping) return;
+
             var action = (MenuAction) input.Action;
 
             // Swap up and down for lefty flip
@@ -588,9 +591,14 @@ namespace YARG.Menu.Navigation
 
         private bool ShouldBlockInputs()
         {
-            bool blockedByTextInput = IsTextInputFocused() && _textInputSchemeCount <= 0;
+            bool blockedByTextInput = IsTextInputBlocking() && !DialogManager.Instance.IsDialogShowing;
             return DisableMenuInputs || _inputBlockState.IsBlocked || LoadingScreen.IsActive || blockedByTextInput;
         }
+
+        private bool IsTextInputBlocking() => IsTextInputFocused() && _textInputSchemeCount <= 0;
+
+        private static bool IsPressedOnController(YargPlayer player, int action) =>
+            player != null && player.DeviceInfo.IsMenuActionPressedOnController(action);
 
         private static bool IsTextInputFocused()
         {
