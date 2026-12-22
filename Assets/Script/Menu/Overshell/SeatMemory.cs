@@ -58,8 +58,6 @@ namespace YARG.Menu.Overshell
 
         public static IReadOnlyCollection<int> ControllerHomes => _controllerHomes.Values;
 
-        public static IEnumerable<int> AllHomes => _controllerHomes.Values.Concat(_playerHomes.Values);
-
         public static void OutgrowFixedSeats() => HasOutgrownFixedSeats = true;
 
         public static int? HomeOf(InputDevice controller) =>
@@ -86,14 +84,32 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public static void GiveHome(YargPlayer player, int newHome)
+        public static void GiveHome(YargPlayer player, int home)
         {
-            int home = HomeOf(player) ?? newHome;
             _playerHomes[player] = home;
             foreach (var controller in player.DeviceInfo.Controllers)
             {
                 SetHome(controller, HomeOf(controller) ?? home);
             }
+        }
+
+        public static int MakeLastHome() =>
+            _controllerHomes.Values.Concat(_playerHomes.Values).DefaultIfEmpty(-1).Max() + 1;
+
+        public static int MakeHomeBefore(int nextHome)
+        {
+            MakeRoomAt(_controllerHomes, nextHome);
+            MakeRoomAt(_playerHomes, nextHome);
+            for (int i = 0; i < _dropOutsOldestFirst.Count; i++)
+            {
+                var dropOut = _dropOutsOldestFirst[i];
+                if (dropOut.Seat >= nextHome)
+                {
+                    _dropOutsOldestFirst[i] = new DroppedProfile(dropOut.Profile, dropOut.Seat + 1);
+                }
+            }
+
+            return nextHome;
         }
 
         public static void ReorderHomes(IReadOnlyList<YargPlayer> playersInOrder)
@@ -167,6 +183,14 @@ namespace YARG.Menu.Overshell
             }
 
             return mics;
+        }
+
+        private static void MakeRoomAt<TOwner>(Dictionary<TOwner, int> homes, int home)
+        {
+            foreach (var owner in homes.Keys.Where(owner => homes[owner] >= home).ToList())
+            {
+                homes[owner]++;
+            }
         }
 
         private static InputDevice KnownDeviceFor(InputDevice controller)

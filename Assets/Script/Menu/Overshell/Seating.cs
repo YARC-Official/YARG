@@ -10,7 +10,8 @@ namespace YARG.Menu.Overshell
     /// Settling also remembers every seated player's seat so a reopened strip restores it, and gives
     /// each player and controller without a home seat one. Only moving cards changes a home. Rows of
     /// more than four close their gaps, so once a session has had one, a home is a place in the
-    /// left-to-right order rather than a fixed seat. Focus is empty only when no seat holds a card.
+    /// left-to-right order rather than a fixed seat, and a newcomer's home goes right before the next
+    /// card's. Focus is empty only when no seat holds a card.
     /// </summary>
     internal sealed class Seating
     {
@@ -274,7 +275,7 @@ namespace YARG.Menu.Overshell
                 if (_seats[i] != null)
                 {
                     SeatMemory.Remember(_seats[i].Player, i);
-                    SeatMemory.GiveHome(_seats[i].Player, newHome: NewHomeAt(i));
+                    SeatMemory.GiveHome(_seats[i].Player, HomeOf(_seats[i]) ?? MakeHomeAt(i));
                 }
             }
         }
@@ -335,10 +336,15 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private static int NewHomeAt(int seatIndex)
+        private int MakeHomeAt(int seatIndex)
         {
-            bool belongsToAnother = SeatMemory.HasOutgrownFixedSeats && SeatMemory.AllHomes.Contains(seatIndex);
-            return belongsToAnother ? SeatMemory.AllHomes.Max() + 1 : seatIndex;
+            if (!SeatMemory.HasOutgrownFixedSeats)
+            {
+                return seatIndex;
+            }
+
+            int? nextHome = _seats.Skip(seatIndex + 1).Select(HomeOf).FirstOrDefault(home => home.HasValue);
+            return nextHome.HasValue ? SeatMemory.MakeHomeBefore(nextHome.Value) : SeatMemory.MakeLastHome();
         }
 
         private void UpdateHomes(params Card[] movedCards)

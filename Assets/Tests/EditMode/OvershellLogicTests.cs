@@ -730,6 +730,33 @@ namespace YARG.Tests.EditMode
             Assert.That(Row(band, pads), Is.EqualTo("ABCED_"));
         });
 
+        [Test]
+        public void ControllerReturnsToTheSameSideOfANewcomer() => WithControllers(6, (band, pads) =>
+        {
+            var cards = pads.Take(5).Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[1], cards[3]);
+            JoinWith(band, pads[5]);
+            Assert.That(Row(band, pads), Is.EqualTo("ACFE_"));
+            Leave(band, cards[4]);
+            JoinWith(band, pads[4]);
+            Assert.That(Row(band, pads), Is.EqualTo("ACFE_"));
+            JoinWith(band, pads[3]);
+            JoinWith(band, pads[1]);
+            Assert.That(Row(band, pads), Is.EqualTo("ABCDFE_"));
+        });
+
+        [Test]
+        public void ControllerReturnsToTheSameSideOfAMouseJoin() => WithControllers(5, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[1], cards[3]);
+            ClickJoin(band, 2);
+            Assert.That(Row(band, pads), Is.EqualTo("ACmE_"));
+            Leave(band, cards[4]);
+            JoinWith(band, pads[4]);
+            Assert.That(Row(band, pads), Is.EqualTo("ACmE_"));
+        });
+
         private static object NewPlayerWith(object controller)
         {
             var player = NewPlayer(new YargProfile());
