@@ -22,7 +22,8 @@ namespace YARG.Venue
 
         public void BuildCommands(SongChart chart, AnimatorCommandQueue queue, Action callback = null)
         {
-            var events = chart.VenueTrack.PostProcessing;
+            var events = VenueFlashReducer.GetPostProcessingEvents(chart.VenueTrack);
+            var authoredRepeatTimes = VenueFlashReducer.GetRepeatTimes(chart.VenueTrack.PostProcessing, IsRepeat);
             bool suppressNext = false;
 
             for (int i = 0; i < events.Count; i++)
@@ -50,6 +51,12 @@ namespace YARG.Venue
                         : _hashes.PostProcessingBlendHashes[(int) prev.Type];
                 }
 
+                if (hash == prevBlendHash && !authoredRepeatTimes.Contains(e.Time))
+                {
+                    suppressNext = false;
+                    continue;
+                }
+
                 // Handle crossfade
                 if (prevBlendHash != -1 && hash == prevBlendHash && i + 1 < events.Count)
                 {
@@ -73,6 +80,11 @@ namespace YARG.Venue
                 }
                 suppressNext = false;
             }
+        }
+
+        private static bool IsRepeat(PostProcessingEvent current, PostProcessingEvent previous)
+        {
+            return current.Type == previous.Type;
         }
 
         public void Update(double visualTime)
