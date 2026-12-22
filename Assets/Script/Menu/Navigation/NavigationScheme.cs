@@ -29,6 +29,7 @@ namespace YARG.Menu.Navigation
             public readonly string     LocalizationKey;
             public readonly bool       Hide;
             public readonly bool       ShowHeldState;
+            public readonly bool       AllowsRestrictedPlayers;
 
             private readonly Action<NavigationContext> _handler;
             private readonly Action<NavigationContext> _onHoldHandler;
@@ -46,7 +47,8 @@ namespace YARG.Menu.Navigation
                 Action onHoldHandler = null,
                 float holdSeconds = 0,
                 bool hide = false,
-                bool showHeldState = false)
+                bool showHeldState = false,
+                bool allowsRestrictedPlayers = false)
             {
                 Action = action;
                 LocalizationKey = localizationKey;
@@ -56,6 +58,7 @@ namespace YARG.Menu.Navigation
                 HoldSeconds = holdSeconds;
                 Hide = hide;
                 ShowHeldState = showHeldState;
+                AllowsRestrictedPlayers = allowsRestrictedPlayers;
             }
 
             public Entry(MenuAction action,
@@ -65,7 +68,8 @@ namespace YARG.Menu.Navigation
                 Action<NavigationContext> onHoldHandler = null,
                 float holdSeconds = 0,
                 bool hide = false,
-                bool showHeldState = false)
+                bool showHeldState = false,
+                bool allowsRestrictedPlayers = false)
             {
                 Action = action;
                 LocalizationKey = localizationKey;
@@ -75,6 +79,7 @@ namespace YARG.Menu.Navigation
                 HoldSeconds = holdSeconds;
                 Hide = hide;
                 ShowHeldState = showHeldState;
+                AllowsRestrictedPlayers = allowsRestrictedPlayers;
             }
 
             public void Invoke() => Invoke(new(Action, null));
@@ -117,7 +122,7 @@ namespace YARG.Menu.Navigation
         public bool SuppressHelpBar;
 
         /// <summary>
-        /// Whether players whose profile can't control menus may still send input to this scheme.
+        /// Whether players whose profile can't control menus may still send every input to this scheme.
         /// Set this for schemes that route each player's input to their own UI, like the band overshell.
         /// </summary>
         public bool AllowsRestrictedPlayers;
@@ -131,6 +136,12 @@ namespace YARG.Menu.Navigation
         private readonly HashSet<MenuAction> _disabledActions = new();
 
         public bool IsActionDisabled(MenuAction action) => _disabledActions.Contains(action);
+
+        public bool AcceptsRestrictedPlayers(MenuAction action)
+        {
+            return AllowsRestrictedPlayers ||
+                _entries.Any(entry => entry.Action == action && entry.AllowsRestrictedPlayers);
+        }
 
         public bool SetActionDisabled(MenuAction action, bool disabled)
         {
