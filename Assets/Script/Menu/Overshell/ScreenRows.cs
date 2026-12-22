@@ -11,6 +11,7 @@ using YARG.Core.Game;
 using YARG.Core.Engine.Vocals;
 using YARG.Helpers.Extensions;
 using YARG.Assets.Script.Helpers;
+using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.ProfileList;
@@ -196,7 +197,7 @@ namespace YARG.Menu.Overshell
             var device = card.JoinDevice;
             if (device != null)
             {
-                rows.Add(ShownRow.Label(device.displayName));
+                rows.Add(ShownRow.Label(DeviceIdentity.GetName(device)));
             }
 
             var profiles = _game.Profiles;
@@ -227,7 +228,7 @@ namespace YARG.Menu.Overshell
 
             if (device != null)
             {
-                AddIgnoreDeviceRow(rows);
+                AddIgnoreDeviceRow(rows, DeviceIdentity.GetName(device));
             }
 
             if (unassigned)
@@ -243,11 +244,11 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void AddIgnoreDeviceRow(List<ShownRow> rows)
+        private void AddIgnoreDeviceRow(List<ShownRow> rows, string deviceName)
         {
             rows.Add(ShownRow.SmallButton(
                 key: RowId.IgnoreDevice,
-                body: _game.Text("Menu.DifficultySelect.Band.IgnoreDevice"),
+                body: _game.Text("Menu.DifficultySelect.Band.IgnoreDevice", new object[] { deviceName }),
                 pick: RowPick.IGNORE_DEVICE,
                 accentColor: IGNORE_COLOR,
                 selectedAccentColor: Color.white));

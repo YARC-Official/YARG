@@ -396,7 +396,7 @@
                 "Highway": "Highway",
                 "NoteSpeedSummary": "{0} speed",
                 "HighwaySummary": "{0}, {1}",
-                "IgnoreDevice": "Ignore This Device",
+                "IgnoreDevice": "Ignore {0}",
                 "DeviceIgnored": "Device ignored. You can see and restore ignored devices in Settings",
                 "NoPlayableInstruments": "No playable instruments",
                 "NoMicrophone": "No microphone assigned",
