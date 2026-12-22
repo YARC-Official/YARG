@@ -90,8 +90,13 @@ namespace YARG.Playlists
             // Get the index of the song
             var index = SongHashes.IndexOf(song.Hash);
 
+            if (index == 0)
+            {
+                return;
+            }
+
             // If the song is not at the top, swap it with the previous song
-            int previousIndex = index > 0 ? SongHashes.FindLastIndex(index - 1, index, IsInLibrary) : -1;
+            int previousIndex = SongHashes.FindLastIndex(index - 1, IsInLibrary);
             if (previousIndex >= 0)
             {
                 SwapSongs(previousIndex, index);

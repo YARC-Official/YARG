@@ -39,21 +39,7 @@ namespace YARG.Playlists
 
             Directory.CreateDirectory(PlaylistDirectory);
 
-            FavoritesPlaylist = File.Exists(_favoritesPath) ? LoadPlaylist(_favoritesPath) : null;
-            if (FavoritesPlaylist is null)
-            {
-                KeepDamagedFavorites();
-                FavoritesPlaylist = new Playlist
-                {
-                    Name = "Favorites",
-                    Author = "You",
-                    Id = Guid.NewGuid(),
-                    SongHashes = new List<HashWrapper>(),
-                    FileName = FAVORITES_FILE_NAME
-                };
-
-                SavePlaylist(FavoritesPlaylist);
-            }
+            FavoritesPlaylist = LoadFavorites() ?? CreateFavorites();
 
             // Load any other playlists found in the playlist folder
             foreach (var file in Directory.GetFiles(PlaylistDirectory))
@@ -78,13 +64,39 @@ namespace YARG.Playlists
             SavePlaylist(FavoritesPlaylist);
         }
 
-        private static void KeepDamagedFavorites()
+        private static Playlist LoadFavorites()
         {
             if (!File.Exists(_favoritesPath))
             {
-                return;
+                return null;
             }
 
+            var favorites = LoadPlaylist(_favoritesPath);
+            if (favorites is null)
+            {
+                KeepDamagedFavorites();
+            }
+
+            return favorites;
+        }
+
+        private static Playlist CreateFavorites()
+        {
+            var favorites = new Playlist
+            {
+                Name = "Favorites",
+                Author = "You",
+                Id = Guid.NewGuid(),
+                SongHashes = new List<HashWrapper>(),
+                FileName = FAVORITES_FILE_NAME
+            };
+
+            SavePlaylist(favorites);
+            return favorites;
+        }
+
+        private static void KeepDamagedFavorites()
+        {
             try
             {
                 File.Copy(_favoritesPath, _favoritesPath + ".damaged", overwrite: true);

@@ -135,7 +135,8 @@ namespace YARG.Menu.Dialogs
                 return;
             }
 
-            if (!_players.Contains(player) || _votedPlayers.Contains(player))
+            bool canVote = _players.Contains(player) && !_votedPlayers.Contains(player);
+            if (!canVote)
             {
                 return;
             }

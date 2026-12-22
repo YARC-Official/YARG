@@ -88,23 +88,29 @@ namespace YARG.Menu.MusicLibrary
         private void BuildCategoryList()
         {
             UsedCategoryTypes.Clear();
-            for (int i = 0; i < Categories.Length; i++)
+            for (int slot = 0; slot < Categories.Length; slot++)
             {
-                int tries = 0;
-                while (tries < MAX_TRIES && !PickSingleCategory(i))
-                {
-                    tries++;
-                }
-
-                if (tries == MAX_TRIES)
-                {
-                    Categories[i] = RandomPlayableSong();
-                }
+                Categories[slot] = PickCategory(slot);
             }
         }
 
-        private bool PickSingleCategory(int i)
+        private ShowCategory PickCategory(int slot)
         {
+            for (int tries = 0; tries < MAX_TRIES; tries++)
+            {
+                if (TryPickUnusedCategory(slot, out var pick))
+                {
+                    return pick;
+                }
+            }
+
+            return RandomPlayableSong();
+        }
+
+        private bool TryPickUnusedCategory(int slot, out ShowCategory pick)
+        {
+            pick = default;
+
             // Pick a random category based on Chance
             var p = Rng.Next(0, 100);
             foreach (var category in _possibleCategories)
@@ -116,13 +122,16 @@ namespace YARG.Menu.MusicLibrary
                     continue;
                 }
 
-                if (UsedCategoryTypes.Contains(category) || !TryGetPlayableSong(category, out var pick) ||
-                    IsCategoryTextUsed(pick.CategoryText, i))
+                if (UsedCategoryTypes.Contains(category) || !TryGetPlayableSong(category, out pick))
                 {
                     continue;
                 }
 
-                Categories[i] = pick;
+                if (IsCategoryTextUsed(pick.CategoryText, slot))
+                {
+                    continue;
+                }
+
                 UsedCategoryTypes.Add(category);
                 return true;
             }
@@ -132,28 +141,35 @@ namespace YARG.Menu.MusicLibrary
 
         private bool TryGetPlayableSong(ShowCategoryType category, out ShowCategory pick)
         {
-            int tries = 0;
-            do
+            pick = default;
+            for (int tries = 0; tries < MAX_TRIES; tries++)
             {
                 pick = category.CategoryAction();
-                tries++;
-            } while (!IsSongPlayable(pick.Song) && tries < MAX_TRIES);
+                if (IsSongPlayable(pick.Song))
+                {
+                    return true;
+                }
+            }
 
-            return IsSongPlayable(pick.Song);
+            return false;
         }
 
         private static bool IsCategoryTextUsed(string categoryText, int pickedCount)
         {
-            return Array.FindIndex(Categories, 0, pickedCount, used => used.CategoryText == categoryText) >= 0;
+            return Categories.Take(pickedCount).Any(picked => picked.CategoryText == categoryText);
         }
 
         private ShowCategory RandomPlayableSong()
         {
-            var predicate = GetActiveFilterPredicate();
-            var songs = GetFilteredSongs(SongContainer.Songs, predicate).FindAll(IsSongPlayable);
-            return songs.Count > 0
-                ? new ShowCategory(Localize.Key("Menu.MusicLibrary.PlayAShow.RandomSong"), songs[Rng.Next(0, songs.Count)])
-                : RandomSong();
+            var filteredSongs = GetFilteredSongs(SongContainer.Songs, GetActiveFilterPredicate());
+            var playableSongs = filteredSongs.FindAll(IsSongPlayable);
+            if (playableSongs.Count == 0)
+            {
+                return RandomSong();
+            }
+
+            var song = playableSongs[Rng.Next(0, playableSongs.Count)];
+            return new ShowCategory(Localize.Key("Menu.MusicLibrary.PlayAShow.RandomSong"), song);
         }
 
         // Song is playable only if all players can play and there is playable instrument commonality with the
@@ -228,11 +244,13 @@ namespace YARG.Menu.MusicLibrary
                 return false;
             }
 
-            bool hasSeparateDifficulties =
-                instrument is not (Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals);
-            return !hasSeparateDifficulties ||
-                !SettingsManager.Settings.RequireAllDifficulties.Value ||
-                song.HasEmhxDifficultiesForInstrument(instrument);
+            bool isVocals = instrument is Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals;
+            if (isVocals || !SettingsManager.Settings.RequireAllDifficulties.Value)
+            {
+                return true;
+            }
+
+            return song.HasEmhxDifficultiesForInstrument(instrument);
         }
 
         private void GetProfileInstruments()
