@@ -1009,7 +1009,7 @@ namespace YARG.Menu.Overshell
 
         private Card StealProfile(Card picker, Card holder, YargProfile target)
         {
-            string placeholderName = picker.Player.Profile.Name;
+            string placeholderName = picker.IsJoining ? picker.Player.Profile.Name : NextPlaceholderName();
             var pickerController = ControllerOf(picker);
             var holderController = ControllerOf(holder);
             bool holderStaysSeated = !holder.Player.Profile.IsBot && !holder.Player.IsReplay;
@@ -1207,7 +1207,7 @@ namespace YARG.Menu.Overshell
                 BandChange.Microphones => profile.GameMode == GameMode.Vocals || card.IsOnMicrophonesScreen,
                 BandChange.MicrophoneListeners => card.IsOnMicrophonesScreen,
                 BandChange.Vocals => isVocalist || card.Screen == ScreenId.Instrument,
-                BandChange.Profiles => card.IsJoining,
+                BandChange.Profiles => card.IsPickingProfile,
                 BandChange.Seats => card.Screen == ScreenId.Position,
                 _ => throw new ArgumentOutOfRangeException(nameof(change), change, null),
             };

@@ -254,6 +254,40 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
+        public void BackingOutOfChangeProfileKeepsThePlayerSeated([Values("Back", "Done")] string leave)
+        {
+            var band = NewBand();
+            var player = NewPlayer(new YargProfile());
+            var card = AddCard(band, player);
+            Call(card, "ShowScreen", ParseEnum(ScreenIdType, "ProfilePicker"), null);
+            Call(card, leave);
+
+            Assert.That(Get(card, "Screen").ToString(), Is.EqualTo("Main"));
+            Assert.That(SeatPlayerAt(band, 0), Is.SameAs(player));
+        }
+
+        [Test]
+        public void PickingTheSameProfileReturnsHomeWithoutChangingThePlayer(
+            [Values("ProfilePicker", "BotPicker")] string picker)
+        {
+            var band = NewBand();
+            var profile = new YargProfile();
+            var player = NewPlayer(profile);
+            var card = AddCard(band, player);
+            Call(card, "ShowScreen", ParseEnum(ScreenIdType, "ProfilePicker"), null);
+            if (picker == "BotPicker")
+            {
+                Call(card, "ShowScreen", ParseEnum(ScreenIdType, "BotPicker"), null);
+            }
+
+            Call(card, "PickProfile", profile);
+
+            Assert.That(Get(card, "Screen").ToString(), Is.EqualTo("Main"));
+            Assert.That(Get(card, "Phase").ToString(), Is.EqualTo("Playing"));
+            Assert.That(Get(card, "Player"), Is.SameAs(player));
+        }
+
+        [Test]
         public void NearestCardSkipsEmptySeats()
         {
             var band = NewBand();

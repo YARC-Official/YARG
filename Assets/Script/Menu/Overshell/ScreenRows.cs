@@ -225,6 +225,12 @@ namespace YARG.Menu.Overshell
                 _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
                 isDefault: _game.IsGuestProfile(card.Player.Profile)));
 
+            if (!card.IsJoining)
+            {
+                AddCancelRow(rows, pick: RowPick.DONE);
+                return;
+            }
+
             if (device != null)
             {
                 AddIgnoreDeviceRow(rows);
@@ -232,10 +238,7 @@ namespace YARG.Menu.Overshell
 
             if (unassigned)
             {
-                rows.Add(ShownRow.SmallButton(
-                    key: RowId.Cancel,
-                    body: _game.Text("Menu.Common.Cancel"),
-                    pick: RowPick.DROP_OUT));
+                AddCancelRow(rows, pick: RowPick.DROP_OUT);
             }
             else
             {
@@ -263,10 +266,15 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(card, rows, profile);
             }
 
+            AddCancelRow(rows, pick: RowPick.DONE);
+        }
+
+        private void AddCancelRow(List<ShownRow> rows, RowPick pick)
+        {
             rows.Add(ShownRow.SmallButton(
                 key: RowId.Cancel,
                 body: _game.Text("Menu.Common.Cancel"),
-                pick: RowPick.DONE));
+                pick: pick));
         }
 
         private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
@@ -376,6 +384,10 @@ namespace YARG.Menu.Overshell
             rows.Add(ScreenLinkRow(
                 body: _game.Text("Menu.DifficultySelect.Band.Settings"),
                 screen: ScreenId.Settings,
+                enabled: !card.IsReady));
+            rows.Add(ScreenLinkRow(
+                body: _game.Text("Menu.DifficultySelect.Band.ChangeProfile"),
+                screen: ScreenId.ProfilePicker,
                 enabled: !card.IsReady));
             AddDropOutRow(rows);
         }

@@ -212,6 +212,7 @@ namespace YARG.Menu.Overshell
         public bool IsSatOut => Readiness == CardReadiness.SatOut;
         public bool IsCollapsed => Screen == ScreenId.Main && Readiness != CardReadiness.Open;
         public bool IsExpanded => !IsCollapsed;
+        public bool IsPickingProfile => Screen is ScreenId.ProfilePicker or ScreenId.BotPicker;
         public bool IsOnMicrophonesScreen => Screen == ScreenId.Microphones;
 
         public bool IsControllerlessClickJoin =>
@@ -372,7 +373,7 @@ namespace YARG.Menu.Overshell
                 case ScreenId.BotPicker when PendingProfileTake != null:
                     CancelProfileTake();
                     break;
-                case ScreenId.ProfilePicker:
+                case ScreenId.ProfilePicker when IsAtHome:
                     Band.DropOut(this);
                     break;
                 case ScreenId.Instrument when IsAtHome:
@@ -536,7 +537,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (Screen == ScreenId.ProfilePicker)
+            if (Screen == ScreenId.ProfilePicker && IsAtHome)
             {
                 Band.DropOut(this);
             }
@@ -553,6 +554,13 @@ namespace YARG.Menu.Overshell
         private void PickGuestProfile()
         {
             _pendingProfileTake = null;
+            bool keepsGuest = !IsJoining && Band.Game.IsGuestProfile(Player.Profile);
+            if (keepsGuest)
+            {
+                ReturnHome();
+                return;
+            }
+
             Band.PickGuestProfile(this);
             Publish(CardUpdate.NewScreenFromTop(selectRow: null));
         }
@@ -568,11 +576,24 @@ namespace YARG.Menu.Overshell
             }
 
             _pendingProfileTake = null;
+            bool keepsProfile = !IsJoining && target == Player.Profile;
+            if (keepsProfile)
+            {
+                ReturnHome();
+                return;
+            }
+
             var result = Band.PickProfile(this, target);
             if (result != ProfilePickResult.Failed)
             {
                 Publish(CardUpdate.NewScreenFromTop(selectRow: null));
             }
+        }
+
+        private void ReturnHome()
+        {
+            _opened.Clear();
+            ShowNavigatedScreen(selectRow: null);
         }
 
         private void CancelProfileTake()
