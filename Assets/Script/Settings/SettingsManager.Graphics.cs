@@ -60,7 +60,10 @@ namespace YARG.Settings
             };
 
             public ToggleSetting SoftShadows { get; } = new(true);
-            public SliderSetting HighwayRenderScale { get; } = new(100f, 50f, 100f, wholeNumbers: true);
+            public SliderSetting HighwayRenderScale { get; } = new(100f, 50f, 100f, wholeNumbers: true)
+            {
+                DisplaySuffix = "%"
+            };
             public ToggleSetting HighwayAmbientOcclusion { get; } = new(true);
             public ToggleSetting HighwayAntiAliasing { get; } = new(true);
             public DropdownSetting<DetailLevel> HighwayBloomQuality { get; } = new(DetailLevel.High)

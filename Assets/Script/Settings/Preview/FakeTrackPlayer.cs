@@ -437,6 +437,10 @@ namespace YARG.Settings.Preview
 
             var camera = _cameraPositioner.GetComponent<Camera>();
             var highwayRenderer = camera.GetComponent<HighwayCameraRendering>();
+            if (SettingsMenu.Instance.IsGraphicsPreview)
+            {
+                highwayRenderer.ApplyGraphicsSettings();
+            }
             highwayRenderer.UpdateCurveFactor(cameraPreset.CurveFactor, 0);
             highwayRenderer.UpdateFadeParams(0, 3f, cameraPreset.FadeLength);
             highwayRenderer.UpdateCameraProjectionMatrices();

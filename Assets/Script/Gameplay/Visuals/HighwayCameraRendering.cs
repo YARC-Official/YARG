@@ -73,27 +73,15 @@ namespace YARG.Gameplay.Visuals
         {
             _gameManager = FindAnyObjectByType<GameManager>();
             _renderCamera = GetComponent<Camera>();
-            if (_highwaysOutput != null && Application.isPlaying)
-            {
-                // Both quality assets put their alternate SSAO choice in slot 1.
-                const int alternateRenderer = 1;
-                var settings = SettingsManager.Settings;
-                bool useAlternate = settings != null &&
-                    settings.HighwayAmbientOcclusion.Value != (settings.SceneDetail.Value == DetailLevel.High) &&
-                    UniversalRenderPipeline.asset != null &&
-                    UniversalRenderPipeline.asset.rendererDataList.Length > alternateRenderer;
-                _renderCamera.GetUniversalAdditionalCameraData().SetRenderer(useAlternate ? alternateRenderer : -1);
-            }
-
-            _fadeCalcPass ??= new FadePass();
-            _horizontalOffsetPx = 0f;
-            _scaleMultiplier = 1f;
-
             // The settings preview uses CameraPreviewTexture for its output.
             if (_highwaysOutput != null)
             {
                 EnsureHighwayOutputTexture();
             }
+
+            _fadeCalcPass ??= new FadePass();
+            _horizontalOffsetPx = 0f;
+            _scaleMultiplier = 1f;
 
             Shader.SetGlobalInteger(YargHighwaysNumberID, 0);
             RenderPipelineManager.beginCameraRendering += OnPreCameraRender;
@@ -102,19 +90,42 @@ namespace YARG.Gameplay.Visuals
 
         private void Start()
         {
+            if (Application.isPlaying && _highwaysOutput != null)
+            {
+                ApplyGraphicsSettings();
+            }
+        }
+
+        internal void ApplyGraphicsSettings()
+        {
             var settings = SettingsManager.Settings;
-            if (!Application.isPlaying || _highwaysOutput == null || settings == null)
+            if (settings == null)
             {
                 return;
             }
 
             var data = _renderCamera.GetUniversalAdditionalCameraData();
+            // Both quality assets put their alternate SSAO choice in slot 1.
+            const int alternateRenderer = 1;
+            bool defaultOcclusion = settings.SceneDetail.Value == DetailLevel.High;
+            bool useAlternate = settings.HighwayAmbientOcclusion.Value != defaultOcclusion &&
+                UniversalRenderPipeline.asset != null &&
+                UniversalRenderPipeline.asset.rendererDataList.Length > alternateRenderer;
+            data.SetRenderer(useAlternate ? alternateRenderer : -1);
             data.antialiasing = settings.HighwayAntiAliasing.Value
                 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing
                 : AntialiasingMode.None;
             if (settings.HighwayBloomQuality.Value == DetailLevel.Low)
             {
                 _reducedCameraData = data;
+            }
+            else if (_reducedCameraData != null)
+            {
+                // The preview camera survives preset changes. Resume automatic blending
+                // so it no longer uses the private stack with capped bloom.
+                _renderCamera.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.UsePipelineSettings);
+                _renderCamera.DestroyVolumeStack(data);
+                _reducedCameraData = null;
             }
         }
 

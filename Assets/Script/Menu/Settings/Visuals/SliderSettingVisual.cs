@@ -69,6 +69,7 @@ namespace YARG.Menu.Settings.Visuals
             _slider.MaximumValue = Setting.Max;
             _slider.WholeNumbers = Setting.WholeNumbers;
             _slider.ClampMax = Setting.ClampMax;
+            _slider.DisplaySuffix = Setting.DisplaySuffix;
             if (Setting.WholeNumbers)
                 _slider.FormatString = "F0";
 
