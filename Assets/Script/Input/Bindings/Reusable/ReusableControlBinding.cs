@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using YARG.Core.Logging;
 using YARG.Input.Serialization;
 using YARG.Localization;
@@ -50,6 +51,15 @@ namespace YARG.Input.Bindings
             }
         }
 
+
+        public static string FormatFloat(float value) => value.ToString(CultureInfo.InvariantCulture);
+
+        public static bool TryParseFloat(string val, out float value)
+        {
+            var normalized = val?.Replace(',', '.');
+            return float.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+                float.TryParse(val, out value);
+        }
 
         public static void LogParseFailure(string key, string val, string type, object def)
         {

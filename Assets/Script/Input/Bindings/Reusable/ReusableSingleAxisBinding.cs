@@ -116,22 +116,22 @@ namespace YARG.Input.Bindings
 
             if (Minimum != MINIMUM_DEFAULT)
             {
-                serialized[nameof(Minimum)] = Minimum.ToString();
+                serialized[nameof(Minimum)] = ReusableControlBinding.FormatFloat(Minimum);
             }
 
             if (Maximum != MAXIMUM_DEFAULT)
             {
-                serialized[nameof(Maximum)] = Maximum.ToString();
+                serialized[nameof(Maximum)] = ReusableControlBinding.FormatFloat(Maximum);
             }
 
             if (UpperDeadzone != UPPER_DEADZONE_DEFAULT)
             {
-                serialized[nameof(UpperDeadzone)] = UpperDeadzone.ToString();
+                serialized[nameof(UpperDeadzone)] = ReusableControlBinding.FormatFloat(UpperDeadzone);
             }
 
             if (LowerDeadzone != LOWER_DEADZONE_DEFAULT)
             {
-                serialized[nameof(LowerDeadzone)] = LowerDeadzone.ToString();
+                serialized[nameof(LowerDeadzone)] = ReusableControlBinding.FormatFloat(LowerDeadzone);
             }
 
             return serialized;
@@ -155,7 +155,7 @@ namespace YARG.Input.Bindings
                         break;
 
                     case nameof(Maximum):
-                        if (float.TryParse(val, out var maximum))
+                        if (ReusableControlBinding.TryParseFloat(val, out var maximum))
                         {
                             Maximum = maximum;
                         }
@@ -166,7 +166,7 @@ namespace YARG.Input.Bindings
                         break;
 
                     case nameof(Minimum):
-                        if (float.TryParse(val, out var minimum))
+                        if (ReusableControlBinding.TryParseFloat(val, out var minimum))
                         {
                             Minimum = minimum;
                         }
@@ -177,7 +177,7 @@ namespace YARG.Input.Bindings
                         break;
 
                     case nameof(UpperDeadzone):
-                        if (float.TryParse(val, out var upperDeadzone))
+                        if (ReusableControlBinding.TryParseFloat(val, out var upperDeadzone))
                         {
                             UpperDeadzone = upperDeadzone;
                         }
@@ -188,7 +188,7 @@ namespace YARG.Input.Bindings
                         break;
 
                     case nameof(LowerDeadzone):
-                        if (float.TryParse(val, out var lowerDeadzone))
+                        if (ReusableControlBinding.TryParseFloat(val, out var lowerDeadzone))
                         {
                             LowerDeadzone = lowerDeadzone;
                         }

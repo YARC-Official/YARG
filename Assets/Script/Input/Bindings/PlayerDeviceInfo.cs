@@ -872,6 +872,11 @@ namespace YARG.Input
 
         public void RefreshGameMode()
         {
+            foreach (var controller in _selectedGameplayBindings.Keys.Except(_controllers).ToList())
+            {
+                _selectedGameplayBindings.Remove(controller);
+            }
+
             foreach (var controller in _controllers)
             {
                 var newGameplayBindings = GetBindingSetForController(controller, menu: false);
@@ -890,50 +895,44 @@ namespace YARG.Input
         public void OnBindingSetDeleted(ReusableBindingSet deleted)
         {
             _vocalBindings?.RemoveBinding(deleted.Guid);
-            var key = (deleted.Mode, deleted.ControllerFamily);
-            if (_preferredBindsByContext.TryGetValue(key, out var existingPreference) && existingPreference == deleted)
+            foreach (var (context, preferred) in _preferredBindsByContext.ToList())
             {
-                _preferredBindsByContext.Remove(key);
+                if (preferred == deleted)
+                {
+                    _preferredBindsByContext.Remove(context);
+                }
             }
 
-            // If we deleted a binding set that was being used by an actively-connected player, then
-            // we might have some extra work to do, especially if this was a menu binding set since
-            // those are always wired up
-            if (PlayerContainer.IsProfileTaken(Profile))
+            foreach (var (controller, selected) in _selectedGameplayBindings.ToList())
             {
-                if (deleted.Mode is GameMode.Menu)
+                if (selected == deleted)
                 {
-                    foreach (var controller in Controllers)
-                    {
-                        if (_activeMenuRuntimeBindings.ContainsKey(controller) && _activeMenuRuntimeBindings[controller].Source == deleted)
-                        {
-                            var layout = LayoutHelper.LayoutStringToControllerFamily(controller.layout);
-                            var newMenuBindings = BindingsContainer.GetBindingSetsForControllerInMode(layout, GameMode.Menu).FirstOrDefault();
-
-                            if (newMenuBindings is not null)
-                            {
-                                SetActiveMenuBindingsForController(controller, newMenuBindings);
-                            }
-                        }
-                    }
+                    RevertToDefaultGameplayBindings(controller);
                 }
-                else if (deleted.Mode == Profile.GameMode ||
-                    (Profile.GameMode == GameMode.PartyVocals && deleted.Mode == GameMode.Vocals))
+            }
+
+            foreach (var (controller, runtimeBindings) in _activeMenuRuntimeBindings.ToList())
+            {
+                if (runtimeBindings.Source == deleted)
                 {
-                    foreach (var controller in Controllers)
-                    {
-                        if (_selectedGameplayBindings.ContainsKey(controller) && _selectedGameplayBindings[controller] == deleted)
-                        {
-                            var layout = LayoutHelper.LayoutStringToControllerFamily(controller.layout);
-                            var newGameplayBindings = BindingsContainer.GetBindingSetsForControllerInMode(layout, Profile.GameMode).FirstOrDefault();
-
-                            if (newGameplayBindings is not null)
-                            {
-                                _selectedGameplayBindings[controller] = newGameplayBindings;
-                            }
-                        }
-                    }
+                    SetActiveMenuBindingsForController(controller, GetDefaultBindingSetForController(controller, GameMode.Menu));
                 }
+            }
+        }
+
+        private void RevertToDefaultGameplayBindings(InputDevice controller)
+        {
+            var defaultBindings = ContainsController(controller)
+                ? GetDefaultBindingSetForController(controller, Profile.GameMode)
+                : null;
+
+            if (defaultBindings is null)
+            {
+                _selectedGameplayBindings.Remove(controller);
+            }
+            else
+            {
+                _selectedGameplayBindings[controller] = defaultBindings;
             }
         }
 
@@ -1059,6 +1058,12 @@ namespace YARG.Input
                 return preferredBindingSet;
             }
 
+            return GetDefaultBindingSetForController(controller, mode);
+        }
+
+        private static ReusableBindingSet GetDefaultBindingSetForController(InputDevice controller, GameMode mode)
+        {
+            var family = LayoutHelper.InputDeviceToControllerFamily(controller);
             var defaults = BindingsContainer.GetBindingSetsForControllerInMode(family, mode);
             if (defaults.Count > 0)
             {

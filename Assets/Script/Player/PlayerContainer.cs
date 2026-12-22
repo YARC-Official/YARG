@@ -134,6 +134,7 @@ namespace YARG.Player
 
             _profiles.Remove(profile);
             _profilesById.Remove(profile.Id);
+            BindingsContainer.ForgetDeviceInfoForProfile(profile);
             RemoveAvatar(profile);
             ActiveProfilesChanged();
             return true;
