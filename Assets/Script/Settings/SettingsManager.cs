@@ -166,6 +166,7 @@ namespace YARG.Settings
                 nameof(Settings.DisableFilmGrain),
                 nameof(Settings.StarPowerHighwayFx),
                 nameof(Settings.SongBackgroundOpacity),
+                nameof(Settings.DisableHighwayAmbientOcclusion),
                 nameof(Settings.HighwayRenderScale),
                 nameof(Settings.VenueRenderingQuality),
                 nameof(Settings.VenueAntiAliasing),
