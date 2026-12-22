@@ -479,6 +479,40 @@ namespace YARG.Tests.EditMode
             Assert.That(Call(SeatingOf(band), "Move", cards[3], 1), Is.False);
         }
 
+        [Test]
+        public void JoiningPlayersControllerIsTakenUntilUnplugged()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            var containerType = Production("YARG.Player.PlayerContainer");
+            var inputSystemType = Production("UnityEngine.InputSystem.InputSystem");
+            object InContainer(string method, object argument) =>
+                containerType.GetMethod(method, flags).Invoke(null, new[] { argument });
+
+            var controller = inputSystemType
+                .GetMethod("AddDevice", new[] { typeof(string), typeof(string), typeof(string) })
+                .Invoke(null, new object[] { "Gamepad", "JoiningTestPad", null });
+            var player = InContainer("CreatePlaceholderPlayer", new YargProfile());
+            try
+            {
+                var deviceInfo = Get(player, "DeviceInfo");
+                Call(deviceInfo, "AddSessionController", controller);
+                Assert.That(InContainer("IsControllerTaken", controller), Is.True);
+                Assert.That(InContainer("GetControllerUser", controller), Is.SameAs(player));
+
+                InContainer("OnDeviceRemoved", controller);
+                Assert.That(InContainer("IsControllerTaken", controller), Is.False);
+
+                InContainer("OnDeviceAdded", controller);
+                Assert.That(InContainer("GetControllerUser", controller), Is.SameAs(player));
+            }
+            finally
+            {
+                InContainer("UntrackPlaceholderPlayer", player);
+                Call(player, "Dispose");
+                inputSystemType.GetMethod("RemoveDevice", flags).Invoke(null, new[] { controller });
+            }
+        }
+
         // The game's scripts are in the predefined assembly, which a test assembly cannot reference
         private static Type Production(string name) => AppDomain.CurrentDomain.GetAssemblies()
             .Select(assembly => assembly.GetType(name)).First(type => type != null);
