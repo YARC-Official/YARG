@@ -10,37 +10,39 @@ using YARG.Player;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// A profile that dropped out this session: the seat it left and the controllers it was using,
-    /// so a rejoin can guess who picked a controller up and put them back where they sat.
+    /// A profile that dropped out this session and the home it had, so a player who rejoins without
+    /// a controller goes back to their place.
     /// </summary>
     internal sealed class DroppedProfile
     {
         public readonly YargProfile Profile;
-        public readonly int Seat;
-        private readonly IReadOnlyList<SerializedInputDevice> _controllers;
+        public readonly int Home;
 
-        public DroppedProfile(YargProfile profile, int seat, IReadOnlyList<SerializedInputDevice> controllers)
+        public DroppedProfile(YargProfile profile, int home)
         {
             Profile = profile;
-            Seat = seat;
-            _controllers = controllers;
+            Home = home;
         }
-
-        public bool UsedController(InputDevice device) =>
-            _controllers.Any(controller => controller.MatchesDevice(device));
     }
 
     /// <summary>
-    /// Each player's last seat, so reopening the Overshell puts them back where they were, each
-    /// profile's latest drop-out, so rejoining can guess the profile and seat, and the mics each
-    /// profile picked up by tapping in the Overshell, so leaving the profile hands them back. Static
-    /// because the strip view is rebuilt per menu scene; a seat is forgotten when a player leaves the
-    /// game externally. Memory-only, never persisted.
+    /// What the overshell remembers until the game closes. It is static because the overshell is
+    /// rebuilt for every menu scene. Nothing here is saved to disk.
+    /// <list type="bullet">
+    /// <item>Where each player last sat, so reopening the overshell puts them back.</item>
+    /// <item>The home of each controller, so it returns to the same place whoever picks it up. A
+    /// controller that is unplugged and plugged back in keeps its home.</item>
+    /// <item>The home of each seated player, for those without a controller.</item>
+    /// <item>The home each profile had when it dropped out.</item>
+    /// <item>The mics each profile picked up by tapping, so they can be handed back.</item>
+    /// </list>
     /// </summary>
     internal static class SeatMemory
     {
         private static readonly Dictionary<YargPlayer, int> _savedSeats = new();
         private static readonly List<DroppedProfile> _dropOutsOldestFirst = new();
+        private static readonly Dictionary<InputDevice, int> _controllerHomes = new();
+        private static readonly Dictionary<YargPlayer, int> _playerHomes = new();
         private static readonly Dictionary<YargProfile, HashSet<MicId>> _tappedMics = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -48,10 +50,77 @@ namespace YARG.Menu.Overshell
         {
             _savedSeats.Clear();
             _dropOutsOldestFirst.Clear();
+            _controllerHomes.Clear();
+            _playerHomes.Clear();
+            HasOutgrownFixedSeats = false;
             _tappedMics.Clear();
         }
 
-        public static IEnumerable<DroppedProfile> DropOutsNewestFirst => Enumerable.Reverse(_dropOutsOldestFirst);
+        public static bool HasOutgrownFixedSeats { get; private set; }
+
+        public static IReadOnlyCollection<int> ControllerHomes => _controllerHomes.Values;
+
+        public static void OutgrowFixedSeats() => HasOutgrownFixedSeats = true;
+
+        public static int? HomeOf(InputDevice controller) =>
+            _controllerHomes.TryGetValue(KnownDeviceFor(controller), out int home) ? home : null;
+
+        public static int? HomeOf(YargPlayer player)
+        {
+            int? controllerHome = player.DeviceInfo.Controllers.Select(HomeOf).FirstOrDefault(home => home.HasValue);
+            if (controllerHome.HasValue)
+            {
+                return controllerHome;
+            }
+
+            return _playerHomes.TryGetValue(player, out int playerHome) ? playerHome : null;
+        }
+
+        public static void SetHome(InputDevice controller, int home)
+        {
+            _controllerHomes.Remove(KnownDeviceFor(controller));
+            _controllerHomes[controller] = home;
+        }
+
+        public static void SetHome(YargPlayer player, int home)
+        {
+            _playerHomes[player] = home;
+            foreach (var controller in player.DeviceInfo.Controllers)
+            {
+                SetHome(controller, home);
+            }
+        }
+
+        public static void GiveHome(YargPlayer player, int home)
+        {
+            _playerHomes[player] = home;
+            foreach (var controller in player.DeviceInfo.Controllers)
+            {
+                SetHome(controller, HomeOf(controller) ?? home);
+            }
+        }
+
+        public static int MakeLastHome() =>
+            _controllerHomes.Values.Concat(_playerHomes.Values).DefaultIfEmpty(-1).Max() + 1;
+
+        public static int MakeHomeBefore(int nextHome)
+        {
+            MakeRoomAt(_controllerHomes, nextHome);
+            MakeRoomAt(_playerHomes, nextHome);
+            MakeRoomInDropOutsAt(nextHome);
+            return nextHome;
+        }
+
+        public static void ReorderHomes(IReadOnlyList<YargPlayer> playersInOrder)
+        {
+            var knownHomes = playersInOrder.Select(HomeOf).OfType<int>().OrderBy(home => home).ToList();
+            bool everyoneHasHome = knownHomes.Count == playersInOrder.Count;
+            var homes = everyoneHasHome ? knownHomes : Enumerable.Range(0, playersInOrder.Count).ToList();
+            for (int i = 0; i < playersInOrder.Count; i++)
+            {
+                SetHome(playersInOrder[i], homes[i]);
+            }
+        }
 
         public static bool TryRememberedSeat(YargPlayer player, out int seatIndex)
         {
@@ -72,6 +141,7 @@ namespace YARG.Menu.Overshell
             if (player != null)
             {
                 _savedSeats.Remove(player);
+                _playerHomes.Remove(player);
             }
         }
 
@@ -113,6 +183,39 @@ namespace YARG.Menu.Overshell
             }
 
             return mics;
+        }
+
+        private static void MakeRoomAt<TOwner>(Dictionary<TOwner, int> homes, int home)
+        {
+            var ownersToShift = homes.Keys.Where(owner => homes[owner] >= home).ToList();
+            foreach (var owner in ownersToShift)
+            {
+                homes[owner]++;
+            }
+        }
+
+        private static void MakeRoomInDropOutsAt(int home)
+        {
+            for (int i = 0; i < _dropOutsOldestFirst.Count; i++)
+            {
+                var dropOut = _dropOutsOldestFirst[i];
+                if (dropOut.Home >= home)
+                {
+                    _dropOutsOldestFirst[i] = new DroppedProfile(dropOut.Profile, dropOut.Home + 1);
+                }
+            }
+        }
+
+        private static InputDevice KnownDeviceFor(InputDevice controller)
+        {
+            if (_controllerHomes.ContainsKey(controller))
+            {
+                return controller;
+            }
+
+            var serialized = controller.Serialize();
+            var unplugged = _controllerHomes.Keys.FirstOrDefault(known => !known.added && serialized.MatchesDevice(known));
+            return unplugged ?? controller;
         }
     }
 }

@@ -319,7 +319,7 @@ namespace YARG.Menu.Overshell
         public Card AddPlayerCard(YargPlayer player, InputDevice joinDevice)
         {
             var card = new Card(band: this, player, joinDevice);
-            SeatInOldSeatOrNew(card);
+            SeatWhereItWas(card);
             CardAdded?.Invoke(card);
             return card;
         }
@@ -555,6 +555,7 @@ namespace YARG.Menu.Overshell
             if (!IsOpen)
             {
                 SeatMemory.ClearSeats();
+                SeatMemory.ReorderHomes(Game.Players);
                 return;
             }
 
@@ -1087,6 +1088,7 @@ namespace YARG.Menu.Overshell
         private void ReleasePlayer(Card card)
         {
             Game.ReturnTappedMics(card.Player);
+            SeatMemory.Forget(card.Player);
             Game.DisposePlayer(card.Player);
         }
 
@@ -1109,30 +1111,23 @@ namespace YARG.Menu.Overshell
             return controllers.FirstOrDefault(controller => serialized.MatchesDevice(controller));
         }
 
-        private void SeatInOldSeatOrNew(Card card)
+        private void SeatWhereItWas(Card card)
         {
-            var dropOut = SeatMemory.DropOutOf(card.Player.Profile);
-            bool backInOldSeat = dropOut != null && Seating.SeatAt(dropOut.Seat, card);
-            if (!backInOldSeat)
-            {
-                Seating.SeatNew(card);
-            }
+            int? home = Seating.HomeOf(card) ?? SeatMemory.DropOutOf(card.Player.Profile)?.Home;
+            Seating.SeatAtHomeOrNew(card, home);
         }
 
         private void RememberDropOut(Card card)
         {
             var player = card.Player;
             bool wasPlaying = !card.IsJoining && !player.Profile.IsBot && !player.IsReplay;
-            var seat = Seating.SeatIndexOf(card);
-            if (!wasPlaying || !seat.HasValue)
+            int? home = Seating.HomeOf(card);
+            if (!wasPlaying || !home.HasValue)
             {
                 return;
             }
 
-            var controllers = player.DeviceInfo.Controllers
-                .Select(controller => controller.Serialize())
-                .ToArray();
-            SeatMemory.RememberDropOut(new DroppedProfile(player.Profile, seat.Value, controllers));
+            SeatMemory.RememberDropOut(new DroppedProfile(player.Profile, home.Value));
             player.Profile.ClaimProfile();
             Game.SaveProfiles();
         }

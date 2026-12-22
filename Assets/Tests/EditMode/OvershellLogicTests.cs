@@ -14,6 +14,9 @@ namespace YARG.Tests.EditMode
     public class OvershellLogicTests
     {
         private static readonly Type PlayerType = Production("YARG.Player.YargPlayer");
+        private static readonly Type DeviceInfoType = Production("YARG.Input.PlayerDeviceInfo");
+        private static readonly Type InputSystemType = Production("UnityEngine.InputSystem.InputSystem");
+        private static readonly Type SeatMemoryType = Production("YARG.Menu.Overshell.SeatMemory");
         private static readonly Type CardType = Production("YARG.Menu.Overshell.Card");
         private static readonly Type BandType = Production("YARG.Menu.Overshell.Band");
         private static readonly Type GameType = Production("YARG.Menu.Overshell.Game");
@@ -28,7 +31,8 @@ namespace YARG.Tests.EditMode
         {
             var ctor = PlayerType.GetConstructors().Single(c =>
                 c.GetParameters().Length == 2 && c.GetParameters()[0].ParameterType.Name == "YargProfile");
-            return ctor.Invoke(new object[] { profile, null });
+            var deviceInfo = Activator.CreateInstance(DeviceInfoType, profile ?? new YargProfile());
+            return ctor.Invoke(new[] { profile, deviceInfo });
         }
 
         private static object NewBand()
@@ -512,6 +516,314 @@ namespace YARG.Tests.EditMode
                 inputSystemType.GetMethod("RemoveDevice", flags).Invoke(null, new[] { controller });
             }
         }
+
+        private static object[] AddControllers(int count) => Enumerable.Range(0, count)
+            .Select(_ => InputSystemType
+                .GetMethod("AddDevice", new[] { typeof(string), typeof(string), typeof(string) })
+                .Invoke(null, new object[] { "Gamepad", null, null }))
+            .ToArray();
+
+        private static void RemoveController(object controller) =>
+            InputSystemType.GetMethod("RemoveDevice").Invoke(null, new[] { controller });
+
+        private static void ForgetSeats() => SeatMemoryType
+            .GetMethod("ResetStatics", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
+
+        private static object JoinWith(object band, object controller)
+        {
+            var player = NewPlayer(new YargProfile());
+            ((IList) Get(Get(player, "DeviceInfo"), "Controllers")).Add(controller);
+            var card = AddCard(band, player);
+            Settle(band);
+            return card;
+        }
+
+        private static object ClickJoin(object band, int seatIndex, object controller = null)
+        {
+            var player = NewPlayer(new YargProfile());
+            if (controller != null)
+            {
+                ((IList) Get(Get(player, "DeviceInfo"), "Controllers")).Add(controller);
+            }
+
+            var card = Activator.CreateInstance(CardType, band, player, null);
+            Assert.That(Call(SeatingOf(band), "SeatAt", seatIndex, card), Is.True);
+            Settle(band);
+            return card;
+        }
+
+        private static void Leave(object band, params object[] cards)
+        {
+            foreach (var card in cards)
+            {
+                Call(band, "RemoveCard", card);
+                Settle(band);
+            }
+        }
+
+        private static string Row(object band, object[] controllers)
+        {
+            var row = "";
+            foreach (var seat in (IEnumerable) Get(SeatingOf(band), "Seats"))
+            {
+                var card = Get(seat, "Card");
+                if (card == null)
+                {
+                    row += "_";
+                    continue;
+                }
+
+                var held = ((IList) Get(Get(Get(card, "Player"), "DeviceInfo"), "Controllers"))
+                    .Cast<object>().FirstOrDefault();
+                row += held == null ? "m" : ((char) ('A' + Array.IndexOf(controllers, held))).ToString();
+            }
+
+            return row;
+        }
+
+        private static void WithControllers(int count, Action<object, object[]> test)
+        {
+            var controllers = AddControllers(count);
+            ForgetSeats();
+            try
+            {
+                test(NewBand(), controllers);
+            }
+            finally
+            {
+                ForgetSeats();
+                foreach (var controller in controllers)
+                {
+                    RemoveController(controller);
+                }
+            }
+        }
+
+        [Test]
+        public void ControllersReturnHomeInAnyJoinOrder() => WithControllers(4, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[0], cards[2]);
+            Assert.That(Row(band, pads), Is.EqualTo("_B_D"));
+            JoinWith(band, pads[2]);
+            Assert.That(Row(band, pads), Is.EqualTo("_BCD"));
+            JoinWith(band, pads[0]);
+            Assert.That(Row(band, pads), Is.EqualTo("ABCD_"));
+        });
+
+        [Test]
+        public void EveryPairReturnsInOrderFromAnyBandSize()
+        {
+            for (int count = 2; count <= 7; count++)
+            {
+                WithControllers(count, (unused, pads) =>
+                {
+                    string full = new string(Enumerable.Range(0, count).Select(i => (char) ('A' + i)).ToArray());
+                    for (int first = 0; first < pads.Length; first++)
+                    {
+                        for (int second = 0; second < pads.Length; second++)
+                        {
+                            if (first == second)
+                            {
+                                continue;
+                            }
+
+                            foreach (bool sameOrder in new[] { true, false })
+                            {
+                                ForgetSeats();
+                                var band = NewBand();
+                                var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+                                Leave(band, cards[first], cards[second]);
+                                JoinWith(band, pads[sameOrder ? first : second]);
+                                JoinWith(band, pads[sameOrder ? second : first]);
+                                Assert.That(Row(band, pads).TrimEnd('_'), Is.EqualTo(full),
+                                    $"{first} and {second} left, same order: {sameOrder}");
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        [Test]
+        public void EveryPairReturnsInOrderAroundASinger([Range(0, 4)] int singerSeat, [Values(4, 5)] int padCount) =>
+            WithControllers(padCount, (unused, pads) =>
+            {
+                for (int first = 0; first < padCount; first++)
+                {
+                    for (int second = 0; second < padCount; second++)
+                    {
+                        if (first == second)
+                        {
+                            continue;
+                        }
+
+                        ForgetSeats();
+                        var band = NewBand();
+                        var cards = new List<object>();
+                        for (int i = 0; i <= padCount; i++)
+                        {
+                            if (i == singerSeat)
+                            {
+                                AddHuman(band);
+                                Settle(band);
+                            }
+
+                            if (i < padCount)
+                            {
+                                cards.Add(JoinWith(band, pads[i]));
+                            }
+                        }
+
+                        string full = Row(band, pads);
+                        Leave(band, cards[first], cards[second]);
+                        JoinWith(band, pads[first]);
+                        JoinWith(band, pads[second]);
+                        Assert.That(Row(band, pads), Is.EqualTo(full), $"{first} then {second}");
+                    }
+                }
+            });
+
+        [Test]
+        public void MouseJoinKeepsClickedSeatWithoutChangingTheControllersHome() => WithControllers(4, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[0], cards[2]);
+            var mouse = ClickJoin(band, 2);
+            var displaced = JoinWith(band, pads[2]);
+            Assert.That(Row(band, pads), Is.EqualTo("CBmD_"));
+            Leave(band, mouse, displaced);
+            var clicked = ClickJoin(band, 0, pads[2]);
+            Assert.That(Row(band, pads), Is.EqualTo("CB_D"));
+            Leave(band, clicked);
+            JoinWith(band, pads[2]);
+            Assert.That(Row(band, pads), Is.EqualTo("_BCD"));
+        });
+
+        [Test]
+        public void NewControllerAvoidsAnotherControllersHome() => WithControllers(4, (band, pads) =>
+        {
+            var cards = pads.Take(3).Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[0]);
+            JoinWith(band, pads[3]);
+            Assert.That(Row(band, pads), Is.EqualTo("_BCD"));
+        });
+
+        [Test]
+        public void MovingCardsMovesTheirHomes() => WithControllers(4, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Assert.That(Call(SeatingOf(band), "Move", cards[0], 1), Is.True);
+            Leave(band, cards[0], cards[1]);
+            JoinWith(band, pads[0]);
+            JoinWith(band, pads[1]);
+            Assert.That(Row(band, pads), Is.EqualTo("BACD_"));
+        });
+
+        [Test]
+        public void MovingCardsInAShiftedRowKeepsTheAbsentPlayersPlace() => WithControllers(5, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[1]);
+            Assert.That(Call(SeatingOf(band), "Move", cards[4], -1), Is.True);
+            JoinWith(band, pads[1]);
+            Assert.That(Row(band, pads), Is.EqualTo("ABCED_"));
+        });
+
+        [Test]
+        public void MovingIntoAGapInAShiftedRowKeepsTheOrder() => WithControllers(6, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[0], cards[1], cards[5]);
+            Assert.That(Row(band, pads), Is.EqualTo("CDE_"));
+            Assert.That(Call(SeatingOf(band), "Move", cards[4], 1), Is.True);
+            Settle(band);
+            Assert.That(Row(band, pads), Is.EqualTo("CD_E"));
+            Leave(band, cards[4]);
+            JoinWith(band, pads[4]);
+            Assert.That(Row(band, pads), Is.EqualTo("CDE_"));
+        });
+
+        [Test]
+        public void ControllerReturnsToTheSameSideOfANewcomer() => WithControllers(6, (band, pads) =>
+        {
+            var cards = pads.Take(5).Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[1], cards[3]);
+            JoinWith(band, pads[5]);
+            Assert.That(Row(band, pads), Is.EqualTo("ACFE_"));
+            Leave(band, cards[4]);
+            JoinWith(band, pads[4]);
+            Assert.That(Row(band, pads), Is.EqualTo("ACFE_"));
+            JoinWith(band, pads[3]);
+            JoinWith(band, pads[1]);
+            Assert.That(Row(band, pads), Is.EqualTo("ABCDFE_"));
+        });
+
+        [Test]
+        public void ControllerReturnsToTheSameSideOfAMouseJoin() => WithControllers(5, (band, pads) =>
+        {
+            var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[1], cards[3]);
+            ClickJoin(band, 2);
+            Assert.That(Row(band, pads), Is.EqualTo("ACmE_"));
+            Leave(band, cards[4]);
+            JoinWith(band, pads[4]);
+            Assert.That(Row(band, pads), Is.EqualTo("ACmE_"));
+        });
+
+        private static object NewPlayerWith(object controller)
+        {
+            var player = NewPlayer(new YargProfile());
+            ((IList) Get(Get(player, "DeviceInfo"), "Controllers")).Add(controller);
+            return player;
+        }
+
+        private static object Reopen(params object[] players)
+        {
+            var band = NewBand();
+            var cards = players.Select(player => Activator.CreateInstance(CardType, band, player, null)).ToArray();
+            Call(SeatingOf(band), "SeatAll", CardList(cards));
+            Settle(band);
+            return band;
+        }
+
+        [Test]
+        public void ControllerThatRejoinsWhileClosedReturnsHomeOnReopen([Values(4, 5)] int count) =>
+            WithControllers(count, (band, pads) =>
+            {
+                var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+                Leave(band, cards[0], cards[2]);
+                var stayed = new[] { 1, 3, 4 }.Where(i => i < count).Select(i => Get(cards[i], "Player"));
+                var reopened = Reopen(stayed.Append(NewPlayerWith(pads[2])).ToArray());
+                Assert.That(Row(reopened, pads).Trim('_'), Is.EqualTo("ABCDE".Substring(1, count - 1)));
+                JoinWith(reopened, pads[0]);
+                Assert.That(Row(reopened, pads).TrimEnd('_'), Is.EqualTo("ABCDE".Substring(0, count)));
+            });
+
+        [Test]
+        public void ReorderingWhileClosedIsKeptOnReopen([Values(3, 5)] int count) =>
+            WithControllers(count, (band, pads) =>
+            {
+                var cards = pads.Select(pad => JoinWith(band, pad)).ToArray();
+                var reversed = cards.Select(card => Get(card, "Player")).Reverse().ToArray();
+                var players = Array.CreateInstance(PlayerType, count);
+                Array.Copy(reversed, players, count);
+                var flags = BindingFlags.Public | BindingFlags.Static;
+                SeatMemoryType.GetMethod("ClearSeats", flags).Invoke(null, null);
+                SeatMemoryType.GetMethod("ReorderHomes", flags).Invoke(null, new object[] { players });
+                var reopened = Reopen(reversed);
+                Assert.That(Row(reopened, pads).TrimEnd('_'), Is.EqualTo("EDCBA".Substring(5 - count)));
+            });
+
+        [Test]
+        public void ReconnectedControllerKeepsItsHome() => WithControllers(3, (band, pads) =>
+        {
+            var cards = pads.Take(2).Select(pad => JoinWith(band, pad)).ToArray();
+            Leave(band, cards[0], cards[1]);
+            RemoveController(pads[1]);
+            JoinWith(band, pads[2]);
+            Assert.That(Row(band, pads), Is.EqualTo("_C__"));
+        });
 
         // The game's scripts are in the predefined assembly, which a test assembly cannot reference
         private static Type Production(string name) => AppDomain.CurrentDomain.GetAssemblies()

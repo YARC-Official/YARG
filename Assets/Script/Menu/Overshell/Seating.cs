@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// The band's seats and which card has focus. There are always at least four seats; an empty
-    /// seat beyond four is a spare seat (shown as an add tab) and settling moves spares to the end.
-    /// Settling also remembers every seated player's seat so a reopened strip restores it. Focus is
-    /// empty only when no seat holds a card.
+    /// The row of seats in the overshell, and which card has focus. There are always at least four
+    /// seats. Each player and controller has a home, the place they return to when they rejoin.
+    /// With up to four players, a home is a seat number. Once there have been more than four, it is
+    /// their place in the left-to-right order. Moving a card moves its home.
     /// </summary>
     internal sealed class Seating
     {
@@ -60,14 +61,9 @@ namespace YARG.Menu.Overshell
             var withoutRememberedSeat = new List<Card>();
             foreach (var card in cards)
             {
-                bool restored = SeatMemory.TryRememberedSeat(
-                    player: card.Player,
-                    seatIndex: out int rememberedSeat) && IsEmptySeat(rememberedSeat);
-                if (restored)
-                {
-                    _seats[rememberedSeat] = card;
-                }
-                else
+                bool hasRememberedSeat = SeatMemory.TryRememberedSeat(card.Player, out int rememberedSeat);
+                bool restored = hasRememberedSeat && SeatAt(rememberedSeat, card);
+                if (!restored)
                 {
                     withoutRememberedSeat.Add(card);
                 }
@@ -75,7 +71,7 @@ namespace YARG.Menu.Overshell
 
             foreach (var card in withoutRememberedSeat)
             {
-                _seats[_seats.IndexOf(null)] = card;
+                SeatAtHomeOrNew(card, HomeOf(card));
             }
 
             _focused = NearestCard(startIndex: 0, step: 1);
@@ -84,7 +80,7 @@ namespace YARG.Menu.Overshell
         public void SeatNew(Card card)
         {
             _focused ??= card;
-            int emptySeat = _seats.IndexOf(null);
+            int emptySeat = FirstEmptySeat();
             if (emptySeat >= 0)
             {
                 _seats[emptySeat] = card;
@@ -94,6 +90,44 @@ namespace YARG.Menu.Overshell
                 _seats.Add(card);
             }
         }
+
+        public void SeatAtHomeOrNew(Card card, int? home)
+        {
+            if (!home.HasValue)
+            {
+                SeatNew(card);
+                return;
+            }
+
+            bool homesAreInOrder = SeatMemory.HasOutgrownFixedSeats || OccupiedCount >= MIN_SEATS;
+            if (homesAreInOrder)
+            {
+                SeatInOrder(card, home.Value);
+                return;
+            }
+
+            bool backInFixedSeat = SeatAt(seatIndex: home.Value, card);
+            if (!backInFixedSeat)
+            {
+                SeatNew(card);
+            }
+        }
+
+        private void SeatInOrder(Card card, int home)
+        {
+            int nextCardSeat = _seats.FindIndex(seated => HomeOf(seated) >= home);
+            bool isLastInOrder = nextCardSeat < 0;
+            bool sameNumberedSeatIsInOrder = isLastInOrder || home < nextCardSeat;
+            if (sameNumberedSeatIsInOrder && SeatAt(seatIndex: home, card))
+            {
+                return;
+            }
+
+            int afterLastCard = _seats.FindLastIndex(seated => seated != null) + 1;
+            Insert(card, seatIndex: isLastInOrder ? afterLastCard : nextCardSeat);
+        }
+
+        public static int? HomeOf(Card card) => card == null ? null : SeatMemory.HomeOf(card.Player);
 
         public bool SeatAt(int seatIndex, Card card)
         {
@@ -147,7 +181,18 @@ namespace YARG.Menu.Overshell
 
             int current = _seats.IndexOf(card);
             int destination = current + direction;
-            (_seats[current], _seats[destination]) = (_seats[destination], _seats[current]);
+            var neighbor = _seats[destination];
+            _seats[destination] = card;
+            _seats[current] = neighbor;
+            if (neighbor != null)
+            {
+                UpdateHomes(card, neighbor);
+            }
+            else if (!SeatMemory.HasOutgrownFixedSeats)
+            {
+                SeatMemory.SetHome(card.Player, destination);
+            }
+
             return true;
         }
 
@@ -187,6 +232,11 @@ namespace YARG.Menu.Overshell
                 changed = true;
             }
 
+            if (changed)
+            {
+                UpdateHomes(seatedCards.ToArray());
+            }
+
             return changed;
         }
 
@@ -207,12 +257,22 @@ namespace YARG.Menu.Overshell
             int spareSeatCount = anyoneJoining ? 0 : 1;
             Resize(Math.Max(MIN_SEATS, OccupiedCount + spareSeatCount));
             SeatMemory.ClearSeats();
+            if (OccupiedCount > MIN_SEATS)
+            {
+                SeatMemory.OutgrowFixedSeats();
+            }
+
             for (int i = 0; i < _seats.Count; i++)
             {
-                if (_seats[i] != null)
+                var card = _seats[i];
+                if (card == null)
                 {
-                    SeatMemory.Remember(_seats[i].Player, i);
+                    continue;
                 }
+
+                int home = HomeOf(card) ?? MakeHomeAt(i);
+                SeatMemory.Remember(card.Player, i);
+                SeatMemory.GiveHome(card.Player, home);
             }
         }
 
@@ -245,6 +305,60 @@ namespace YARG.Menu.Overshell
         {
             _seats.Clear();
             _focused = null;
+        }
+
+        private int FirstEmptySeat()
+        {
+            for (int i = 0; i < _seats.Count; i++)
+            {
+                bool isControllerHome = SeatMemory.ControllerHomes.Contains(i);
+                if (_seats[i] == null && !isControllerHome)
+                {
+                    return i;
+                }
+            }
+
+            return _seats.IndexOf(null);
+        }
+
+        private void Insert(Card card, int seatIndex)
+        {
+            _focused ??= card;
+            _seats.Insert(seatIndex, card);
+            int gapToTheRight = _seats.IndexOf(null, seatIndex);
+            int gap = gapToTheRight >= 0 ? gapToTheRight : _seats.LastIndexOf(null);
+            if (gap >= 0)
+            {
+                _seats.RemoveAt(gap);
+            }
+        }
+
+        private int MakeHomeAt(int seatIndex)
+        {
+            if (!SeatMemory.HasOutgrownFixedSeats)
+            {
+                return seatIndex;
+            }
+
+            var cardsToTheRight = _seats.Skip(seatIndex + 1);
+            int? nextHome = cardsToTheRight.Select(HomeOf).FirstOrDefault(home => home.HasValue);
+            return nextHome.HasValue ? SeatMemory.MakeHomeBefore(nextHome.Value) : SeatMemory.MakeLastHome();
+        }
+
+        private void UpdateHomes(params Card[] movedCards)
+        {
+            if (!SeatMemory.HasOutgrownFixedSeats)
+            {
+                foreach (var card in movedCards)
+                {
+                    SeatMemory.SetHome(card.Player, _seats.IndexOf(card));
+                }
+
+                return;
+            }
+
+            var cardsInSeatOrder = movedCards.OrderBy(card => _seats.IndexOf(card));
+            SeatMemory.ReorderHomes(cardsInSeatOrder.Select(card => card.Player).ToList());
         }
 
         private void Resize(int seatCount)

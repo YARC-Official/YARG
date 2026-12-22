@@ -11,6 +11,7 @@ using YARG.Core.Game;
 using YARG.Core.Engine.Vocals;
 using YARG.Helpers.Extensions;
 using YARG.Assets.Script.Helpers;
+using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.ProfileList;
@@ -196,7 +197,7 @@ namespace YARG.Menu.Overshell
             var device = card.JoinDevice;
             if (device != null)
             {
-                rows.Add(ShownRow.Label(device.displayName));
+                rows.Add(ShownRow.Label(DeviceIdentity.GetName(device)));
             }
 
             var profiles = _game.Profiles;
