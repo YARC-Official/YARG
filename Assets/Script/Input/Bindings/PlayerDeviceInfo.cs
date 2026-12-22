@@ -1014,6 +1014,27 @@ namespace YARG.Input
             SetActiveMenuBindingsForController(controller, bindingSet);
         }
 
+        public bool IsMenuActionPressedOnController(int action)
+        {
+            foreach (var (device, bindings) in _activeMenuRuntimeBindings)
+            {
+                if (device is Keyboard)
+                {
+                    continue;
+                }
+
+                foreach (var binding in bindings)
+                {
+                    if (binding is RuntimeButtonBinding { State: true } button && button.Action == action)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         public void SuppressDummyControllerMenuInputs(InputDevice controller)
         {
             _menuInputAggregator.SuppressController(controller);

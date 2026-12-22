@@ -51,6 +51,8 @@ namespace YARG.Menu.Dialogs
         protected CancellationTokenSource _bindingTokenSource;
         protected State                   _state;
 
+        private bool IsBinding => _state is not State.Starting and not State.Done;
+
         protected bool _lefty;
 
         protected abstract (string initial, string complete) BindingMessages { get; set; }
@@ -352,7 +354,7 @@ namespace YARG.Menu.Dialogs
 
         public void OnCancelButtonPressed()
         {
-            if (_state is not State.Starting and not State.Done)
+            if (IsBinding)
             {
                 _bindingTokenSource?.Cancel();
                 return;
@@ -362,9 +364,17 @@ namespace YARG.Menu.Dialogs
             DialogManager.Instance.ClearDialog();
         }
 
+        protected override void Cancel()
+        {
+            if (!IsBinding)
+            {
+                base.Cancel();
+            }
+        }
+
         protected override void OnBeforeClose()
         {
-            if (_state is not State.Starting and not State.Done)
+            if (IsBinding)
             {
                 _bindingTokenSource?.Cancel();
             }

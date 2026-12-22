@@ -93,6 +93,7 @@ namespace YARG.Menu.Persistent
             dialog.DontShowAgainAction = dontShowAgainAction;
 
             dialog.ClearButtons();
+            dialog.Initialize();
             dialog.AddDialogButton(
                 Localize.MakeKey(localizationKey, "Confirm"),
                 MenuData.Colors.ConfirmButton,
