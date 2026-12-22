@@ -129,7 +129,13 @@ namespace YARG.Menu.Dialogs
 
         private void AddVote(YargPlayer player, int vote)
         {
-            if (_votedPlayers.Contains(player))
+            if (_players.Count == 0)
+            {
+                PickSong(vote);
+                return;
+            }
+
+            if (!_players.Contains(player) || _votedPlayers.Contains(player))
             {
                 return;
             }
@@ -240,31 +246,32 @@ namespace YARG.Menu.Dialogs
         // with a player, we short circuit the vote logic and add the song directly.
         public void OnGreenButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[0].Song);
-            Refresh();
+            PickSong(index: 0);
         }
 
         public void OnRedButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[1].Song);
-            Refresh();
+            PickSong(index: 1);
         }
 
         public void OnYellowButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[2].Song);
-            Refresh();
+            PickSong(index: 2);
         }
 
         public void OnBlueButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[3].Song);
-            Refresh();
+            PickSong(index: 3);
         }
 
         public void OnOrangeButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[4].Song);
+            PickSong(index: 4);
+        }
+
+        private void PickSong(int index)
+        {
+            MusicLibrary.ShowPlaylist.AddSong(_categories[index].Song);
             Refresh();
         }
 

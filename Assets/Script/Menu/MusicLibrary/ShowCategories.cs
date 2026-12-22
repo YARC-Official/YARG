@@ -90,11 +90,15 @@ namespace YARG.Menu.MusicLibrary
             UsedCategoryTypes.Clear();
             for (int i = 0; i < Categories.Length; i++)
             {
-                if (!PickSingleCategory(i))
+                int tries = 0;
+                while (tries < MAX_TRIES && !PickSingleCategory(i))
                 {
-                    // We failed to pick a unique category, so try again. There are more types than slots, so
-                    // this will eventually complete.
-                    i--;
+                    tries++;
+                }
+
+                if (tries == MAX_TRIES)
+                {
+                    Categories[i] = RandomPlayableSong();
                 }
             }
         }
@@ -105,56 +109,51 @@ namespace YARG.Menu.MusicLibrary
             var p = Rng.Next(0, 100);
             foreach (var category in _possibleCategories)
             {
-                if (p < category.Chance)
+                if (p >= category.Chance)
                 {
-                    // Get a playable song from the category
-                    int tries = 0;
-                    do
-                    {
-                        Categories[i] = category.CategoryAction();
-                        tries++;
-                    } while (!IsSongPlayable(Categories[i].Song) && tries < 5);
-
-                    if (tries == MAX_TRIES)
-                    {
-                        // We exhausted tries for this category, so move on to the next category
-                        continue;
-                    }
-
-                    // Check if we already used this category
-                    bool reused = false;
-
-                    for (int j = 0; j < i; j++)
-                    {
-                        if (UsedCategoryTypes.Contains(category))
-                        {
-                            reused = true;
-                            break;
-                        }
-                    }
-
-                    if (reused)
-                    {
-                        continue;
-                    }
-
-                    // Success, so category is now used and we need not loop again
-
-                    UsedCategoryTypes.Add(category);
-                    break;
+                    // We'll get there eventually since the chances add up to 100.
+                    p -= category.Chance;
+                    continue;
                 }
 
-                // We'll get there eventually since the chances add up to 100.
-                p -= category.Chance;
+                if (UsedCategoryTypes.Contains(category) || !TryGetPlayableSong(category, out var pick) ||
+                    IsCategoryTextUsed(pick.CategoryText, i))
+                {
+                    continue;
+                }
+
+                Categories[i] = pick;
+                UsedCategoryTypes.Add(category);
+                return true;
             }
 
-            // Just in case we failed to pick a category...
-            if (Categories[i].CategoryText == null)
+            return false;
+        }
+
+        private bool TryGetPlayableSong(ShowCategoryType category, out ShowCategory pick)
+        {
+            int tries = 0;
+            do
             {
-                return false;
-            }
+                pick = category.CategoryAction();
+                tries++;
+            } while (!IsSongPlayable(pick.Song) && tries < MAX_TRIES);
 
-            return true;
+            return IsSongPlayable(pick.Song);
+        }
+
+        private static bool IsCategoryTextUsed(string categoryText, int pickedCount)
+        {
+            return Array.FindIndex(Categories, 0, pickedCount, used => used.CategoryText == categoryText) >= 0;
+        }
+
+        private ShowCategory RandomPlayableSong()
+        {
+            var predicate = GetActiveFilterPredicate();
+            var songs = GetFilteredSongs(SongContainer.Songs, predicate).FindAll(IsSongPlayable);
+            return songs.Count > 0
+                ? new ShowCategory(Localize.Key("Menu.MusicLibrary.PlayAShow.RandomSong"), songs[Rng.Next(0, songs.Count)])
+                : RandomSong();
         }
 
         // Song is playable only if all players can play and there is playable instrument commonality with the
@@ -163,7 +162,6 @@ namespace YARG.Menu.MusicLibrary
         // of each player's possible instruments
         private bool IsSongPlayable(SongEntry song)
         {
-            bool fdOnly = SettingsManager.Settings.RequireAllDifficulties.Value;
             var playableInstruments = new List<Instrument>();
             foreach (var player in _players)
             {
@@ -172,7 +170,7 @@ namespace YARG.Menu.MusicLibrary
                 // Get the set of instruments this player can play on the new song.
                 foreach (var instrument in _instruments[player])
                 {
-                    if (song.HasInstrument(instrument) && (!fdOnly || song.HasEmhxDifficultiesForInstrument(instrument)))
+                    if (IsInstrumentPlayable(song, instrument))
                     {
                         playableInstruments.Add(instrument);
                     }
@@ -194,14 +192,18 @@ namespace YARG.Menu.MusicLibrary
                 // Now, filter this set of instruments by what's available in the other songs
                 foreach (var songHash in playlist.SongHashes)
                 {
-                    var playlistSong = SongContainer.SongsByHash[songHash][0];
+                    if (!SongContainer.SongsByHash.TryGetValue(songHash, out var playlistSongs))
+                    {
+                        continue;
+                    }
+
+                    var playlistSong = playlistSongs[0];
 
                     // Find instruments in common with this playlist song by removing ones that don't match
                     for (int i = playableInstruments.Count - 1; i >= 0; i--)
                     {
                         var instrument = playableInstruments[i];
-                        if (!playlistSong.HasInstrument(instrument) ||
-                            (fdOnly && !playlistSong.HasEmhxDifficultiesForInstrument(instrument)))
+                        if (!IsInstrumentPlayable(playlistSong, instrument))
                         {
                             playableInstruments.RemoveAt(i);
                         }
@@ -217,6 +219,20 @@ namespace YARG.Menu.MusicLibrary
             
             // We didn't return earlier, so the song must be playable
             return true;
+        }
+
+        private static bool IsInstrumentPlayable(SongEntry song, Instrument instrument)
+        {
+            if (!song.HasInstrument(instrument))
+            {
+                return false;
+            }
+
+            bool hasSeparateDifficulties =
+                instrument is not (Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals);
+            return !hasSeparateDifficulties ||
+                !SettingsManager.Settings.RequireAllDifficulties.Value ||
+                song.HasEmhxDifficultiesForInstrument(instrument);
         }
 
         private void GetProfileInstruments()
@@ -462,7 +478,12 @@ namespace YARG.Menu.MusicLibrary
             var predicate = GetActiveFilterPredicate();
 
             // Get all the songs less than 2 minutes long (because that's what SongCache already knows)
-            var songs = GetFilteredSongs(SongContainer.SongLengths["00:00 - 02:00"], predicate);
+            if (!SongContainer.SongLengths.TryGetValue("00:00 - 02:00", out var shortSongs))
+            {
+                return RandomSong();
+            }
+
+            var songs = GetFilteredSongs(shortSongs, predicate);
             if (songs.Count == 0)
             {
                 return RandomSong();

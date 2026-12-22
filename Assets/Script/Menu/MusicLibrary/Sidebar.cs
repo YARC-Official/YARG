@@ -158,6 +158,9 @@ namespace YARG.Menu.MusicLibrary
         {
             if (_musicLibraryMenu.ViewList.Count <= 0)
             {
+                _currentView = null;
+                CancelAlbumLoad();
+                ClearSidebar();
                 return;
             }
 

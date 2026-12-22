@@ -20,6 +20,8 @@ namespace YARG.Playlists
             }
         };
 
+        private const string FAVORITES_FILE_NAME = "favorites.json";
+
         public static string PlaylistDirectory { get; private set; }
 
         private static string _favoritesPath;
@@ -33,40 +35,24 @@ namespace YARG.Playlists
         public static void Initialize()
         {
             PlaylistDirectory = Path.Combine(PathHelper.PersistentDataPath, "playlists");
-            _favoritesPath = Path.Combine(PlaylistDirectory, "favorites.json");
+            _favoritesPath = Path.Combine(PlaylistDirectory, FAVORITES_FILE_NAME);
 
             Directory.CreateDirectory(PlaylistDirectory);
 
-            if (!File.Exists(_favoritesPath))
+            FavoritesPlaylist = File.Exists(_favoritesPath) ? LoadPlaylist(_favoritesPath) : null;
+            if (FavoritesPlaylist is null)
             {
-                // If the favorites playlist doesn't exist, create one
+                KeepDamagedFavorites();
                 FavoritesPlaylist = new Playlist
                 {
                     Name = "Favorites",
                     Author = "You",
                     Id = Guid.NewGuid(),
-                    SongHashes = new List<HashWrapper>()
+                    SongHashes = new List<HashWrapper>(),
+                    FileName = FAVORITES_FILE_NAME
                 };
 
-                SavePlaylist(FavoritesPlaylist, _favoritesPath);
-            }
-            else
-            {
-                // If it does, load it in
-                FavoritesPlaylist = LoadPlaylist(_favoritesPath);
-
-                if (FavoritesPlaylist is null)
-                {
-                    FavoritesPlaylist = new Playlist
-                    {
-                        Name = "Favorites",
-                        Author = "You",
-                        Id = Guid.NewGuid(),
-                        SongHashes = new List<HashWrapper>()
-                    };
-
-                    SavePlaylist(FavoritesPlaylist, _favoritesPath);
-                }
+                SavePlaylist(FavoritesPlaylist);
             }
 
             // Load any other playlists found in the playlist folder
@@ -89,7 +75,24 @@ namespace YARG.Playlists
 
         public static void SaveAll()
         {
-            SavePlaylist(FavoritesPlaylist, _favoritesPath);
+            SavePlaylist(FavoritesPlaylist);
+        }
+
+        private static void KeepDamagedFavorites()
+        {
+            if (!File.Exists(_favoritesPath))
+            {
+                return;
+            }
+
+            try
+            {
+                File.Copy(_favoritesPath, _favoritesPath + ".damaged", overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                YargLogger.LogException(ex, "Failed to keep a copy of the damaged favorites");
+            }
         }
 
         public static int RemoveDeadHashes(Playlist playlist, IReadOnlyDictionary<HashWrapper, List<SongEntry>> songsByHash)
@@ -119,7 +122,7 @@ namespace YARG.Playlists
 
             int replaced = 0;
 
-            void ReplaceAndSave(Playlist playlist, string path)
+            void ReplaceAndSave(Playlist playlist)
             {
                 int playlistReplacements = ReplaceHashes(playlist, replacements);
                 if (playlistReplacements == 0)
@@ -128,14 +131,14 @@ namespace YARG.Playlists
                 }
 
                 replaced += playlistReplacements;
-                SavePlaylist(playlist, path);
+                SavePlaylist(playlist);
                 YargLogger.LogInfo($"Replaced {playlistReplacements} updated song hashes in playlist '{playlist.Name}'");
             }
 
-            ReplaceAndSave(FavoritesPlaylist, _favoritesPath);
+            ReplaceAndSave(FavoritesPlaylist);
             foreach (var playlist in _playlists)
             {
-                ReplaceAndSave(playlist, Path.Join(PlaylistDirectory, GetFileNameForPlaylist(playlist)));
+                ReplaceAndSave(playlist);
             }
 
             return replaced;
@@ -196,12 +199,7 @@ namespace YARG.Playlists
 
         public static void SavePlaylist(Playlist playlist)
         {
-            var path = Path.Join(PlaylistDirectory, GetFileNameForPlaylist(playlist));
-            SavePlaylist(playlist, path);
-        }
-
-        private static void SavePlaylist(Playlist playlist, string path)
-        {
+            var path = Path.Join(PlaylistDirectory, playlist.FileName);
             try
             {
                 var text = JsonConvert.SerializeObject(playlist, _jsonSettings);
@@ -215,7 +213,7 @@ namespace YARG.Playlists
 
         private static void DeletePlaylistFile(Playlist playlist)
         {
-            var path = Path.Join(PlaylistDirectory, GetFileNameForPlaylist(playlist));
+            var path = Path.Join(PlaylistDirectory, playlist.FileName);
             if (File.Exists(path))
             {
                 File.Delete(path);
@@ -228,6 +226,10 @@ namespace YARG.Playlists
             {
                 var text = File.ReadAllText(path);
                 var playlist = JsonConvert.DeserializeObject<Playlist>(text, _jsonSettings);
+                if (playlist is not null)
+                {
+                    playlist.FileName = Path.GetFileName(path);
+                }
 
                 return playlist;
             }
@@ -266,6 +268,7 @@ namespace YARG.Playlists
                 Id = Guid.NewGuid(),
                 SongHashes = new List<HashWrapper>()
             };
+            playlist.FileName = GetFileNameForPlaylist(playlist);
 
             SavePlaylist(playlist);
             _playlists.Add(playlist);
@@ -286,6 +289,7 @@ namespace YARG.Playlists
 
             // Update name
             playlist.Name = newName;
+            playlist.FileName = GetFileNameForPlaylist(playlist);
 
             // Save with new name
             SavePlaylist(playlist);

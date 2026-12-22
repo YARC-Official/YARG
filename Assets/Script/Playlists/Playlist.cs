@@ -28,6 +28,8 @@ namespace YARG.Playlists
         public List<HashWrapper> SongHashes;
         public readonly bool Ephemeral;
 
+        internal string FileName { get; set; }
+
         public int Count => SongHashes.Count;
 
         /// <summary>
@@ -89,10 +91,10 @@ namespace YARG.Playlists
             var index = SongHashes.IndexOf(song.Hash);
 
             // If the song is not at the top, swap it with the previous song
-            if (index > 0)
+            int previousIndex = index > 0 ? SongHashes.FindLastIndex(index - 1, index, IsInLibrary) : -1;
+            if (previousIndex >= 0)
             {
-                (SongHashes[index - 1], SongHashes[index]) = (SongHashes[index], SongHashes[index - 1]);
-                OnEdited();
+                SwapSongs(previousIndex, index);
             }
         }
 
@@ -102,12 +104,20 @@ namespace YARG.Playlists
             var index = SongHashes.IndexOf(song.Hash);
 
             // If the song is not at the bottom, swap it with the next song
-            if (index < SongHashes.Count - 1)
+            int nextIndex = SongHashes.FindIndex(index + 1, IsInLibrary);
+            if (nextIndex >= 0)
             {
-                (SongHashes[index + 1], SongHashes[index]) = (SongHashes[index], SongHashes[index + 1]);
-                OnEdited();
+                SwapSongs(nextIndex, index);
             }
         }
+
+        private void SwapSongs(int first, int second)
+        {
+            (SongHashes[first], SongHashes[second]) = (SongHashes[second], SongHashes[first]);
+            OnEdited();
+        }
+
+        private static bool IsInLibrary(HashWrapper hash) => SongContainer.SongsByHash.ContainsKey(hash);
 
         public void Clear()
         {
@@ -122,30 +132,26 @@ namespace YARG.Playlists
 
         public void SortByName(bool ascending = true)
         {
-            // Get all songs, sort by name, then rebuild hash list
-            var songs = ToList();
-            songs.Sort((a, b) => CompareSongsByName(a, b, ascending));
-
-            SongHashes.Clear();
-            foreach (var song in songs)
-            {
-                SongHashes.Add(song.Hash);
-            }
-
-            OnEdited();
+            SortSongs((a, b) => CompareSongsByName(a, b, ascending));
         }
 
         public void SortByArtist(bool ascending = true)
         {
-            // Get all songs, sort by artist, then rebuild hash list
+            SortSongs((a, b) => CompareSongsByArtist(a, b, ascending));
+        }
+
+        private void SortSongs(Comparison<SongEntry> comparison)
+        {
             var songs = ToList();
-            songs.Sort((a, b) => CompareSongsByArtist(a, b, ascending));
+            songs.Sort(comparison);
+            var hiddenHashes = SongHashes.FindAll(hash => !IsInLibrary(hash));
 
             SongHashes.Clear();
             foreach (var song in songs)
             {
                 SongHashes.Add(song.Hash);
             }
+            SongHashes.AddRange(hiddenHashes);
 
             OnEdited();
         }
@@ -154,7 +160,7 @@ namespace YARG.Playlists
         {
             if (!Ephemeral)
             {
-                PlaylistContainer.RemoveDeadHashes(this, SongContainer.SongsByHash);
+                PlaylistContainer.RemoveDeadHashes(this, SongContainer.UnfilteredSongsByHash);
                 PlaylistContainer.SavePlaylist(this);
             }
 

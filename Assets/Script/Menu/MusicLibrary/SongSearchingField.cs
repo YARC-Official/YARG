@@ -153,7 +153,7 @@ namespace YARG.Menu.MusicLibrary
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            if (_searchNavigationActive && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 ClearFilterQueries();
             }
