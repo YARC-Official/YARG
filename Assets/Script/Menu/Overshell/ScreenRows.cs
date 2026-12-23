@@ -39,11 +39,13 @@ namespace YARG.Menu.Overshell
 
         private readonly Game _game;
         private readonly Band _band;
+        private readonly ProfileGuess _profileGuess;
 
         public ScreenRows(Game game, Band band)
         {
             _game = game;
             _band = band;
+            _profileGuess = new ProfileGuess(game);
         }
 
         public ShownScreen For(Card card)
@@ -196,12 +198,13 @@ namespace YARG.Menu.Overshell
 
             var profiles = _game.Profiles;
             bool unassigned = _game.IsUnassignedProfile(card.Player.Profile);
+            var likelyProfile = unassigned ? _profileGuess.For(device) : card.Player.Profile;
             var people = profiles
                 .Where(profile => !profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in people)
             {
-                AddProfileRow(card, rows, profile);
+                AddProfileRow(card, rows, profile, isDefault: profile == likelyProfile);
             }
 
             int botCount = profiles.Count(profile => profile.IsBot);
@@ -218,7 +221,7 @@ namespace YARG.Menu.Overshell
 
             rows.Add(ShownRow.GuestProfile(
                 _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
-                isDefault: _game.IsGuestProfile(card.Player.Profile)));
+                isDefault: likelyProfile == null || _game.IsGuestProfile(likelyProfile)));
 
             if (device != null)
             {
@@ -255,7 +258,7 @@ namespace YARG.Menu.Overshell
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in bots)
             {
-                AddProfileRow(card, rows, profile);
+                AddProfileRow(card, rows, profile, isDefault: profile == card.Player.Profile);
             }
 
             rows.Add(ShownRow.SmallButton(
@@ -264,7 +267,7 @@ namespace YARG.Menu.Overshell
                 pick: RowPick.DONE));
         }
 
-        private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
+        private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile, bool isDefault)
         {
             bool isAsking = card.PendingProfileTake == profile;
             var text = ProfileRowTextFor(card, profile, isAsking);
@@ -272,7 +275,7 @@ namespace YARG.Menu.Overshell
                 profile: profile,
                 body: text.Body,
                 bodyColor: isAsking ? Card.WARNING_COLOR : null,
-                isDefault: profile == card.Player.Profile,
+                isDefault: isDefault,
                 seatTag: text.SeatTag));
         }
 

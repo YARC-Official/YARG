@@ -1149,7 +1149,10 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            SeatMemory.RememberDropOut(new DroppedProfile(player.Profile, home.Value));
+            var controllers = player.DeviceInfo.Controllers
+                .Select(controller => controller.Serialize())
+                .ToArray();
+            SeatMemory.RememberDropOut(new DroppedProfile(player.Profile, home.Value, controllers));
             player.Profile.ClaimProfile();
             Game.SaveProfiles();
         }
