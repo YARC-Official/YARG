@@ -2684,6 +2684,15 @@
                     "TAA": "TAA"
                 }
             },
+            "VenueAmbientOcclusion": {
+                "Name": "Venue Ambient Occlusion",
+                "Description": "The quality of the contact shadows in venue backgrounds. Lower settings improve performance.",
+                "Dropdown": {
+                    "Off": "Off",
+                    "Half": "Half",
+                    "Full": "Full"
+                }
+            },
             "VenuePostProcessing": {
                 "Name": "Venue Post-Processing",
                 "Description": "Determines if post-processing effects are applied to venue backgrounds."

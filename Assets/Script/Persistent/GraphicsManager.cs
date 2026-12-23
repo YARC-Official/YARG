@@ -20,6 +20,13 @@ namespace YARG
         TAA,
     }
 
+    public enum VenueAmbientOcclusionQuality
+    {
+        Off,
+        Half,
+        Full,
+    }
+
     public class GraphicsManager : MonoSingleton<GraphicsManager>
     {
         [SerializeField]
@@ -30,6 +37,7 @@ namespace YARG
 
         public float VenueRenderScale = 1.0f;
         public VenueAntiAliasingMethod VenueAntiAliasing = VenueAntiAliasingMethod.None;
+        public VenueAmbientOcclusionQuality VenueAmbientOcclusion = VenueAmbientOcclusionQuality.Half;
 
         public bool BloomEnabled
         {
