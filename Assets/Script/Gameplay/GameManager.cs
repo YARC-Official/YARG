@@ -739,7 +739,9 @@ namespace YARG.Gameplay
                     IsHighScore = !player.Player.IsReplay && player.IsActive && player.Score > player.LastHighScore,
                     Player = player.Player,
                     Stats = player.BaseStats,
-                    IsReplay = player.Player.IsReplay
+                    IsReplay = player.Player.IsReplay,
+                    Percent = player.BaseStats.GetScorePercent(player.BaseParameters,
+                        player.BaseEngine.MaxScoreWithoutStarPower),
                 }).ToArray(),
                 BandScore = BandScore,
                 BandStars = (int) BandStars,
@@ -805,7 +807,8 @@ namespace YARG.Gameplay
                     IsFc = player.IsFc,
                     IsReplay = player.Player.IsReplay,
 
-                    Percent = player.BaseStats.Percent
+                    Percent = player.BaseStats.GetScorePercent(player.BaseParameters,
+                        player.BaseEngine.MaxScoreWithoutStarPower)
                 });
 
                 realPlayerEngineContainers.Add(player.EngineContainer);
