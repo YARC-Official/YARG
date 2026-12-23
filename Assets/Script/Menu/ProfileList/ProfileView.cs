@@ -278,13 +278,33 @@ namespace YARG.Menu.ProfileList
                 armDelaySeconds: 2f);
         }
 
-        public async UniTask<bool> PromptAddController()
+        public UniTask<bool> PromptAddController()
         {
-            var dialog = DialogManager.Instance.ShowList("Add Controller\n" +
+            var dialog = ShowControllerList("Add Controller");
+            return PickController(dialog, PlayerContainer.GetPlayerFromProfile(Profile));
+        }
+
+        private async UniTask<bool> PromptAddFirstDevice()
+        {
+            var dialog = ShowControllerList("Add Controller or Microphone");
+            var player = PlayerContainer.GetPlayerFromProfile(Profile);
+            var pickingController = PickController(dialog, player);
+
+            bool selectedMicrophone = false;
+            PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
+                selectedMicrophone = TryAssignMicrophone(player, mic, matchSavedBinding)).Forget();
+
+            bool selectedController = await pickingController;
+            return selectedController || selectedMicrophone;
+        }
+
+        private static ListDialog ShowControllerList(string title) =>
+            DialogManager.Instance.ShowList(title + "\n" +
                 "<alpha=#44><size=65%><line-height=50%>\nIf your controller does not show up, try hitting a button/pad on " +
                 "it first, and then retry.</size>");
-            var player = PlayerContainer.GetPlayerFromProfile(Profile);
 
+        private static async UniTask<bool> PickController(ListDialog dialog, YargPlayer player)
+        {
             bool selectedController = false;
             bool xinputDialogShowing = false;
             var listButtons = new List<(InputDevice controller, YARG.Menu.ColoredButton button, string text)>();
@@ -400,32 +420,31 @@ namespace YARG.Menu.ProfileList
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
 
             bool selectedMicrophone = false;
-
-            bool TryAssignMicrophone(InputDeviceInfo device, bool matchSavedBinding)
-            {
-                switch (MicrophoneClaim.TryClaim(player, device, matchSavedBinding))
-                {
-                    case MicrophoneClaimResult.Claimed:
-                        return true;
-                    case MicrophoneClaimResult.LimitReached:
-                        ShowMicrophoneLimitMessage();
-                        return false;
-                    case MicrophoneClaimResult.Failed:
-                        ShowMicrophoneErrorMessage(device);
-                        return false;
-                    default:
-                        return false;
-                }
-            }
-
             PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
-                selectedMicrophone = TryAssignMicrophone(mic, matchSavedBinding)).Forget();
+                selectedMicrophone = TryAssignMicrophone(player, mic, matchSavedBinding)).Forget();
 
             await dialog.WaitUntilClosed();
 
             StatsManager.Instance.UpdateActivePlayers();
 
             return selectedMicrophone;
+        }
+
+        private static bool TryAssignMicrophone(YargPlayer player, InputDeviceInfo device, bool matchSavedBinding)
+        {
+            switch (MicrophoneClaim.TryClaim(player, device, matchSavedBinding))
+            {
+                case MicrophoneClaimResult.Claimed:
+                    return true;
+                case MicrophoneClaimResult.LimitReached:
+                    ShowMicrophoneLimitMessage();
+                    return false;
+                case MicrophoneClaimResult.Failed:
+                    ShowMicrophoneErrorMessage(device);
+                    return false;
+                default:
+                    return false;
+            }
         }
 
         private static void ShowMicrophoneLimitMessage()
@@ -499,7 +518,7 @@ namespace YARG.Menu.ProfileList
 
             if (addedCount == 0)
             {
-                var btn = dialog.AddListButton("No devices found", () => { }, closeOnClick: false);
+                var btn = dialog.AddListButton("No microphones found", () => { }, closeOnClick: false);
                 btn.DisableButton();
             }
         }
@@ -569,7 +588,7 @@ namespace YARG.Menu.ProfileList
             if (!Profile.IsBot && player.DeviceInfo.HasNoDevices)
             {
                 // Prompt the user to select a device
-                if (!await PromptAddController())
+                if (!await PromptAddFirstDevice())
                 {
                     // Don't leak player when cancelling
                     PlayerContainer.DisposePlayer(player);

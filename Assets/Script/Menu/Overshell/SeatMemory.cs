@@ -10,19 +10,27 @@ using YARG.Player;
 namespace YARG.Menu.Overshell
 {
     /// <summary>
-    /// A profile that dropped out this session and the home it had, so a player who rejoins without
-    /// a controller goes back to their place.
+    /// A profile that dropped out this session: the home it had, so a player who rejoins without a
+    /// controller goes back to their place, and the controllers it used, so whoever picks one up is
+    /// offered that profile first.
     /// </summary>
     internal sealed class DroppedProfile
     {
         public readonly YargProfile Profile;
         public readonly int Home;
+        private readonly IReadOnlyList<SerializedInputDevice> _controllers;
 
-        public DroppedProfile(YargProfile profile, int home)
+        public DroppedProfile(YargProfile profile, int home, IReadOnlyList<SerializedInputDevice> controllers)
         {
             Profile = profile;
             Home = home;
+            _controllers = controllers;
         }
+
+        public bool UsedController(InputDevice device) =>
+            _controllers.Any(controller => controller.MatchesDevice(device));
+
+        public DroppedProfile MovedTo(int home) => new(Profile, home, _controllers);
     }
 
     /// <summary>
@@ -33,7 +41,7 @@ namespace YARG.Menu.Overshell
     /// <item>The home of each controller, so it returns to the same place whoever picks it up. A
     /// controller that is unplugged and plugged back in keeps its home.</item>
     /// <item>The home of each seated player, for those without a controller.</item>
-    /// <item>The home each profile had when it dropped out.</item>
+    /// <item>The home and controllers each profile had when it dropped out.</item>
     /// <item>The mics each profile picked up by tapping, so they can be handed back.</item>
     /// </list>
     /// </summary>
@@ -147,6 +155,8 @@ namespace YARG.Menu.Overshell
 
         public static void ClearSeats() => _savedSeats.Clear();
 
+        public static IEnumerable<DroppedProfile> DropOutsNewestFirst => Enumerable.Reverse(_dropOutsOldestFirst);
+
         public static DroppedProfile DropOutOf(YargProfile profile) =>
             _dropOutsOldestFirst.FirstOrDefault(dropOut => dropOut.Profile == profile);
 
@@ -201,7 +211,7 @@ namespace YARG.Menu.Overshell
                 var dropOut = _dropOutsOldestFirst[i];
                 if (dropOut.Home >= home)
                 {
-                    _dropOutsOldestFirst[i] = new DroppedProfile(dropOut.Profile, dropOut.Home + 1);
+                    _dropOutsOldestFirst[i] = dropOut.MovedTo(dropOut.Home + 1);
                 }
             }
         }

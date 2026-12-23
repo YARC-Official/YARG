@@ -204,6 +204,8 @@ namespace YARG.Menu.DifficultySelect
             _tag.fontSize = fontSize;
         }
 
+        public float TagWidth => _tag.gameObject.activeSelf ? _tag.preferredWidth : 0f;
+
         public void FitAvatar(float rowHeight, float size, float margin)
         {
             var rect = (RectTransform) _avatar.rectTransform.parent;
