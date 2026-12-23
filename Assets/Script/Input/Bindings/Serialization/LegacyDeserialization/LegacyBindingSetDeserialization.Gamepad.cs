@@ -174,19 +174,19 @@ namespace YARG.Input.Serialization
 
                 { ActionStrings.MENU_UP,            new() { Controls = new() {
                     new(ControlStrings.GAMEPAD_DPAD_UP,     LayoutStrings.GAMEPAD),
-                    new(ControlStrings.GAMEPAD_LEFT_STICK_UP,      LayoutStrings.GAMEPAD),
+                    new(ControlStrings.JOYSTICK_UP,         LayoutStrings.GAMEPAD),
                 } } },
                 { ActionStrings.MENU_DOWN,          new() { Controls = new() {
                     new(ControlStrings.GAMEPAD_DPAD_DOWN,   LayoutStrings.GAMEPAD),
-                    new(ControlStrings.GAMEPAD_LEFT_STICK_DOWN,    LayoutStrings.GAMEPAD),
+                    new(ControlStrings.JOYSTICK_DOWN,       LayoutStrings.GAMEPAD),
                 } } },
                 { ActionStrings.MENU_LEFT,          new() { Controls = new() {
                     new(ControlStrings.GAMEPAD_DPAD_LEFT,   LayoutStrings.GAMEPAD),
-                    new(ControlStrings.GAMEPAD_LEFT_STICK_LEFT,    LayoutStrings.GAMEPAD),
+                    new(ControlStrings.JOYSTICK_LEFT,       LayoutStrings.GAMEPAD),
                 } } },
                 { ActionStrings.MENU_RIGHT,         new() { Controls = new() {
                     new(ControlStrings.GAMEPAD_DPAD_RIGHT,  LayoutStrings.GAMEPAD),
-                    new(ControlStrings.GAMEPAD_LEFT_STICK_RIGHT,   LayoutStrings.GAMEPAD),
+                    new(ControlStrings.JOYSTICK_RIGHT,      LayoutStrings.GAMEPAD),
                 } } },
             }
         };

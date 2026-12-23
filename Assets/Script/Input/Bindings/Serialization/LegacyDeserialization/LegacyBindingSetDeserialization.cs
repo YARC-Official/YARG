@@ -8,8 +8,8 @@ namespace YARG.Input.Serialization
      * When upgrading pre-BindingSerializationV4 binding sets to V4+, we don't want to create explicit binding sets for users who just
      * stuck with the defaults, even if those defaults are no longer equivalent to the current defaults. This class contains hardcoded
      * SerializedReusableBindingSets that represent the V0-3 default binding sets; when upgrading binding sets, we compare against all of
-     * these to make sure we discard any legacy sets that don't reflect any explicit user choice. A set is only discarded if the new
-     * default still has everything it bound, so users should never lose functionality from this discarding
+     * these to make sure we discard any legacy sets that don't reflect any explicit user choice. A set that also lists unbound actions
+     * is only discarded if the new default still has everything it bound
      */
     public static partial class LegacyBindingSetDeserialization
     {
@@ -31,7 +31,7 @@ namespace YARG.Input.Serialization
             }
 
             return BoundActions(candidate).Count is not 0 &&
-                !(SerializedBindingSetIsOldDefault(candidate) && CurrentDefaultCovers(candidate));
+                !SerializedBindingSetIsOldDefault(candidate);
         }
 
         public static string IsolateControlName(string controlPath)
@@ -46,7 +46,8 @@ namespace YARG.Input.Serialization
             {
                 if (SerializedBindingSetsAreEquivalent(bindingSet, candidate))
                 {
-                    return true;
+                    var listsSameActions = bindingSet.Bindings.Count == candidate.Bindings.Count;
+                    return listsSameActions || CurrentDefaultCovers(candidate);
                 }
             }
 

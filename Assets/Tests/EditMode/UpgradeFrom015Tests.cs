@@ -134,6 +134,7 @@ namespace YARG.Tests.EditMode
         private static IEnumerable<TestCaseData> UntouchedLayouts()
         {
             yield return Layout("KeyboardMenu", "Keyboard", "Menu", KeyboardMenu);
+            yield return Layout("KeyboardVocals", "Keyboard", "Vocals", KeyboardVocals);
             yield return Layout("GuitarHeroGuitar", "GuitarHeroGuitar", "FiveFretGuitar", GuitarHeroGuitar);
             yield return Layout("FourLaneDrumMenu", "FourLaneDrumkit", "Menu", FourLaneDrumMenu);
             yield return Layout("FiveLaneDrums", "FiveLaneDrumkit", "FiveLaneDrums", FiveLaneDrums);
@@ -147,7 +148,6 @@ namespace YARG.Tests.EditMode
 
         private static IEnumerable<TestCaseData> LayoutsWithDifferentNewDefaults()
         {
-            yield return Layout("KeyboardVocals", "Keyboard", "Vocals", KeyboardVocals);
             yield return Layout("GamepadGuitar", "Gamepad", "FiveFretGuitar", GamepadGuitar);
         }
 
