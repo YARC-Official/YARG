@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
@@ -78,6 +79,43 @@ namespace YARG.Tests.EditMode
             Assert.That(singleType.GetField("ControlName").GetValue(single), Is.EqualTo(expectedName));
         }
 
+        [TestCase("note036", null)]
+        [TestCase("note036", "MidiDevice")]
+        [TestCase(null, null)]
+        public void AnExportedSetCanBeImportedAgain(string controlPath, string sourceLayout)
+        {
+            var buttonType = Production("YARG.Input.Bindings.ReusableSingleButtonBinding");
+            var centerPane = Production("YARG.Menu.ProfileList.BindingSetsCenterPane");
+            var serialization = Production("YARG.Input.Serialization.BindingSerialization");
+            var button = Activator.CreateInstance(buttonType);
+            buttonType.GetProperty("ControlPath").SetValue(button, controlPath);
+            buttonType.GetProperty("SourceLayout").SetValue(button, sourceLayout);
+            var set = MakeBlankSet(GameMode.EliteDrums, "MidiDevice");
+            var kick = Kick(set);
+            kick.GetType().GetMethod("AddBinding", new[] { buttonType }).Invoke(kick, new[] { button });
+            var settings = centerPane.GetField("_serializationSettings", STATIC).GetValue(null);
+            var toJson = settings.GetType().Assembly.GetType("Newtonsoft.Json.JsonConvert")
+                .GetMethod("SerializeObject", new[] { typeof(object), settings.GetType() });
+            var exported = BindingSet.GetMethod("Serialize").Invoke(set, new object[] { true });
+            string path = Path.GetTempFileName();
+
+            try
+            {
+                File.WriteAllText(path, (string) toJson.Invoke(null, new[] { exported, settings }));
+
+                var import = serialization.GetMethod("DeserializeImport", STATIC).Invoke(null, new object[] { path });
+                var imported = Activator.CreateInstance(BindingSet, import);
+                var importedButton = ((IEnumerable) Member(Kick(imported), "Bindings")).Cast<object>().Single();
+
+                Assert.That(Member(importedButton, "ControlPath") ?? "", Is.EqualTo(controlPath ?? ""));
+                Assert.That(Member(importedButton, "SourceLayout"), Is.EqualTo(sourceLayout));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         [TestCase("de-DE", "en-US")]
         [TestCase("en-US", "de-DE")]
         [TestCase("de-DE", "de-DE")]
@@ -109,10 +147,16 @@ namespace YARG.Tests.EditMode
             return (float) AxisBinding.GetProperty("Maximum").GetValue(loaded);
         }
 
-        private static object MakeBlankSet(GameMode mode)
+        private static object MakeBlankSet(GameMode mode, string family = "Gamepad")
         {
-            var gamepad = Enum.Parse(Family, "Gamepad");
-            return Templates.GetMethod("MakeBlankBindingSet", STATIC).Invoke(null, new[] { mode, gamepad });
+            var controllerFamily = Enum.Parse(Family, family);
+            return Templates.GetMethod("MakeBlankBindingSet", STATIC).Invoke(null, new[] { mode, controllerFamily });
+        }
+
+        private static object Kick(object set)
+        {
+            var bindings = Member(set, "Bindings");
+            return bindings.GetType().GetProperty("Item").GetValue(bindings, new object[] { "Drums.Kick" });
         }
 
         private static IEnumerable<object> Bindings(object set) => ((IEnumerable) Member(set, "Bindings")).Cast<object>();
