@@ -2,6 +2,7 @@ using System;
 using Newtonsoft.Json.Linq;
 using YARG.Core.Logging;
 using YARG.Scores;
+using YARG.Song;
 
 namespace YARG.Settings
 {
@@ -12,6 +13,9 @@ namespace YARG.Settings
         private const string SETTINGS_SCHEMA_VERSION_PROPERTY = "SettingsSchemaVersion";
         private const string LEGACY_CROWD_FX_SETTING = "UseCrowdFx";
         private const string LEGACY_AUTOMATIC_PLAYBACK_BUFFER_SETTING = "AutomaticPlaybackBuffer";
+
+        private const string LEGACY_HIGH_SCORE_HISTORY_SETTING = "HighScoreHistory";
+        private const string FIRST_SETTING_ADDED_AFTER_015 = nameof(SettingsManager.SettingContainer.AllowRemoteContent);
 
         private const string PLAYBACK_BUFFER_LENGTH_SETTING =
             nameof(SettingsManager.SettingContainer.PlaybackBufferLength);
@@ -26,6 +30,57 @@ namespace YARG.Settings
             Disabled = 0,
             StarpowerClapsOnly = 1,
             Enabled = 2
+        }
+
+        private enum LegacyHighScoreHistoryMode
+        {
+            HighestPercentageOverall = 0,
+            HighestPercentageDifficulty = 1,
+            HighestScoreOverall = 2,
+            HighestScoreDifficulty = 3
+        }
+
+        private enum LegacySortAttribute
+        {
+            Unspecified,
+            Name,
+            Artist,
+            Album,
+            Artist_Album,
+            Genre,
+            Subgenre,
+            Year,
+            Charter,
+            Folder,
+            Source,
+            SongLength,
+            DateAdded,
+            Playcount,
+            Stars,
+            Playable,
+            Random,
+            Instrument,
+            FiveFretGuitar,
+            FiveFretBass,
+            FiveFretRhythm,
+            FiveFretCoop,
+            Keys,
+            SixFretGuitar,
+            SixFretBass,
+            SixFretRhythm,
+            SixFretCoop,
+            FourLaneDrums,
+            ProDrums,
+            FiveLaneDrums,
+            EliteDrums,
+            ProGuitar_17,
+            ProGuitar_22,
+            ProBass_17,
+            ProBass_22,
+            ProKeys,
+            Vocals,
+            Harmony,
+            Band
         }
 
         internal static bool TryMigrate(JObject settings)
@@ -105,6 +160,30 @@ namespace YARG.Settings
         private static void MigrateSettingsV0ToV1(JObject settings)
         {
             MigrateLegacyCrowdSettings(settings);
+
+            bool wasSavedBy015 = !settings.ContainsKey(FIRST_SETTING_ADDED_AFTER_015);
+            if (wasSavedBy015)
+            {
+                RenumberSetting<LegacyHighScoreHistoryMode, HighScoreHistoryMode>(settings,
+                    LEGACY_HIGH_SCORE_HISTORY_SETTING);
+                RenumberSetting<LegacySortAttribute, SortAttribute>(settings,
+                    nameof(SettingsManager.SettingContainer.LibrarySort));
+                RenumberSetting<LegacySortAttribute, SortAttribute>(settings,
+                    nameof(SettingsManager.SettingContainer.PreviousLibrarySort));
+            }
+        }
+
+        private static void RenumberSetting<TLegacy, TCurrent>(JObject settings, string settingName)
+            where TLegacy : struct, Enum
+            where TCurrent : struct, Enum
+        {
+            if (settings.TryGetValue(settingName, out var token) &&
+                TryGetInteger(token, out var value) &&
+                Enum.GetName(typeof(TLegacy), Enum.ToObject(typeof(TLegacy), value)) is string name &&
+                Enum.TryParse<TCurrent>(name, out var current))
+            {
+                settings[settingName] = Convert.ToInt32(current);
+            }
         }
 
         private static void MigrateHighScoreDisplay(JObject settings)
@@ -125,8 +204,7 @@ namespace YARG.Settings
 
         private static void MigrateHighScoreHistory(JObject settings)
         {
-            const string legacySetting = "HighScoreHistory";
-            if (settings.TryGetValue(legacySetting, out var token) &&
+            if (settings.TryGetValue(LEGACY_HIGH_SCORE_HISTORY_SETTING, out var token) &&
                 (token.Type is JTokenType.Integer or JTokenType.String) &&
                 Enum.TryParse<HighScoreHistoryMode>(token.ToString(), true, out var mode) &&
                 Enum.IsDefined(typeof(HighScoreHistoryMode), mode))
@@ -139,7 +217,7 @@ namespace YARG.Settings
                     settings[searchArea] = (int) mode % 3;
             }
 
-            settings.Remove(legacySetting);
+            settings.Remove(LEGACY_HIGH_SCORE_HISTORY_SETTING);
         }
 
         private enum LegacyHighScoreDisplay
