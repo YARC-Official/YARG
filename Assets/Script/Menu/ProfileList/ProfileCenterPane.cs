@@ -236,7 +236,7 @@ namespace YARG.Menu.ProfileList
 
             // Display the profile's options
             _profileName.text = Profile.Name;
-            _gameModeDropdown.value = _gameModesByIndex.IndexOf(profile.GameMode);
+            _gameModeDropdown.SetValueWithoutNotify(_gameModesByIndex.IndexOf(profile.GameMode));
             _starPowerActivationTypeDropdown.value = _starPowerActivationTypesByIndex
                 .IndexOf(profile.StarPowerActivationType);
             _noteSpeedField.text = profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);

@@ -852,11 +852,6 @@ namespace YARG.Input
             if (!ContainsController(controller))
                 return;
 
-            // Ensure devices aren't serialized twice
-            int serializedIndex = FindSerializedIndex(controller);
-            if (serializedIndex >= 0)
-                return;
-
             _controllers.Remove(controller);
             if (_sessionControllers.Remove(controller))
             {
@@ -1294,7 +1289,7 @@ namespace YARG.Input
                 {
                     _selectedGameplayBindings.Remove(controller);
                 }
-                else if (FindSerializedIndex(controller) < 0)
+                else
                 {
                     _unresolvedControllers.Add(controller.Serialize());
                 }

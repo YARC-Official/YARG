@@ -291,36 +291,19 @@ namespace YARG.Menu.ProfileList
                     DeviceIdentity.GetName(controller) :
                     Localize.KeyFormat("Menu.ProfileList.StealDevice", DeviceIdentity.GetName(controller), existingUser.Profile.Name);
 
-                // Only Windows awaits the XInput mode prompt. Non-Windows omits async to prevent CS1998 warning.
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                var listButton = dialog.AddListButton(text, async () =>
+                bool needsGamepadMode = controller is XInputController;
 #else
-                var listButton = dialog.AddListButton(text, () =>
+                bool needsGamepadMode = false;
 #endif
+                var listButton = dialog.AddListButton(text, async () =>
                 {
-                    if (existingUser is not null)
-                    {
-                        existingUser.DeviceInfo.RemoveController(controller);
-                    }
-
-                    player.DeviceInfo.AddController(controller);
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                    if (controller is XInputController xinput)
-                    {
-                        xinputDialogShowing = true;
-                        var mode = await PromptGamepadMode(xinput);
-                        if (!mode.HasValue || !xinput.added)
-                        {
-                            return;
-                        }
-
-                        var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, Profile.GameMode);
-                        player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
-                        player.DeviceInfo.SetMenuBindingsForController(controller, menu);
-                    }
-#endif
-
-                    selectedController = true;
+                    xinputDialogShowing = needsGamepadMode;
+                    selectedController = await TryAssignController(
+                        player,
+                        controller,
+                        needsGamepadMode,
+                        () => PromptGamepadMode((XInputController) controller));
                 });
                 listButtons.Add((controller, listButton, text));
             }
@@ -355,6 +338,39 @@ namespace YARG.Menu.ProfileList
             StatsManager.Instance.UpdateActivePlayers();
 
             return selectedController;
+        }
+
+        internal static async UniTask<bool> TryAssignController(
+            YargPlayer player,
+            InputDevice controller,
+            bool needsGamepadMode,
+            Func<UniTask<GamepadBindingMode?>> promptGamepadMode)
+        {
+            GamepadBindingMode? mode = null;
+            if (needsGamepadMode)
+            {
+                mode = await promptGamepadMode();
+                if (!mode.HasValue || !controller.added)
+                {
+                    return false;
+                }
+            }
+
+            var currentUser = PlayerContainer.GetControllerUser(controller);
+            if (currentUser is not null)
+            {
+                currentUser.DeviceInfo.RemoveController(controller);
+            }
+
+            player.DeviceInfo.AddController(controller);
+            if (mode.HasValue)
+            {
+                var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, player.Profile.GameMode);
+                player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
+                player.DeviceInfo.SetMenuBindingsForController(controller, menu);
+            }
+
+            return true;
         }
 
         public async UniTask<bool> PromptAddMicrophone()
