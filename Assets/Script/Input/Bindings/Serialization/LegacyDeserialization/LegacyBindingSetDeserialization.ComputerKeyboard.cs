@@ -213,5 +213,8 @@ namespace YARG.Input.Serialization
                 { ActionStrings.MENU_SELECT_ARTIST, new() { Controls = new() { new(ControlStrings.COMPUTER_KEYBOARD_F1,             LayoutStrings.COMPUTER_KEYBOARD) } } },
             }
         };
+
+        private static SerializedReusableBindingSet LEGACY_COMPUTER_KEYBOARD_MENU_NO_SEARCH =
+            WithoutActions(LEGACY_COMPUTER_KEYBOARD_MENU, ActionStrings.MENU_SEARCH, ActionStrings.MENU_SELECT_ARTIST);
     }
 }

@@ -12,9 +12,9 @@ namespace YARG.Input.Serialization
             {
                 { ActionStrings.FIVE_DRUMS_RED_PAD,         new() { Controls = new() { new(ControlStrings.DRUMKIT_RED_PAD,          LayoutStrings.FIVE_LANE_DRUMKIT) } } },
                 { ActionStrings.FIVE_DRUMS_YELLOW_CYMBAL,   new() { Controls = new() { new(ControlStrings.DRUMKIT_YELLOW_CYMBAL,    LayoutStrings.FIVE_LANE_DRUMKIT) } } },
-                { ActionStrings.FOUR_DRUMS_BLUE_PAD,        new() { Controls = new() { new(ControlStrings.DRUMKIT_BLUE_PAD,         LayoutStrings.FIVE_LANE_DRUMKIT) } } },
+                { ActionStrings.FIVE_DRUMS_BLUE_PAD,        new() { Controls = new() { new(ControlStrings.DRUMKIT_BLUE_PAD,         LayoutStrings.FIVE_LANE_DRUMKIT) } } },
                 { ActionStrings.FIVE_DRUMS_ORANGE_CYMBAL,   new() { Controls = new() { new(ControlStrings.DRUMKIT_ORANGE_CYMBAL,    LayoutStrings.FIVE_LANE_DRUMKIT) } } },
-                { ActionStrings.FOUR_DRUMS_GREEN_PAD,       new() { Controls = new() { new(ControlStrings.DRUMKIT_GREEN_PAD,        LayoutStrings.FIVE_LANE_DRUMKIT) } } },
+                { ActionStrings.FIVE_DRUMS_GREEN_PAD,       new() { Controls = new() { new(ControlStrings.DRUMKIT_GREEN_PAD,        LayoutStrings.FIVE_LANE_DRUMKIT) } } },
 
                 { ActionStrings.DRUMS_KICK,                 new() {Controls = new() { new(ControlStrings.DRUMKIT_5L_KICK,           LayoutStrings.FOUR_LANE_DRUMKIT) } } }
             }
@@ -49,7 +49,7 @@ namespace YARG.Input.Serialization
                 } } },
 
                 { ActionStrings.MENU_UP,        new() { Controls = new() { new(ControlStrings.GAMEPAD_DPAD_UP,      LayoutStrings.FOUR_LANE_DRUMKIT) } } },
-                { ActionStrings.MENU_DOWN,      new() { Controls = new() { new(ControlStrings.GAMEPAD_DPAD_UP,      LayoutStrings.FOUR_LANE_DRUMKIT) } } },
+                { ActionStrings.MENU_DOWN,      new() { Controls = new() { new(ControlStrings.GAMEPAD_DPAD_DOWN,    LayoutStrings.FOUR_LANE_DRUMKIT) } } },
                 { ActionStrings.MENU_LEFT,      new() { Controls = new() { new(ControlStrings.GAMEPAD_DPAD_LEFT,    LayoutStrings.FOUR_LANE_DRUMKIT) } } },
                 { ActionStrings.MENU_RIGHT,     new() { Controls = new() { new(ControlStrings.GAMEPAD_DPAD_RIGHT,   LayoutStrings.FOUR_LANE_DRUMKIT) } } },
             }
