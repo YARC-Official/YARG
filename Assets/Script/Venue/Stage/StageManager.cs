@@ -60,27 +60,30 @@ namespace YARG.Venue.Stage
 
         private void ResetTime(double time)
         {
-            StageEffectEvent lastFogEvent = null;
-            _stageEventIndex = 0;
-            while (_stageEventIndex < _stageEvents.Count && _stageEvents[_stageEventIndex].Time < time)
-            {
-                var stageEvent = _stageEvents[_stageEventIndex];
-                if (stageEvent.Effect is StageEffect.FogOn or StageEffect.FogOff)
-                {
-                    lastFogEvent = stageEvent;
-                }
+            _stageEventIndex = FindFirstEventAt(time);
 
-                _stageEventIndex++;
-            }
-
-            if (lastFogEvent?.Effect == StageEffect.FogOn)
+            if (IsFogOnBefore(time))
             {
-                StartFog(lastFogEvent);
+                StartFog();
             }
             else
             {
-                StopFog(lastFogEvent);
+                StopFog();
             }
+        }
+
+        private int FindFirstEventAt(double time)
+        {
+            int firstIndex = _stageEvents.FindIndex(stageEvent => stageEvent.Time >= time);
+            bool isPastEveryEvent = firstIndex == -1;
+            return isPastEveryEvent ? _stageEvents.Count : firstIndex;
+        }
+
+        private bool IsFogOnBefore(double time)
+        {
+            var lastFogEvent = _stageEvents.FindLast(stageEvent =>
+                stageEvent.Time < time && stageEvent.Effect is StageEffect.FogOn or StageEffect.FogOff);
+            return lastFogEvent?.Effect == StageEffect.FogOn;
         }
 
         private void Update()
@@ -104,10 +107,10 @@ namespace YARG.Venue.Stage
                         TriggerBonusFx(stageEvent);
                         break;
                     case StageEffect.FogOn:
-                        StartFog(stageEvent);
+                        StartFog();
                         break;
                     case StageEffect.FogOff:
-                        StopFog(stageEvent);
+                        StopFog();
                         break;
                 }
             }
@@ -121,7 +124,7 @@ namespace YARG.Venue.Stage
             }
         }
 
-        private void StartFog(StageEffectEvent stageEvent)
+        private void StartFog()
         {
             foreach (var stageElement in _fogElements)
             {
@@ -129,7 +132,7 @@ namespace YARG.Venue.Stage
             }
         }
 
-        private void StopFog(StageEffectEvent stageEvent)
+        private void StopFog()
         {
             foreach (var stageElement in _fogElements)
             {

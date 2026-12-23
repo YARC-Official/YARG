@@ -95,6 +95,14 @@ namespace YARG.Venue
 
         public void Seek(double visualTime, VenueHashLibrary hashLib)
         {
+            ClearLastingBools();
+            _index = FindFirstCommandAt(visualTime);
+            RestoreLastingValues();
+            RestoreCurrentLooks(hashLib);
+        }
+
+        private void ClearLastingBools()
+        {
             foreach (var cmd in _commands)
             {
                 if (cmd.IsLastingBool)
@@ -102,11 +110,20 @@ namespace YARG.Venue
                     cmd.Target.SafeSetBool(cmd.ParamHash, false);
                 }
             }
+        }
 
-            var currentLooks = new Dictionary<Animator, AnimatorCommand>();
-            for (_index = 0; _index < _commands.Count && _commands[_index].Time < visualTime; _index++)
+        private int FindFirstCommandAt(double visualTime)
+        {
+            int firstIndex = _commands.FindIndex(cmd => cmd.Time >= visualTime);
+            bool isPastEveryCommand = firstIndex == -1;
+            return isPastEveryCommand ? _commands.Count : firstIndex;
+        }
+
+        private void RestoreLastingValues()
+        {
+            for (int i = 0; i < _index; i++)
             {
-                var cmd = _commands[_index];
+                var cmd = _commands[i];
                 if (cmd.IsLastingBool)
                 {
                     cmd.Target.SafeSetBool(cmd.ParamHash, cmd.Type == AnimatorCommandType.BoolOn);
@@ -115,7 +132,16 @@ namespace YARG.Venue
                 {
                     cmd.Target.SafeSetFloat(cmd.ParamHash, cmd.Value);
                 }
-                else if (cmd.Type is AnimatorCommandType.Cue or AnimatorCommandType.Blend)
+            }
+        }
+
+        private void RestoreCurrentLooks(VenueHashLibrary hashLib)
+        {
+            var currentLooks = new Dictionary<Animator, AnimatorCommand>();
+            for (int i = 0; i < _index; i++)
+            {
+                var cmd = _commands[i];
+                if (cmd.Type is AnimatorCommandType.Cue or AnimatorCommandType.Blend)
                 {
                     currentLooks[cmd.Target] = cmd;
                 }

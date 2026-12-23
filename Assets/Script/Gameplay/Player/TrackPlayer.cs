@@ -613,26 +613,39 @@ namespace YARG.Gameplay.Player
         {
             get
             {
-                int passed = Notes.Take(Engine.NoteIndex)
+                int passedBeforeCurrentNote = Notes.Take(Engine.NoteIndex)
                     .Where(note => !note.IsBigRockEnding)
                     .Sum(note => Engine.GetNumberOfNotes(note));
 
-                bool isInsideChord = Engine.NoteIndex < Notes.Count &&
-                    !Notes[Engine.NoteIndex].IsBigRockEnding &&
-                    Engine.GetNumberOfNotes(Notes[Engine.NoteIndex]) > 1;
-                if (isInsideChord)
-                {
-                    foreach (var note in Notes[Engine.NoteIndex].AllNotes)
-                    {
-                        if (note.WasHit || note.WasMissed)
-                        {
-                            passed++;
-                        }
-                    }
-                }
-
-                return passed;
+                return passedBeforeCurrentNote + CountNotesPassedInCurrentChord();
             }
+        }
+
+        private int CountNotesPassedInCurrentChord()
+        {
+            bool isPastEveryNote = Engine.NoteIndex >= Notes.Count;
+            if (isPastEveryNote)
+            {
+                return 0;
+            }
+
+            var currentNote = Notes[Engine.NoteIndex];
+            bool isCountedPerNote = !currentNote.IsBigRockEnding && Engine.GetNumberOfNotes(currentNote) > 1;
+            if (!isCountedPerNote)
+            {
+                return 0;
+            }
+
+            int passed = 0;
+            foreach (var note in currentNote.AllNotes)
+            {
+                if (note.WasHit || note.WasMissed)
+                {
+                    passed++;
+                }
+            }
+
+            return passed;
         }
 
         protected void ResetNoteCounters()
