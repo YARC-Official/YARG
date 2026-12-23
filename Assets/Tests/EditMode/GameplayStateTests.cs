@@ -114,6 +114,24 @@ namespace YARG.Tests.EditMode
             Assert.That(container.gameObject.activeSelf, Is.True);
         }
 
+        [TestCase(0, 1f)]
+        [TestCase(9, 0f)]
+        public void BestPracticeAccuracyOnlyCountsWholeRuns(int notesPassedAtSpeedChange, float expectedBest)
+        {
+            var hud = NewComponent("YARG.Gameplay.HUD.PracticeHud");
+            FillEmptyComponents(hud);
+            SetMember(hud, "_sections", Array.Empty<Section>());
+            SetMember(hud, "_offsetNotesPassed", notesPassedAtSpeedChange);
+            SetMember(hud, "_percentHit", 1f);
+
+            Call(hud, "ResetPractice");
+            Assert.That(GetMember(hud, "_bestPercentHit"), Is.EqualTo(expectedBest));
+
+            SetMember(hud, "_percentHit", 1f);
+            Call(hud, "ResetPractice");
+            Assert.That(GetMember(hud, "_bestPercentHit"), Is.EqualTo(1f));
+        }
+
         [TestCase("HideImmediate")]
         [TestCase("OnDisable")]
         public void HidingAnOpenPlayerMenuStopsCountingIt(string hide)
