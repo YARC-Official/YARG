@@ -184,6 +184,8 @@ namespace YARG.Gameplay
 
         public bool IsHudEditing => _draggableHud.EditMode;
 
+        private int? _hudEditEndFrame;
+
         public int StarPowerActivations { get; private set; } = 0;
 
         private bool _isReplaySaved;
@@ -270,10 +272,12 @@ namespace YARG.Gameplay
 
             _volumeTween?.Kill();
 
-            // Restore stem volumes to their original state while the mixer is still valid.
+            // Restore stem volumes and effects to their original state while the mixer is still valid.
             foreach (var (stem, state) in _stemStates)
             {
                 GlobalAudioHandler.SetVolumeSetting(stem, state.Volume);
+                GlobalAudioHandler.SetReverbSetting(stem, false);
+                GlobalAudioHandler.SetWhammyPitchSetting(stem, 0f);
             }
 
             DisposeDebug();
@@ -391,6 +395,7 @@ namespace YARG.Gameplay
             BackgroundManager.SetTime(GetVideoPlaybackTime());
             VenueCameraManager?.ResetTime(time);
             VenueCharacterManager?.ResetTime(time);
+            SongTimeSet?.Invoke(time);
             if (_lyricBar.gameObject.activeSelf)
             {
                 _lyricBar.SetSongTime(time);
@@ -911,6 +916,7 @@ namespace YARG.Gameplay
             else
             {
                 _draggableHud.SetEditHUD(false);
+                _hudEditEndFrame = Time.frameCount;
                 _pauseMenu.gameObject.SetActive(true);
             }
         }
@@ -1001,6 +1007,12 @@ namespace YARG.Gameplay
             if (IsHudEditing)
             {
                 SetEditHUD(on: false);
+            }
+
+            bool didPressEndHudEditing = _hudEditEndFrame == Time.frameCount;
+            if (didPressEndHudEditing)
+            {
+                return;
             }
 
             bool canTogglePause = (!IsPractice || PracticeManager.HasSelectedSection) &&

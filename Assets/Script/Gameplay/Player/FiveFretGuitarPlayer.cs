@@ -790,7 +790,7 @@ namespace YARG.Gameplay.Player
         protected override bool InterceptInput(ref GameInput input)
         {
             // Ignore SP in practice mode
-            if (input.GetAction<GuitarAction>() == GuitarAction.StarPower && GameManager.IsPractice) return true;
+            if (input.GetAction<GuitarAction>() == GuitarAction.StarPower && IsStarPowerDisabledForPractice) return true;
 
             return false;
         }

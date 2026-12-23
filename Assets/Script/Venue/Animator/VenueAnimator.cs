@@ -316,6 +316,7 @@ namespace YARG.Venue
 
         protected override void GameplayDestroy()
         {
+            GameManager.SongTimeSet -= ResetTime;
             AnimatorExtensions.ClearParameterCache();
         }
 
@@ -396,16 +397,34 @@ namespace YARG.Venue
             }
 
             _queue.Sort();
+            GameManager.SongTimeSet += ResetTime;
         }
 
-        private void Update()
+        private void ResetTime(double time)
         {
-            if (GameManager.Paused) return;
+            foreach (var boolOff in _pendingBoolOffs)
+            {
+                boolOff.Target.SafeSetBool(boolOff.ParamHash, false);
+            }
+            _pendingBoolOffs.Clear();
 
-            double vt = GameManager.VisualTime;
+            _tempoIndex = 0;
+            UpdateTempo(time);
+            _queue.Seek(time, _hashLib);
 
+            foreach (var channel in _channels)
+            {
+                if (channel is IRewindableVenueChannel rewindable)
+                {
+                    rewindable.Rewind();
+                }
+            }
+        }
+
+        private void UpdateTempo(double visualTime)
+        {
             // Update BPM Adjust for all animators
-            while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= vt)
+            while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= visualTime)
             {
                 _BPMAdjust = (float) _tempoList[_tempoIndex].BeatsPerMinute / _animationBPM;
                 foreach (var animator in _animators)
@@ -414,6 +433,15 @@ namespace YARG.Venue
                 }
                 _tempoIndex++;
             }
+        }
+
+        private void Update()
+        {
+            if (GameManager.Paused) return;
+
+            double vt = GameManager.VisualTime;
+
+            UpdateTempo(vt);
 
             // Flush any pending BoolOff commands from previous frames
             for (int i = _pendingBoolOffs.Count - 1; i >= 0; i--)

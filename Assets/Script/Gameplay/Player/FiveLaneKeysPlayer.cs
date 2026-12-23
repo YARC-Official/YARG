@@ -432,7 +432,7 @@ namespace YARG.Assets.Script.Gameplay.Player
             var action = input.GetAction<ProKeysAction>();
 
             // Ignore SP in practice mode
-            if (action == ProKeysAction.StarPower && GameManager.IsPractice) return true;
+            if (action == ProKeysAction.StarPower && IsStarPowerDisabledForPractice) return true;
 
             return false;
         }

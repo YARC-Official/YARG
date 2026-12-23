@@ -220,15 +220,11 @@ namespace YARG.Gameplay.Player
 
             if (_rangeShifts.Count > 0)
             {
-                while (_rangeShiftIndex < _rangeShifts.Count && _rangeShifts[_rangeShiftIndex].Time < time)
-                {
-                    _rangeShiftIndex++;
-                }
+                int lastStartedShift = _rangeShifts.FindLastIndex(shift => shift.Time <= time);
+                int currentShift = Math.Max(0, lastStartedShift);
 
-                var shift = _rangeShifts[_rangeShiftIndex];
-
-                RangeShiftTo(shift, 0);
-                _rangeShiftIndex++;
+                RangeShiftTo(_rangeShifts[currentShift], 0);
+                _rangeShiftIndex = currentShift + 1;
             }
         }
 
@@ -722,7 +718,7 @@ namespace YARG.Gameplay.Player
             var action = input.GetAction<ProKeysAction>();
 
             // Ignore SP in practice mode
-            if (action == ProKeysAction.StarPower && GameManager.IsPractice) return true;
+            if (action == ProKeysAction.StarPower && IsStarPowerDisabledForPractice) return true;
 
             return false;
         }
