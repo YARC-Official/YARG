@@ -7,6 +7,10 @@ Shader "YARG/Gameplay/Vocals Track Tinted"
         _LaneColor2 ("HARM2 Color", Color) = (1, 0.52, 0, 1)
         _LaneColor3 ("HARM3 Color", Color) = (1, 0.86, 0, 1)
         _LaneCount ("Lane Count", Float) = 3
+        // Lyric lane stretching (vocal font scaling). The defaults leave the texture unstretched.
+        _BottomBandShown ("Bottom Band Top Edge (Shown V)", Float) = 0.2
+        _TopBandStart ("Top Band Bottom Edge (Texture V)", Float) = 0.98
+        _TopBandShown ("Top Band Bottom Edge (Shown V)", Float) = 0.98
     }
 
     SubShader
@@ -55,7 +59,40 @@ Shader "YARG/Gameplay/Vocals Track Tinted"
                 half4 _LaneColor2;
                 half4 _LaneColor3;
                 half _LaneCount;
+                float _BottomBandShown;
+                float _TopBandStart;
+                float _TopBandShown;
             CBUFFER_END
+
+            // Edges of the authored texture: the silver borders end at these V values, and the
+            // bottom lyric band's top edge is at BOTTOM_BAND_TEX.
+            #define BORDER_LO 0.02
+            #define BORDER_HI 0.98
+            #define BOTTOM_BAND_TEX 0.20
+
+            // Stretches the lyric bands vertically so taller (scaled) lyrics fit inside them.
+            // The bottom band grows upward from the bottom border, the top band region grows
+            // downward from the top border, and the note area between them gives up the space.
+            // Each piece is linear, so the bands keep their authored look, just taller.
+            float RemapLyricBandsV(float v)
+            {
+                if (v > BORDER_LO && v < _BottomBandShown)
+                {
+                    return BORDER_LO + (v - BORDER_LO) * (BOTTOM_BAND_TEX - BORDER_LO)
+                        / (_BottomBandShown - BORDER_LO);
+                }
+                if (v > _TopBandShown && v < BORDER_HI)
+                {
+                    return _TopBandStart + (v - _TopBandShown) * (BORDER_HI - _TopBandStart)
+                        / (BORDER_HI - _TopBandShown);
+                }
+                if (v >= _BottomBandShown && v <= _TopBandShown)
+                {
+                    return BOTTOM_BAND_TEX + (v - _BottomBandShown) * (_TopBandStart - BOTTOM_BAND_TEX)
+                        / (_TopBandShown - _BottomBandShown);
+                }
+                return v;
+            }
 
             Varyings Vert(Attributes input)
             {
@@ -68,7 +105,8 @@ Shader "YARG/Gameplay/Vocals Track Tinted"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 source = SAMPLE_TEXTURE2D(_Texture2D, sampler_Texture2D, input.uv);
+                float2 uv = float2(input.uv.x, RemapLyricBandsV(input.uv.y));
+                half4 source = SAMPLE_TEXTURE2D(_Texture2D, sampler_Texture2D, uv);
 
                 half sourceMax = max(source.r, max(source.g, source.b));
 
@@ -78,18 +116,18 @@ Shader "YARG/Gameplay/Vocals Track Tinted"
                 half4 laneColor = _LaneColor1;
                 half laneMask = 0.0h;
                 half warmLane = 0.0h;
-                if (input.uv.y > 0.02h && input.uv.y < 0.20h)
+                if (uv.y > 0.02h && uv.y < 0.20h)
                 {
                     laneColor = _LaneColor1;
                     laneMask = 1.0h;
                 }
-                else if (input.uv.y > 0.855h && input.uv.y < 0.98h)
+                else if (uv.y > 0.855h && uv.y < 0.98h)
                 {
                     laneColor = _LaneCount > 2.5h ? _LaneColor3 : _LaneColor2;
                     laneMask = _LaneCount > 1.5h ? 1.0h : 0.0h;
                     warmLane = 1.0h;
                 }
-                else if (_LaneCount > 2.5h && input.uv.y > 0.70h && input.uv.y < 0.848h)
+                else if (_LaneCount > 2.5h && uv.y > 0.70h && uv.y < 0.848h)
                 {
                     laneColor = _LaneColor2;
                     laneMask = 1.0h;

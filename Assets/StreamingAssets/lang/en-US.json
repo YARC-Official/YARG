@@ -2179,7 +2179,7 @@
             },
             "VocalFontScaling": {
                 "Name": "Vocal Font Scaling",
-                "Description": "Scales vocal lyrics from 1x (normal size) to 3x."
+                "Description": "Scales vocal lyrics from 1x (normal size) to 2x."
             },
             "FullscreenMode": {
                 "Name": "Fullscreen Mode",
