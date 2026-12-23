@@ -65,6 +65,7 @@ namespace YARG.Gameplay.Visuals
         private readonly float[] _fadeSize = new float[MAX_MATRICES];
         private readonly float[] _fadeParams = new float[MAX_MATRICES * 2];
         private readonly Matrix4x4[] _camViewMatrices = new Matrix4x4[MAX_MATRICES];
+        private readonly Matrix4x4[] _camUntiltedViewMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly Matrix4x4[] _camInvViewMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly Matrix4x4[] _camProjMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly float[] _laneScales = new float[MAX_MATRICES];
@@ -72,6 +73,7 @@ namespace YARG.Gameplay.Visuals
         public static readonly int YargHighwaysNumberID = Shader.PropertyToID("_YargHighwaysN");
         public static readonly int YargHighwayOrderedDepthID = Shader.PropertyToID("_YargHighwayOrderedDepth");
         public static readonly int YargHighwayCamViewMatricesID = Shader.PropertyToID("_YargCamViewMatrices");
+        public static readonly int YargHighwayCamUntiltedViewMatricesID = Shader.PropertyToID("_YargCamUntiltedViewMatrices");
         public static readonly int YargHighwayCamInvViewMatricesID = Shader.PropertyToID("_YargCamInvViewMatrices");
         public static readonly int YargHighwayCamProjMatricesID = Shader.PropertyToID("_YargCamProjMatrices");
         public static readonly int YargCurveFactorsID = Shader.PropertyToID("_YargCurveFactors");
@@ -524,10 +526,12 @@ namespace YARG.Gameplay.Visuals
                 }
 
                 _camViewMatrices[i] = GetViewMatrix(i);
+                _camUntiltedViewMatrices[i] = camera.worldToCameraMatrix;
                 _camInvViewMatrices[i] = camera.cameraToWorldMatrix;
             }
 
             Shader.SetGlobalMatrixArray(YargHighwayCamViewMatricesID, _camViewMatrices);
+            Shader.SetGlobalMatrixArray(YargHighwayCamUntiltedViewMatricesID, _camUntiltedViewMatrices);
             Shader.SetGlobalMatrixArray(YargHighwayCamInvViewMatricesID, _camInvViewMatrices);
             Shader.SetGlobalInteger(YargHighwaysNumberID, _cameras.Count);
             Shader.SetGlobalFloat(YargHighwayOrderedDepthID, UsingOverlap ? 1f : 0f);

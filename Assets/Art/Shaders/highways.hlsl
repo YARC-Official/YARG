@@ -5,7 +5,9 @@
 #define YARG_HIGHWAY_DEPTH_STEP 0.02
 uniform int _YargHighwaysN;
 uniform float _YargHighwayOrderedDepth;
+uniform float _YargIgnoreHighwayTilt;
 uniform float4x4 _YargCamViewMatrices[MAX_MATRICES];
+uniform float4x4 _YargCamUntiltedViewMatrices[MAX_MATRICES];
 uniform float4x4 _YargCamInvViewMatrices[MAX_MATRICES];
 uniform float4x4 _YargCamProjMatrices[MAX_MATRICES];
 uniform float _YargCurveFactors[MAX_MATRICES];
@@ -46,12 +48,17 @@ inline float4x4 YargCamProjMatrix(float3 positionWS)
     }
 }
 
+inline float4x4 YargHighwayViewMatrix(int index)
+{
+    return _YargIgnoreHighwayTilt > 0.5 ? _YargCamUntiltedViewMatrices[index] : _YargCamViewMatrices[index];
+}
+
 inline float4x4 YargViewMatrix(float3 positionWS)
 {
     if (_YargHighwaysN > 0)
     {
         int index = WorldPosToIndex(positionWS);
-        return _YargCamViewMatrices[index];
+        return YargHighwayViewMatrix(index);
     } else {
         return UNITY_MATRIX_V;
     }
@@ -146,7 +153,7 @@ inline float4 YargTransformWorldToHClip(float3 positionWS)
 
     // Present as if its a single highway, using corresponding
     // camera's matrices
-    float4 viewPOS = mul(_YargCamViewMatrices[index], float4(positionWS, 1.0));
+    float4 viewPOS = mul(YargHighwayViewMatrix(index), float4(positionWS, 1.0));
     float4 clipPOS = mul(_YargCamProjMatrices[index], viewPOS);
 
 #ifdef _RAISE_Z
