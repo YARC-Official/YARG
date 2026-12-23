@@ -84,6 +84,9 @@ namespace YARG.Gameplay.Player
 
         private InstrumentDifficulty<VocalNote> NoteTrack { get; set; }
 
+        public override int NotesPassed =>
+            NoteTrack.Notes.Take(Engine.NoteIndex).Count(phrase => !phrase.IsPercussionPhrase);
+
         private MicInputContext _inputContext;
 
         private VocalNote _lastTargetNote;

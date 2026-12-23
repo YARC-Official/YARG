@@ -70,7 +70,7 @@ namespace YARG.Venue
 
                 var subject = GetRandomSubject(CameraCutEvent.CameraCutConstraint.None, subjects);
                 queue.Add(AnimatorCommand.Randomize(firstNote, _animator));
-                queue.Add(AnimatorCommand.Trigger(firstNote, _animator, _hashes.CameraSubjectHashes[(int) subject]));
+                queue.Add(AnimatorCommand.Cue(firstNote, _animator, _hashes.CameraSubjectHashes[(int) subject]));
 
                 // Generate a list of times
                 var beatIndex = 0;
@@ -104,13 +104,13 @@ namespace YARG.Venue
                 {
                     subject = GetRandomSubject(CameraCutEvent.CameraCutConstraint.None, subjects);
                     queue.Add(AnimatorCommand.Randomize(t, _animator));
-                    queue.Add(AnimatorCommand.Trigger(t, _animator, callback, _hashes.CameraSubjectHashes[(int) subject]));
+                    queue.Add(AnimatorCommand.Cue(t, _animator, _hashes.CameraSubjectHashes[(int) subject], callback));
                 }
 
                 // Final switch
                 queue.Add(AnimatorCommand.Randomize(lastNote, _animator));
-                queue.Add(AnimatorCommand.Trigger(lastNote, _animator, callback,
-                    _hashes.CameraSubjectHashes[(int) CameraCutEvent.CameraCutSubject.Stage]));
+                queue.Add(AnimatorCommand.Cue(lastNote, _animator,
+                    _hashes.CameraSubjectHashes[(int) CameraCutEvent.CameraCutSubject.Stage], callback));
 
                 return;
             }
@@ -138,7 +138,7 @@ namespace YARG.Venue
 
                 queue.Add(AnimatorCommand.Randomize(t, _animator));
                 int hash = _hashes.CameraSubjectHashes[(int) subject];
-                queue.Add(AnimatorCommand.Trigger(t, _animator, callback, hash));
+                queue.Add(AnimatorCommand.Cue(t, _animator, hash, callback));
             }
         }
 

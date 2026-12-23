@@ -609,6 +609,32 @@ namespace YARG.Gameplay.Player
             GameManager.DifficultyChanged(this);
         }
 
+        public override int NotesPassed
+        {
+            get
+            {
+                int passed = Notes.Take(Engine.NoteIndex)
+                    .Where(note => !note.IsBigRockEnding)
+                    .Sum(note => Engine.GetNumberOfNotes(note));
+
+                bool isInsideChord = Engine.NoteIndex < Notes.Count &&
+                    !Notes[Engine.NoteIndex].IsBigRockEnding &&
+                    Engine.GetNumberOfNotes(Notes[Engine.NoteIndex]) > 1;
+                if (isInsideChord)
+                {
+                    foreach (var note in Notes[Engine.NoteIndex].AllNotes)
+                    {
+                        if (note.WasHit || note.WasMissed)
+                        {
+                            passed++;
+                        }
+                    }
+                }
+
+                return passed;
+            }
+        }
+
         protected void ResetNoteCounters()
         {
             NoteIndex = 0;

@@ -88,6 +88,11 @@ namespace YARG.Gameplay.Player
 
         public int TotalNotes { get; protected set; }
 
+        public abstract int NotesPassed { get; }
+
+        protected bool IsStarPowerDisabledForPractice =>
+            GameManager.IsPractice && !SettingsManager.Settings.EnablePracticeSP.Value;
+
         public bool IsFc { get; protected set; }
 
         public int? LastHighScore { get; private set; }

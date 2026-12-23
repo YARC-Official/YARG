@@ -355,7 +355,10 @@ namespace YARG.Gameplay.HUD
 
         public void ForceReset()
         {
-            _textNotifications.SetActive(true);
+            _isSoloActive = false;
+            _isUnisonActive = false;
+            _isCodaActive = false;
+            UpdateTextNotificationStatus();
 
             _soloBox.ForceReset();
             _textNotifications.ForceReset();

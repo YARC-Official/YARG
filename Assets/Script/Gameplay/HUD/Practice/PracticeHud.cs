@@ -58,6 +58,7 @@ namespace YARG.Gameplay.HUD
 
         private bool _speedChanged = false;
         private int  _offsetNotesHit = 0;
+        private int  _offsetNotesPassed = 0;
 
         protected override void GameplayAwake()
         {
@@ -103,6 +104,7 @@ namespace YARG.Gameplay.HUD
             if (_speedChanged)
             {
                 notesHit -= _offsetNotesHit;
+                totalNotes -= _offsetNotesPassed;
             }
 
             if (totalNotes == 0)
@@ -152,9 +154,11 @@ namespace YARG.Gameplay.HUD
             if (GameManager.Players != null)
             {
                 _offsetNotesHit = 0;
+                _offsetNotesPassed = 0;
                 foreach (var player in GameManager.Players)
                 {
                     _offsetNotesHit += player.NotesHit;
+                    _offsetNotesPassed += player.NotesPassed;
                 }
             }
 
@@ -177,6 +181,7 @@ namespace YARG.Gameplay.HUD
             _percentHit = 0f;
             _bestPercentHit = 0f;
             _offsetNotesHit = 0;
+            _offsetNotesPassed = 0;
             _speedChanged = false;
 
             _bestPercentText.text = "0%";

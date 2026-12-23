@@ -80,6 +80,7 @@ namespace YARG.Menu.ScoreScreen
             {
                 case GameMode.FiveLaneDrums:
                 case GameMode.FourLaneDrums:
+                case GameMode.EliteDrums:
                     // Dynamic Hit Window
                     if (enginePreset.Drums.HitWindow.IsDynamic)
                     {
@@ -88,7 +89,7 @@ namespace YARG.Menu.ScoreScreen
                     }
 
                     // No Star Power Overlap
-                    if (enginePreset.FiveFretGuitar.NoStarPowerOverlap)
+                    if (enginePreset.Drums.NoStarPowerOverlap)
                     {
                         var icon = Instantiate(prefab, parent);
                         icon.InitializeCustom(NO_STAR_POWER_OVERLAP);
@@ -97,7 +98,7 @@ namespace YARG.Menu.ScoreScreen
                     break;
                 case GameMode.ProKeys:
                     // No Star Power Overlap
-                    if (enginePreset.FiveFretGuitar.NoStarPowerOverlap)
+                    if (enginePreset.ProKeys.NoStarPowerOverlap)
                     {
                         var icon = Instantiate(prefab, parent);
                         icon.InitializeCustom(NO_STAR_POWER_OVERLAP);

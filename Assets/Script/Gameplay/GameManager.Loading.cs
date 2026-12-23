@@ -105,6 +105,8 @@ namespace YARG.Gameplay
             remove => _songStarted -= value;
         }
 
+        public event Action<double> SongTimeSet;
+
         private async void Start()
         {
             // Displays the loading screen

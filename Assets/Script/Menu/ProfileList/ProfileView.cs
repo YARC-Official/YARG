@@ -54,6 +54,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Sprite _profileBotSprite;
 
+        private Sprite _avatarSprite;
+
         public YargProfile Profile { get; private set; }
 
         /// <summary>The set-aside record this view represents, or null for a normal profile row.</summary>
@@ -98,8 +100,27 @@ namespace YARG.Menu.ProfileList
             _profilePicture.sprite = _profileGenericSprite;
         }
 
+        protected override void OnDestroy()
+        {
+            ReleaseAvatar();
+            base.OnDestroy();
+        }
+
+        private void ReleaseAvatar()
+        {
+            if (_avatarSprite == null)
+            {
+                return;
+            }
+
+            Destroy(_avatarSprite.texture);
+            Destroy(_avatarSprite);
+            _avatarSprite = null;
+        }
+
         public void UpdateDisplay(YargProfile profile)
         {
+            ReleaseAvatar();
             Profile = profile;
             _profileName.text = profile.Name;
 
@@ -140,10 +161,10 @@ namespace YARG.Menu.ProfileList
             if (profile.Avatar != null && profile.Avatar.IsValid)
             {
                 var texture = profile.Avatar.LoadTexture(false);
-                var sprite = Sprite.Create(texture,
+                _avatarSprite = Sprite.Create(texture,
                     new Rect(0f, 0f, texture.width, texture.height),
                     new Vector2(0.5f, 0.5f));
-                _profilePicture.sprite = sprite;
+                _profilePicture.sprite = _avatarSprite;
                 _profilePicture.rectTransform.localScale = new Vector3(1f, -1f);
             }
             else if (profile.IsBot)

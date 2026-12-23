@@ -49,6 +49,37 @@ namespace YARG.Venue.Stage
             if (_stageEvents.Count > 0)
             {
                 _hasStageEvents = true;
+                GameManager.SongTimeSet += ResetTime;
+            }
+        }
+
+        protected override void GameplayDestroy()
+        {
+            GameManager.SongTimeSet -= ResetTime;
+        }
+
+        private void ResetTime(double time)
+        {
+            StageEffectEvent lastFogEvent = null;
+            _stageEventIndex = 0;
+            while (_stageEventIndex < _stageEvents.Count && _stageEvents[_stageEventIndex].Time < time)
+            {
+                var stageEvent = _stageEvents[_stageEventIndex];
+                if (stageEvent.Effect is StageEffect.FogOn or StageEffect.FogOff)
+                {
+                    lastFogEvent = stageEvent;
+                }
+
+                _stageEventIndex++;
+            }
+
+            if (lastFogEvent?.Effect == StageEffect.FogOn)
+            {
+                StartFog(lastFogEvent);
+            }
+            else
+            {
+                StopFog(lastFogEvent);
             }
         }
 

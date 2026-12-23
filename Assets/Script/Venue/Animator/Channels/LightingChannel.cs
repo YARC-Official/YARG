@@ -97,7 +97,7 @@ namespace YARG.Venue
 
                 if (!suppressNext)
                 {
-                    queue.Add(AnimatorCommand.Trigger(t, _animator, unblendedHash));
+                    queue.Add(AnimatorCommand.Cue(t, _animator, unblendedHash));
                 }
                 suppressNext = false;
             }
