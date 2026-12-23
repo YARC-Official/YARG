@@ -30,8 +30,8 @@ namespace YARG.Input.Serialization
                 }
             }
 
-            return BoundActions(candidate).Count is not 0 &&
-                !SerializedBindingSetIsOldDefault(candidate);
+            var bindsAnything = BoundActions(candidate).Count > 0;
+            return bindsAnything && !SerializedBindingSetIsOldDefault(candidate);
         }
 
         public static string IsolateControlName(string controlPath)
@@ -42,33 +42,42 @@ namespace YARG.Input.Serialization
 
         private static bool SerializedBindingSetIsOldDefault(SerializedReusableBindingSet candidate)
         {
-            foreach (var bindingSet in LegacyDefaults.All)
+            var matchesOldDefault = LegacyDefaults.All.Any(oldDefault =>
+                SerializedBindingSetsAreEquivalent(oldDefault, candidate));
+            if (!matchesOldDefault)
             {
-                if (SerializedBindingSetsAreEquivalent(bindingSet, candidate))
-                {
-                    var listsSameActions = bindingSet.Bindings.Count == candidate.Bindings.Count;
-                    return listsSameActions || CurrentDefaultCovers(candidate);
-                }
+                return false;
             }
 
-            return false;
+            var hasUnboundActions = BoundActions(candidate).Count < candidate.Bindings.Count;
+            return !hasUnboundActions || CurrentDefaultKeepsEveryControl(candidate);
         }
 
-        private static bool CurrentDefaultCovers(SerializedReusableBindingSet candidate)
+        private static bool CurrentDefaultKeepsEveryControl(SerializedReusableBindingSet candidate)
         {
             var currentDefault = BindingsContainer.GetBindingSetsForControllerInMode(candidate.Family, candidate.Mode)
                 .FirstOrDefault(bindingSet => bindingSet.IsHardcoded);
+            if (currentDefault is null)
+            {
+                return false;
+            }
 
-            return currentDefault is not null && BoundActions(candidate).All(action =>
-                currentDefault.Bindings.TryGetValue(action.Key, out var currentBinding) &&
-                CoversControls(currentBinding.Serialize(), action.Value));
-        }
+            foreach (var (action, oldBinding) in BoundActions(candidate))
+            {
+                if (!currentDefault.Bindings.TryGetValue(action, out var currentBinding))
+                {
+                    return false;
+                }
 
-        private static bool CoversControls(SerializedReusableControlBinding current,
-            SerializedReusableControlBinding legacy)
-        {
-            var currentControls = current.Controls.Select(control => control.ControlName);
-            return legacy.Controls.All(control => currentControls.Contains(control.ControlName));
+                var currentControlNames = currentBinding.Serialize().Controls.Select(control => control.ControlName);
+                var oldControlNames = oldBinding.Controls.Select(control => control.ControlName);
+                if (oldControlNames.Except(currentControlNames).Any())
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static Dictionary<string, SerializedReusableControlBinding> BoundActions(SerializedReusableBindingSet set)
