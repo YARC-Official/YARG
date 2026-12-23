@@ -47,11 +47,7 @@ namespace YARG.Menu.Overshell
         public void InstallMenuInterceptor(Func<StripKey, bool> onKey)
         {
             Remove();
-            _menuInterceptor = context =>
-            {
-                var key = KeyFor(context);
-                return key.HasValue && onKey(key.Value);
-            };
+            _menuInterceptor = context => onKey(KeyFor(context));
             Navigator.Instance.AddInputInterceptor(_menuInterceptor);
         }
 
@@ -93,14 +89,7 @@ namespace YARG.Menu.Overshell
             new(
                 action: action,
                 localizationKey: localizationKey,
-                handler: context =>
-                {
-                    var key = KeyFor(context);
-                    if (key.HasValue)
-                    {
-                        onKey(key.Value);
-                    }
-                },
+                handler: context => onKey(KeyFor(context)),
                 hide: hide,
                 allowsRestrictedPlayers: true);
 
@@ -120,9 +109,9 @@ namespace YARG.Menu.Overshell
         private static bool IsDialogShowing() =>
             DialogManager.Instance != null && DialogManager.Instance.IsDialogShowing;
 
-        private static StripKey? KeyFor(NavigationContext context)
+        private static StripKey KeyFor(NavigationContext context)
         {
-            KeyAction? action = context.Action switch
+            var action = context.Action switch
             {
                 MenuAction.Up => KeyAction.Up,
                 MenuAction.Down => KeyAction.Down,
@@ -131,14 +120,9 @@ namespace YARG.Menu.Overshell
                 MenuAction.Green => KeyAction.Confirm,
                 MenuAction.Red => KeyAction.Back,
                 MenuAction.Start => KeyAction.Start,
-                _ => null,
+                _ => KeyAction.Other,
             };
-            if (!action.HasValue)
-            {
-                return null;
-            }
-
-            return new StripKey(kind: action.Value, context.Player, isHeldRepeat: context.IsRepeat);
+            return new StripKey(kind: action, context.Player, isHeldRepeat: context.IsRepeat);
         }
     }
 }

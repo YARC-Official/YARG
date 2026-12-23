@@ -186,7 +186,7 @@ namespace YARG.Menu.Overshell
             gameObject.SetActive(false);
         }
 
-        public bool Press(Card card, StripKey key) => CardViewOf(card)?.Press(key) ?? false;
+        public void Press(Card card, StripKey key) => CardViewOf(card)?.Press(key);
 
         public CardView CardViewOf(Card card)
         {

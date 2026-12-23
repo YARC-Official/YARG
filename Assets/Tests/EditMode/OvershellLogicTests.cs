@@ -413,6 +413,31 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
+        public void ReadyPlayerWhoCannotPlayLosesReadyWhenControllersChange()
+        {
+            var card = EverywhereBandWithCard(ready: true);
+            var band = BandOf(card);
+            SetField(band, "_state", ParseEnum(StripModeType, "Song"));
+
+            Call(band, "RefreshControllers");
+
+            Assert.That(Get(card, "IsReady"), Is.False);
+            Assert.That(Get(band, "IsAnyonePlaying"), Is.False);
+        }
+
+        [Test]
+        public void ReadyPlayerKeepsReadyInMenusWhenControllersChange()
+        {
+            var card = EverywhereBandWithCard(ready: true);
+            var band = BandOf(card);
+
+            Call(band, "RefreshControllers");
+
+            Assert.That(Get(card, "IsReady"), Is.True);
+            Assert.That(Get(band, "IsAnyonePlaying"), Is.True);
+        }
+
+        [Test]
         public void CardStuckOnInstrumentScreenSitsOutAndDisablesConfirm()
         {
             var band = NewEverywhereBand();

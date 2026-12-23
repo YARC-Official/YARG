@@ -112,6 +112,7 @@ namespace YARG.Menu.Overshell
 
         private enum BandChange
         {
+            Controllers,
             Microphones,
             MicrophoneListeners,
             Vocals,
@@ -495,7 +496,7 @@ namespace YARG.Menu.Overshell
 
             if (!IsEverywhere)
             {
-                ReopenInstrumentChoiceForNewMode(card);
+                ReopenInstrumentChoice(card);
             }
             else
             {
@@ -611,9 +612,26 @@ namespace YARG.Menu.Overshell
         public void RefreshMicrophoneListeners() =>
             NotifyBandChange(change: BandChange.MicrophoneListeners, source: null);
 
+        public void RefreshControllers()
+        {
+            if (IsSongStarting)
+            {
+                return;
+            }
+
+            if (!IsEverywhere)
+            {
+                ReplaceMissingParts();
+            }
+
+            ClearReadyOnBlockedCards(except: null);
+            NotifyBandChange(change: BandChange.Controllers, source: null);
+            PublishCardsChanged();
+        }
+
         public void RefreshMicrophones()
         {
-            ClearReadyOnBlockedVocalists(except: null);
+            ClearReadyOnBlockedCards(except: null);
             NotifyBandChange(change: BandChange.Microphones, source: null);
             PublishCardsChanged();
         }
@@ -733,6 +751,8 @@ namespace YARG.Menu.Overshell
         private bool CannotPlaySong(Card card) =>
             BlockerFor(card).HasValue || !Rules.HasPickableInstrument(card);
 
+        public bool IsAnyonePlaying => Seating.CardsInSeatOrder.Any(card => !IsSittingOut(card));
+
         public bool IsInstrumentLocked(Card card) => _songs.IsCareer && card.Player.Profile.IsBot;
 
         public bool AnyControllerCardOpen() => Seating.CardsInSeatOrder.Any(card =>
@@ -842,7 +862,30 @@ namespace YARG.Menu.Overshell
 
         private void CollectOptionsAndPlay(Card card) => card.Start(CardStart.Playing(Rules.Collect(card)));
 
-        private void ReopenInstrumentChoiceForNewMode(Card card)
+        private void ReplaceMissingParts()
+        {
+            var cardsWithMissingPart = Seating.CardsInSeatOrder.Where(IsMissingItsPart).ToList();
+            foreach (var card in cardsWithMissingPart)
+            {
+                ReopenInstrumentChoice(card);
+            }
+
+            foreach (var card in cardsWithMissingPart)
+            {
+                if (card.Phase == CardPhase.PickingInstrument)
+                {
+                    card.ResetScreen();
+                }
+            }
+        }
+
+        private bool IsMissingItsPart(Card card)
+        {
+            bool songHasPart = _songInstruments.Contains(card.Player.Profile.CurrentInstrument);
+            return card.HasChosenInstrument && !songHasPart && Rules.HasPickableInstrument(card);
+        }
+
+        private void ReopenInstrumentChoice(Card card)
         {
             if (Rules.AutoSelectedInstrument(card).HasValue)
             {
@@ -1163,18 +1206,16 @@ namespace YARG.Menu.Overshell
 
         private void UnreadyBlockedVocalists(Card changed)
         {
-            ClearReadyOnBlockedVocalists(except: changed);
+            ClearReadyOnBlockedCards(except: changed);
             NotifyBandChange(change: BandChange.Vocals, source: changed);
         }
 
-        private void ClearReadyOnBlockedVocalists(Card except)
+        private void ClearReadyOnBlockedCards(Card except)
         {
             foreach (var card in Seating.CardsInSeatOrder)
             {
-                bool readyVocalist = card != except &&
-                    card.IsReady &&
-                    card.Player.Profile.GameMode == GameMode.Vocals;
-                if (readyVocalist && BlockerFor(card).HasValue)
+                bool canLoseReady = card != except && card.IsReady;
+                if (canLoseReady && BlockerFor(card).HasValue)
                 {
                     card.ClearReady();
                 }
@@ -1198,7 +1239,9 @@ namespace YARG.Menu.Overshell
             bool isVocalist = card.HasChosenInstrument && profile.GameMode == GameMode.Vocals;
             return change switch
             {
-                BandChange.Microphones => profile.GameMode == GameMode.Vocals || card.IsOnMicrophonesScreen,
+                BandChange.Controllers => !card.IsJoining,
+                BandChange.Microphones => profile.GameMode == GameMode.Vocals ||
+                    card.Screen is ScreenId.Microphones or ScreenId.InputMode,
                 BandChange.MicrophoneListeners => card.IsOnMicrophonesScreen,
                 BandChange.Vocals => isVocalist || card.Screen == ScreenId.Instrument,
                 BandChange.Profiles => card.IsJoining,
