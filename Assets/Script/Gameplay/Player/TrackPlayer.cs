@@ -20,6 +20,7 @@ using YARG.Menu.Persistent;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Settings.Types;
 using YARG.Themes;
 
 namespace YARG.Gameplay.Player
@@ -1309,6 +1310,13 @@ namespace YARG.Gameplay.Player
         protected virtual void ModifyLaneFromNote(LaneElement lane, TNote note) {}
 
         protected abstract void RescaleLanesForBRE();
+
+        protected virtual DropdownSetting<OffsetCalibrationFilter> OffsetFilterCalibrationSetting => null;
+
+        public override OffsetCalibrationFilter OffsetSampleFilterMode =>
+            OffsetFilterCalibrationSetting?.Value ?? OffsetCalibrationFilter.Everything;
+
+        protected virtual bool? IsNoteInOffsetFilterCategory(TNote note) => null;
 
         protected virtual void OnNoteHit(int index, TNote note)
         {

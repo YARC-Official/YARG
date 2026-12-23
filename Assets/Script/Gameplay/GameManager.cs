@@ -739,7 +739,8 @@ namespace YARG.Gameplay
                     IsHighScore = !player.Player.IsReplay && player.IsActive && player.Score > player.LastHighScore,
                     Player = player.Player,
                     Stats = player.BaseStats,
-                    IsReplay = player.Player.IsReplay
+                    IsReplay = player.Player.IsReplay,
+                    OffsetSampleFilterCategory = player.GetOffsetSampleFilterCategory()
                 }).ToArray(),
                 BandScore = BandScore,
                 BandStars = (int) BandStars,
@@ -748,11 +749,15 @@ namespace YARG.Gameplay
                 // .Where(player => !player.Player.Profile.IsBot)
                 // to:
                 // .Where(player => !(player.Player.Profile.IsBot || player.Player.IsRemote))
-                MeanAverageOffset = ActivePlayers
-                    .Where(player => !player.IsBot)
-                    .Select(player => player.BaseStats.GetAverageOffset())
-                    .DefaultIfEmpty(0)
-                    .Average(),
+
+                // Samples are pooled across players, weighted by note count
+                MeanAverageOffset = GetWeightedOffset(_players
+                    .Where(player => player.IsActive && !player.Player.Profile.IsBot)
+                    .SelectMany(player => player.BaseStats.GetOffsetSamples())
+                    .ToList()) ?? 0,
+
+                MeanAverageOffsetFilterCategoryOnly = GetWeightedOffset(GetWeightedFilterCategorySamples(_players
+                    .Where(player => player.IsActive && !player.Player.Profile.IsBot))),
 
                 ReplayInfo = replayInfo,
             };
@@ -762,6 +767,64 @@ namespace YARG.Gameplay
             // Go to the score screen
             GlobalVariables.Instance.LoadScene(SceneIndex.Score);
             return true;
+        }
+
+        private static List<double> GetWeightedFilterCategorySamples(IEnumerable<BasePlayer> players)
+        {
+            var pooledSamples = new List<double>();
+            foreach (var player in players)
+            {
+                var filterCategory = player.GetOffsetSampleFilterCategory();
+                var offsetSamples = player.BaseStats.GetOffsetSamples();
+                var filterMode = player.OffsetSampleFilterMode;
+
+                // Fallback to the player's full samples when there's no category data
+                if (filterCategory == null || filterCategory.Count != offsetSamples.Count
+                    || filterMode == OffsetCalibrationFilter.Everything)
+                {
+                    pooledSamples.AddRange(offsetSamples);
+                    continue;
+                }
+
+                bool wantCategory = filterMode == OffsetCalibrationFilter.OnlySelected;
+
+                int matchingCount = 0;
+                for (int i = 0; i < offsetSamples.Count; i++)
+                {
+                    if (filterCategory[i] == wantCategory)
+                    {
+                        pooledSamples.Add(offsetSamples[i]);
+                        matchingCount++;
+                    }
+                }
+
+                // Fallback when the selected side has zero notes of the category
+                if (matchingCount == 0)
+                {
+                    pooledSamples.AddRange(offsetSamples);
+                }
+            }
+
+            return pooledSamples;
+        }
+
+        private static double? GetWeightedOffset(List<double> samples)
+        {
+            if (samples.Count == 0)
+            {
+                return null;
+            }
+
+            bool useMedian = SettingsManager.Settings.UseMedianForEndOfSongCalibration.Value;
+            return useMedian ? CalculateMedian(samples) : samples.Average();
+        }
+
+        private static double CalculateMedian(List<double> values)
+        {
+            var sorted = values.OrderBy(x => x).ToList();
+            int count = sorted.Count;
+            int middle = count / 2;
+            return count % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2.0 : sorted[middle];
         }
 
         private void RecordScores(ReplayInfo replayInfo)

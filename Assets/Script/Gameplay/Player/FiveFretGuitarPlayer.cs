@@ -19,6 +19,7 @@ using YARG.Helpers.Extensions;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Settings.Types;
 using YARG.Themes;
 using Random = UnityEngine.Random;
 
@@ -84,6 +85,27 @@ namespace YARG.Gameplay.Player
         }
 
         public override bool ShouldUpdateInputsOnResume => true;
+
+        public override IReadOnlyList<bool> GetOffsetSampleFilterCategory()
+        {
+            var result = new List<bool>(BaseStats.GetOffsetSamples().Count);
+            foreach (var note in Notes)
+            {
+                if (note.IsLane || note.IsBigRockEnding || !note.WasHit)
+                {
+                    continue;
+                }
+
+                result.Add(note.IsStrum);
+            }
+
+            return result;
+        }
+
+        protected override DropdownSetting<OffsetCalibrationFilter> OffsetFilterCalibrationSetting =>
+            SettingsManager.Settings.UseStrumOnlyOffsetForCalibration;
+
+        protected override bool? IsNoteInOffsetFilterCategory(GuitarNote note) => note.IsStrum;
 
         /// See <see cref="StarMultiplierThresholds"/>
         private static float[] GuitarStarMultiplierThresholds => new[]

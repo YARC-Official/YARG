@@ -19,6 +19,7 @@ using YARG.Helpers.Extensions;
 using YARG.Menu.HighwayConfiguration;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Settings.Types;
 using YARG.Themes;
 using static YARG.Core.Game.ColorProfile;
 
@@ -55,6 +56,9 @@ namespace YARG.Gameplay.Player
 
         private int _kick;
         private int _wildcard;
+
+        /// Built in OnNoteHit so samples follow hit order, not chart order
+        private readonly List<bool> _liveOffsetSampleFilterCategory = new();
 
         private bool _yellowCymbalHasLane = false;
         private bool _blueCymbalHasLane = false;
@@ -211,6 +215,25 @@ namespace YARG.Gameplay.Player
             _wildcard = _fiveLaneMode ? (int) FiveLaneDrumPad.Wildcard : (int) FourLaneDrumPad.Wildcard;
             base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
             _lastStem = GetLastAvailableDrumStem(mixer);
+        }
+
+        protected override DropdownSetting<OffsetCalibrationFilter> OffsetFilterCalibrationSetting =>
+            SettingsManager.Settings.UseKickOnlyOffsetForCalibration;
+
+        protected override bool? IsNoteInOffsetFilterCategory(DrumNote note) => note.Pad == _kick;
+
+        public override IReadOnlyList<bool> GetOffsetSampleFilterCategory()
+        {
+            PadOffsetSampleFilterCategory(BaseStats.GetOffsetSamples().Count);
+            return _liveOffsetSampleFilterCategory;
+        }
+
+        private void PadOffsetSampleFilterCategory(int targetCount)
+        {
+            while (_liveOffsetSampleFilterCategory.Count < targetCount)
+            {
+                _liveOffsetSampleFilterCategory.Add(false);
+            }
         }
 
         private static SongStem GetLastAvailableDrumStem(StemMixer mixer)
@@ -407,6 +430,7 @@ namespace YARG.Gameplay.Player
         {
             base.ResetPracticeSection();
             _fretArray.ResetAll();
+            _liveOffsetSampleFilterCategory.Clear();
         }
 
         protected override void ResetLastHitTimes()
@@ -751,6 +775,13 @@ namespace YARG.Gameplay.Player
         {
             base.OnNoteHit(index, note);
             OnNoteHitOrMissed(note);
+
+            if (!note.IsAnyLane && !note.IsBigRockEnding)
+            {
+                // Need to pad first because auto-hit star power activators get an offset sample but don't call OnNoteHit
+                PadOffsetSampleFilterCategory(BaseStats.GetOffsetSamples().Count - 1);
+                _liveOffsetSampleFilterCategory.Add(note.Pad == _kick);
+            }
 
             // Remember that drums treat each note separately
 
