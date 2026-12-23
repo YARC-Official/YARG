@@ -42,6 +42,8 @@ namespace YARG.Venue.VenueCamera
         // How fast the camera closes the gap to where the bone has moved or turned to, per second
         private const float POSITION_CATCH_UP_RATE = 12f;
         private const float DIRECTION_CATCH_UP_RATE = 15f;
+        // The feed costs a second render of the venue, and a screen in the background does not need the game's frame rate
+        private const int MOST_RENDERS_PER_SECOND = 30;
 
         private static readonly int _liveId = Shader.PropertyToID("_YargScreenCameraLive");
 
@@ -210,7 +212,7 @@ namespace YARG.Venue.VenueCamera
             if (isLive)
             {
                 MoveCameraWithBone();
-                RenderAtVenueFrameRate();
+                RenderAtScreenFrameRate();
             }
         }
 
@@ -354,11 +356,14 @@ namespace YARG.Venue.VenueCamera
             return Quaternion.AngleAxis(_framing.YawDegrees, facing.up) * raisedByPitch;
         }
 
-        private void RenderAtVenueFrameRate()
+        private void RenderAtScreenFrameRate()
         {
-            int framesPerSecond = SettingsManager.Settings.VenueFpsCap.Value;
+            int venueFramesPerSecond = SettingsManager.Settings.VenueFpsCap.Value;
+            int framesPerSecond = venueFramesPerSecond > 0
+                ? Mathf.Min(venueFramesPerSecond, MOST_RENDERS_PER_SECOND)
+                : MOST_RENDERS_PER_SECOND;
             _secondsSinceRender += Time.deltaTime;
-            if (framesPerSecond > 0 && _secondsSinceRender < 1f / framesPerSecond)
+            if (_secondsSinceRender < 1f / framesPerSecond)
             {
                 return;
             }
