@@ -102,6 +102,7 @@ namespace YARG.Venue.VenueCamera
         public event CameraCutEventDelegate OnCameraCut;
 
         private List<Camera>  _cameras;
+        private VenueScreenCamera _screenCamera;
 
         private List<CameraCutEvent> _cameraCuts;
         private int                  _currentCutIndex;
@@ -128,7 +129,8 @@ namespace YARG.Venue.VenueCamera
             _volumeSet = _profile != null;
 
             var cameras = _venue.GetComponentsInChildren<Camera>(true);
-            _cameras = cameras.ToList();
+            _cameras = cameras.Where(camera => camera.GetComponent<VenueCamera>() != null).ToList();
+            _screenCamera = FindFirstObjectByType<VenueScreenCamera>();
 
 
             var layerMask = LayerMask.GetMask("Venue");
@@ -286,7 +288,7 @@ namespace YARG.Venue.VenueCamera
                 if (GameManager.VisualTime >= cut.Time)
                 {
                     CurrentCut = cut;
-                    SwitchCamera(MapSubjectToValidCamera(cut), cut.Subject);
+                    SwitchCamera(PickCameraForCut(cut), cut.Subject);
                 }
 
                 _currentCutIndex++;
@@ -330,10 +332,15 @@ namespace YARG.Venue.VenueCamera
 
                 if (!isBeforeFirstCut)
                 {
-                    SwitchCamera(MapSubjectToValidCamera(CurrentCut), CurrentCut.Subject);
+                    SwitchCamera(PickCameraForCut(CurrentCut), CurrentCut.Subject);
                 }
                 else if (_cameraLocations.TryGetValue(CameraLocation.Stage, out var stageCamera))
                 {
+                    if (_screenCamera != null)
+                    {
+                        _screenCamera.EndCloseUp();
+                    }
+
                     SwitchCamera(stageCamera, CameraCutEvent.CameraCutSubject.Stage);
                 }
             }
@@ -383,6 +390,16 @@ namespace YARG.Venue.VenueCamera
         {
             var randomKey = _subjectToCameraMap.Keys.ElementAt(Random.Range(0, _subjectToCameraMap.Values.Count));
             return randomKey;
+        }
+
+        private Camera PickCameraForCut(CameraCutEvent cut)
+        {
+            if (_screenCamera != null && _screenCamera.TryTakeCloseUp(cut, out var cameraThatShowsTheScreen))
+            {
+                return cameraThatShowsTheScreen;
+            }
+
+            return MapSubjectToValidCamera(cut);
         }
 
         private Camera MapSubjectToValidCamera(CameraCutEvent cut)
