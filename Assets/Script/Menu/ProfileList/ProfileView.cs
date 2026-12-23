@@ -298,22 +298,29 @@ namespace YARG.Menu.ProfileList
                 var listButton = dialog.AddListButton(text, () =>
 #endif
                 {
-                    if (existingUser is not null)
-                    {
-                        existingUser.DeviceInfo.RemoveController(controller);
-                    }
-
-                    player.DeviceInfo.AddController(controller);
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    GamepadBindingMode? mode = null;
                     if (controller is XInputController xinput)
                     {
                         xinputDialogShowing = true;
-                        var mode = await PromptGamepadMode(xinput);
+                        mode = await PromptGamepadMode(xinput);
                         if (!mode.HasValue || !xinput.added)
                         {
                             return;
                         }
+                    }
+#endif
 
+                    var currentUser = PlayerContainer.GetControllerUser(controller);
+                    if (currentUser is not null)
+                    {
+                        currentUser.DeviceInfo.RemoveController(controller);
+                    }
+
+                    player.DeviceInfo.AddController(controller);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if (mode.HasValue)
+                    {
                         var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, Profile.GameMode);
                         player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
                         player.DeviceInfo.SetMenuBindingsForController(controller, menu);

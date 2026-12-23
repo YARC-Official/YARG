@@ -55,6 +55,29 @@ namespace YARG.Tests.EditMode
             }
         }
 
+        [TestCase("control004", null, "cc004")]
+        [TestCase("control004", "MidiDevice", "cc004")]
+        [TestCase("note036", null, "note036")]
+        [TestCase(null, "MidiDevice", null)]
+        [TestCase(null, null, null)]
+        public void LoadingAMidiSetRenamesOldControlNames(string savedName, string sourceLayout, string expectedName)
+        {
+            var serialization = Production("YARG.Input.Serialization.MidiControlNameMigration");
+            var setType = Production("YARG.Input.Serialization.SerializedReusableBindingSet");
+            var bindingType = Production("YARG.Input.Serialization.SerializedReusableControlBinding");
+            var singleType = Production("YARG.Input.Serialization.SerializedSingleBinding");
+            var midi = Enum.Parse(Family, "MidiDevice");
+            var set = Activator.CreateInstance(setType, "Test", midi, GameMode.EliteDrums, "");
+            var binding = Activator.CreateInstance(bindingType);
+            var single = Activator.CreateInstance(singleType, savedName, sourceLayout);
+            ((IList) bindingType.GetField("Controls").GetValue(binding)).Add(single);
+            ((IDictionary) setType.GetField("Bindings").GetValue(set)).Add("Drums.Kick", binding);
+
+            serialization.GetMethod("Apply", new[] { setType }).Invoke(null, new[] { set });
+
+            Assert.That(singleType.GetField("ControlName").GetValue(single), Is.EqualTo(expectedName));
+        }
+
         [TestCase("de-DE", "en-US")]
         [TestCase("en-US", "de-DE")]
         [TestCase("de-DE", "de-DE")]

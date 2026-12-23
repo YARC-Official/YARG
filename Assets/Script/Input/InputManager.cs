@@ -415,7 +415,12 @@ namespace YARG.Input
                         // Keep track of which devices were re-enabled, so any devices that actually get
                         // disabled can be removed after coming back into focus in OnAfterUpdate
                         _backgroundDisabledDevices.Remove(device);
-                        return;
+
+                        bool wasNeverAdded = _disabledDevices.Contains(device);
+                        if (!wasNeverAdded)
+                        {
+                            return;
+                        }
                     }
 
                     YargLogger.LogFormatDebug("Device enabled: {0}", device.displayName);
