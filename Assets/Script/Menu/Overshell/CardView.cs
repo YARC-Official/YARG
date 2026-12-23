@@ -305,7 +305,7 @@ namespace YARG.Menu.Overshell
             RefreshLit();
         }
 
-        public bool Press(StripKey key)
+        public void Press(StripKey key)
         {
             bool endsEditing = key.Kind == KeyAction.Confirm ||
                 key.Kind == KeyAction.Back ||
@@ -313,32 +313,32 @@ namespace YARG.Menu.Overshell
             if (_editing != null && endsEditing)
             {
                 EndEditing();
-                return true;
+                return;
             }
 
             switch (key.Kind)
             {
                 case KeyAction.Up:
                     MoveSelection(direction: -1, isRepeat: key.IsHeldRepeat);
-                    return true;
+                    break;
                 case KeyAction.Down:
                     MoveSelection(direction: 1, isRepeat: key.IsHeldRepeat);
-                    return true;
+                    break;
                 case KeyAction.Left:
-                    return StepSelectedStepper(-1);
+                    StepSelectedStepper(-1);
+                    break;
                 case KeyAction.Right:
-                    return StepSelectedStepper(1);
+                    StepSelectedStepper(1);
+                    break;
                 case KeyAction.Confirm:
                     Confirm();
-                    return true;
+                    break;
                 case KeyAction.Back:
                     _cardModel.Back();
-                    return true;
+                    break;
                 case KeyAction.Start:
                     _cardModel.ToggleExpanded();
-                    return true;
-                default:
-                    return false;
+                    break;
             }
         }
 
@@ -360,16 +360,15 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool StepSelectedStepper(int direction)
+        private void StepSelectedStepper(int direction)
         {
             var selected = SelectedRow;
             if (selected == null || !selected.IsStepper)
             {
-                return false;
+                return;
             }
 
             selected.Step(direction);
-            return true;
         }
 
         private void Confirm()

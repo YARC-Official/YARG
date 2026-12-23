@@ -293,6 +293,8 @@ namespace YARG.Menu.Overshell
             InputManager.AddUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded += _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved += _band.RemoveExternalPlayer;
+            InputManager.DeviceAdded += OnControllersChanged;
+            InputManager.DeviceRemoved += OnControllersChanged;
             MicrophoneWatcher.MicrophonesChanged += _band.RefreshMicrophones;
             PlayerDeviceInfo.MicrophonesAttached += OnMicrophonesAttached;
         }
@@ -302,9 +304,13 @@ namespace YARG.Menu.Overshell
             InputManager.RemoveUnclaimedDeviceHandler(HandleUnclaimedDevice);
             PlayerContainer.PlayerAdded -= _band.AddExternalPlayer;
             PlayerContainer.PlayerRemoved -= _band.RemoveExternalPlayer;
+            InputManager.DeviceAdded -= OnControllersChanged;
+            InputManager.DeviceRemoved -= OnControllersChanged;
             MicrophoneWatcher.MicrophonesChanged -= _band.RefreshMicrophones;
             PlayerDeviceInfo.MicrophonesAttached -= OnMicrophonesAttached;
         }
+
+        private void OnControllersChanged(UnityEngine.InputSystem.InputDevice device) => _band.RefreshControllers();
 
         private void OnMicrophonesAttached(PlayerDeviceInfo deviceInfo) => _band.RefreshMicrophones();
 
@@ -371,7 +377,8 @@ namespace YARG.Menu.Overshell
 
             if (card.IsExpanded)
             {
-                return _strip.Press(card, key: key);
+                _strip.Press(card, key: key);
+                return true;
             }
 
             return BlocksMenuExit(key.Kind);
@@ -417,6 +424,13 @@ namespace YARG.Menu.Overshell
         {
             _songStartBlocker?.Dispose();
             _songStartBlocker = null;
+            if (!_band.IsAnyonePlaying)
+            {
+                CancelSongStart();
+                _band.RefreshControllers();
+                return;
+            }
+
             _band.FinalizeSongStart();
             try
             {

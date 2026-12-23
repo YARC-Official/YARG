@@ -2,9 +2,17 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.Serialization;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using YARG.Core;
 using YARG.Core.Game;
+using YARG.Core.Input;
+using YARG.Core.Song;
+using RangeAttribute = NUnit.Framework.RangeAttribute;
 
 namespace YARG.Tests.EditMode
 {
@@ -13,6 +21,8 @@ namespace YARG.Tests.EditMode
     // DefaultBindingSetTests does.
     public class OvershellLogicTests
     {
+        private const BindingFlags INSTANCE = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+
         private static readonly Type PlayerType = Production("YARG.Player.YargPlayer");
         private static readonly Type DeviceInfoType = Production("YARG.Input.PlayerDeviceInfo");
         private static readonly Type InputSystemType = Production("UnityEngine.InputSystem.InputSystem");
@@ -26,6 +36,12 @@ namespace YARG.Tests.EditMode
         private static readonly Type SongChoiceType = Production("YARG.Menu.Overshell.SongChoice");
         private static readonly Type StripModeType = Production("YARG.Menu.Overshell.StripMode");
         private static readonly Type RowPickType = Production("YARG.Menu.Overshell.RowPick");
+        private static readonly Type StripType = Production("YARG.Menu.Overshell.OvershellStrip");
+        private static readonly Type InputManagerType = Production("YARG.Input.InputManager");
+        private static readonly FieldInfo GuitarLayout =
+            Production("YARG.Input.Bindings.ReusableBindingSetDefaults").GetField("DefaultGamepadFiveFretGuitarGameplay");
+        private static readonly Type NavigatorType = Production("YARG.Menu.Navigation.Navigator");
+        private static readonly Type NavigationContextType = Production("YARG.Menu.Navigation.NavigationContext");
 
         private static object NewPlayer(object profile = null)
         {
@@ -410,6 +426,31 @@ namespace YARG.Tests.EditMode
 
             Assert.That(Call(band, "IsSittingOut", card), Is.True);
             Assert.That(Get(band, "ConfirmEnabled"), Is.False);
+        }
+
+        [Test]
+        public void ReadyPlayerWhoCannotPlayLosesReadyWhenControllersChange()
+        {
+            var card = EverywhereBandWithCard(ready: true);
+            var band = BandOf(card);
+            SetField(band, "_state", ParseEnum(StripModeType, "Song"));
+
+            Call(band, "RefreshControllers");
+
+            Assert.That(Get(card, "IsReady"), Is.False);
+            Assert.That(Get(band, "IsAnyonePlaying"), Is.False);
+        }
+
+        [Test]
+        public void ReadyPlayerKeepsReadyInMenusWhenControllersChange()
+        {
+            var card = EverywhereBandWithCard(ready: true);
+            var band = BandOf(card);
+
+            Call(band, "RefreshControllers");
+
+            Assert.That(Get(card, "IsReady"), Is.True);
+            Assert.That(Get(band, "IsAnyonePlaying"), Is.True);
         }
 
         [Test]
@@ -824,6 +865,231 @@ namespace YARG.Tests.EditMode
             JoinWith(band, pads[2]);
             Assert.That(Row(band, pads), Is.EqualTo("_C__"));
         });
+
+        private static object SongWith(params (string Part, DifficultyMask Difficulties)[] charts)
+        {
+            object parts = AvailableParts.Default;
+            foreach (var (part, difficulties) in charts)
+            {
+                typeof(AvailableParts).GetField(part)
+                    .SetValue(parts, new PartValues { Difficulties = difficulties });
+            }
+
+            var song = FormatterServices.GetUninitializedObject(Production("YARG.Core.Song.UnpackedIniEntry"));
+            typeof(SongEntry).GetField("_parts", INSTANCE).SetValue(song, parts);
+            return song;
+        }
+
+        private static void OpenSong(object band, object song)
+        {
+            var songs = new List<SongEntry> { (SongEntry) song };
+            var choice = Activator.CreateInstance(SongChoiceType, songs, song, false);
+            SetField(band, "_state", ParseEnum(StripModeType, "Song"));
+            SetField(band, "_songs", choice);
+            SetField(band, "_songInstruments", Call(Get(band, "Rules"), "SongInstruments", choice));
+        }
+
+        private static object AddGuitarist(object band, Instrument instrument, object controller)
+        {
+            var player = NewPlayer(new YargProfile
+            {
+                GameMode = GameMode.FiveFretGuitar,
+                CurrentInstrument = instrument,
+                PreferredInstrument = instrument,
+            });
+            var buttonLayouts = (IDictionary) Get(Get(player, "DeviceInfo"), "_preferredBindsByContext");
+            var context = Activator.CreateInstance(
+                buttonLayouts.GetType().GetGenericArguments()[0],
+                GameMode.FiveFretGuitar,
+                ParseEnum(Production("YARG.Menu.ProfileList.ControllerFamily"), "Gamepad"));
+            buttonLayouts[context] = GuitarLayout.GetValue(null);
+            if (controller != null)
+            {
+                ControllersOf(player).Add(controller);
+            }
+
+            return AddCard(band, player);
+        }
+
+        private static IList ControllersOf(object player) => (IList) Get(Get(player, "DeviceInfo"), "Controllers");
+
+        private static void WithStrip(Action<object, object> test)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Menu/Overshell/Overshell.prefab");
+            var overshell = UnityEngine.Object.Instantiate(prefab);
+            var strip = overshell.GetComponentInChildren(StripType, includeInactive: true);
+            var view = Get(strip, "_strip");
+            Call(view, "Awake");
+            Call(strip, "Awake");
+            Call(view, "UnsubscribeBand");
+            SetField(Get(strip, "_band"), "CardsChanged", null);
+            try
+            {
+                test(strip, Get(strip, "_band"));
+            }
+            finally
+            {
+                Call(strip, "OnDestroy");
+                UnityEngine.Object.DestroyImmediate(overshell);
+            }
+        }
+
+        private static void AnnounceController(object strip, string deviceEvent, object controller)
+        {
+            var listeners = InputManagerType.GetField(deviceEvent, BindingFlags.NonPublic | BindingFlags.Static);
+            var otherListeners = listeners.GetValue(null);
+            listeners.SetValue(null, null);
+            Call(strip, "Subscribe");
+            try
+            {
+                ((Delegate) listeners.GetValue(null))?.DynamicInvoke(controller);
+            }
+            finally
+            {
+                Call(strip, "Unsubscribe");
+                listeners.SetValue(null, otherListeners);
+            }
+        }
+
+        [Test]
+        public void PluggingBackInOnlyOffersPartsTheSongHas() => WithControllers(1, (_, pads) =>
+            WithStrip((strip, band) =>
+            {
+                OpenSong(band, SongWith(("FiveFretGuitar", DifficultyMask.All)));
+                var card = AddGuitarist(band, Instrument.FiveFretRhythm, controller: null);
+                Assert.That(Call(band, "IsSittingOut", card), Is.True);
+
+                ControllersOf(Get(card, "Player")).Add(pads[0]);
+                AnnounceController(strip, "DeviceAdded", pads[0]);
+
+                Assert.That(Get(card, "Phase").ToString(), Is.EqualTo("PickingInstrument"));
+                Assert.That(Call(Get(band, "Rules"), "PickerOptions", card),
+                    Is.EqualTo(new[] { Instrument.FiveFretGuitar }));
+            }));
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ReadyPlayerSitsOutOnlyWhenTheirOwnControllerIsUnplugged(bool ownController) =>
+            WithControllers(2, (_, pads) => WithStrip((strip, band) =>
+            {
+                OpenSong(band, SongWith(("FiveFretGuitar", DifficultyMask.All)));
+                var card = AddGuitarist(band, Instrument.FiveFretGuitar, pads[0]);
+                Call(card, "TryToggleReady", true);
+
+                var unplugged = ownController ? pads[0] : pads[1];
+                ControllersOf(Get(card, "Player")).Remove(unplugged);
+                AnnounceController(strip, "DeviceRemoved", unplugged);
+
+                Assert.That(Get(card, "IsReady"), Is.EqualTo(!ownController));
+                Assert.That(Call(band, "IsSittingOut", card), Is.EqualTo(ownController));
+            }));
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void SongOnlyStartsIfSomeoneIsStillPlayingWhenTheCardsHaveSlidAway(bool unplugged) =>
+            WithControllers(1, (_, pads) => WithStrip((strip, band) =>
+            {
+                bool songStarted = false;
+                Action startSong = () => songStarted = true;
+                var openSongType = StripType.GetNestedType("OpenSongActions", BindingFlags.NonPublic);
+                SetField(strip, "_openSong", Activator.CreateInstance(openSongType, startSong, null));
+                OpenSong(band, SongWith(("FiveFretGuitar", DifficultyMask.All)));
+                var card = AddGuitarist(band, Instrument.FiveFretGuitar, pads[0]);
+                Call(card, "TryToggleReady", true);
+                Call(band, "BeginSongStart");
+
+                if (unplugged)
+                {
+                    ControllersOf(Get(card, "Player")).Clear();
+                }
+
+                Call(strip, "OnStripSlidOut");
+
+                Assert.That(songStarted, Is.EqualTo(!unplugged));
+                Assert.That(Get(band, "IsSongStarting"), Is.EqualTo(!unplugged));
+                Assert.That(Get(card, "IsReady"), Is.EqualTo(!unplugged));
+            }));
+
+        [Test]
+        public void OpenCardKeepsItsPlayersButtonsFromTheMenuBehindIt(
+            [Values(MenuAction.Left, MenuAction.Right, MenuAction.Yellow, MenuAction.Blue, MenuAction.Orange)]
+            MenuAction button,
+            [Values] bool cardOpen) => WithStrip((strip, band) =>
+        {
+            Call(band, "Open", SongChoiceNone(), false);
+            var card = AddHuman(band);
+            StartCard(card, cardOpen ? "Playing" : "Collapsed", cardOpen ? new object[] { null } : new object[0]);
+
+            var player = Get(card, "Player");
+            Assert.That(PressInMenu(strip, button, player), Is.EqualTo(cardOpen));
+            Assert.That(PressInMenu(strip, button, NewPlayer(new YargProfile())), Is.False);
+        });
+
+        private static object PressInMenu(object strip, MenuAction button, object player)
+        {
+            var instance = NavigatorType.BaseType.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
+            var oldNavigator = instance.GetValue(null);
+            var host = new GameObject("TestNavigator");
+            host.SetActive(false);
+            var navigator = host.AddComponent(NavigatorType);
+            instance.SetValue(null, navigator);
+            var input = Get(strip, "_input");
+            try
+            {
+                var handler = Delegate.CreateDelegate(
+                    input.GetType().GetMethod("InstallMenuInterceptor").GetParameters()[0].ParameterType,
+                    strip,
+                    StripType.GetMethod("HandleMenuKey", INSTANCE));
+                Call(input, "InstallMenuInterceptor", handler);
+                var press = Activator.CreateInstance(NavigationContextType, button, player, false);
+                return Call(navigator, "TryIntercept", press);
+            }
+            finally
+            {
+                Call(input, "Remove");
+                instance.SetValue(null, oldNavigator);
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SetlistOnlyOffersInstrumentsWithADifficultyEverySongHas()
+        {
+            var expertGuitar = SongWith(
+                ("FiveFretGuitar", DifficultyMask.Expert),
+                ("FiveFretBass", DifficultyMask.Expert | DifficultyMask.Hard));
+            var easyGuitar = SongWith(
+                ("FiveFretGuitar", DifficultyMask.Easy),
+                ("FiveFretBass", DifficultyMask.Hard | DifficultyMask.Easy));
+            var setlist = new List<SongEntry> { (SongEntry) expertGuitar, (SongEntry) easyGuitar };
+            var choice = Activator.CreateInstance(SongChoiceType, setlist, expertGuitar, false);
+
+            var offered = Call(Get(NewBand(), "Rules"), "SongInstruments", choice);
+
+            Assert.That(offered, Is.EqualTo(new[] { Instrument.FiveFretBass }));
+        }
+
+        [Test]
+        public void OpenInputModeListUpdatesWhenAMicrophoneIsPluggedIn()
+        {
+            var band = NewEverywhereBand();
+            var card = AddGuitarist(band, Instrument.FiveFretGuitar, controller: null);
+            Call(card, "ShowScreen", ParseEnum(ScreenIdType, "InputMode"), null);
+            int updates = 0;
+            OnChanged(card, () => updates++);
+
+            Call(band, "RefreshMicrophones");
+
+            Assert.That(updates, Is.EqualTo(1));
+        }
+
+        private static void OnChanged(object card, Action action)
+        {
+            var changed = CardType.GetEvent("Changed");
+            var parameters = changed.EventHandlerType.GetGenericArguments().Select(Expression.Parameter).ToArray();
+            var body = Expression.Invoke(Expression.Constant(action));
+            changed.AddEventHandler(card, Expression.Lambda(changed.EventHandlerType, body, parameters).Compile());
+        }
 
         // The game's scripts are in the predefined assembly, which a test assembly cannot reference
         private static Type Production(string name) => AppDomain.CurrentDomain.GetAssemblies()
