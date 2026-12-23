@@ -102,14 +102,23 @@ namespace YARG.Input.Serialization
 
         public SerializedInputDevice(InputDevice device)
         {
-            BaseLayout = LayoutHelper.LayoutStringToSourceLayout(device.layout);
-            Layout = device.layout;
+            Layout = GetBindingLayout(device);
+            BaseLayout = LayoutHelper.LayoutStringToSourceLayout(Layout);
             Hash = device.GetHash();
         }
 
         public bool MatchesDevice(InputDevice device)
         {
-            return Layout == device.layout && Hash == device.GetHash();
+            return Layout == GetBindingLayout(device) && Hash == device.GetHash();
+        }
+
+        private static string GetBindingLayout(InputDevice device)
+        {
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+            if (device.layout == Devices.CompactXboxGamepadMacOS.Layout)
+                return Devices.CompactXboxGamepadMacOS.BaseLayout;
+#endif
+            return device.layout;
         }
     }
 
