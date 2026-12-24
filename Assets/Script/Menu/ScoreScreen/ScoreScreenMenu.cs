@@ -69,6 +69,14 @@ namespace YARG.Menu.ScoreScreen
 
         [Space]
         [SerializeField]
+        private GameObject _nextSongContainer;
+        [SerializeField]
+        private Image _nextSongSourceIcon;
+        [SerializeField]
+        private TextMeshProUGUI _nextSongTitle;
+
+        [Space]
+        [SerializeField]
         private GuitarScoreCard _guitarCardPrefab;
         [SerializeField]
         private DrumsScoreCard _drumsCardPrefab;
@@ -164,6 +172,8 @@ namespace YARG.Menu.ScoreScreen
 
             SetNavigationScheme();
 
+            ShowNextSong();
+
             _sourceIcon.sprite = SongSources.SourceToIcon(song.Source);
 
             _cancellationToken = new CancellationTokenSource();
@@ -195,6 +205,19 @@ namespace YARG.Menu.ScoreScreen
             _cancellationToken?.Cancel();
             _cancellationToken?.Dispose();
             Navigator.Instance.PopScheme();
+        }
+
+        private void ShowNextSong()
+        {
+            bool hasNext = Setlist.TryPeekNext(out var nextSong);
+            _nextSongContainer.SetActive(hasNext);
+            if (!hasNext)
+            {
+                return;
+            }
+
+            _nextSongTitle.text = nextSong.Name;
+            _nextSongSourceIcon.sprite = SongSources.SourceToIcon(nextSong.Source);
         }
 
         private void CreateScoreCards(ScoreScreenStats scoreScreenStats)
