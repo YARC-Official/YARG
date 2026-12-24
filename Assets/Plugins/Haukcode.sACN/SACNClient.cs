@@ -494,22 +494,27 @@ namespace Haukcode.sACN
                 // Ignore errors
             }
 
-            if (receiveTask?.IsCanceled == false)
-            {
-                receiveTask?.Wait();
-            }
+            WaitForShutdown(receiveTask);
 
             receiveTask?.Dispose();
 
-            if (sendTask?.IsCanceled == false)
-            {
-                sendTask?.Wait();
-            }
+            WaitForShutdown(sendTask);
 
             sendTask?.Dispose();
 
             listenSocket.Close();
             listenSocket.Dispose();
+        }
+
+        private static void WaitForShutdown(Task task)
+        {
+            try
+            {
+                task?.Wait();
+            }
+            catch (AggregateException ex) when (ex.InnerException is OperationCanceledException)
+            {
+            }
         }
     }
 }

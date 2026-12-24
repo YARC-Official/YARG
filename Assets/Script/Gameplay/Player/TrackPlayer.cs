@@ -391,6 +391,8 @@ namespace YARG.Gameplay.Player
 
         protected CodaSection CurrentCoda;
 
+        private SoloSection _currentSolo;
+
         public override void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView,
             StemMixer mixer, int? currentHighScore)
         {
@@ -1315,12 +1317,23 @@ namespace YARG.Gameplay.Player
         public override void SetReplayTime(double time)
         {
             BeatlineIndex = 0;
+            _breIndex = 0;
             ResetNoteCounters();
 
             // Reset the track effect overlay
             ResetTrackEffectOverlay(time);
 
             base.SetReplayTime(time);
+
+            if (Engine.IsSoloActive)
+            {
+                TrackView.StartSolo(_currentSolo);
+            }
+
+            if (Engine.IsCodaActive)
+            {
+                TrackView.StartCoda();
+            }
         }
 
         private void ResetTrackEffectOverlay(double time)
@@ -1448,6 +1461,7 @@ namespace YARG.Gameplay.Player
 
         protected virtual void OnSoloStart(SoloSection solo)
         {
+            _currentSolo = solo;
             TrackView.StartSolo(solo);
 
             foreach (var haptic in SantrollerHaptics)

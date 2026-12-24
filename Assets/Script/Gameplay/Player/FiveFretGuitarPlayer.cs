@@ -321,13 +321,14 @@ namespace YARG.Gameplay.Player
 
         protected override void UpdateVisuals(double visualTime)
         {
+            base.UpdateVisuals(visualTime);
+
             // Update coda lane emissions if necessary
             if (Engine.IsCodaActive)
             {
                 UpdateBreLaneEmissions(visualTime);
             }
 
-            base.UpdateVisuals(visualTime);
             UpdateRangeShift(visualTime);
             UpdateFretArray();
         }

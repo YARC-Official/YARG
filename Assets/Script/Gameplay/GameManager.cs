@@ -1217,6 +1217,11 @@ namespace YARG.Gameplay
 
         public void StartCoda(CodaSection _)
         {
+            ShowCodaBox();
+        }
+
+        public void ShowCodaBox()
+        {
             _breBox.StartCoda(EngineManager);
         }
 

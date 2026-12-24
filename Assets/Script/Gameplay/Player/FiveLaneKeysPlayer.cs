@@ -289,6 +289,8 @@ namespace YARG.Assets.Script.Gameplay.Player
 
         protected override void UpdateVisuals(double visualTime)
         {
+            base.UpdateVisuals(visualTime);
+
             if (Engine.IsCodaActive)
             {
                 // Set emission color of BRE lanes depending on time since last hit
@@ -300,7 +302,6 @@ namespace YARG.Assets.Script.Gameplay.Player
                 }
             }
 
-            base.UpdateVisuals(visualTime);
             UpdateRangeShift(visualTime);
             UpdateFretArray();
         }
