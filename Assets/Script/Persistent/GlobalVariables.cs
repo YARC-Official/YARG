@@ -173,13 +173,21 @@ namespace YARG
 
         public void LoadScene(SceneIndex scene)
         {
-            Navigator.Instance.DisableMenuInputs = true;
-
-            // The setlist lives only as long as a menu scene: every load of the menu starts it empty.
+            // The setlist lives only as long as a menu scene: every load of the menu starts it empty,
+            // except LoadMenuForNextSetlistSong.
             if (scene == SceneIndex.Menu)
             {
                 Setlist.Reset();
             }
+
+            SwitchScene(scene);
+        }
+
+        public void LoadMenuForNextSetlistSong() => SwitchScene(SceneIndex.Menu);
+
+        private void SwitchScene(SceneIndex scene)
+        {
+            Navigator.Instance.DisableMenuInputs = true;
 
             // Unload the current scene and load in the new one, or just load in the new one
             if (CurrentScene != SceneIndex.Persistent)

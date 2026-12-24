@@ -318,16 +318,13 @@ namespace YARG.Menu.Navigation
 
         private void EndNavigationHold(NavigationContext context)
         {
-            for (int i = _holdInputs.Count - 1; i >= 0; i--)
+            int holdIndex = _holdInputs.FindIndex(i => i.Context.IsSameAs(context));
+            if (holdIndex >= 0)
             {
-                if (!_holdInputs[i].Context.IsSameAs(context))
-                {
-                    continue;
-                }
-
-                _holdInputs[i].Tracker.StopHolding();
-                _holdInputs[i].Tracker.ClearEvents();
-                _holdInputs.RemoveAt(i);
+                var releasedHold = _holdInputs[holdIndex];
+                _holdInputs.RemoveAt(holdIndex);
+                releasedHold.Tracker.StopHolding();
+                releasedHold.Tracker.ClearEvents();
             }
 
             // Remove matching repeat inputs

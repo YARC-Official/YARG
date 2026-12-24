@@ -396,6 +396,7 @@
                 "GuestProfile": "Guest",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
+                "ChangeProfile": "Change Profile",
                 "BotsAvailable": "{0} available",
                 "ConfirmTakeProfile": "Take {0}?",
                 "Highway": "Highway",
@@ -1323,6 +1324,7 @@
         },
         "ScoreScreen": {
             "BandScoreNotSaved": "Score not saved",
+            "ContinueHoldDifficultySelect": "<align=left>Continue<br><size=67%>(Hold) Select Difficulty</size></align>",
             "InconsistentReplay": "Inconsistent Replay",
             "RestartSong": "Restart Song",
             "ShowAdvanced": "Show Advanced",

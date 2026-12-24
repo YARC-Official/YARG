@@ -1083,6 +1083,57 @@ namespace YARG.Tests.EditMode
             Assert.That(updates, Is.EqualTo(1));
         }
 
+        private static object CardChangingProfile(object band)
+        {
+            var card = AddHuman(band);
+            Call(card, "ShowScreen", ParseEnum(ScreenIdType, "Settings"), null);
+            Call(card, "ShowScreen", ParseEnum(ScreenIdType, "ProfilePicker"), null);
+            return card;
+        }
+
+        [Test]
+        public void BackingOutOfChangeProfileReturnsToSettings()
+        {
+            var band = NewEverywhereBand();
+            var card = CardChangingProfile(band);
+            var player = Get(card, "Player");
+
+            Call(card, "Back");
+
+            Assert.That(Get(card, "Screen").ToString(), Is.EqualTo("Settings"));
+            Assert.That(Call(band, "CardFor", player), Is.SameAs(card));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChangingToTheSameProfileReturnsToSettings(bool fromBotList)
+        {
+            var band = NewEverywhereBand();
+            var card = CardChangingProfile(band);
+            var player = Get(card, "Player");
+            if (fromBotList)
+            {
+                Call(card, "ShowScreen", ParseEnum(ScreenIdType, "BotPicker"), null);
+            }
+
+            Call(card, "PickProfile", Get(player, "Profile"));
+
+            Assert.That(Get(card, "Screen").ToString(), Is.EqualTo("Settings"));
+            Assert.That(Get(card, "Player"), Is.SameAs(player));
+        }
+
+        [Test]
+        public void SongWaitsWhileAPlayerIsChangingProfile()
+        {
+            var band = NewEverywhereBand();
+            Call(AddHuman(band), "TryToggleReady", true);
+            Assert.That(Get(band, "CanStart"), Is.True);
+
+            CardChangingProfile(band);
+
+            Assert.That(Get(band, "CanStart"), Is.False);
+        }
+
         private static void OnChanged(object card, Action action)
         {
             var changed = CardType.GetEvent("Changed");

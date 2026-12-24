@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 
@@ -38,6 +39,8 @@ namespace YARG.Playlists
         /// (for example, songs hidden by the content-rating settings) stay in <see cref="Playlist"/> but are skipped.
         /// </summary>
         public static List<SongEntry> ResolveSongs() => Playlist.ToList();
+
+        public static List<SongEntry> ResolveRemainingSongs() => ResolveSongs().Skip(Index).ToList();
 
         /// <summary>
         /// Starts playing from the first song. Returns false, changing nothing, when no song resolves.

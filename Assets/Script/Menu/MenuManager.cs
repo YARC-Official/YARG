@@ -6,6 +6,7 @@ using YARG.Menu.Filters;
 using YARG.Menu.Overshell;
 using YARG.Menu.Persistent;
 using YARG.Menu.Settings;
+using YARG.Playlists;
 
 namespace YARG.Menu
 {
@@ -72,10 +73,20 @@ namespace YARG.Menu
             // Always push the main menu
             PushMenu(Menu.MainMenu);
 
-            if (_lastOpenMenu != Menu.None)
+            if (Setlist.IsPlaying)
+            {
+                OpenNextSetlistSong();
+            }
+            else if (_lastOpenMenu != Menu.None)
             {
                 PushMenu(_lastOpenMenu);
             }
+        }
+
+        private void OpenNextSetlistSong()
+        {
+            PushMenu(Menu.MusicLibrary, setActiveImmediate: false);
+            PushMenu(Menu.DifficultySelect);
         }
 
         private void OnEnable()

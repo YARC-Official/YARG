@@ -39,6 +39,8 @@ namespace YARG.Menu.ScoreScreen
 {
     public class ScoreScreenMenu : MonoBehaviour
     {
+        private const float DIFFICULTY_SELECT_HOLD_SECONDS = 1f;
+
         [SerializeField]
         private Transform _cardContainer;
         [SerializeField]
@@ -452,28 +454,12 @@ namespace YARG.Menu.ScoreScreen
         private void SetNavigationScheme()
         {
             var song = GlobalVariables.State.CurrentSong;
-            _continueButtonEntry = new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Continue", () =>
-                {
-                    if (!_analyzingReplay)
-                    {
-                        if (Setlist.TryAdvance(out var nextSong))
-                        {
-                            // Reset CurrentSong and launch back into the Gameplay scene
-                            GlobalVariables.State.SetPlaybackSong(nextSong);
-                            GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
-                        }
-                        else
-                        {
-                            if (GlobalVariables.State.IsReplay)
-                            {
-                                GlobalVariables.State.CurrentReplay = null;
-                            }
-
-                            Setlist.EndShow();
-                            GlobalVariables.Instance.LoadScene(SceneIndex.Menu);
-                        }
-                    }
-                });
+            _continueButtonEntry = Setlist.HasNext
+                ? new NavigationScheme.Entry(MenuAction.Green, "Menu.ScoreScreen.ContinueHoldDifficultySelect",
+                    Continue,
+                    onHoldHandler: OpenNextSongDifficultySelect,
+                    holdSeconds: DIFFICULTY_SELECT_HOLD_SECONDS)
+                : new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Continue", Continue);
 
             _endEarlyButtonEntry = new NavigationScheme.Entry(MenuAction.Red, "Menu.ScoreScreen.EndSetlistEarly", () =>
             {
@@ -539,6 +525,42 @@ namespace YARG.Menu.ScoreScreen
 
             UpdateNavigationScheme();
         }
+
+        private void Continue()
+        {
+            if (_analyzingReplay)
+            {
+                return;
+            }
+
+            if (Setlist.TryAdvance(out var nextSong))
+            {
+                // Reset CurrentSong and launch back into the Gameplay scene
+                GlobalVariables.State.SetPlaybackSong(nextSong);
+                GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
+                return;
+            }
+
+            if (GlobalVariables.State.IsReplay)
+            {
+                GlobalVariables.State.CurrentReplay = null;
+            }
+
+            Setlist.EndShow();
+            GlobalVariables.Instance.LoadScene(SceneIndex.Menu);
+        }
+
+        private void OpenNextSongDifficultySelect()
+        {
+            if (_analyzingReplay || !Setlist.TryAdvance(out var nextSong))
+            {
+                return;
+            }
+
+            GlobalVariables.State.SetPlaybackSong(nextSong);
+            GlobalVariables.Instance.LoadMenuForNextSetlistSong();
+        }
+
         private void ScrollScoresHorizontal(ScrollDirection direction, bool isHeld)
         {
             float scrollableWidth = _cardScrollRect.ScrollableWidth();
