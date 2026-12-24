@@ -67,7 +67,7 @@ namespace YARG.Menu.DifficultySelect
             _sourceIcon.gameObject.SetActive(hasSourceIcon);
 
             var songs = Setlist.IsPlaying
-                ? Setlist.ResolveSongs()
+                ? Setlist.ResolveRemainingSongs()
                 : new List<SongEntry> { song };
             bool isCareer = state.CurrentCareer is not null;
             MenuManager.Instance.Overshell.OpenSong(

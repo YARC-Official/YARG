@@ -1323,6 +1323,7 @@
         },
         "ScoreScreen": {
             "BandScoreNotSaved": "Score not saved",
+            "ContinueHoldDifficultySelect": "<align=left>Continue<br><size=67%>(Hold) Difficulty Select</size></align>",
             "InconsistentReplay": "Inconsistent Replay",
             "RestartSong": "Restart Song",
             "ShowAdvanced": "Show Advanced",
