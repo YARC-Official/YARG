@@ -12,6 +12,7 @@ using YARG.Gameplay.HUD;
 using YARG.Helpers.Extensions;
 using YARG.Helpers.UI;
 using YARG.Input;
+using YARG.Localization;
 using YARG.Player;
 using YARG.Settings;
 
@@ -128,6 +129,15 @@ namespace YARG.Gameplay.Player
         public bool IsActive => Player.IsActive;
         public bool IsBot    => Player.Profile.IsBot;
 
+        private PlayerMenuController _menuController;
+
+        public bool IsPlayerMenuOpen => _menuController?.IsOpen == true;
+
+        private bool CanDropOut => GameManager.ActivePlayerCount > 1 &&
+            !GameManager.IsReplay &&
+            !GameManager.IsPractice &&
+            !GameManager.PlayingAShow;
+
         protected override void GameplayAwake()
         {
             _replayInputs = new List<GameInput>();
@@ -162,7 +172,8 @@ namespace YARG.Gameplay.Player
             }
         }
 
-        protected void Initialize(int index, YargPlayer player, SongChart chart, int? lastHighScore)
+        protected void Initialize(int index, YargPlayer player, SongChart chart, int? lastHighScore,
+            TrackPlayerMenu playerMenu)
         {
             if (IsInitialized)
             {
@@ -175,6 +186,18 @@ namespace YARG.Gameplay.Player
             if (!Player.IsReplay)
             {
                 Player.MenuInput += OnMenuInput;
+            }
+
+            if (playerMenu != null)
+            {
+                playerMenu.Initialize(
+                    player: player,
+                    gameManager: GameManager,
+                    getAnchor: GetPlayerMenuAnchor);
+                _menuController = new PlayerMenuController(
+                    menu: playerMenu,
+                    gameManager: GameManager,
+                    getItems: GetPlayerMenuItems);
             }
 
             Chart = chart;
@@ -201,6 +224,8 @@ namespace YARG.Gameplay.Player
 
         public virtual void GameplayUpdate()
         {
+            _menuController?.Tick(IsActive);
+
             if (!GameManager.Started || GameManager.Paused)
             {
                 return;
@@ -365,10 +390,65 @@ namespace YARG.Gameplay.Player
             InputsToSendOnResume.Clear();
         }
 
-        protected virtual bool IsMenuOpen => false;
+        public void OpenPlayerMenu() => _menuController?.Open();
 
-        protected virtual void OnMenuInput(YargPlayer player, ref GameInput input)
+        public void ClosePlayerMenu() => _menuController?.Close();
+
+        public void RefreshPlayerMenu() => _menuController?.Refresh();
+
+        protected void ShowPlayerMenuItems(IReadOnlyList<PlayerMenuItem> items) => _menuController?.ShowItems(items);
+
+        protected abstract PlayerMenuAnchor? GetPlayerMenuAnchor();
+
+        protected virtual List<PlayerMenuItem> GetPlayerMenuItems()
         {
+            var playerMenuItems = new List<PlayerMenuItem>();
+
+            if (CanDropOut)
+            {
+                playerMenuItems.Add(new PlayerMenuItem(
+                    label: Localize.Key("Menu.Pause.Generic.DropOut"),
+                    onConfirm: DropOut)
+                );
+            }
+
+            return playerMenuItems;
+        }
+
+        public void DropOut()
+        {
+            if (!CanDropOut)
+            {
+                return;
+            }
+
+            IsFc = false;
+
+            Player.IsScoreValid = false;
+            PlayerHasFailed = false;
+            EndStarPowerEffects();
+            Player.DropOut();
+            GameManager.EngineManager.Unregister(EngineContainer);
+
+            SetStemMuteState(muted: false);
+            ClosePlayerMenu();
+            OnDroppedOut();
+
+            GameManager.RefreshAllPlayerMenus();
+        }
+
+        protected virtual void OnDroppedOut()
+        {
+        }
+
+        private void OnMenuInput(YargPlayer player, ref GameInput input)
+        {
+            if (input.Action != (int) MenuAction.Start)
+            {
+                return;
+            }
+
+            _menuController?.HandleStart(ref input, IsActive);
         }
 
         protected void OnGameInput(ref GameInput input)
@@ -380,7 +460,7 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
-            if (IsMenuOpen && !SettingsManager.Settings.PauseOnMenuOpen.Value)
+            if (IsPlayerMenuOpen && !SettingsManager.Settings.PauseOnMenuOpen.Value)
             {
                 return;
             }

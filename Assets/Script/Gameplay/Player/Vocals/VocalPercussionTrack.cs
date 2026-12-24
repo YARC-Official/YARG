@@ -56,6 +56,8 @@ namespace YARG.Gameplay.Player
             _percussionFret.gameObject.SetActive(false);
         }
 
+        public void Hide() => gameObject.SetActive(false);
+
         private void Update()
         {
             while (CurrentNoteInBounds && CurrentNote.Time <= GameManager.VisualTime + SpawnTimeOffset)

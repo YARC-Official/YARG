@@ -67,6 +67,10 @@ namespace YARG.Gameplay.HUD
         private bool                             _hudShowing = true;
         private TextMeshProUGUI[] _textCache;
 
+        public Rect ScreenRect => ((RectTransform) transform).ToScreenSpace();
+
+        public void Hide() => gameObject.SetActive(false);
+
         public void Initialize(EnginePreset enginePreset)
         {
             GameManager.BeatEventHandler.Visual.Subscribe(_sunburstEffects.PulseSunburst, BeatEventType.StrongBeat);
