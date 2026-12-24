@@ -166,28 +166,29 @@ namespace YARG.Menu.Career
 
             _evaluation ??= Evaluate(_career, _careerSaveId);
 
+            // Don't show bonus tier unless there are no more non-bonus tiers to unlock
+            // TODO: This doesn't actually do what it says in the case where there are multiple bonus tiers
+            //  after the last non-bonus tier
+            var lastTierIndex = _career.Tiers.Count - 1;
+            var nextLockedTier = _evaluation.Tiers.FirstOrDefault(tier =>
+                !tier.Unlocked && (!tier.IsBonus || tier.TierIndex == lastTierIndex));
+
             for (var tierIndex = 0; tierIndex < _career.Tiers.Count; tierIndex++)
             {
                 var tier = _career.Tiers[tierIndex];
                 var result = _evaluation.Tiers[tierIndex];
 
-                if (result.Unlocked)
+                if (!result.Unlocked)
                 {
-                    viewList.Add(new TierViewType(tier, result));
-                }
-                else
-                {
-                    // Don't show bonus tier unless there are no more non-bonus tiers to unlock
-                    // TODO: This doesn't actually do what it says in the case where there are multiple bonus tiers
-                    //  after the last non-bonus tier
-                    if (tier.IsBonus && tierIndex < _career.Tiers.Count - 1)
+                    if (result == nextLockedTier)
                     {
-                        continue;
+                        viewList.Add(new TierViewType(tier, result));
                     }
 
-                    viewList.Add(new TierViewType(tier, result));
-                    break;
+                    continue;
                 }
+
+                viewList.Add(new TierViewType(tier, result));
 
                 for (var songIndex = 0; songIndex < tier.Songs.Length; songIndex++)
                 {
