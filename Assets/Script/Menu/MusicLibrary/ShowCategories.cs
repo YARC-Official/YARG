@@ -428,7 +428,7 @@ namespace YARG.Menu.MusicLibrary
             var predicate = GetActiveFilterPredicate();
 
             // Pick a random genre from the available genres
-            if (!TryChooseSubcategory(SongContainer.Genres, predicate, out var genre))
+            if (!TryChooseSubcategory(SongContainer.Genres, predicate, out var genre) || genre.Length == 0)
             {
                 return RandomSong();
             }

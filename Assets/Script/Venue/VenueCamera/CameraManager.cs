@@ -320,18 +320,16 @@ namespace YARG.Venue.VenueCamera
 
         public void ResetTime(double time)
         {
-            // Reset camera cut index
-            _currentCutIndex = 0;
-            while (_currentCutIndex < _cameraCuts.Count && _cameraCuts[_currentCutIndex].Time < time)
+            int activeCutIndex = _cameraCuts.FindLastIndex(cut => cut.Time <= time);
+            _currentCutIndex = Mathf.Max(activeCutIndex, 0);
+
+            if (_cameraCuts.Count > 0 && _cameras.Count > 1)
             {
-                _currentCutIndex++;
+                CurrentCut = _cameraCuts[_currentCutIndex];
+                SwitchCamera(MapSubjectToValidCamera(CurrentCut), CurrentCut.Subject);
             }
 
-            if (_currentCutIndex < _cameraCuts.Count && _cameras.Count > 1)
-            {
-                var cut = _cameraCuts[_currentCutIndex];
-                SwitchCamera(MapSubjectToValidCamera(cut), cut.Subject);
-            }
+            _currentCutIndex = activeCutIndex + 1;
 
             ResetPostProcessing(time);
         }

@@ -503,7 +503,7 @@ namespace YARG.Assets.Script.Gameplay.Player
 
         protected override void RescaleLanesForBRE()
         {
-            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, LaneCount, true);
+            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, LaneCount);
         }
 
         private void OnLaneHit(int action)

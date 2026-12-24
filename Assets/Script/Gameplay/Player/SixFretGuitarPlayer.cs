@@ -207,7 +207,7 @@ namespace YARG.Gameplay.Player
 
         protected override void RescaleLanesForBRE()
         {
-            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, 3, true);
+            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, 3);
         }
 
         /// <summary>
@@ -241,6 +241,7 @@ namespace YARG.Gameplay.Player
             // 6-fret condenses its 6 fret buttons into 3 BRE lanes (one per fret number)
             CurrentCoda.SetLaneIndexes(new()
             {
+                { YargFiveFretGuitarEngine.OPEN_BRE_INPUT, 0 },
                 { 0, 0 }, // B1
                 { 1, 1 }, // B2
                 { 2, 2 }, // B3

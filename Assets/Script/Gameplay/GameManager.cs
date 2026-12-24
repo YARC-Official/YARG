@@ -948,7 +948,7 @@ namespace YARG.Gameplay
                 var (frame, stats) = player.ConstructReplayData();
                 frames.Add(frame);
                 replayStats.Add(stats);
-                bandScore += player.Score;
+                bandScore += player.Score + player.BandBonusScore;
 
                 if (!player.Player.ColorProfile.DefaultPreset)
                 {

@@ -201,11 +201,8 @@ namespace YARG.Gameplay.Player
                 .Append(_rightOutOfRangeFlasher.material.DOFade(0.0f, 0.6f))
                 .SetAutoKill(false).Pause().SetEase(Ease.Linear).SetLink(gameObject);
 
-            if (_rangeShifts.Count > 0)
-            {
-                RangeShiftTo(_rangeShifts[0], 0);
-                _rangeShiftIndex++;
-            }
+            RangeShiftTo(_rangeShifts[0], 0);
+            _rangeShiftIndex++;
 
             LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, WHITE_KEY_VISIBLE_COUNT);
         }
@@ -215,17 +212,14 @@ namespace YARG.Gameplay.Player
             Engine.ReplaceChart(NoteTrack);
             base.ResetDifficulty(time);
 
-            _rangeShiftIndex = 0;
+            GetRangeShifts();
             _shiftIndicatorIndex = 0;
 
-            if (_rangeShifts.Count > 0)
-            {
-                int lastStartedShift = _rangeShifts.FindLastIndex(shift => shift.Time <= time);
-                int currentShift = Math.Max(0, lastStartedShift);
+            int lastStartedShift = _rangeShifts.FindLastIndex(shift => shift.Time <= time);
+            int currentShift = Math.Max(0, lastStartedShift);
 
-                RangeShiftTo(_rangeShifts[currentShift], 0);
-                _rangeShiftIndex = currentShift + 1;
-            }
+            RangeShiftTo(_rangeShifts[currentShift], 0);
+            _rangeShiftIndex = currentShift + 1;
         }
 
         public override void ResetPracticeSection()
@@ -235,11 +229,8 @@ namespace YARG.Gameplay.Player
             _rangeShiftIndex = 0;
             _shiftIndicatorIndex = 0;
 
-            if (_rangeShifts.Count > 0)
-            {
-                RangeShiftTo(_rangeShifts[0], 0);
-                _rangeShiftIndex++;
-            }
+            RangeShiftTo(_rangeShifts[0], 0);
+            _rangeShiftIndex++;
         }
 
         public override void SetPracticeSection(uint start, uint end)
@@ -247,16 +238,6 @@ namespace YARG.Gameplay.Player
             base.SetPracticeSection(start, end);
 
             GetRangeShifts();
-
-            // This should never happen unless the chart has no range shifts, which is just bad charting
-            if (_rangeShifts.Count == 0)
-            {
-                YargLogger.LogWarning("No range shifts found in chart. Defaulting to 0.");
-                RangeShiftTo(RangeShift.Default, 0);
-                _rangeShiftIndex++;
-
-                return;
-            }
 
             _rangeShiftIndex = 0;
             _shiftIndicatorIndex = 0;
@@ -287,13 +268,12 @@ namespace YARG.Gameplay.Player
                 endIndex = _rangeShifts.Count;
             }
 
+            endIndex = Math.Max(endIndex, startIndex + 1);
+
             _rangeShifts = _rangeShifts.GetRange(startIndex, endIndex - startIndex);
 
-            if (_rangeShifts.Count > 0)
-            {
-                RangeShiftTo(_rangeShifts[0], 0);
-                _rangeShiftIndex++;
-            }
+            RangeShiftTo(_rangeShifts[0], 0);
+            _rangeShiftIndex++;
         }
 
         protected override void ResetLastHitTimes()
@@ -752,6 +732,12 @@ namespace YARG.Gameplay.Player
                     };
                 })
                 .ToList();
+
+            if (_rangeShifts.Count == 0)
+            {
+                YargLogger.LogWarning("No range shifts found in chart. Defaulting to 0.");
+                _rangeShifts.Add(RangeShift.Default);
+            }
 
             // Get the range shift change indicator times based on the strong beatlines
 
