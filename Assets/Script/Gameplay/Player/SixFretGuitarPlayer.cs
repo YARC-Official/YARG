@@ -90,8 +90,8 @@ namespace YARG.Gameplay.Player
 
         protected override EnginePreset.FiveFretGuitarPreset GetEnginePreset() => Player.EnginePreset.SixFretGuitar;
 
-        protected override GuitarEngine BuildEngine(GuitarEngineParameters parameters)
-            => new YargSixFretGuitarEngine(NoteTrack, SyncTrack, parameters, Player.Profile.IsBot);
+        protected override GuitarEngine BuildEngine(InstrumentDifficulty<GuitarNote> track, bool isBot)
+            => new YargSixFretGuitarEngine(track, SyncTrack, EngineParams, isBot);
 
         // --- End CreateEngine() hooks ---
 
