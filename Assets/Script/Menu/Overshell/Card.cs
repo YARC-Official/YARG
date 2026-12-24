@@ -352,7 +352,7 @@ namespace YARG.Menu.Overshell
                 case ScreenId.BotPicker when PendingProfileTake != null:
                     CancelProfileTake();
                     break;
-                case ScreenId.ProfilePicker:
+                case ScreenId.ProfilePicker when IsAtHome:
                     Band.DropOut(this);
                     break;
                 case ScreenId.Instrument when IsAtHome:
@@ -510,7 +510,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (Screen == ScreenId.ProfilePicker)
+            if (Screen == ScreenId.ProfilePicker && IsAtHome)
             {
                 Band.DropOut(this);
             }
@@ -527,12 +527,24 @@ namespace YARG.Menu.Overshell
         private void PickGuestProfile()
         {
             _pendingProfileTake = null;
+            if (!IsJoining && Band.Game.IsGuestProfile(Player.Profile))
+            {
+                CloseProfilePicker();
+                return;
+            }
+
             Band.PickGuestProfile(this);
             Publish(CardUpdate.NewScreenFromTop(selectRow: null));
         }
 
         private void PickProfile(YargProfile target)
         {
+            if (!IsJoining && target == Player.Profile)
+            {
+                CloseProfilePicker();
+                return;
+            }
+
             bool needsConfirming = Band.TakingDisruptsHolder(this, target) && PendingProfileTake != target;
             if (needsConfirming)
             {
@@ -547,6 +559,17 @@ namespace YARG.Menu.Overshell
             {
                 Publish(CardUpdate.NewScreenFromTop(selectRow: null));
             }
+        }
+
+        private void CloseProfilePicker()
+        {
+            _pendingProfileTake = null;
+            if (Screen == ScreenId.BotPicker)
+            {
+                _opened.RemoveAt(_opened.Count - 1);
+            }
+
+            PopScreen();
         }
 
         private void CancelProfileTake()
