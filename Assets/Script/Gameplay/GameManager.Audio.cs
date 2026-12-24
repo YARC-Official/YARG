@@ -20,6 +20,7 @@ namespace YARG.Gameplay
             public int Total;
             public int Audible;
             public int ReverbCount;
+            public bool HasStarPowerPhrases;
             public float WhammyPitch;
 
             public StemState(SongStem stem)
@@ -166,7 +167,7 @@ namespace YARG.Gameplay
             foreach (var channel in _mixer.Channels)
             {
                 if (channel is BassStemChannel bass && _stemStates.TryGetValue(channel.Stem, out var state) &&
-                    state.Total > 0 &&
+                    state.HasStarPowerPhrases &&
                     (setting != AudioFxMode.MultitrackOnly || channel.Stem != _backgroundStem))
                 {
                     bass.PrewarmReverb();

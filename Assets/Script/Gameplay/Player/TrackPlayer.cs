@@ -829,7 +829,8 @@ namespace YARG.Gameplay.Player
             }
         }
 
-        // Exercise scoring on a detached one-note bot with no live notes or player callbacks.
+        // Instruments can simulate a hit during loading using a temporary bot and a one-note chart.
+        // Return the fret to reset after rendering, or null if no fret animation was started.
         protected virtual Fret PrewarmHit() => null;
 
         private async UniTask PrewarmNotesAsync()

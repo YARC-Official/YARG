@@ -161,8 +161,8 @@ namespace YARG.Gameplay.Player
         protected virtual EnginePreset.FiveFretGuitarPreset GetEnginePreset() => Player.EnginePreset.FiveFretGuitar;
 
         /// <summary>Creates the concrete guitar engine instance.</summary>
-        protected virtual GuitarEngine BuildEngine(GuitarEngineParameters parameters)
-            => new YargFiveFretGuitarEngine(NoteTrack, SyncTrack, parameters, Player.Profile.IsBot);
+        protected virtual GuitarEngine BuildEngine(InstrumentDifficulty<GuitarNote> track, bool isBot)
+            => new YargFiveFretGuitarEngine(track, SyncTrack, EngineParams, isBot);
 
         protected override GuitarEngine CreateEngine()
         {
@@ -190,7 +190,7 @@ namespace YARG.Gameplay.Player
                 EngineContainer = null;
             }
 
-            var engine = BuildEngine(EngineParams);
+            var engine = BuildEngine(NoteTrack, Player.Profile.IsBot);
             EngineContainer = GameManager.EngineManager.Register(
                 engine: engine,
                 instrumentDifficulty: NoteTrack,
@@ -230,13 +230,14 @@ namespace YARG.Gameplay.Player
 
         protected override Fret PrewarmHit()
         {
-            if (Engine.GetType() != typeof(YargFiveFretGuitarEngine)) return null;
-
             uint tick = SyncTrack.Resolution;
             double time = SyncTrack.TickToTime(tick);
             var track = new InstrumentDifficulty<GuitarNote>(NoteTrack.Instrument, NoteTrack.Difficulty);
-            track.Notes.Add(new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum, 0, 0, time, 0, tick, 0));
-            var warmup = new YargFiveFretGuitarEngine(track, SyncTrack, EngineParams, true);
+            int fret = Engine is YargSixFretGuitarEngine
+                ? (int) SixFretGuitarFret.Black1
+                : (int) FiveFretGuitarFret.Green;
+            track.Notes.Add(new GuitarNote(fret, GuitarNoteType.Strum, 0, 0, time, 0, tick, 0));
+            var warmup = BuildEngine(track, isBot: true);
             warmup.Update(time);
             return _fretArray.PrewarmHit();
         }

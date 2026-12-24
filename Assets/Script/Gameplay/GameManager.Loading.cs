@@ -596,7 +596,8 @@ namespace YARG.Gameplay
                         _players.Add(vocalsPlayer);
                     }
 
-                    // Add (or increase total of) the stem state
+                    // A shared stem needs reverb warmup if any of its players has Star Power phrases.
+                    bool hasStarPower = _players[^1].BaseStats.TotalStarPowerPhrases > 0;
                     var hasStem = false;
                     foreach (var stem in player.Profile.CurrentInstrument.ToSongStems())
                     {
@@ -608,6 +609,7 @@ namespace YARG.Gameplay
                         if (transformedStem != _backgroundStem && _stemStates.TryGetValue(transformedStem, out var state))
                         {
                             hasStem = true;
+                            state.HasStarPowerPhrases |= hasStarPower;
                             ++state.Total;
                             ++state.Audible;
                         }
@@ -615,6 +617,7 @@ namespace YARG.Gameplay
 
                     if (!hasStem && _stemStates.TryGetValue(_backgroundStem, out var bgState))
                     {
+                        bgState.HasStarPowerPhrases |= hasStarPower;
                         // Ensures the stem will still play at a minimum of 50%, even if all players mute
                         bgState.Total += 2;
                         bgState.Audible += 2;
