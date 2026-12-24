@@ -201,6 +201,17 @@ namespace YARG.Assets.Script.Gameplay.Player
             return engine;
         }
 
+        protected override Fret PrewarmHit()
+        {
+            uint tick = SyncTrack.Resolution;
+            double time = SyncTrack.TickToTime(tick);
+            var track = new InstrumentDifficulty<GuitarNote>(NoteTrack.Instrument, NoteTrack.Difficulty);
+            track.Notes.Add(new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum, 0, 0, time, 0, tick, 0));
+            var warmup = new YargFiveLaneKeysEngine(track, SyncTrack, EngineParams, isBot: true);
+            warmup.Update(time);
+            return _fretArray.PrewarmHit();
+        }
+
         protected override void FinishInitialization()
         {
             base.FinishInitialization();

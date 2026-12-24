@@ -179,6 +179,17 @@ namespace YARG.Gameplay.Player
             return engine;
         }
 
+        protected override Fret PrewarmHit()
+        {
+            uint tick = SyncTrack.Resolution;
+            double time = SyncTrack.TickToTime(tick);
+            var track = new InstrumentDifficulty<ProKeysNote>(NoteTrack.Instrument, NoteTrack.Difficulty);
+            track.Notes.Add(new ProKeysNote(ProKeysUtilities.MIDDLE_C, 0, 0, time, 0, tick, 0));
+            var warmup = new YargProKeysEngine(track, SyncTrack, EngineParams, isBot: true);
+            warmup.Update(time);
+            return _keysArray.PrewarmHit(ProKeysUtilities.MIDDLE_C);
+        }
+
         protected override void FinishInitialization()
         {
             base.FinishInitialization();

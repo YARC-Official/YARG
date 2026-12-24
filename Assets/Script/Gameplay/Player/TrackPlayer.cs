@@ -829,9 +829,9 @@ namespace YARG.Gameplay.Player
             }
         }
 
-        // Instruments can simulate a hit during loading using a temporary bot and a one-note chart.
+        // Simulate a hit during loading using a temporary bot and a one-note chart.
         // Return the fret to reset after rendering, or null if no fret animation was started.
-        protected virtual Fret PrewarmHit() => null;
+        protected abstract Fret PrewarmHit();
 
         private async UniTask PrewarmNotesAsync()
         {
