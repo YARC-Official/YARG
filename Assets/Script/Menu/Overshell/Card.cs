@@ -23,7 +23,6 @@ namespace YARG.Menu.Overshell
         Open,
         Collapsed,
         Ready,
-        SatOut,
     }
 
     internal enum CardMotion
@@ -125,8 +124,6 @@ namespace YARG.Menu.Overshell
     internal sealed class Card
     {
         internal static readonly UnityEngine.Color WARNING_COLOR = new UnityEngine.Color32(0xFB, 0x44, 0x3F, 0xFF);
-        internal static readonly UnityEngine.Color WARNING_ON_HIGHLIGHT_COLOR = new UnityEngine.Color32(0xFF, 0xE1, 0x4D, 0xFF);
-        internal static readonly UnityEngine.Color SITTING_OUT_COLOR = new UnityEngine.Color32(0xFF, 0x9F, 0x1A, 0xFF);
 
         private enum Stage
         {
@@ -136,7 +133,6 @@ namespace YARG.Menu.Overshell
             PlayingOpen,
             PlayingCollapsed,
             PlayingReady,
-            PlayingSatOut,
         }
 
         private readonly struct ScreenEntry
@@ -193,7 +189,6 @@ namespace YARG.Menu.Overshell
         {
             Stage.PlayingCollapsed => CardReadiness.Collapsed,
             Stage.PlayingReady => CardReadiness.Ready,
-            Stage.PlayingSatOut => CardReadiness.SatOut,
             _ => CardReadiness.Open,
         };
 
@@ -210,7 +205,6 @@ namespace YARG.Menu.Overshell
         public bool IsJoining => Phase == CardPhase.Joining;
         public bool HasChosenInstrument => Phase == CardPhase.Playing;
         public bool IsReady => Readiness == CardReadiness.Ready;
-        public bool IsSatOut => Readiness == CardReadiness.SatOut;
         public bool IsCollapsed => Screen == ScreenId.Main && Readiness != CardReadiness.Open;
         public bool IsExpanded => !IsCollapsed;
         public bool IsOnMicrophonesScreen => Screen == ScreenId.Microphones;
@@ -229,7 +223,7 @@ namespace YARG.Menu.Overshell
                 bool phaseLeavesAtTopLevel = Phase switch
                 {
                     CardPhase.Joining => false,
-                    CardPhase.Playing => !IsReady && !IsSatOut,
+                    CardPhase.Playing => !IsReady,
                     _ => true,
                 };
                 return IsAtHome && phaseLeavesAtTopLevel;
@@ -279,18 +273,6 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        public bool TrySitOut(bool canSitOut)
-        {
-            bool isOpen = Phase == CardPhase.Playing && Readiness == CardReadiness.Open;
-            if (!canSitOut || !isOpen)
-            {
-                return false;
-            }
-
-            SetReadiness(CardReadiness.SatOut);
-            return true;
-        }
-
         public void ClearReady()
         {
             if (IsReady)
@@ -306,6 +288,9 @@ namespace YARG.Menu.Overshell
                 case RowPickKind.Profile:
                     PickProfile(pick.Profile);
                     break;
+                case RowPickKind.GuestProfile:
+                    PickGuestProfile();
+                    break;
                 case RowPickKind.IgnoreDevice:
                     IgnoreDevice();
                     break;
@@ -320,9 +305,6 @@ namespace YARG.Menu.Overshell
                     break;
                 case RowPickKind.Ready:
                     ToggleReady();
-                    break;
-                case RowPickKind.SitOut:
-                    SitOut();
                     break;
                 case RowPickKind.Instrument:
                     PickInstrument(pick.Instrument, chart: null);
@@ -370,7 +352,7 @@ namespace YARG.Menu.Overshell
                 case ScreenId.BotPicker when PendingProfileTake != null:
                     CancelProfileTake();
                     break;
-                case ScreenId.ProfilePicker:
+                case ScreenId.ProfilePicker when IsAtHome:
                     Band.DropOut(this);
                     break;
                 case ScreenId.Instrument when IsAtHome:
@@ -454,12 +436,6 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (IsSatOut)
-            {
-                StopSittingOut();
-                return;
-            }
-
             if (Expand())
             {
                 return;
@@ -534,9 +510,13 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (Screen == ScreenId.ProfilePicker)
+            if (Screen == ScreenId.ProfilePicker && IsAtHome)
             {
                 Band.DropOut(this);
+            }
+            else if (IsJoining)
+            {
+                Back();
             }
             else
             {
@@ -544,8 +524,27 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void PickGuestProfile()
+        {
+            _pendingProfileTake = null;
+            if (!IsJoining && Band.Game.IsGuestProfile(Player.Profile))
+            {
+                CloseProfilePicker();
+                return;
+            }
+
+            Band.PickGuestProfile(this);
+            Publish(CardUpdate.NewScreenFromTop(selectRow: null));
+        }
+
         private void PickProfile(YargProfile target)
         {
+            if (!IsJoining && target == Player.Profile)
+            {
+                CloseProfilePicker();
+                return;
+            }
+
             bool needsConfirming = Band.TakingDisruptsHolder(this, target) && PendingProfileTake != target;
             if (needsConfirming)
             {
@@ -560,6 +559,17 @@ namespace YARG.Menu.Overshell
             {
                 Publish(CardUpdate.NewScreenFromTop(selectRow: null));
             }
+        }
+
+        private void CloseProfilePicker()
+        {
+            _pendingProfileTake = null;
+            if (Screen == ScreenId.BotPicker)
+            {
+                _opened.RemoveAt(_opened.Count - 1);
+            }
+
+            PopScreen();
         }
 
         private void CancelProfileTake()
@@ -609,24 +619,6 @@ namespace YARG.Menu.Overshell
             }
 
             Publish(IsReady ? CardUpdate.SlideDownThenRefresh() : CardUpdate.RefreshFromTop());
-        }
-
-        private void SitOut()
-        {
-            if (!Band.SitOut(this))
-            {
-                Refresh();
-                return;
-            }
-
-            Publish(CardUpdate.SlideDownThenRefresh());
-        }
-
-        private void StopSittingOut()
-        {
-            SetReadiness(CardReadiness.Open);
-            Band.PublishCardsChanged();
-            Publish(CardUpdate.RefreshFromTop());
         }
 
         private void PickInstrument(Instrument instrument, PartyVocalsChartPreference? chart)
@@ -812,10 +804,6 @@ namespace YARG.Menu.Overshell
             {
                 ToggleReady();
             }
-            else if (IsSatOut)
-            {
-                StopSittingOut();
-            }
             else
             {
                 Collapse();
@@ -864,8 +852,7 @@ namespace YARG.Menu.Overshell
 
         private void ShowNavigatedScreen(RowKey? selectRow)
         {
-            bool isFolded = Readiness is CardReadiness.Collapsed or CardReadiness.SatOut;
-            if (isFolded)
+            if (Readiness == CardReadiness.Collapsed)
             {
                 SetReadiness(CardReadiness.Open);
             }
@@ -883,7 +870,6 @@ namespace YARG.Menu.Overshell
             {
                 CardReadiness.Collapsed => Stage.PlayingCollapsed,
                 CardReadiness.Ready => Stage.PlayingReady,
-                CardReadiness.SatOut => Stage.PlayingSatOut,
                 _ => Stage.PlayingOpen,
             },
         };

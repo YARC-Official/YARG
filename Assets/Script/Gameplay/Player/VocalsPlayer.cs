@@ -84,6 +84,9 @@ namespace YARG.Gameplay.Player
 
         private InstrumentDifficulty<VocalNote> NoteTrack { get; set; }
 
+        public override int NotesPassed =>
+            NoteTrack.Notes.Take(Engine.NoteIndex).Count(phrase => !phrase.IsPercussionPhrase);
+
         private MicInputContext _inputContext;
 
         private VocalNote _lastTargetNote;
@@ -240,8 +243,13 @@ namespace YARG.Gameplay.Player
             _originalAllVocalParts ??= _allVocalParts.Select(part => part.Clone()).ToList();
             EngineParams = (VocalsEngineParameters) engine.BaseParameters;
             HitWindow = EngineParams.HitWindow;
-            EngineContainer = GameManager.EngineManager.Register(engine, construction.RegistrationTrack,
-                construction.RegistrationIndex, _chart, Player.RockMeterPreset);
+            EngineContainer = GameManager.EngineManager.Register(
+                engine: engine,
+                instrumentDifficulty: construction.RegistrationTrack,
+                harmonyIndex: construction.RegistrationIndex,
+                chart: _chart,
+                rockMeterPreset: Player.RockMeterPreset,
+                engineTimeOffset: InputCalibration);
 
             if (engine is PartyVocalsCoordinatorEngine coordinator)
                 coordinator.OnPartyVocalsPhrase += OnPartyVocalsPhrase;
@@ -376,6 +384,7 @@ namespace YARG.Gameplay.Player
         public override void ResetPracticeSection()
         {
             Engine.Reset(true);
+            TotalNotes = BaseStats.TotalNotes;
 
             if (NoteTrack.Notes.Count > 0)
             {

@@ -85,8 +85,15 @@ namespace YARG.Settings.Customization
             Directory.Move(tempExtraContentFolder, extraContentFolder);
 
             // Rewrite background and side texture FileInfos to match new path
-            highwayPreset.BackgroundImage = new FileInfo(Path.Join(extraContentFolder, "background.png"));
-            highwayPreset.SideImage = new FileInfo(Path.Join(extraContentFolder, "side.png"));
+            if (highwayPreset.BackgroundImage != null)
+            {
+                highwayPreset.BackgroundImage = new FileInfo(Path.Join(extraContentFolder, "background.png"));
+            }
+
+            if (highwayPreset.SideImage != null)
+            {
+                highwayPreset.SideImage = new FileInfo(Path.Join(extraContentFolder, "side.png"));
+            }
         }
 
         protected override void AddAdditionalFilesToExport(BasePreset preset, ZipArchive archive)
@@ -141,7 +148,7 @@ namespace YARG.Settings.Customization
                 }
             }
 
-            if (baseEntry == null || sideEntry == null)
+            if (baseEntry == null && sideEntry == null)
             {
                 return;
             }
@@ -154,13 +161,22 @@ namespace YARG.Settings.Customization
             var imagePath = Path.Join(FullContentDirectory, baseName);
             Directory.CreateDirectory(imagePath);
 
-            // Save the images
-            baseEntry.ExtractToFile(Path.Join(imagePath, "background.png"), true);
-            sideEntry.ExtractToFile(Path.Join(imagePath, "side.png"), true);
+            if (baseEntry != null && preset.BackgroundImage != null)
+            {
+                preset.BackgroundImage = ExtractImage(baseEntry, imagePath, "background.png");
+            }
 
-            // Rewrite paths to the images
-            preset.BackgroundImage = new FileInfo(Path.Join(imagePath, "background.png"));
-            preset.SideImage = new FileInfo(Path.Join(imagePath, "side.png"));
+            if (sideEntry != null && preset.SideImage != null)
+            {
+                preset.SideImage = ExtractImage(sideEntry, imagePath, "side.png");
+            }
+        }
+
+        private static FileInfo ExtractImage(ZipArchiveEntry entry, string imagePath, string fileName)
+        {
+            var destination = Path.Join(imagePath, fileName);
+            entry.ExtractToFile(destination, true);
+            return new FileInfo(destination);
         }
     }
 }

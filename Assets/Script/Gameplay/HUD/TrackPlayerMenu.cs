@@ -78,7 +78,7 @@ namespace YARG.Gameplay.HUD
         private void OnDisable()
         {
             _panel.DOKill();
-            IsOpen = false;
+            MarkClosed();
         }
 
         private void OnDestroy()
@@ -140,8 +140,7 @@ namespace YARG.Gameplay.HUD
                 return;
             }
 
-            IsOpen = false;
-            openCount--;
+            MarkClosed();
             SlideTo(targetY: _closedY, duration: CLOSE_SECONDS, ease: Ease.InCubic)
                 .OnComplete(() =>
                 {
@@ -152,6 +151,17 @@ namespace YARG.Gameplay.HUD
                         _gameManager.Resume();
                     }
                 });
+        }
+
+        private void MarkClosed()
+        {
+            if (!IsOpen)
+            {
+                return;
+            }
+
+            IsOpen = false;
+            openCount--;
         }
 
         private Tweener SlideTo(float targetY, float duration, Ease ease)
@@ -197,7 +207,7 @@ namespace YARG.Gameplay.HUD
 
         public void HideImmediate()
         {
-            IsOpen = false;
+            MarkClosed();
             _panel.DOKill();
             gameObject.SetActive(false);
         }

@@ -1,3 +1,4 @@
+using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using YARG.Core.Input;
@@ -20,6 +21,21 @@ namespace YARG.Menu.Main
         {
             _versionText.text = GlobalVariables.Instance.CurrentVersion;
 
+            ShowStartupDialogs().Forget();
+
+            if (SettingsMenu.ConsumeOpenOnNextMenuLoad())
+            {
+                SettingsMenu.Instance.gameObject.SetActive(true);
+            }
+        }
+
+        private async UniTaskVoid ShowStartupDialogs()
+        {
+            if (SettingsManager.Settings.ShowFlashingLightsDialog)
+            {
+                await DialogManager.Instance.ShowFlashingLightsDialog().WaitUntilClosed();
+            }
+
             // Show the anti-piracy dialog if it hasn't been shown already
             // Also only show it once per game launch
             if (!_antiPiracyDialogShown && SettingsManager.Settings.ShowAntiPiracyDialog)
@@ -33,11 +49,6 @@ namespace YARG.Menu.Main
                     });
 
                 _antiPiracyDialogShown = true;
-            }
-
-            if (SettingsMenu.ConsumeOpenOnNextMenuLoad())
-            {
-                SettingsMenu.Instance.gameObject.SetActive(true);
             }
         }
 

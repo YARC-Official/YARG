@@ -54,7 +54,8 @@ namespace YARG.Audio
                 return _initialized;
             }
 
-            var provider = _player.GetAudioSampleProvider(_trackIndex);
+            bool hasAudioTrack = _trackIndex < _player.audioTrackCount;
+            var provider = hasAudioTrack ? _player.GetAudioSampleProvider(_trackIndex) : null;
             if (provider == null || !provider.valid || provider.sampleRate == 0)
             {
                 YargLogger.LogInfo("Video has no usable audio track; playing silently");

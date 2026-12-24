@@ -331,7 +331,7 @@ namespace YARG.Gameplay
 
             // New fields go here, appended after the existing ones
 
-            var beats = GameManager.BeatEventHandler?.Audio;
+            var beats = GameManager.BeatEventHandler?.Visual;
             _gameStateData[8] = ToF16(beats?.QuarterNote == null ? 0f : (float) beats.QuarterNote.CurrentPercentage);
             _gameStateData[9] = ToF16(beats?.Measure == null ? 0f : (float) beats.Measure.CurrentPercentage);
 

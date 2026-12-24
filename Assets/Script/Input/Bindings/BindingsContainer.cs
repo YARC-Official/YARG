@@ -48,6 +48,11 @@ namespace YARG.Input.Bindings
             return bindings;
         }
 
+        public static void ForgetDeviceInfoForProfile(YargProfile profile)
+        {
+            _profileDeviceInfo.Remove(profile.Id);
+        }
+
         public static Dictionary<GameMode, List<ReusableBindingSet>> GetBindingSetsForControllerFamily(ControllerFamily controllerFamily)
         {
             return _reusableBindingSetsByControllerFamily.GetValueOrDefault(controllerFamily, new());

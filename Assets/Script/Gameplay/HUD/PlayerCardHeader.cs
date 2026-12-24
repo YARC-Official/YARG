@@ -60,7 +60,11 @@ namespace YARG.Gameplay.HUD
         /// </summary>
         public void ReleaseIcon()
         {
-            _icon.sprite = null;
+            if (_icon != null)
+            {
+                _icon.sprite = null;
+            }
+
             _iconKey = null;
             if (_iconHandle.IsValid())
             {

@@ -287,7 +287,7 @@ namespace YARG.Input.Serialization
 
                 { ActionStrings.DRUMS_KICK,                 new() { Controls = new() {
                     new(ControlStrings.GAMEPAD_LEFT_SHOULDER,   LayoutStrings.GAMEPAD),
-                    new(ControlStrings.GAMEPAD_RIGHT_SHOULDER,  LayoutStrings.GAMEPAD),
+                    new(ControlStrings.GAMEPAD_LEFT_TRIGGER,    LayoutStrings.GAMEPAD),
                 } } },
             }
         };

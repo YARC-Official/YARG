@@ -9,6 +9,8 @@ namespace YARG.Menu.DifficultySelect
 {
     public class DifficultyItem : MonoBehaviour
     {
+        public const float DISABLED_ALPHA = 0.3f;
+
         private const float MIN_SHRINK = 0.5f;
         private const float TINY_FONT_SIZE = 4f;
 
@@ -21,6 +23,8 @@ namespace YARG.Menu.DifficultySelect
         private CanvasGroup _canvasGroup;
         [SerializeField]
         private Image _avatar;
+        [SerializeField]
+        private TextMeshProUGUI _tag;
 
         private Color _defaultBodyColor;
         private bool _defaultsCaptured;
@@ -94,10 +98,12 @@ namespace YARG.Menu.DifficultySelect
         /// </summary>
         public void SetInteractable(bool interactable)
         {
-            _canvasGroup.alpha = interactable ? 1f : 0.3f;
+            _canvasGroup.alpha = interactable ? 1f : DISABLED_ALPHA;
             _canvasGroup.interactable = interactable;
             _canvasGroup.blocksRaycasts = interactable;
         }
+
+        public void RemoveDimming() => _canvasGroup.alpha = 1f;
 
         public void SetTextColor(Color color)
         {
@@ -180,9 +186,25 @@ namespace YARG.Menu.DifficultySelect
 
         public void SetAvatar(Sprite sprite, bool flipped)
         {
+            bool showAvatar = sprite != null;
+            _avatar.transform.parent.gameObject.SetActive(showAvatar);
+            _avatar.gameObject.SetActive(showAvatar);
             _avatar.sprite = sprite;
             _avatar.rectTransform.localScale = new Vector3(1f, flipped ? -1f : 1f, 1f);
         }
+
+        public void SetTag(string text)
+        {
+            _tag.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            _tag.text = text ?? string.Empty;
+        }
+
+        public void SetTagFontSize(float fontSize)
+        {
+            _tag.fontSize = fontSize;
+        }
+
+        public float TagWidth => _tag.gameObject.activeSelf ? _tag.preferredWidth : 0f;
 
         public void FitAvatar(float rowHeight, float size, float margin)
         {

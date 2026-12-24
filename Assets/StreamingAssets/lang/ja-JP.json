@@ -1384,12 +1384,12 @@
                 "Name": "スコアボックスで再生時間を表示",
                 "Description": "Change the song time displayed above the score box. In the examples provided, the song is 5 minutes and 30 seconds long, and you are 1 minute and 10 seconds into the song.",
                 "Dropdown": {
-                    "CountDownAndTotal": "残りと合計<pos=50%>(4:20 / 5:30)",
-                    "CountDownOnly": "残りのみ<pos=50%>(4:20)",
-                    "CountUpAndTotal": "経過と合計<pos=50%>(1:10 / 5:30)",
-                    "CountUpOnly": "経過のみ<pos=50%>(1:10)",
+                    "CountDownAndTotal": "残りと合計 (4:20 / 5:30)",
+                    "CountDownOnly": "残りのみ (4:20)",
+                    "CountUpAndTotal": "経過と合計 (1:10 / 5:30)",
+                    "CountUpOnly": "経過のみ (1:10)",
                     "None": "なし",
-                    "TotalOnly": "合計のみ<pos=50%>(5:30)"
+                    "TotalOnly": "合計のみ (5:30)"
                 }
             },
             "SongVolume": {

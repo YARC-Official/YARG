@@ -1384,12 +1384,12 @@
                 "Name": "Tempo del Brano nel Riquadro del Punteggio",
                 "Description": "Seleziona come il tempo della canzone è mostrato sopra il riquadro del punteggio. Negli esempi a disposizione, la canzone è lunga 5 minuti e 30 secondi, ed è cominciata da 1 minuto e 10 secondi.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Rimanente e Totale<pos=50%>(4:20 / 5:30)",
-                    "CountDownOnly": "Solo Rimanente<pos=50%>(4:20)",
-                    "CountUpAndTotal": "Tempo passato e Totale<pos=50%>(1:10 / 5:30)",
-                    "CountUpOnly": "Solo Tempo Passato<pos=50%>(1:10)",
+                    "CountDownAndTotal": "Rimanente e Totale (4:20 / 5:30)",
+                    "CountDownOnly": "Solo Rimanente (4:20)",
+                    "CountUpAndTotal": "Tempo passato e Totale (1:10 / 5:30)",
+                    "CountUpOnly": "Solo Tempo Passato (1:10)",
                     "None": "Nessuno",
-                    "TotalOnly": "Solo Totale<pos=50%>(5:30)"
+                    "TotalOnly": "Solo Totale (5:30)"
                 }
             },
             "SongVolume": {

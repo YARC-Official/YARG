@@ -148,7 +148,7 @@ namespace YARG.Song
 
         public static int Count => _songs.Length;
         public static int LibraryRevision { get; private set; }
-        // public static IReadOnlyDictionary<HashWrapper, List<SongEntry>> SongsByHash => _songCache.Entries;
+        public static IReadOnlyDictionary<HashWrapper, List<SongEntry>> UnfilteredSongsByHash => _songCache.Entries;
         public static IReadOnlyDictionary<HashWrapper, List<SongEntry>> SongsByHash => _songsByHash;
         public static IReadOnlyDictionary<Guid, List<SongEntry>> SongsByGuid => _songsByGuid;
         public static IReadOnlyDictionary<string, List<SongEntry>> SongsByShortName => _songsByShortName;
@@ -694,8 +694,7 @@ namespace YARG.Song
                     grouped[key] = list;
                 }
 
-                int index = list.BinarySearch(song, comparer);
-                list.Insert(~index, song);
+                InsertSorted(list, song, comparer);
             }
 
             var sortedKeys = new List<StarAmount>(grouped.Keys);
@@ -1056,7 +1055,7 @@ namespace YARG.Song
         private static void InsertSorted(List<SongEntry> songs, SongEntry song, IComparer<SongEntry> comparer)
         {
             int index = songs.BinarySearch(song, comparer);
-            songs.Insert(~index, song);
+            songs.SafeInsert(~index, song);
         }
 
         private static void UpdateSongUi(LoadingContext context)

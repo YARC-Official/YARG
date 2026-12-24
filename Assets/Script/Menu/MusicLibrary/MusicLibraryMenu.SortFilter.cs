@@ -56,7 +56,7 @@ namespace YARG.Menu.MusicLibrary
             hasCollapsed = false;
             hasExpanded = false;
 
-            if (_sortedSongs is null) return;
+            if (!HasSortHeaders) return;
 
             var collapsedHeaders = _collapsedHeaders[SettingsManager.Settings.LibrarySort];
             foreach (var section in _sortedSongs)
@@ -125,7 +125,6 @@ namespace YARG.Menu.MusicLibrary
             int recommendationCount = recommendationSetting.Value >= maximumRecommendationCount
                 ? maximumRecommendationCount
                 : (int) recommendationSetting.Value;
-            recommendationSetting.SetValueWithoutNotify(recommendationCount);
 
             var recommendations = RecommendedSongs.GetRecommendedSongs(
                 YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate, recommendationCount);
