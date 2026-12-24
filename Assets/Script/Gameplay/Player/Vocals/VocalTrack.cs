@@ -179,6 +179,8 @@ namespace YARG.Gameplay.Player
 
         private readonly List<VocalsPlayer> _vocalPlayers = new();
 
+        public event Action AllVocalistsDroppedOut;
+
         private RectTransform _vocalsImage;
 
         private float _currentTrackTop;
@@ -359,6 +361,16 @@ namespace YARG.Gameplay.Player
             float yPos = 1.0f - heightNormalized - statsHeightNormalized;
 
             return new Rect(xPos, yPos, widthNormalized, heightNormalized);
+        }
+
+        public Rect GetVocalLayoutScreenRect()
+        {
+            var layout = GetVocalLayoutRect();
+            return new Rect(
+                x: layout.x * Screen.width,
+                y: layout.y * Screen.height,
+                width: layout.width * Screen.width,
+                height: layout.height * Screen.height);
         }
 
         public void Initialize(VocalsTrack vocalsTrack, YargPlayer primaryPlayer, float? trackSpeed)
@@ -617,17 +629,52 @@ namespace YARG.Gameplay.Player
         public VocalPercussionTrack CreatePercussionTrack()
         {
             var percussionTrack = Instantiate(_percussionTrackPrefab, _percussionTrackContainer);
+            SpacePercussionTracks();
+            return percussionTrack;
+        }
 
-            // Space out the percussion tracks evenly
+        private void SpacePercussionTracks()
+        {
             const float FULL_HEIGHT = TRACK_TOP_ONE_LANE - TRACK_BOTTOM;
-            var offset = FULL_HEIGHT / (_percussionTrackContainer.childCount + 1);
-            for (int i = 0; i < _percussionTrackContainer.childCount; i++)
+
+            int visibleCount = 0;
+            foreach (Transform child in _percussionTrackContainer)
             {
-                var child = _percussionTrackContainer.GetChild(i);
-                child.localPosition = child.localPosition.WithZ(TRACK_TOP_ONE_LANE - offset * (i + 1));
+                if (child.gameObject.activeSelf)
+                {
+                    visibleCount++;
+                }
             }
 
-            return percussionTrack;
+            var offset = FULL_HEIGHT / (visibleCount + 1);
+            int position = 0;
+            foreach (Transform child in _percussionTrackContainer)
+            {
+                if (!child.gameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                position++;
+                child.localPosition = child.localPosition.WithZ(TRACK_TOP_ONE_LANE - offset * position);
+            }
+        }
+
+        public void HandleVocalistDroppedOut()
+        {
+            SpacePercussionTracks();
+
+            foreach (var player in _vocalPlayers)
+            {
+                if (player.IsActive)
+                {
+                    player.TakeOverCountdown();
+                    return;
+                }
+            }
+
+            AllVocalistsDroppedOut?.Invoke();
+            gameObject.SetActive(false);
         }
 
         public void UpdateCountdown(double countdownLength, double endTime)
