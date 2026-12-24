@@ -25,7 +25,7 @@ namespace YARG.Menu.ScoreScreen
         Advanced
     }
 
-    public abstract partial class ScoreCard<T> : MonoBehaviour, IScoreCard<T> where T : BaseStats
+    public abstract class ScoreCard<T> : MonoBehaviour, IScoreCard<T> where T : BaseStats
     {
         private const int OFFSET_HISTOGRAM_BIN_COUNT = 35;
         private const float OFFSET_HISTOGRAM_ABS_BOUND_MS = 70f;
@@ -100,6 +100,8 @@ namespace YARG.Menu.ScoreScreen
         private RectTransform _advancedStatsRect;
         [SerializeField]
         private RectTransform _basicStatsRect;
+        [SerializeField]
+        private LeaderboardView _leaderboardView;
 
         [SerializeField]
         private ColoredPillElement _enginePresetTag;
@@ -158,7 +160,15 @@ namespace YARG.Menu.ScoreScreen
             }
 
             // Set percent
-            _accuracyPercent.text = FormatPercent(Stats.Percent);
+            if (SettingsManager.Settings.ShowPercentDecimals.Value)
+            {
+                var percent = Mathf.Floor(Stats.Percent * 1000f) / 10f;
+                _accuracyPercent.text = $"{percent:0.0}%";
+            }
+            else
+            {
+                _accuracyPercent.text = $"{Mathf.FloorToInt(Stats.Percent * 100f)}%";
+            }
 
             // Set background and foreground colors
             if (Player.Profile.IsBot)
@@ -576,7 +586,6 @@ namespace YARG.Menu.ScoreScreen
             var label = labelObject.GetComponent<TextMeshProUGUI>();
             label.font = _averageOffset.font;
             label.fontSharedMaterial = _averageOffset.fontSharedMaterial;
-            label.fontSize = _averageOffset.fontSize;
             label.color = _averageOffset.color;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.richText = true;
@@ -644,17 +653,6 @@ namespace YARG.Menu.ScoreScreen
             return $"<font-weight=500><color=#7D7DA3>{s}</color></font-weight>";
         }
 
-        private static string FormatPercent(float percent)
-        {
-            if (SettingsManager.Settings.ShowPercentDecimals.Value)
-            {
-                var rounded = Mathf.Floor(percent * 1000f) / 10f;
-                return $"{rounded:0.0}%";
-            }
-
-            return $"{Mathf.FloorToInt(percent * 100f)}%";
-        }
-
         public void ScrollStats(float delta)
         {
             _statsRect.MoveVerticalInUnits(delta);
@@ -666,21 +664,31 @@ namespace YARG.Menu.ScoreScreen
             _statsRect.content.anchoredPosition = Vector2.zero;
         }
 
-        public virtual void SetStatsView(ScoreCardStatsView view)
+        public void SetStatsView(ScoreCardStatsView view)
         {
             _basicStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Basic);
             _advancedStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Advanced);
 
-            SetLeaderboardShown(view == ScoreCardStatsView.Leaderboard);
+            _leaderboardView.SetShown(view == ScoreCardStatsView.Leaderboard);
 
             _statsRect.content = view switch
             {
                 ScoreCardStatsView.Advanced => _advancedStatsRect,
-                ScoreCardStatsView.Leaderboard when _leaderboardSectionRect != null => _leaderboardSectionRect,
+                ScoreCardStatsView.Leaderboard => _leaderboardView.Content,
                 _ => _basicStatsRect,
             };
 
             ScrollStatsToTop();
+        }
+
+        public void SetLeaderboardData(HashWrapper songChecksum, IReadOnlyCollection<Guid> highlightedPlayerIds,
+            IReadOnlyList<LeaderboardEntryRecord> sessionBotEntries)
+        {
+            _leaderboardView.LoadScores(
+                songChecksum: songChecksum,
+                cardOwner: Player,
+                highlightedPlayerIds: highlightedPlayerIds,
+                sessionBotEntries: sessionBotEntries);
         }
 
         public abstract Sprite GetInstrumentSprite();

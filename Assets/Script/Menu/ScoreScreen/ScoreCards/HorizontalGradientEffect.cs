@@ -18,16 +18,12 @@ namespace YARG.Menu.ScoreScreen
         {
             _left = left;
             _right = right;
-
-            if (graphic != null)
-            {
-                graphic.SetVerticesDirty();
-            }
+            graphic.SetVerticesDirty();
         }
 
         public override void ModifyMesh(VertexHelper vh)
         {
-            if (!IsActive() || vh.currentVertCount == 0)
+            if (!IsActive())
             {
                 return;
             }

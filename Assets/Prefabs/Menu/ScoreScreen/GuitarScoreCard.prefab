@@ -502,7 +502,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2885240813551093153, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
       propertyPath: m_Name
-      value: GuitarScoreCard 2
+      value: GuitarScoreCard
       objectReference: {fileID: 0}
     - target: {fileID: 2885240813714138371, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
       propertyPath: m_AnchorMax.y
@@ -1562,6 +1562,7 @@ MonoBehaviour:
   _timeInStarPower: {fileID: 7812890545834100547}
   _advancedStatsRect: {fileID: 2371726053498068947}
   _basicStatsRect: {fileID: 5139368302718604367}
+  _leaderboardView: {fileID: 6806913349578919267}
   _enginePresetTag: {fileID: 3992042924520002899}
   _modifiersUsedTag: {fileID: 4000321133965365406}
   _modifiersUsedContainer: {fileID: 2650664787683591900}
@@ -1662,6 +1663,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &6806913349578919267 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5156731228884683187, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
+  m_PrefabInstance: {fileID: 1866566241013056720}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c5fcedc1e5177b448bd3591a2fd30c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.ScoreScreen.LeaderboardView
 --- !u!224 &6984339641605108522 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 8721849586468845562, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}

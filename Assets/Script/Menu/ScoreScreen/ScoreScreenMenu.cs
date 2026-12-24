@@ -29,6 +29,7 @@ using YARG.Menu.Persistent;
 using YARG.Scores;
 using YARG.Song;
 using YARG.Playlists;
+using YARG.Player;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Core.Engine;
@@ -222,35 +223,46 @@ namespace YARG.Menu.ScoreScreen
             return entries;
         }
 
+        private static List<YargPlayer> FindPlayersWithListedScores(ScoreScreenStats scoreScreenStats,
+            bool showBotScores)
+        {
+            var songSpeed = GlobalVariables.State.SongSpeed;
+            var players = scoreScreenStats.PlayerScores.Select(score => score.Player).ToList();
+            bool bandScoreSaved = ScoreContainer.IsBandScoreValid(songSpeed, players);
+
+            return players
+                .Where(player => player.Profile.IsBot
+                    ? showBotScores
+                    : bandScoreSaved && ScoreContainer.IsSoloScoreValid(songSpeed, player))
+                .ToList();
+        }
+
+        private void FillLeaderboards(ScoreScreenStats scoreScreenStats)
+        {
+            var songHash = GlobalVariables.State.CurrentSong.Hash;
+            bool showBotScores = SettingsManager.Settings.SaveScoresWithBots.Value;
+            var sessionBotEntries = showBotScores
+                ? CreateSessionBotEntries(scoreScreenStats)
+                : new List<LeaderboardEntryRecord>();
+            var playersWithListedScores = FindPlayersWithListedScores(scoreScreenStats, showBotScores);
+
+            foreach (var card in _scoreCards)
+            {
+                var instrument = card.Player.Profile.CurrentInstrument;
+                var highlightedPlayerIds = playersWithListedScores
+                    .Where(player => player.Profile.CurrentInstrument == instrument)
+                    .Select(player => player.Profile.Id)
+                    .ToHashSet();
+                card.SetLeaderboardData(songHash, highlightedPlayerIds, sessionBotEntries);
+            }
+        }
+
         private void CreateScoreCards(ScoreScreenStats scoreScreenStats)
         {
             int fcCount = 0;
             int highScoreCount = 0;
 
             _leaderboardAvailable = !GlobalVariables.State.IsReplay;
-            var songHash = GlobalVariables.State.CurrentSong.Hash;
-
-            Dictionary<Instrument, HashSet<Guid>> highlightedPlayersByInstrument = null;
-            List<LeaderboardEntryRecord> sessionBotEntries = null;
-            if (_leaderboardAvailable)
-            {
-                bool showBotScores = SettingsManager.Settings.SaveScoresWithBots.Value;
-
-                var songSpeed = GlobalVariables.State.SongSpeed;
-                bool bandScoreSaved = ScoreContainer.IsBandScoreValid(songSpeed,
-                    scoreScreenStats.PlayerScores.Select(score => score.Player));
-
-                highlightedPlayersByInstrument = scoreScreenStats.PlayerScores
-                    .Where(score => score.Player.Profile.IsBot
-                        ? showBotScores
-                        : bandScoreSaved && ScoreContainer.IsSoloScoreValid(songSpeed, score.Player))
-                    .GroupBy(score => score.Player.Profile.CurrentInstrument)
-                    .ToDictionary(group => group.Key, group => group.Select(score => score.Player.Profile.Id).ToHashSet());
-
-                sessionBotEntries = showBotScores
-                    ? CreateSessionBotEntries(scoreScreenStats)
-                    : new List<LeaderboardEntryRecord>();
-            }
 
             foreach (var score in scoreScreenStats.PlayerScores)
             {
@@ -304,15 +316,12 @@ namespace YARG.Menu.ScoreScreen
 
                 Debug.Assert(card != null, $"ScoreCard not initialized for GameMode: {score.Player.Profile.GameMode}");
                 card.SetCardContents();
-
-                if (_leaderboardAvailable)
-                {
-                    var highlightedPlayerIds = highlightedPlayersByInstrument.TryGetValue(
-                        score.Player.Profile.CurrentInstrument, out var ids) ? ids : new HashSet<Guid>();
-                    card.SetLeaderboardData(songHash, highlightedPlayerIds, sessionBotEntries);
-                }
-
                 _scoreCards.Add(card);
+            }
+
+            if (_leaderboardAvailable)
+            {
+                FillLeaderboards(scoreScreenStats);
             }
 
             // Mark that the music library should refresh when next opened
@@ -641,7 +650,7 @@ namespace YARG.Menu.ScoreScreen
 
         private void CycleStatsView()
         {
-            _statsView = GetNextStatsView(_statsView);
+            _statsView = GetNextStatsView();
             UpdateShowAdvancedButton();
 
             foreach (var scoreCard in _scoreCards)
@@ -652,16 +661,14 @@ namespace YARG.Menu.ScoreScreen
             UpdateNavigationScheme(true);
         }
 
-        private ScoreCardStatsView GetNextStatsView(ScoreCardStatsView current)
+        private ScoreCardStatsView GetNextStatsView()
         {
-            bool hasAdvancedStats = HasAdvancedStatsCard();
-
-            if (current == ScoreCardStatsView.Basic && _leaderboardAvailable)
+            if (_statsView == ScoreCardStatsView.Basic && _leaderboardAvailable)
             {
                 return ScoreCardStatsView.Leaderboard;
             }
 
-            if (current != ScoreCardStatsView.Advanced && hasAdvancedStats)
+            if (_statsView != ScoreCardStatsView.Advanced && HasAdvancedStatsCard())
             {
                 return ScoreCardStatsView.Advanced;
             }
@@ -676,7 +683,7 @@ namespace YARG.Menu.ScoreScreen
 
         private void UpdateShowAdvancedButton()
         {
-            var key = GetNextStatsView(_statsView) switch
+            var key = GetNextStatsView() switch
             {
                 ScoreCardStatsView.Basic       => "Menu.ScoreScreen.ShowBasic",
                 ScoreCardStatsView.Leaderboard => "Menu.ScoreScreen.ShowLeaderboard",
