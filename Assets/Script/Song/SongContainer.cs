@@ -233,6 +233,7 @@ namespace YARG.Song
             }
             SongSorting.SortEntries(_songCache, _sortedSongs);
             FillContainers();
+            ScoreContainer.InvalidateScoreCache();
             ScoreContainer.ClassifyFreeHarmonyScores();
             // After FillContainers, so Setlist.Changed subscribers resolve songs against the new library
             Setlist.ReplaceUpdatedSongHashes(updatedSongHashes);
@@ -292,7 +293,7 @@ namespace YARG.Song
             {
                 foreach (var song in entries)
                 {
-                    string location = song.ActualLocation;
+                    string location = song.SortBasedLocation;
                     if (duplicateLocations.Contains(location))
                     {
                         continue;
@@ -1440,7 +1441,7 @@ namespace YARG.Song
 
         public static void RequestContainerRefresh()
         {
-            if (_songs.Length == 0)
+            if (_songCache.Entries.Count == 0)
             {
                 return;
             }

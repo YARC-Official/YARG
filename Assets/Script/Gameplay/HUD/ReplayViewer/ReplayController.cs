@@ -284,6 +284,8 @@ namespace YARG.Gameplay.HUD
                 player.SetReplayTime(time);
             }
 
+            GameManager.VocalTrack.SkipTo(time);
+
             // Reset pause index
             _pauseIndex = 0;
             while (_pauseIndex < _pauses.Length && _pauses[_pauseIndex].PauseTime <= time)

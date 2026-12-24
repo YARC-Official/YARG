@@ -176,6 +176,10 @@ namespace YARG.Scores
                     // Player high scores are only relevant if there is a single player
                     UpdatePlayerHighScores(songChecksum, playerEntries.First());
                 }
+                else
+                {
+                    InvalidateScoreCache();
+                }
 
                 SongContainer.InvalidateStarsCache();
                 YargLogger.LogInfo("Recorded score for song.");

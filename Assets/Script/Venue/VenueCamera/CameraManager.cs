@@ -326,7 +326,16 @@ namespace YARG.Venue.VenueCamera
             if (_cameraCuts.Count > 0 && _cameras.Count > 1)
             {
                 CurrentCut = _cameraCuts[_currentCutIndex];
-                SwitchCamera(MapSubjectToValidCamera(CurrentCut), CurrentCut.Subject);
+
+                bool isBeforeFirstCut = activeCutIndex < 0;
+                if (!isBeforeFirstCut)
+                {
+                    SwitchCamera(MapSubjectToValidCamera(CurrentCut), CurrentCut.Subject);
+                }
+                else if (_cameraLocations.TryGetValue(CameraLocation.Stage, out var stageCamera))
+                {
+                    SwitchCamera(stageCamera, CameraCutEvent.CameraCutSubject.Stage);
+                }
             }
 
             _currentCutIndex = activeCutIndex + 1;

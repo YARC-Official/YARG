@@ -106,10 +106,18 @@ namespace YARG.Gameplay.Player
                 }
             }
 
-            public void Reset()
+            public int SkipTo(double time)
             {
                 _leftmostPhraseIndex = 0;
                 _inGap = true;
+
+                while (_leftmostPhraseIndex < Phrases.Count - 1 &&
+                    Phrases[_leftmostPhraseIndex].Lyrics[^1].TimeEnd < time)
+                {
+                    _leftmostPhraseIndex++;
+                }
+
+                return _leftmostPhraseIndex;
             }
         }
 
@@ -153,10 +161,26 @@ namespace YARG.Gameplay.Player
                 }
             }
 
-            public void Reset()
+            public void SkipToNote(double time)
             {
                 _phraseIndex = 0;
                 _noteOrLyricIndex = 0;
+
+                while (CurrentPhraseInBounds && (!CurrentNoteInBounds || CurrentNote.TotalTimeEnd < time))
+                {
+                    NextNote();
+                }
+            }
+
+            public void SkipToLyric(double time)
+            {
+                _phraseIndex = 0;
+                _noteOrLyricIndex = 0;
+
+                while (CurrentPhraseInBounds && (!CurrentLyricInBounds || CurrentLyric.TimeEnd < time))
+                {
+                    NextLyric();
+                }
             }
 
             public void NextNote()

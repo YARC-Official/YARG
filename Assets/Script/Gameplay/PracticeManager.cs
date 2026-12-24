@@ -157,6 +157,7 @@ namespace YARG.Gameplay
             GameManager.Pause(showMenu: false);
 
             var savedInputTime = GlobalVariables.State.SavedInputTime;
+            GlobalVariables.State.SavedInputTime = null;
             if (savedInputTime.HasValue)
             {
                 double endTime = savedInputTime.Value;

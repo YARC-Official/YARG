@@ -208,6 +208,7 @@ namespace YARG.Assets.Script.Gameplay.Player
             IndicatorStripes.Initialize(Player.EnginePreset.FiveFretGuitar);
 
             MakeHighwayOrdering();
+            ResetLastHitTimes();
 
             _fretArray.Initialize(
                 _highwayOrdering,

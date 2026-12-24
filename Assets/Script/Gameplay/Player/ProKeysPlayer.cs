@@ -213,6 +213,18 @@ namespace YARG.Gameplay.Player
             base.ResetDifficulty(time);
 
             GetRangeShifts();
+            ResetRangeShift(time);
+        }
+
+        public override void SetReplayTime(double time)
+        {
+            ResetRangeShift(time);
+            base.SetReplayTime(time);
+        }
+
+        private void ResetRangeShift(double time)
+        {
+            _shiftIndicatorPool.ReturnAllObjects();
             _shiftIndicatorIndex = 0;
 
             int lastStartedShift = _rangeShifts.FindLastIndex(shift => shift.Time <= time);

@@ -19,6 +19,7 @@ using YARG.Localization;
 using YARG.Menu.Persistent;
 using YARG.Playback;
 using YARG.Player;
+using YARG.Playlists;
 using YARG.Settings;
 using YARG.Themes;
 
@@ -146,6 +147,8 @@ namespace YARG.Gameplay.Player
             IsFc = false;
 
             Player.IsScoreValid = false;
+            PlayerHasFailed = false;
+            EndStarPowerEffects();
             Player.DropOut();
             GameManager.EngineManager.Unregister(EngineContainer);
 
@@ -158,14 +161,10 @@ namespace YARG.Gameplay.Player
         public void ShowDifficulties()
         {
             var difficultyItems = new List<PlayerMenuItem>();
-            var song = GameManager.Song;
-
-
-            var instrument = Player.Profile.CurrentInstrument;
             var currentDifficulty = Player.Profile.CurrentDifficulty;
             foreach (var difficulty in EnumExtensions<Difficulty>.Values)
             {
-                if (difficulty != currentDifficulty && song.HasDifficultyForInstrument(instrument, difficulty))
+                if (difficulty != currentDifficulty && CanSwitchTo(difficulty))
                 {
                     difficultyItems.Add(new PlayerMenuItem(
                         label: difficulty.ToString(),
@@ -174,6 +173,20 @@ namespace YARG.Gameplay.Player
             }
 
             TrackView.SetPlayerMenuItems(difficultyItems);
+        }
+
+        private bool CanSwitchTo(Difficulty difficulty)
+        {
+            var instrument = Player.Profile.CurrentInstrument;
+            if (!GameManager.Song.HasDifficultyForInstrument(instrument, difficulty))
+            {
+                return false;
+            }
+
+            var currentDifficulty = Player.Profile.CurrentDifficulty;
+            return !GameManager.PlayingAShow || Setlist.ResolveRemainingSongs().All(song =>
+                !song.HasDifficultyForInstrument(instrument, currentDifficulty) ||
+                song.HasDifficultyForInstrument(instrument, difficulty));
         }
 
         public abstract void ChangeDifficulty(Difficulty difficulty);
