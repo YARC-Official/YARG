@@ -31,6 +31,8 @@ namespace YARG.Menu.Main
 
         private async UniTaskVoid ShowStartupDialogs()
         {
+            await UniTask.WaitUntil(() => !LoadingScreen.IsActive, cancellationToken: destroyCancellationToken);
+
             if (SettingsManager.Settings.ShowFlashingLightsDialog)
             {
                 await DialogManager.Instance.ShowFlashingLightsDialog().WaitUntilClosed();
