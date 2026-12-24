@@ -229,6 +229,9 @@ namespace YARG.Gameplay.Visuals
 
         private void InitializeBounce()
         {
+            // A kick during revival can leave the camera mid-bounce when ForceInit captures its rest position.
+            _bounce?.Kill(complete: true);
+
             var bounceAmount = BOUNCE_UNITS * SettingsManager.Settings.KickBounceMultiplier.Value;
 
             // Have to invert bounceAmount since we're moving the camera, not the track
