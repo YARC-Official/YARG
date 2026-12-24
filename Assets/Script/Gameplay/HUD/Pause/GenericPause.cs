@@ -74,7 +74,7 @@ namespace YARG.Gameplay.HUD
         public void TogglePractice()
         {
             GlobalVariables.State.IsPractice = !GlobalVariables.State.IsPractice;
-            GlobalVariables.State.SavedInputTime = GameManager.InputTime;
+            GlobalVariables.State.SavedInputTime = GlobalVariables.State.IsPractice ? GameManager.InputTime : null;
             PauseMenuManager.Restart();
         }
 

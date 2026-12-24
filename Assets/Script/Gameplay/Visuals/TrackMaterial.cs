@@ -258,49 +258,32 @@ namespace YARG.Gameplay.Visuals
         // TODO: Integrate this with CustomContentManager so it can be managed in settings
         private void SetTextures()
         {
-            if (_normalPreset.BaseTexture == null || _normalPreset.SidePattern == null)
-            {
-                SetDefaultTextures();
-                return;
-            }
+            _baseTexture = LoadTexture(_normalPreset.BaseTexture);
+            bool hasBaseTexture = _baseTexture != null;
+            _material.SetTexture(_baseTextureProperty, hasBaseTexture ? _baseTexture : _originalBaseTexture);
+            _material.SetFloat(_baseParallaxProperty, hasBaseTexture ? 1f : _originalBaseParallax);
 
-            var baseTexturePath = _normalPreset.BaseTexture.FullName;
-            var sidePatternPath = _normalPreset.SidePattern.FullName;
-
-            if (!File.Exists(baseTexturePath) || !File.Exists(sidePatternPath))
-            {
-                // Use default textures
-                SetDefaultTextures();
-                return;
-            }
-
-            var bytes = File.ReadAllBytes(baseTexturePath);
-            _baseTexture = new Texture2D(2, 2);
-            var success = _baseTexture.LoadImage(bytes);
-
-            bytes = File.ReadAllBytes(sidePatternPath);
-            _sidePattern = new Texture2D(2, 2);
-            success = success && _sidePattern.LoadImage(bytes);
-
-            // If either didn't load, use defaults
-            if (!success)
-            {
-                SetDefaultTextures();
-                return;
-            }
-
-            _material.SetTexture(_baseTextureProperty, _baseTexture);
-            _material.SetFloat(_baseParallaxProperty, 1f);
-            _material.SetTexture(_sidePatternProperty, _sidePattern);
-            _material.SetFloat(_sideParallaxProperty, 1f);
+            _sidePattern = LoadTexture(_normalPreset.SidePattern);
+            bool hasSidePattern = _sidePattern != null;
+            _material.SetTexture(_sidePatternProperty, hasSidePattern ? _sidePattern : _originalSidePattern);
+            _material.SetFloat(_sideParallaxProperty, hasSidePattern ? 1f : _originalSideParallax);
         }
 
-        private void SetDefaultTextures()
+        private static Texture2D LoadTexture(FileInfo file)
         {
-            _material.SetTexture(_baseTextureProperty, _originalBaseTexture);
-            _material.SetFloat(_baseParallaxProperty, _originalBaseParallax);
-            _material.SetTexture(_sidePatternProperty, _originalSidePattern);
-            _material.SetFloat(_sideParallaxProperty, _originalSideParallax);
+            if (file == null || !File.Exists(file.FullName))
+            {
+                return null;
+            }
+
+            var texture = new Texture2D(2, 2);
+            if (texture.LoadImage(File.ReadAllBytes(file.FullName)))
+            {
+                return texture;
+            }
+
+            Destroy(texture);
+            return null;
         }
     }
 }

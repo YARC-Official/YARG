@@ -195,11 +195,14 @@ namespace YARG.Integration
             //----
 
             // End of vocal phrase. SilhouetteSpot is the only cue that uses vocals, listening to the end of the phrase.
-            while (_vocalsIndex < _vocals.Count &&
-                Math.Min(_vocals[_vocalsIndex].PhraseParentNote.ChildNotes[^1].TotalTimeEnd,
-                    _vocals[_vocalsIndex].TimeEnd) <= GameManager.SongTime)
+            while (_vocalsIndex < _vocals.Count && IsEmptyOrFinished(_vocals[_vocalsIndex]))
             {
-                MasterLightingController.CurrentVocalNote = _vocals[_vocalsIndex].PhraseParentNote.ChildNotes[^1];
+                var phrase = _vocals[_vocalsIndex];
+                if (!phrase.IsEmpty)
+                {
+                    MasterLightingController.CurrentVocalNote = phrase.PhraseParentNote.ChildNotes[^1];
+                }
+
                 _vocalsIndex++;
             }
 
@@ -288,6 +291,18 @@ namespace YARG.Integration
 
                 _stageIndex++;
             }
+        }
+
+        private bool IsEmptyOrFinished(VocalsPhrase phrase)
+        {
+            if (phrase.IsEmpty)
+            {
+                return true;
+            }
+
+            var lastNote = phrase.PhraseParentNote.ChildNotes[^1];
+            double phraseEnd = Math.Min(lastNote.TotalTimeEnd, phrase.TimeEnd);
+            return phraseEnd <= GameManager.SongTime;
         }
     }
 }

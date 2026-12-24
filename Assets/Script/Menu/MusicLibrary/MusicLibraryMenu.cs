@@ -691,6 +691,10 @@ namespace YARG.Menu.MusicLibrary
                     }
                 }
 
+                var displayedSongs = section.Songs
+                    .Where(song => allowdupes || !song.IsDuplicate)
+                    .ToArray();
+
                 SortHeaderViewType sortHeader = null;
                 // When searching with the generic Search Bar, results come back under a single
                 // "Search Results" category sorted by relevance.  We're showing that text in the
@@ -732,9 +736,9 @@ namespace YARG.Menu.MusicLibrary
 
                     sortHeader = new SortHeaderViewType(
                         displayName,
-                        section.Songs.Length,
+                        displayedSongs.Length,
                         shortcutName,
-                        section.Songs,
+                        displayedSongs,
                         _collapsedHeaders[SettingsManager.Settings.LibrarySort].Contains(section),
                         onHeaderClicked);
                     list.Add(sortHeader);
@@ -745,10 +749,6 @@ namespace YARG.Menu.MusicLibrary
                 ViewType.ScoreInfo? sectionFullComboScoreInfo = null;
                 bool sectionHasNonFullComboSong = false;
                 bool includeSongs = _sortedSongs.Length <= 1 || !_collapsedHeaders[SettingsManager.Settings.LibrarySort].Contains(section);
-
-                var displayedSongs = section.Songs
-                    .Where(song => allowdupes || !song.IsDuplicate)
-                    .ToArray();
 
                 void AddSong(SongEntry song)
                 {

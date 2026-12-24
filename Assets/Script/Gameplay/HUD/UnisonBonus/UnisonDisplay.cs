@@ -567,6 +567,11 @@ namespace YARG.Gameplay.HUD
         public void OnEditModeChanged()
         {
             _isEditMode = !_isEditMode;
+            if (_currentPhraseIndex >= _phrases.Count)
+            {
+                return;
+            }
+
             var unisonPhrase = _phrases[_currentPhraseIndex];
             if (unisonPhrase.TransitionIn.Time <= GameManager.VisualTime && GameManager.VisualTime <= unisonPhrase.TransitionOut.TimeEnd)
             {

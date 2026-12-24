@@ -184,7 +184,7 @@ namespace YARG.Gameplay
 
         public bool IsHudEditing => _draggableHud.EditMode;
 
-        private int? _hudEditEndFrame;
+        private int? _pauseInputHandledFrame;
 
         public int StarPowerActivations { get; private set; } = 0;
 
@@ -540,6 +540,7 @@ namespace YARG.Gameplay
             // We don't rewind in practice mode or in replay, so we can skip all the BS
             if (IsPractice || IsReplay)
             {
+                _pauseInputHandledFrame = Time.frameCount;
                 _pauseMenu.PopAllMenus();
                 _songRunner.Resume();
                 CloseAllPlayerMenus();
@@ -916,7 +917,7 @@ namespace YARG.Gameplay
             else
             {
                 _draggableHud.SetEditHUD(false);
-                _hudEditEndFrame = Time.frameCount;
+                _pauseInputHandledFrame = Time.frameCount;
                 _pauseMenu.gameObject.SetActive(true);
             }
         }
@@ -948,7 +949,7 @@ namespace YARG.Gameplay
                 var (frame, stats) = player.ConstructReplayData();
                 frames.Add(frame);
                 replayStats.Add(stats);
-                bandScore += player.Score;
+                bandScore += player.Score + player.BandBonusScore;
 
                 if (!player.Player.ColorProfile.DefaultPreset)
                 {
@@ -1009,8 +1010,8 @@ namespace YARG.Gameplay
                 SetEditHUD(on: false);
             }
 
-            bool didPressEndHudEditing = _hudEditEndFrame == Time.frameCount;
-            if (didPressEndHudEditing)
+            bool wasPressAlreadyHandled = _pauseInputHandledFrame == Time.frameCount;
+            if (wasPressAlreadyHandled)
             {
                 return;
             }
@@ -1215,6 +1216,11 @@ namespace YARG.Gameplay
         }
 
         public void StartCoda(CodaSection _)
+        {
+            ShowCodaBox();
+        }
+
+        public void ShowCodaBox()
         {
             _breBox.StartCoda(EngineManager);
         }

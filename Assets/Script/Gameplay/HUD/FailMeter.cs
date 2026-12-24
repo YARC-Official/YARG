@@ -60,17 +60,6 @@ namespace YARG.Gameplay.HUD
 
         private const float OFFSCREEN_Y = -400f;
 
-        private void Awake()
-        {
-            if (SettingsManager.Settings.NoFail.Value == NoFailMode.NoMeter)
-            {
-                _meterContainer.transform.position = new Vector3(
-                    _meterContainer.transform.position.x,
-                    OFFSCREEN_Y,
-                    _meterContainer.transform.position.z);
-            }
-        }
-
         // TODO: Should probably make a more specific class we can reference here
         private EngineManager _engineManager;
         private GameManager _gameManager;
@@ -125,6 +114,11 @@ namespace YARG.Gameplay.HUD
                 SetAutoKill(false).
                 Pause().
                 SetLink(_meterContainer);
+
+            if (SettingsManager.Settings.NoFail.Value == NoFailMode.NoMeter)
+            {
+                _meterPositionTweener.Complete();
+            }
 
             // These values are unimportant, since they get changed in Update anyway
             _meterGlowFillTweener = _meterSpGlow.DOFillAmount(1f, 0.8f)

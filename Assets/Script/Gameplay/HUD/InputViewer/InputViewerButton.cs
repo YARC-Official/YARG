@@ -78,7 +78,7 @@ namespace YARG.Gameplay.HUD
         public void UpdateVisual()
         {
             _inputTimeText.SetText(Math.Round(_inputTime, 3));
-            _holdTimeText.SetText(Math.Round(_inputTime, 3));
+            _holdTimeText.SetText(Math.Round(_holdTime, 3));
             _pressCountText.SetText(_pressCount);
 
             var color = ButtonColor;

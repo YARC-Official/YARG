@@ -208,6 +208,7 @@ namespace YARG.Assets.Script.Gameplay.Player
             IndicatorStripes.Initialize(Player.EnginePreset.FiveFretGuitar);
 
             MakeHighwayOrdering();
+            ResetLastHitTimes();
 
             _fretArray.Initialize(
                 _highwayOrdering,
@@ -288,6 +289,8 @@ namespace YARG.Assets.Script.Gameplay.Player
 
         protected override void UpdateVisuals(double visualTime)
         {
+            base.UpdateVisuals(visualTime);
+
             if (Engine.IsCodaActive)
             {
                 // Set emission color of BRE lanes depending on time since last hit
@@ -299,7 +302,6 @@ namespace YARG.Assets.Script.Gameplay.Player
                 }
             }
 
-            base.UpdateVisuals(visualTime);
             UpdateRangeShift(visualTime);
             UpdateFretArray();
         }
@@ -503,7 +505,7 @@ namespace YARG.Assets.Script.Gameplay.Player
 
         protected override void RescaleLanesForBRE()
         {
-            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, LaneCount, true);
+            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, LaneCount);
         }
 
         private void OnLaneHit(int action)
