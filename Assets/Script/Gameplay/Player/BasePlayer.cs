@@ -131,7 +131,7 @@ namespace YARG.Gameplay.Player
 
         private PlayerMenuController _menuController;
 
-        public bool IsPlayerMenuOpen => _menuController?.IsOpen == true;
+        private bool IsPlayerMenuOpen => _menuController?.IsOpen == true;
 
         private bool CanDropOut => GameManager.ActivePlayerCount > 1 &&
             !GameManager.IsReplay &&
@@ -183,11 +183,6 @@ namespace YARG.Gameplay.Player
             HighwayIndex = index;
             Player = player;
 
-            if (!Player.IsReplay)
-            {
-                Player.MenuInput += OnMenuInput;
-            }
-
             if (playerMenu != null)
             {
                 playerMenu.Initialize(
@@ -198,6 +193,7 @@ namespace YARG.Gameplay.Player
                     menu: playerMenu,
                     gameManager: GameManager,
                     getItems: GetPlayerMenuItems);
+                Player.MenuInput += OnMenuInput;
             }
 
             Chart = chart;
@@ -390,8 +386,6 @@ namespace YARG.Gameplay.Player
             InputsToSendOnResume.Clear();
         }
 
-        public void OpenPlayerMenu() => _menuController?.Open();
-
         public void ClosePlayerMenu() => _menuController?.Close();
 
         public void RefreshPlayerMenu() => _menuController?.Refresh();
@@ -445,12 +439,7 @@ namespace YARG.Gameplay.Player
 
         private void OnMenuInput(YargPlayer player, ref GameInput input)
         {
-            if (input.Action != (int) MenuAction.Start)
-            {
-                return;
-            }
-
-            _menuController?.HandleStart(ref input, IsActive);
+            _menuController.HandleInput(ref input, IsActive);
         }
 
         protected void OnGameInput(ref GameInput input)

@@ -42,7 +42,7 @@ namespace YARG.Gameplay.HUD
         private void SetTopPadding(float padding)
         {
             var rt = GetComponent<RectTransform>();
-            rt.offsetMax = new Vector2(rt.offsetMax.x, -padding);
+            rt.offsetMax = rt.offsetMax.WithY(-padding);
         }
     }
 }

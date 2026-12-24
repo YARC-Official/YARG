@@ -206,7 +206,7 @@ namespace YARG.Gameplay.Player
         protected override void FinishDestruction()
         {
             DetachPartyPhraseHandler();
-            _inputContext?.Stop();
+            StopMicInput();
             DetachNeedleSources();
             foreach (var handle in _needleMaterials) Addressables.Release(handle);
             _needleMaterials.Clear();
@@ -214,20 +214,27 @@ namespace YARG.Gameplay.Player
 
         protected override PlayerMenuAnchor? GetPlayerMenuAnchor()
         {
-            var highway = GameManager.VocalTrack.GetVocalLayoutScreenRect();
+            var highwayTop = GameManager.VocalTrack.GetVocalLayoutRect().yMax * Screen.height;
             var hud = _hud.ScreenRect;
             return PlayerMenuAnchor.DropDownFrom(
-                screenPoint: new Vector2(hud.center.x, highway.yMax),
+                screenPoint: new Vector2(hud.center.x, highwayTop),
                 width: hud.width);
         }
 
         protected override void OnDroppedOut()
         {
+            StopMicInput();
             ReleaseCountdown();
             StopNeedles();
             _hud.Hide();
             _percussionTrack.Hide();
             GameManager.VocalTrack.HandleVocalistDroppedOut();
+        }
+
+        private void StopMicInput()
+        {
+            _inputContext?.Stop();
+            _inputContext = null;
         }
 
         private void ReleaseCountdown()

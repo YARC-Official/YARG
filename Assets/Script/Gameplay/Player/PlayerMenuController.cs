@@ -7,8 +7,9 @@ using YARG.Menu.Persistent;
 namespace YARG.Gameplay.Player
 {
     /// <summary>
-    /// Routes a player's Start button during gameplay: a tap toggles pause and a hold opens the
-    /// player's <see cref="TrackPlayerMenu"/>, or pauses when the menu has nothing usable to offer.
+    /// Routes a player's menu input during gameplay. While the player's <see cref="TrackPlayerMenu"/>
+    /// is open it receives everything; otherwise a tap of Start toggles pause and a hold opens the
+    /// menu, or pauses when the menu has nothing usable to offer.
     /// The owning player must call <see cref="Tick"/> every frame.
     /// </summary>
     public sealed class PlayerMenuController
@@ -51,7 +52,22 @@ namespace YARG.Gameplay.Player
             _startHold.Tick();
         }
 
-        public void HandleStart(ref GameInput input, bool isActive)
+        public void HandleInput(ref GameInput input, bool isActive)
+        {
+            if (IsOpen)
+            {
+                _startHold.Cancel();
+                _menu.HandleInput(ref input);
+                return;
+            }
+
+            if (input.Action == (int) MenuAction.Start)
+            {
+                HandleStart(ref input, isActive);
+            }
+        }
+
+        private void HandleStart(ref GameInput input, bool isActive)
         {
             if (IsStartBlocked(isActive))
             {
@@ -80,8 +96,6 @@ namespace YARG.Gameplay.Player
             }
         }
 
-        public void Open() => _menu.Open(_getItems());
-
         public void Close()
         {
             _startHold.Cancel();
@@ -105,7 +119,7 @@ namespace YARG.Gameplay.Player
         {
             if (CanOpen)
             {
-                Open();
+                _menu.Open(_getItems());
                 return;
             }
 
