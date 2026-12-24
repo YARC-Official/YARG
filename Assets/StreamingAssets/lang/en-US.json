@@ -1332,7 +1332,8 @@
             "EndSetlistEarly": "End Setlist",
             "AddSongOffset": "(Hold) Save song offset",
             "RemoveSongOffset": "(Hold) Undo offset save",
-            "ViewReplay": "View Replay"
+            "ViewReplay": "View Replay",
+            "NextUp": "Next Up"
         },
         "Settings": {
             "ShowAdvanced": "Show Advanced",

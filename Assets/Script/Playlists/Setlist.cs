@@ -32,7 +32,7 @@ namespace YARG.Playlists
         /// </summary>
         public static event Action Changed;
 
-        public static bool HasNext => IsPlaying && Index + 1 < ResolveSongs().Count;
+        public static bool HasNext => TryPeekNext(out _);
 
         /// <summary>
         /// Resolves the setlist's songs in the current library, allocating a new list. Hashes that don't resolve
@@ -61,7 +61,7 @@ namespace YARG.Playlists
             return true;
         }
 
-        public static bool TryAdvance(out SongEntry next)
+        public static bool TryPeekNext(out SongEntry next)
         {
             next = null;
             if (!IsPlaying)
@@ -75,9 +75,19 @@ namespace YARG.Playlists
                 return false;
             }
 
+            next = songs[Index + 1];
+            return true;
+        }
+
+        public static bool TryAdvance(out SongEntry next)
+        {
+            if (!TryPeekNext(out next))
+            {
+                return false;
+            }
+
             Index++;
             OnChanged();
-            next = songs[Index];
             return true;
         }
 
