@@ -28,16 +28,20 @@ namespace YARG.Menu.Settings.Visuals
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Increase", () =>
                 {
                     // need to change this to the correct index
-                    Setting.Value[0]++;
-                    RefreshVisual();
+                    SetChannel(index: 0, value: Setting.Value[0] + 1);
                 }),
                 new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Decrease", () =>
                 {
                     // need to change this to the correct index
-                    Setting.Value[0]--;
-                    RefreshVisual();
+                    SetChannel(index: 0, value: Setting.Value[0] - 1);
                 })
             }, true);
+        }
+
+        private void SetChannel(int index, int value)
+        {
+            Setting.Value[index] = Mathf.Clamp(value, Setting.Min, Setting.Max);
+            RefreshVisual();
         }
 
         public void OnTextFieldChange(int index)

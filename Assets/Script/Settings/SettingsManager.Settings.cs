@@ -278,6 +278,7 @@ namespace YARG.Settings
 
             public List<string> SongFolders = new();
 
+            public bool ShowFlashingLightsDialog = true;
             public bool ShowAntiPiracyDialog = true;
             public bool ShowEngineInconsistencyDialog = true;
             public bool ShowExperimentalWarningDialog = true;

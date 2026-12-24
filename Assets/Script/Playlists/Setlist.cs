@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 
@@ -31,14 +32,15 @@ namespace YARG.Playlists
         /// </summary>
         public static event Action Changed;
 
-        public static bool HasNext => IsPlaying && Index + 1 < ResolveSongs().Count;
+        public static bool HasNext => TryPeekNext(out _);
 
         /// <summary>
         /// Resolves the setlist's songs in the current library, allocating a new list. Hashes that don't resolve
-        /// (for example, songs hidden by the content-rating settings) stay in <see cref="Playlist"/> but are skipped,
-        /// until a sort rebuilds the playlist from this list and drops them.
+        /// (for example, songs hidden by the content-rating settings) stay in <see cref="Playlist"/> but are skipped.
         /// </summary>
         public static List<SongEntry> ResolveSongs() => Playlist.ToList();
+
+        public static List<SongEntry> ResolveRemainingSongs() => ResolveSongs().Skip(Index).ToList();
 
         /// <summary>
         /// Starts playing from the first song. Returns false, changing nothing, when no song resolves.
@@ -59,7 +61,7 @@ namespace YARG.Playlists
             return true;
         }
 
-        public static bool TryAdvance(out SongEntry next)
+        public static bool TryPeekNext(out SongEntry next)
         {
             next = null;
             if (!IsPlaying)
@@ -73,9 +75,19 @@ namespace YARG.Playlists
                 return false;
             }
 
+            next = songs[Index + 1];
+            return true;
+        }
+
+        public static bool TryAdvance(out SongEntry next)
+        {
+            if (!TryPeekNext(out next))
+            {
+                return false;
+            }
+
             Index++;
             OnChanged();
-            next = songs[Index];
             return true;
         }
 

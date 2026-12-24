@@ -184,6 +184,8 @@ namespace YARG.Gameplay
 
         public bool IsHudEditing => _draggableHud.EditMode;
 
+        private int? _hudEditEndFrame;
+
         public int StarPowerActivations { get; private set; } = 0;
 
         private bool _isReplaySaved;
@@ -211,12 +213,15 @@ namespace YARG.Gameplay
         private        bool HasBots            => ActivePlayers.Any(player => player.IsBot);
         private static bool SaveScoresWithBots => SettingsManager.Settings.SaveScoresWithBots.Value;
 
+        private Action<EngineManager.EngineContainer, double> _updateUnisonParticipant;
+
         private void Awake()
         {
             // Set references
             PracticeManager = GetComponent<PracticeManager>();
             BackgroundManager = GetComponent<BackgroundManager>();
             EngineManager = new EngineManager();
+            _updateUnisonParticipant = UpdateUnisonParticipant;
 
             YargPlayers = PlayerContainer.Players;
 
@@ -267,10 +272,12 @@ namespace YARG.Gameplay
 
             _volumeTween?.Kill();
 
-            // Restore stem volumes to their original state while the mixer is still valid.
+            // Restore stem volumes and effects to their original state while the mixer is still valid.
             foreach (var (stem, state) in _stemStates)
             {
                 GlobalAudioHandler.SetVolumeSetting(stem, state.Volume);
+                GlobalAudioHandler.SetReverbSetting(stem, false);
+                GlobalAudioHandler.SetWhammyPitchSetting(stem, 0f);
             }
 
             DisposeDebug();
@@ -293,6 +300,22 @@ namespace YARG.Gameplay
 
             // Reset sleep timeout setting
             Screen.sleepTimeout = _originalSleepTimeout;
+        }
+
+        public void AwardUnisonBonuses(double inputTime)
+        {
+            EngineManager.AwardUnisonBonuses(inputTime, _updateUnisonParticipant);
+        }
+
+        private void UpdateUnisonParticipant(EngineManager.EngineContainer engineContainer, double decisionInputTime)
+        {
+            foreach (var player in _players)
+            {
+                if (player.EngineContainer == engineContainer)
+                {
+                    player.UpdateEngine(decisionInputTime);
+                }
+            }
         }
 
         private void Update()
@@ -327,10 +350,19 @@ namespace YARG.Gameplay
             CrowdEventHandler?.Update(_songRunner.SongTime);
 
             // Update players
-            int totalScore = 0;
+            if (Started && !Paused && !Rewinding)
+            {
+                AwardUnisonBonuses(InputTime);
+            }
+
             foreach (var player in _players)
             {
                 player.GameplayUpdate();
+            }
+
+            int totalScore = 0;
+            foreach (var player in _players)
+            {
                 totalScore += player.Score;
                 totalScore += player.BandBonusScore;
             }
@@ -363,6 +395,7 @@ namespace YARG.Gameplay
             BackgroundManager.SetTime(GetVideoPlaybackTime());
             VenueCameraManager?.ResetTime(time);
             VenueCharacterManager?.ResetTime(time);
+            SongTimeSet?.Invoke(time);
             if (_lyricBar.gameObject.activeSelf)
             {
                 _lyricBar.SetSongTime(time);
@@ -883,6 +916,7 @@ namespace YARG.Gameplay
             else
             {
                 _draggableHud.SetEditHUD(false);
+                _hudEditEndFrame = Time.frameCount;
                 _pauseMenu.gameObject.SetActive(true);
             }
         }
@@ -973,6 +1007,12 @@ namespace YARG.Gameplay
             if (IsHudEditing)
             {
                 SetEditHUD(on: false);
+            }
+
+            bool didPressEndHudEditing = _hudEditEndFrame == Time.frameCount;
+            if (didPressEndHudEditing)
+            {
+                return;
             }
 
             bool canTogglePause = (!IsPractice || PracticeManager.HasSelectedSection) &&

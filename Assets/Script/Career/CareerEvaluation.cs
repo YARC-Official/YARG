@@ -58,7 +58,6 @@ namespace YARG.Career
                 }
             }
 
-            TierResult previousRegularTier = null;
             var completedCount = 0;
             var starSum = 0;
 
@@ -96,13 +95,13 @@ namespace YARG.Career
                 result.CompletedSongs = result.Songs.Count(song => song.Completed);
                 result.Stars = result.Songs.Count == 0 ? 0 : (float) result.StarSum / result.Songs.Count;
 
-                // The first tier is always unlocked. Otherwise, the previous *regular* tier must meet
-                // this tier's unlock criteria: bonus tiers are excluded from unlocking other tiers.
+                // The first tier is always unlocked. Otherwise, progress in the earlier *regular* tiers must
+                // meet this tier's unlock criteria: bonus tiers are excluded from unlocking other tiers.
                 if (tierIndex == 0)
                 {
                     result.Unlocked = true;
                 }
-                else if (previousRegularTier is not null)
+                else
                 {
                     switch (tier.UnlockType)
                     {
@@ -121,19 +120,11 @@ namespace YARG.Career
                         }
                     }
                 }
-                else
-                {
-                    // Only bonus tiers precede this one, and bonus tiers do not count towards
-                    // unlocks, so no progress can reach it. Left locked; the menu reports the full
-                    // criteria as still required. Content should not be authored this way.
-                    result.RemainingToUnlock = Math.Max(0, tier.UnlockCriteria);
-                }
 
                 if (!tier.IsBonus)
                 {
                     completedCount += result.Songs.Count(song => song.Completed);
                     starSum += result.StarSum;
-                    previousRegularTier = result;
                 }
 
                 evaluation.Tiers.Add(result);

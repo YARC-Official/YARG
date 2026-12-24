@@ -334,6 +334,11 @@
                 "Title": "Choose Your Fate",
                 "Select": "That's Plenty"
             },
+            "FlashingLights": {
+                "Title": "Flashing Lights Warning",
+                "Description": "<b>YARG contains flashing lights and patterns that may trigger seizures,</b> even in people with no history of epilepsy. If you feel dizzy, disoriented, or notice changes in your vision or muscle twitching, stop playing immediately and seek medical advice.\n\nReduce Flashing Lights tones down flashing in venues, but does not remove all of it. You can change this at any time in the Graphics settings.",
+                "Confirm": "I Understand"
+            },
             "FriendlyBindingDialog": {
                 "Skip": "Skip"
             },
@@ -391,6 +396,7 @@
                 "GuestProfile": "Guest",
                 "Full": "Full ({0} of {0})",
                 "ChooseProfile": "Choose Profile",
+                "ChangeProfile": "Change Profile",
                 "BotsAvailable": "{0} available",
                 "ConfirmTakeProfile": "Take {0}?",
                 "Highway": "Highway",
@@ -413,8 +419,8 @@
                 "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
-                "SittingOutHeader": "{0} · Sitting Out",
-                "SitOut": "Sit Out",
+                "HoldStartAll": "<align=left>Ready All<br><size=67%>(Hold)</size></align>",
+                "SittingOutButton": "Sitting Out",
                 "SittingOut": "Skipping This Song",
                 "DropOut": "Drop Out",
                 "Position": "Position",
@@ -458,7 +464,7 @@
                 "18-5": "Nightly b3957-b4132",
                 "19-6": "Nightly b4135-b4396",
                 "19-7": "Nightly b4409-b4429",
-                "21-9": "Nightly b4435-Current",
+                "21-9": "Nightly b4435-b4522",
                 "Unknown": "Unknown version",
                 "Current": "Current version"
             },
@@ -497,6 +503,7 @@
             "MessageOfTheDay": "<align=center><size=32><b>Welcome to v0.15!</b></size></align>\n\nv0.15 is a major update that adds many highly requested and necessary gameplay features such as roll/trill lanes and Big \"YARG\" endings, as well as revamped user interface in the song selection and results screen, drum lane customization, automatic genre categorization, experimental custom vocalist characters in venues, and more.\n\n<b>If you have any feedback or find any bugs, please let us know on Discord or GitHub.</b>\n\nHappy YARGin'!",
             "Options": {
                 "Quickplay": "Quickplay",
+                "Practice": "Practice",
                 "GameModes": "Game Modes",
                 "Profiles": "Profiles",
                 "Content": "Content",
@@ -1317,6 +1324,7 @@
         },
         "ScoreScreen": {
             "BandScoreNotSaved": "Score not saved",
+            "ContinueHoldDifficultySelect": "<align=left>Continue<br><size=67%>(Hold) Select Difficulty</size></align>",
             "InconsistentReplay": "Inconsistent Replay",
             "RestartSong": "Restart Song",
             "ShowAdvanced": "Show Advanced",
@@ -1324,7 +1332,8 @@
             "EndSetlistEarly": "End Setlist",
             "AddSongOffset": "(Hold) Save song offset",
             "RemoveSongOffset": "(Hold) Undo offset save",
-            "ViewReplay": "View Replay"
+            "ViewReplay": "View Replay",
+            "NextUp": "Next Up"
         },
         "Settings": {
             "ShowAdvanced": "Show Advanced",
@@ -2612,12 +2621,12 @@
                 "Name": "Song Time On Score Box",
                 "Description": "Change the song time displayed above the score box. In the examples provided, the song is 5 minutes and 30 seconds long, and you are 1 minute and 10 seconds into the song.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Remaining and Total<pos=50%>(4:20 / 5:30)",
-                    "CountDownOnly": "Remaining Only<pos=50%>(4:20)",
-                    "CountUpAndTotal": "Time and Total<pos=50%>(1:10 / 5:30)",
-                    "CountUpOnly": "Time Only<pos=50%>(1:10)",
+                    "CountDownAndTotal": "Remaining and Total (4:20 / 5:30)",
+                    "CountDownOnly": "Remaining Only (4:20)",
+                    "CountUpAndTotal": "Time and Total (1:10 / 5:30)",
+                    "CountUpOnly": "Time Only (1:10)",
                     "None": "None",
-                    "TotalOnly": "Total Only<pos=50%>(5:30)"
+                    "TotalOnly": "Total Only (5:30)"
                 }
             },
             "SongVolume": {

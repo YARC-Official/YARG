@@ -164,7 +164,12 @@ namespace YARG.Assets.Script.Gameplay.Player
             }
 
             var engine = new YargFiveLaneKeysEngine(NoteTrack, SyncTrack, EngineParams, Player.Profile.IsBot);
-            EngineContainer = GameManager.EngineManager.Register(engine, NoteTrack, Chart, Player.RockMeterPreset);
+            EngineContainer = GameManager.EngineManager.Register(
+                engine: engine,
+                instrumentDifficulty: NoteTrack,
+                chart: Chart,
+                rockMeterPreset: Player.RockMeterPreset,
+                engineTimeOffset: InputCalibration);
 
             HitWindow = EngineParams.HitWindow;
 
@@ -244,9 +249,18 @@ namespace YARG.Assets.Script.Gameplay.Player
         public override void ResetPracticeSection()
         {
             base.ResetPracticeSection();
+            ResetSustains();
             ResetRangeShift(_practiceSectionStartTime);
 
             _fretArray.ResetAll();
+        }
+
+        private void ResetSustains()
+        {
+            StrikelineAnimator.SetSustaining(false);
+            _sustainCount = 0;
+            WhammyFactor = 0;
+            GameManager.ChangeStemWhammyPitch(_stem, 0);
         }
 
         public override void SetPracticeSection(uint start, uint end)
@@ -418,7 +432,7 @@ namespace YARG.Assets.Script.Gameplay.Player
             var action = input.GetAction<ProKeysAction>();
 
             // Ignore SP in practice mode
-            if (action == ProKeysAction.StarPower && GameManager.IsPractice) return true;
+            if (action == ProKeysAction.StarPower && IsStarPowerDisabledForPractice) return true;
 
             return false;
         }

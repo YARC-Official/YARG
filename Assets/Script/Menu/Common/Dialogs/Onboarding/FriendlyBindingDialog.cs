@@ -51,6 +51,8 @@ namespace YARG.Menu.Dialogs
         protected CancellationTokenSource _bindingTokenSource;
         protected State                   _state;
 
+        private bool IsBinding => _state is not State.Starting and not State.Done;
+
         protected bool _lefty;
 
         protected abstract (string initial, string complete) BindingMessages { get; set; }
@@ -99,7 +101,7 @@ namespace YARG.Menu.Dialogs
             button.image.color = Color.gray;
 
             _cancelButton.Text.text = Localize.Key("Menu.Dialog.FriendlyBindingDialog.Skip");
-            bool success;
+            bool success = false;
             try
             {
                 success = await BindingLoop(gameMode);
@@ -111,6 +113,11 @@ namespace YARG.Menu.Dialogs
             finally
             {
                 ControlText.text = "";
+            }
+
+            if (!success)
+            {
+                return;
             }
 
             // TODO: if failed, we should show an error message of some sort
@@ -148,7 +155,7 @@ namespace YARG.Menu.Dialogs
                     continue;
                 }
 
-                var highlight = GetHighlightByName(mode, key);
+                var highlight = GetHighlightByName(mode, action.Key);
                 if (highlight is null)
                 {
                     continue;
@@ -167,7 +174,14 @@ namespace YARG.Menu.Dialogs
                 }
                 catch (OperationCanceledException)
                 {
-                    return false;
+                    bool wasClosed = _state == State.Done;
+                    if (wasClosed)
+                    {
+                        return false;
+                    }
+
+                    highlight.gameObject.SetActive(false);
+                    continue;
                 }
 
                 if (possibleControls.Count == 0 && !_bindingTokenSource.IsCancellationRequested)
@@ -340,7 +354,7 @@ namespace YARG.Menu.Dialogs
 
         public void OnCancelButtonPressed()
         {
-            if (_state is not State.Starting and not State.Done)
+            if (IsBinding)
             {
                 _bindingTokenSource?.Cancel();
                 return;
@@ -350,9 +364,17 @@ namespace YARG.Menu.Dialogs
             DialogManager.Instance.ClearDialog();
         }
 
+        protected override void Cancel()
+        {
+            if (!IsBinding)
+            {
+                base.Cancel();
+            }
+        }
+
         protected override void OnBeforeClose()
         {
-            if (_state is not State.Starting and not State.Done)
+            if (IsBinding)
             {
                 _bindingTokenSource?.Cancel();
             }

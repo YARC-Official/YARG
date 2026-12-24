@@ -310,7 +310,7 @@ namespace YARG.Menu.DifficultySelect
 
         /// <summary>
         /// Fills <paramref name="destination"/> with every instrument the current song offers that all setlist
-        /// songs also chart, in enum order.
+        /// songs also chart on at least one shared difficulty, in enum order.
         /// </summary>
         public static void CollectSongInstruments(SongEntry currentSong, IReadOnlyList<SongEntry> songs,
             List<Instrument> destination)
@@ -333,12 +333,16 @@ namespace YARG.Menu.DifficultySelect
             destination.Clear();
             foreach (var instrument in instruments.OrderBy(i => i))
             {
-                if (songs.All(s => SongHasInstrument(s, instrument)))
+                if (songs.All(s => SongHasInstrument(s, instrument)) && ShareDifficulty(songs, instrument))
                 {
                     destination.Add(instrument);
                 }
             }
         }
+
+        private static bool ShareDifficulty(IReadOnlyList<SongEntry> songs, Instrument instrument) =>
+            EnumExtensions<Difficulty>.Values.Any(difficulty =>
+                songs.All(song => HasPlayableDifficulty(song, instrument, difficulty)));
 
         /// <summary>
         /// Returns true if the player can pick <paramref name="instrument"/> on this song.

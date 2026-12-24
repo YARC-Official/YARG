@@ -27,11 +27,11 @@ namespace YARG.Settings.Types
                 return;
             }
 
-            var fileName = _settingName switch
+            string fixedFileName = _settingName switch
             {
                 "BackgroundImage" => "background.png",
                 "SideImage"       => "side.png",
-                _                 => value.Name
+                _                 => null
             };
 
             // Copy the file into the preset's extra content folder and use that copy instead of the original.
@@ -49,14 +49,34 @@ namespace YARG.Settings.Types
 
             Directory.CreateDirectory(presetFolder);
 
-            var destination = Path.Combine(presetFolder, fileName);
+            var destination = Path.Combine(presetFolder, fixedFileName ?? value.Name);
             if (!string.Equals(value.FullName, destination, StringComparison.OrdinalIgnoreCase))
             {
+                if (fixedFileName == null)
+                {
+                    destination = GetUnusedPath(destination);
+                }
+
                 YargLogger.LogDebug($"Copying file {value.FullName} to {destination}");
                 File.Copy(value.FullName, destination, true);
             }
 
-            _value = new FileInfo(fileName);
+            _value = new FileInfo(Path.GetFileName(destination));
+        }
+
+        private static string GetUnusedPath(string path)
+        {
+            var folder = Path.GetDirectoryName(path);
+            var name = Path.GetFileNameWithoutExtension(path);
+            var extension = Path.GetExtension(path);
+
+            var unusedPath = path;
+            for (int copyNumber = 2; File.Exists(unusedPath); copyNumber++)
+            {
+                unusedPath = Path.Combine(folder, $"{name} ({copyNumber}){extension}");
+            }
+
+            return unusedPath;
         }
 
         public override bool ValueEquals(FileInfo value)

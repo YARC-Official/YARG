@@ -37,12 +37,12 @@ namespace YARG.Player
 
         private static readonly List<YargProfile> _profiles = new();
         private static readonly List<YargPlayer>  _players  = new();
+        private static readonly List<YargPlayer>  _placeholderPlayers = new();
         private static readonly List<UnloadedProfile> _unloadedProfiles = new();
 
         private static readonly Dictionary<Guid, YargProfile>       _profilesById     = new();
         private static readonly Dictionary<YargProfile, YargPlayer> _playersByProfile = new();
         private static readonly HashSet<YargProfile>                _guestProfiles    = new();
-        private static readonly HashSet<YargProfile>                _unassignedProfiles = new();
 
         public delegate void OnPlayerAdded(YargPlayer player);
         public delegate void OnPlayerRemoved(YargPlayer player);
@@ -134,6 +134,7 @@ namespace YARG.Player
 
             _profiles.Remove(profile);
             _profilesById.Remove(profile.Id);
+            BindingsContainer.ForgetDeviceInfoForProfile(profile);
             RemoveAvatar(profile);
             ActiveProfilesChanged();
             return true;
@@ -177,7 +178,7 @@ namespace YARG.Player
             profile != null && _guestProfiles.Contains(profile);
 
         public static bool IsUnassignedProfile(YargProfile profile) =>
-            profile != null && _unassignedProfiles.Contains(profile);
+            profile != null && _placeholderPlayers.Exists(player => player.Profile == profile);
 
         public static YargPlayer CreatePlayerFromProfile(YargProfile profile, bool resolveDevices,
             bool claimProfile = true)
@@ -233,12 +234,12 @@ namespace YARG.Player
         {
             var player = new YargPlayer(profile, new PlayerDeviceInfo(profile));
             player.RefreshPresets();
-            _unassignedProfiles.Add(profile);
+            _placeholderPlayers.Add(player);
             return player;
         }
 
-        public static void UntrackUnassignedProfile(YargProfile profile) =>
-            _unassignedProfiles.Remove(profile);
+        public static void UntrackPlaceholderPlayer(YargPlayer player) =>
+            _placeholderPlayers.Remove(player);
 
         private static void TrackPlayer(YargPlayer player)
         {
@@ -257,7 +258,6 @@ namespace YARG.Player
             _players.Remove(player);
             _playersByProfile.Remove(player.Profile);
             _guestProfiles.Remove(player.Profile);
-            _unassignedProfiles.Remove(player.Profile);
 
             PlayerRemoved?.Invoke(player);
             player.Dispose();
@@ -279,7 +279,6 @@ namespace YARG.Player
 
             _playersByProfile.Remove(player.Profile);
             _guestProfiles.Remove(player.Profile);
-            _unassignedProfiles.Remove(player.Profile);
             _playersByProfile.Add(newProfile, player);
 
             var deviceInfo = BindingsContainer.GetDeviceInfoForProfile(newProfile);
@@ -376,23 +375,14 @@ namespace YARG.Player
             return candidateProfiles.OrderByDescending(e => e.LastUsed).FirstOrDefault();
         }
 
-        public static bool IsControllerTaken(InputDevice device)
-        {
-            foreach (var player in _players)
-            {
-                if (player.DeviceInfo.ContainsController(device))
-                {
-                    return true;
-                }
-            }
+        private static IEnumerable<YargPlayer> PlayersIncludingPlaceholders => _placeholderPlayers.Concat(_players);
 
-            return false;
-        }
+        public static bool IsControllerTaken(InputDevice device) => GetControllerUser(device) != null;
 
 #nullable enable
         public static YargPlayer? GetControllerUser(InputDevice controller)
         {
-            foreach (var player in _players)
+            foreach (var player in PlayersIncludingPlaceholders)
             {
                 if (player.DeviceInfo.ContainsController(controller))
                 {
@@ -424,7 +414,7 @@ namespace YARG.Player
 
         private static void OnDeviceAdded(InputDevice device)
         {
-            foreach (var player in _players)
+            foreach (var player in PlayersIncludingPlaceholders)
             {
                 if (IsControllerTaken(device))
                 {
@@ -437,7 +427,7 @@ namespace YARG.Player
 
         private static void OnDeviceRemoved(InputDevice device)
         {
-            foreach (var player in _players)
+            foreach (var player in PlayersIncludingPlaceholders)
             {
                 player.DeviceInfo.OnControllerRemoved(device);
             }
@@ -461,6 +451,11 @@ namespace YARG.Player
 
         public static bool TryConnectProfile(InputDevice device)
         {
+            if (IgnoredDevices.IsIgnored(device))
+            {
+                return false;
+            }
+
             if (IsControllerTaken(device))
             {
                 return false;
@@ -520,7 +515,7 @@ namespace YARG.Player
             _players.ForEach(i => i.Dispose());
             _players.Clear();
             _guestProfiles.Clear();
-            _unassignedProfiles.Clear();
+            _placeholderPlayers.Clear();
 
             var main = LoadProfileFile(ProfilesPath, "profiles.json");
             bool usedBackup = false;

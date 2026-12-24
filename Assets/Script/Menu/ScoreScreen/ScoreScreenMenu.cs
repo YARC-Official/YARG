@@ -39,6 +39,8 @@ namespace YARG.Menu.ScoreScreen
 {
     public class ScoreScreenMenu : MonoBehaviour
     {
+        private const float DIFFICULTY_SELECT_HOLD_SECONDS = 1f;
+
         [SerializeField]
         private Transform _cardContainer;
         [SerializeField]
@@ -64,6 +66,14 @@ namespace YARG.Menu.ScoreScreen
         private Ease _horizontalScrollEase = Ease.OutCubic;
         [SerializeField]
         private float _verticalScrollRate = 15f;
+
+        [Space]
+        [SerializeField]
+        private GameObject _nextSongContainer;
+        [SerializeField]
+        private Image _nextSongSourceIcon;
+        [SerializeField]
+        private TextMeshProUGUI _nextSongTitle;
 
         [Space]
         [SerializeField]
@@ -162,6 +172,8 @@ namespace YARG.Menu.ScoreScreen
 
             SetNavigationScheme();
 
+            ShowNextSong();
+
             _sourceIcon.sprite = SongSources.SourceToIcon(song.Source);
 
             _cancellationToken = new CancellationTokenSource();
@@ -193,6 +205,19 @@ namespace YARG.Menu.ScoreScreen
             _cancellationToken?.Cancel();
             _cancellationToken?.Dispose();
             Navigator.Instance.PopScheme();
+        }
+
+        private void ShowNextSong()
+        {
+            bool hasNext = Setlist.TryPeekNext(out var nextSong);
+            _nextSongContainer.SetActive(hasNext);
+            if (!hasNext)
+            {
+                return;
+            }
+
+            _nextSongTitle.text = nextSong.Name;
+            _nextSongSourceIcon.sprite = SongSources.SourceToIcon(nextSong.Source);
         }
 
         private void CreateScoreCards(ScoreScreenStats scoreScreenStats)
@@ -452,28 +477,12 @@ namespace YARG.Menu.ScoreScreen
         private void SetNavigationScheme()
         {
             var song = GlobalVariables.State.CurrentSong;
-            _continueButtonEntry = new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Continue", () =>
-                {
-                    if (!_analyzingReplay)
-                    {
-                        if (Setlist.TryAdvance(out var nextSong))
-                        {
-                            // Reset CurrentSong and launch back into the Gameplay scene
-                            GlobalVariables.State.SetPlaybackSong(nextSong);
-                            GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
-                        }
-                        else
-                        {
-                            if (GlobalVariables.State.IsReplay)
-                            {
-                                GlobalVariables.State.CurrentReplay = null;
-                            }
-
-                            Setlist.EndShow();
-                            GlobalVariables.Instance.LoadScene(SceneIndex.Menu);
-                        }
-                    }
-                });
+            _continueButtonEntry = Setlist.HasNext
+                ? new NavigationScheme.Entry(MenuAction.Green, "Menu.ScoreScreen.ContinueHoldDifficultySelect",
+                    Continue,
+                    onHoldHandler: OpenNextSongDifficultySelect,
+                    holdSeconds: DIFFICULTY_SELECT_HOLD_SECONDS)
+                : new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Continue", Continue);
 
             _endEarlyButtonEntry = new NavigationScheme.Entry(MenuAction.Red, "Menu.ScoreScreen.EndSetlistEarly", () =>
             {
@@ -523,18 +532,58 @@ namespace YARG.Menu.ScoreScreen
                     ScrollScoresHorizontal(ScrollDirection.Right, context.IsRepeat);
                 });
 
-            _scrollUpEntry = new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Scroll", context =>
-                {
-                    ScrollScoreCard(context.Player, _verticalScrollRate);
-                });
+            _scrollUpEntry = new NavigationScheme.Entry(
+                MenuAction.Up,
+                "Menu.Common.Scroll",
+                context => ScrollScoreCard(context.Player, _verticalScrollRate),
+                allowsRestrictedPlayers: true
+            );
 
-            _scrollDownEntry = new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Scroll", context =>
-                {
-                    ScrollScoreCard(context.Player, -1 * _verticalScrollRate);
-                });
+            _scrollDownEntry = new NavigationScheme.Entry(
+                MenuAction.Down,
+                "Menu.Common.Scroll",
+                context => ScrollScoreCard(context.Player, -_verticalScrollRate),
+                allowsRestrictedPlayers: true
+            );
 
             UpdateNavigationScheme();
         }
+
+        private void Continue()
+        {
+            if (_analyzingReplay)
+            {
+                return;
+            }
+
+            if (Setlist.TryAdvance(out var nextSong))
+            {
+                // Reset CurrentSong and launch back into the Gameplay scene
+                GlobalVariables.State.SetPlaybackSong(nextSong);
+                GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
+                return;
+            }
+
+            if (GlobalVariables.State.IsReplay)
+            {
+                GlobalVariables.State.CurrentReplay = null;
+            }
+
+            Setlist.EndShow();
+            GlobalVariables.Instance.LoadScene(SceneIndex.Menu);
+        }
+
+        private void OpenNextSongDifficultySelect()
+        {
+            if (_analyzingReplay || !Setlist.TryAdvance(out var nextSong))
+            {
+                return;
+            }
+
+            GlobalVariables.State.SetPlaybackSong(nextSong);
+            GlobalVariables.Instance.LoadMenuForNextSetlistSong();
+        }
+
         private void ScrollScoresHorizontal(ScrollDirection direction, bool isHeld)
         {
             float scrollableWidth = _cardScrollRect.ScrollableWidth();
@@ -595,7 +644,12 @@ namespace YARG.Menu.ScoreScreen
         private void UpdateShowAdvancedButton()
         {
             var key = _showAdvancedStats ? "Menu.ScoreScreen.HideAdvanced" : "Menu.ScoreScreen.ShowAdvanced";
-            _showAdvancedButtonEntry = new NavigationScheme.Entry(MenuAction.Orange, key, ToggleAdvancedStats);
+            _showAdvancedButtonEntry = new NavigationScheme.Entry(
+                MenuAction.Orange,
+                key,
+                ToggleAdvancedStats,
+                allowsRestrictedPlayers: true
+            );
         }
 
         private void ToggleOffsetToJson()

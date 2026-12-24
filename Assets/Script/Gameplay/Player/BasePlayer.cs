@@ -88,6 +88,11 @@ namespace YARG.Gameplay.Player
 
         public int TotalNotes { get; protected set; }
 
+        public abstract int NotesPassed { get; }
+
+        protected bool IsStarPowerDisabledForPractice =>
+            GameManager.IsPractice && !SettingsManager.Settings.EnablePracticeSP.Value;
+
         public bool IsFc { get; protected set; }
 
         public int? LastHighScore { get; private set; }
@@ -242,7 +247,7 @@ namespace YARG.Gameplay.Player
         {
             IsFc = true;
 
-            _replayInputIndex = BaseEngine.ProcessUpToTime(time, ReplayInputs);
+            UpdateEngine(time);
 
             SetStemMuteState(false);
 
@@ -272,9 +277,14 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
+            UpdateEngine(time);
+        }
+
+        public void UpdateEngine(double inputTime)
+        {
             // Apply input offset
             // Video offset is already accounted for
-            time += InputCalibration;
+            double time = inputTime + InputCalibration;
 
             if (Player.IsReplay && GameManager.ReplayInfo != null)
             {
@@ -289,13 +299,22 @@ namespace YARG.Gameplay.Player
                     }
 
                     BaseEngine.QueueInput(ref input);
-                    OnInputQueued(input);
+                    if (!GameManager.IsSeekingReplay)
+                    {
+                        OnInputQueued(input);
+                    }
 
                     _replayInputIndex++;
                 }
             }
 
             BaseEngine.Update(time);
+        }
+
+        public void ResetEngineForReplaySeek()
+        {
+            BaseEngine.Reset();
+            _replayInputIndex = 0;
         }
 
         private void SubscribeToInputEvents()
@@ -443,6 +462,22 @@ namespace YARG.Gameplay.Player
                 SetStarPowerFX(active);
             }
 
+            ChangeStarPowerStatus(active);
+        }
+
+        public void EndStarPowerEffects()
+        {
+            if (!BaseEngine.BaseStats.IsStarPowerActive)
+            {
+                return;
+            }
+
+            SetStarPowerFX(false);
+            ChangeStarPowerStatus(false);
+        }
+
+        private void ChangeStarPowerStatus(bool active)
+        {
             GameManager.ChangeStarPowerStatus(active);
 
             foreach (var haptics in SantrollerHaptics)

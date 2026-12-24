@@ -105,6 +105,8 @@ namespace YARG.Gameplay
             remove => _songStarted -= value;
         }
 
+        public event Action<double> SongTimeSet;
+
         private async void Start()
         {
             // Displays the loading screen
@@ -310,7 +312,7 @@ namespace YARG.Gameplay
             context.Queue(BackgroundManager.VenueReady.Timeout(TimeSpan.FromSeconds(10))
                     .SuppressCancellationThrow(),
                 "Loading venue...",
-                RichTextUtils.StripRichTextTags(Song.LoadingPhrase, RichTextTags.BadTags));
+                RichTextUtils.StripRichTextTags(Song.LoadingPhrase, RichTextTags.BadTags | RichTextTags.Subscript | RichTextTags.Superscript));
             await context.Wait();
 
             // Loaded, enable updates

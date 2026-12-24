@@ -291,7 +291,8 @@ namespace YARG.Scores
 
             if (_scoresWereFetched &&
                 _currentPlayerId == newScore.PlayerId &&
-                InstrumentSetContains(_currentInstrumentSetKey, newScore.Instrument))
+                InstrumentSetContains(_currentInstrumentSetKey, newScore.Instrument) &&
+                (!CurrentDifficultyOnly || _currentDifficulty == newScore.Difficulty))
             {
                 if (bestScore is not null)
                     UpdateBestScoreCache(songChecksum, bestScore);
@@ -404,7 +405,7 @@ namespace YARG.Scores
             if (instrument != Instrument.PartyVocals)
                 selection = null;
 
-            if (_scoresWereFetched && _currentPlayerId == playerId && _currentInstrumentSetKey == BuildInstrumentSetKey(instrument))
+            if (IsCacheCurrentFor(playerId, BuildInstrumentSetKey(instrument)))
                 return PlayerHighScores.GetValueOrDefault((songChecksum, selection));
 
             return GetHighScoreFromDatabase(songChecksum, playerId, instrument, selection);
@@ -501,7 +502,7 @@ namespace YARG.Scores
             if (instrument != Instrument.PartyVocals)
                 selection = null;
 
-            if (_scoresWereFetched && _currentPlayerId == playerId && _currentInstrumentSetKey == BuildInstrumentSetKey(instrument))
+            if (IsCacheCurrentFor(playerId, BuildInstrumentSetKey(instrument)))
                 return PlayerHighPercentages.GetValueOrDefault((songChecksum, selection));
 
             return GetHighestPercentageFromDatabase(songChecksum, playerId, instrument, selection);
@@ -523,6 +524,15 @@ namespace YARG.Scores
             }
         }
 
+        private static bool IsCacheCurrentFor(Guid playerId, string instrumentSetKey)
+        {
+            return _scoresWereFetched &&
+                _currentPlayerId == playerId &&
+                _currentInstrumentSetKey == instrumentSetKey &&
+                _currentDifficulty == CurrentDifficultyOf(playerId) &&
+                _currentHighScoreHistoryMode == SettingsManager.Settings.HighScoreHistory;
+        }
+
         private static void FetchHighScores(Guid playerId, IReadOnlyList<Instrument> instruments)
         {
             if (instruments == null || instruments.Count == 0) return;
@@ -531,11 +541,7 @@ namespace YARG.Scores
             var currentHighScoreHistoryMode = SettingsManager.Settings.HighScoreHistory;
             string instrumentKey = BuildInstrumentSetKey(instruments);
 
-            if (_currentPlayerId == playerId &&
-                _currentInstrumentSetKey == instrumentKey &&
-                _currentDifficulty == currentDifficulty &&
-                _currentHighScoreHistoryMode == currentHighScoreHistoryMode &&
-                _scoresWereFetched)
+            if (IsCacheCurrentFor(playerId, instrumentKey))
             {
                 // Already cached. No need to fetch again from the database.
                 return;
@@ -902,9 +908,7 @@ namespace YARG.Scores
                 FetchHighScores(playerId, instruments);
 
             string instrumentKey = BuildInstrumentSetKey(instruments);
-            if (_currentPlayerId == playerId &&
-                _currentInstrumentSetKey == instrumentKey &&
-                _scoresWereFetched)
+            if (IsCacheCurrentFor(playerId, instrumentKey))
             {
                 return PlayerHighScores.GetValueOrDefault((songChecksum, null));
             }
@@ -940,9 +944,7 @@ namespace YARG.Scores
                 FetchHighScores(playerId, instruments);
 
             string instrumentKey = BuildInstrumentSetKey(instruments);
-            if (_currentPlayerId == playerId &&
-                _currentInstrumentSetKey == instrumentKey &&
-                _scoresWereFetched)
+            if (IsCacheCurrentFor(playerId, instrumentKey))
             {
                 return PlayerHighPercentages.GetValueOrDefault((songChecksum, null));
             }

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Events;
 using YARG.Helpers.Extensions;
+using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 
 namespace YARG.Menu.Dialogs
@@ -16,6 +17,9 @@ namespace YARG.Menu.Dialogs
         public ColoredButton AddListButton(string text, UnityAction handler = null, bool closeOnClick = true)
         {
             var button = AddListEntry(_listButtonPrefab);
+
+            var navigatable = button.GetComponentInChildren<NavigatableUnityButton>();
+            NavigationGroup.InsertNavigatable(GetListEndIndex(), navigatable);
 
             button.Text.text = text;
             if (closeOnClick)
@@ -39,6 +43,22 @@ namespace YARG.Menu.Dialogs
             }
 
             return button;
+        }
+
+        private int GetListEndIndex()
+        {
+            int index = 0;
+            foreach (var navigatable in NavigationGroup.Navigatables)
+            {
+                if (navigatable.transform.IsChildOf(DialogButtonContainer))
+                {
+                    break;
+                }
+
+                index++;
+            }
+
+            return index;
         }
 
         public T AddListEntry<T>(T prefab)

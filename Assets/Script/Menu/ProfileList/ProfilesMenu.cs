@@ -437,6 +437,23 @@ namespace YARG.Menu.ProfileList
             RefreshProfileList(GetSelectedProfile());
         }
 
+        private DrumsHighwayConfigurationMenu WakeDrumsHighwayConfigurationMenu()
+        {
+            var menu = DrumsHighwayConfigurationMenu.Instance;
+            if (menu != null)
+            {
+                return menu;
+            }
+
+            menu = GetComponentInChildren<DrumsHighwayConfigurationMenu>(includeInactive: true);
+            if (menu != null)
+            {
+                menu.gameObject.SetActive(true);
+            }
+
+            return menu;
+        }
+
         private void OpenDrumsHighwayConfigurationMenu(
             Dictionary<DrumsHighwayItem, HighwayOrderingItemSpec> specs,
             IFretColorProvider colorProvider,
@@ -447,7 +464,7 @@ namespace YARG.Menu.ProfileList
             YargProfile profile
         )
         {
-            var menu = DrumsHighwayConfigurationMenu.Instance;
+            var menu = WakeDrumsHighwayConfigurationMenu();
             if (menu == null)
                 return;
 
@@ -473,10 +490,15 @@ namespace YARG.Menu.ProfileList
             menu.gameObject.SetActive(false);
         }
 
+        private static ColorProfile GetColorProfile(YargProfile profile)
+        {
+            return CustomContentManager.ColorProfiles.GetPresetById(profile.ColorProfile) ?? ColorProfile.Default;
+        }
+
         public void OpenFourLaneDrumsHighwayConfigurationMenu()
         {
             var profile = GetSelectedProfile();
-            var colorProvider = CustomContentManager.ColorProfiles.GetPresetById(profile.ColorProfile).FourLaneDrums;
+            var colorProvider = GetColorProfile(profile).FourLaneDrums;
             OpenDrumsHighwayConfigurationMenu(
                 DrumsHighwaySpecs.FOUR_LANE_SPECS,
                 colorProvider,
@@ -492,7 +514,7 @@ namespace YARG.Menu.ProfileList
         public void OpenProDrumsHighwayConfigurationMenu()
         {
             var profile = GetSelectedProfile();
-            var colorProvider = CustomContentManager.ColorProfiles.GetPresetById(profile.ColorProfile).FourLaneDrums;
+            var colorProvider = GetColorProfile(profile).FourLaneDrums;
             OpenDrumsHighwayConfigurationMenu(
                 DrumsHighwaySpecs.PRO_DRUMS_SPECS,
                 colorProvider,
@@ -507,7 +529,7 @@ namespace YARG.Menu.ProfileList
         public void OpenFiveLaneDrumsHighwayConfigurationMenu()
         {
             var profile = GetSelectedProfile();
-            var colorProvider = CustomContentManager.ColorProfiles.GetPresetById(profile.ColorProfile).FiveLaneDrums;
+            var colorProvider = GetColorProfile(profile).FiveLaneDrums;
             OpenDrumsHighwayConfigurationMenu(
                 DrumsHighwaySpecs.FIVE_LANE_SPECS,
                 colorProvider,
