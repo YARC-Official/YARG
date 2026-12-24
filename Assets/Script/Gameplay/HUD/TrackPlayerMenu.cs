@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core.Input;
+using YARG.Helpers.Extensions;
 using YARG.Player;
 using YARG.Settings;
 
@@ -86,11 +87,6 @@ namespace YARG.Gameplay.HUD
 
         private void OnDestroy()
         {
-            if (_player != null)
-            {
-                _player.MenuInput -= OnMenuInput;
-            }
-
             _panel.DOKill();
             _header?.ReleaseIcon();
         }
@@ -98,7 +94,6 @@ namespace YARG.Gameplay.HUD
         public void Initialize(YargPlayer player, GameManager gameManager, Func<PlayerMenuAnchor?> getAnchor)
         {
             _player = player;
-            _player.MenuInput += OnMenuInput;
             _headingText.text = player.Profile.Name;
 
             _header = new PlayerCardHeader(_headingText, _icon);
@@ -227,18 +222,12 @@ namespace YARG.Gameplay.HUD
 
         private float TrackScale => Mathf.Min(1f, (_anchor.Value.Width / _canvas.scaleFactor) / _defaultWidth);
 
-        private Vector2 AnchorLocalPoint
-        {
-            get
-            {
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    rect: (RectTransform) transform.parent,
-                    screenPoint: _anchor.Value.ScreenPoint,
-                    cam: CanvasCamera,
-                    localPoint: out var localPoint);
-                return localPoint;
-            }
-        }
+        private float ScaledHalfHeight => _panel.rect.height * TrackScale * 0.5f;
+
+        private Vector2 AnchorLocalPoint =>
+            ((RectTransform) transform.parent).ScreenPointToLocalPoint(
+                screenPoint: _anchor.Value.ScreenPoint,
+                cam: CanvasCamera) ?? Vector2.zero;
 
         private MenuPose GetPose(bool isOpen)
         {
@@ -254,7 +243,7 @@ namespace YARG.Gameplay.HUD
         {
             var scale = TrackScale;
             var bottom = AnchorLocalPoint.y;
-            var halfHeight = _panel.rect.height * scale * 0.5f;
+            var halfHeight = ScaledHalfHeight;
             var y = isOpen
                 ? bottom + halfHeight - (OPEN_BOTTOM_OFFSET * scale)
                 : bottom - halfHeight - (CLOSED_EXTRA_OFFSET * scale);
@@ -263,15 +252,13 @@ namespace YARG.Gameplay.HUD
 
         private MenuPose GetDropDownPose(bool isOpen)
         {
-            var scale = TrackScale;
             var top = AnchorLocalPoint.y;
-            var halfHeight = _panel.rect.height * scale * 0.5f;
             return isOpen
-                ? new MenuPose(y: top - halfHeight, scaleY: scale)
+                ? new MenuPose(y: top - ScaledHalfHeight, scaleY: TrackScale)
                 : new MenuPose(y: top, scaleY: 0f);
         }
 
-        public void HideImmediate()
+        private void HideImmediate()
         {
             MarkClosed();
             _panel.DOKill();
@@ -310,7 +297,7 @@ namespace YARG.Gameplay.HUD
             }
         }
 
-        private void OnMenuInput(YargPlayer _, ref GameInput input)
+        public void HandleInput(ref GameInput input)
         {
             if (!IsOpen || !input.Button)
             {

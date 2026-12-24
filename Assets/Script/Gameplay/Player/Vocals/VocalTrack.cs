@@ -363,16 +363,6 @@ namespace YARG.Gameplay.Player
             return new Rect(xPos, yPos, widthNormalized, heightNormalized);
         }
 
-        public Rect GetVocalLayoutScreenRect()
-        {
-            var layout = GetVocalLayoutRect();
-            return new Rect(
-                x: layout.x * Screen.width,
-                y: layout.y * Screen.height,
-                width: layout.width * Screen.width,
-                height: layout.height * Screen.height);
-        }
-
         public void Initialize(VocalsTrack vocalsTrack, YargPlayer primaryPlayer, float? trackSpeed)
         {
             _originalVocalsTrack = vocalsTrack;

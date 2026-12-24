@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.Engine;
 using YARG.Gameplay.Visuals;
