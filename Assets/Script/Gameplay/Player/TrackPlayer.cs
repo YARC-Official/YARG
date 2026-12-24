@@ -183,10 +183,15 @@ namespace YARG.Gameplay.Player
                 return false;
             }
 
+            if (!GameManager.PlayingAShow)
+            {
+                return true;
+            }
+
             var currentDifficulty = Player.Profile.CurrentDifficulty;
-            return !GameManager.PlayingAShow || Setlist.ResolveRemainingSongs().All(song =>
-                !song.HasDifficultyForInstrument(instrument, currentDifficulty) ||
-                song.HasDifficultyForInstrument(instrument, difficulty));
+            var remainingPlayableSongs = Setlist.ResolveRemainingSongs()
+                .Where(song => song.HasDifficultyForInstrument(instrument, currentDifficulty));
+            return remainingPlayableSongs.All(song => song.HasDifficultyForInstrument(instrument, difficulty));
         }
 
         public abstract void ChangeDifficulty(Difficulty difficulty);

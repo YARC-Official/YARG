@@ -71,8 +71,9 @@ namespace YARG.Gameplay.Player
         {
             // 5-fret charts played in 6-fret mode are remapped into legal 6-fret chords;
             // lefty flip additionally swaps the black/white pad rows of every note
-            var instrumentDifficulty = chart.GetSixFretPlayableDifficulty(Player.Profile.CurrentInstrument, Player.Profile.CurrentDifficulty,
-                Player.Profile.LeftyFlip).Clone();
+            var profile = Player.Profile;
+            var sharedDifficulty = chart.GetSixFretPlayableDifficulty(profile.CurrentInstrument, profile.CurrentDifficulty, profile.LeftyFlip);
+            var instrumentDifficulty = sharedDifficulty.Clone();
             if (instrumentDifficulty.Instrument is Instrument.FiveFretBass or Instrument.FiveFretGuitar)
             {
                 _chartIsFiveFretOnSixFret = true;

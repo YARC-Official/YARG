@@ -201,8 +201,7 @@ namespace YARG.Gameplay.Player
                 .Append(_rightOutOfRangeFlasher.material.DOFade(0.0f, 0.6f))
                 .SetAutoKill(false).Pause().SetEase(Ease.Linear).SetLink(gameObject);
 
-            RangeShiftTo(_rangeShifts[0], 0);
-            _rangeShiftIndex++;
+            StartAtFirstRangeShift();
 
             LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, WHITE_KEY_VISIBLE_COUNT);
         }
@@ -230,19 +229,21 @@ namespace YARG.Gameplay.Player
             int lastStartedShift = _rangeShifts.FindLastIndex(shift => shift.Time <= time);
             int currentShift = Math.Max(0, lastStartedShift);
 
-            RangeShiftTo(_rangeShifts[currentShift], 0);
+            RangeShiftTo(_rangeShifts[currentShift], timeLength: 0);
             _rangeShiftIndex = currentShift + 1;
         }
 
         public override void ResetPracticeSection()
         {
             base.ResetPracticeSection();
+            StartAtFirstRangeShift();
+        }
 
-            _rangeShiftIndex = 0;
+        private void StartAtFirstRangeShift()
+        {
+            RangeShiftTo(_rangeShifts[0], timeLength: 0);
+            _rangeShiftIndex = 1;
             _shiftIndicatorIndex = 0;
-
-            RangeShiftTo(_rangeShifts[0], 0);
-            _rangeShiftIndex++;
         }
 
         public override void SetPracticeSection(uint start, uint end)
@@ -250,9 +251,6 @@ namespace YARG.Gameplay.Player
             base.SetPracticeSection(start, end);
 
             GetRangeShifts();
-
-            _rangeShiftIndex = 0;
-            _shiftIndicatorIndex = 0;
 
             int startIndex = _rangeShifts.FindIndex(r => r.Tick >= start);
 
@@ -280,12 +278,10 @@ namespace YARG.Gameplay.Player
                 endIndex = _rangeShifts.Count;
             }
 
-            endIndex = Math.Max(endIndex, startIndex + 1);
+            int shiftsInSection = Math.Max(endIndex - startIndex, 1);
+            _rangeShifts = _rangeShifts.GetRange(startIndex, shiftsInSection);
 
-            _rangeShifts = _rangeShifts.GetRange(startIndex, endIndex - startIndex);
-
-            RangeShiftTo(_rangeShifts[0], 0);
-            _rangeShiftIndex++;
+            StartAtFirstRangeShift();
         }
 
         protected override void ResetLastHitTimes()

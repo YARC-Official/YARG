@@ -321,13 +321,13 @@ namespace YARG.Venue.VenueCamera
         public void ResetTime(double time)
         {
             int activeCutIndex = _cameraCuts.FindLastIndex(cut => cut.Time <= time);
-            _currentCutIndex = Mathf.Max(activeCutIndex, 0);
+            _currentCutIndex = activeCutIndex + 1;
 
             if (_cameraCuts.Count > 0 && _cameras.Count > 1)
             {
-                CurrentCut = _cameraCuts[_currentCutIndex];
-
                 bool isBeforeFirstCut = activeCutIndex < 0;
+                CurrentCut = isBeforeFirstCut ? _cameraCuts[0] : _cameraCuts[activeCutIndex];
+
                 if (!isBeforeFirstCut)
                 {
                     SwitchCamera(MapSubjectToValidCamera(CurrentCut), CurrentCut.Subject);
@@ -337,8 +337,6 @@ namespace YARG.Venue.VenueCamera
                     SwitchCamera(stageCamera, CameraCutEvent.CameraCutSubject.Stage);
                 }
             }
-
-            _currentCutIndex = activeCutIndex + 1;
 
             ResetPostProcessing(time);
         }
@@ -352,7 +350,7 @@ namespace YARG.Venue.VenueCamera
             }
             else
             {
-                _cameraTimer = Mathf.Max(11f, (float) _cameraCuts[_currentCutIndex].TimeLength);
+                _cameraTimer = Mathf.Max(11f, (float) CurrentCut.TimeLength);
             }
 
             // If we are switching to the same camera, just leave it active
