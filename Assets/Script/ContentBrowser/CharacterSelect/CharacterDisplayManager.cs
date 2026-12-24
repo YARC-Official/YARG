@@ -30,6 +30,8 @@ namespace YARG.ContentBrowser.CharacterSelect
         [SerializeField]
         private CharacterSelectPopupMenu _assignPopup;
         [SerializeField]
+        private CharacterSelectChrome _chrome;
+        [SerializeField]
         private TextMeshPro _characterName;
         [SerializeField]
         private TextMeshPro _characterCredits;
@@ -114,6 +116,12 @@ namespace YARG.ContentBrowser.CharacterSelect
         private const float MOVE_DURATION = 0.8f;
         private       float _currentAngle = 0f;
         private       Tween _rotationTween;
+        private bool  _schemePushed;
+
+        private void Awake()
+        {
+            _chrome.BackRequested += Exit;
+        }
 
         // Start is called once before the first execution of Update after the MonoBehaviour is created
         private async UniTaskVoid Start()
@@ -142,7 +150,7 @@ namespace YARG.ContentBrowser.CharacterSelect
             // Set a navigation scheme
             if (_slots.Count > 0)
             {
-                _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
+                PushNavigationScheme(new NavigationScheme(new()
                 {
                     new NavigationScheme.Entry(MenuAction.Green,
                         "Menu.Content.CharacterSelect.Assign", OpenAssignPopup),
@@ -153,7 +161,7 @@ namespace YARG.ContentBrowser.CharacterSelect
             }
             else
             {
-                _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
+                PushNavigationScheme(new NavigationScheme(new()
                 {
                     new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Exit),
                 }, true));
@@ -211,7 +219,7 @@ namespace YARG.ContentBrowser.CharacterSelect
                 return;
             }
 
-            Navigator.Instance.PopScheme();
+            PopNavigationScheme();
 
             var assignEntry = new NavigationScheme.Entry(MenuAction.Green,
                 "Menu.Content.CharacterSelect.Assign", OpenAssignPopup);
@@ -249,7 +257,24 @@ namespace YARG.ContentBrowser.CharacterSelect
                 }
             }
 
-            _ = Navigator.Instance.PushScheme(new NavigationScheme(navigationEntries, true));
+            PushNavigationScheme(new NavigationScheme(navigationEntries, true));
+        }
+
+        private void PushNavigationScheme(NavigationScheme scheme)
+        {
+            _ = Navigator.Instance.PushScheme(scheme);
+            _schemePushed = true;
+        }
+
+        private void PopNavigationScheme()
+        {
+            if (!_schemePushed)
+            {
+                return;
+            }
+
+            _schemePushed = false;
+            Navigator.Instance?.PopScheme();
         }
 
         private Transform GetDisplayLocation(int index)
@@ -765,8 +790,7 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private void Exit()
         {
-            // Pop navigation scheme and go back to the menu scene
-            Navigator.Instance.PopScheme();
+            PopNavigationScheme();
             GlobalVariables.Instance.LoadScene(SceneIndex.Menu);
         }
 
@@ -1198,6 +1222,8 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private void OnDestroy()
         {
+            _chrome.BackRequested -= Exit;
+            PopNavigationScheme();
             _rotationTween?.Kill();
 
             foreach (var slot in _slots)
