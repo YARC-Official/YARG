@@ -389,6 +389,14 @@ namespace YARG.Menu.Overshell
         public YargPlayer CreatePlaceholderPlayer(string name) =>
             PlayerContainer.CreatePlaceholderPlayer(TransientProfile(name));
 
+        public YargPlayer CreateDisplacedPlayer(string name, YargProfile takenProfile)
+        {
+            var placeholder = TransientProfile(name);
+            placeholder.CanControlMenus = takenProfile.CanControlMenus;
+            placeholder.CanControlOvershell = takenProfile.CanControlOvershell;
+            return PlayerContainer.CreatePlaceholderPlayer(placeholder);
+        }
+
         public YargPlayer CreateGuestPlayer(string name) =>
             SuppressOwnPlayerChanges(() => PlayerContainer.CreateGuestPlayer(TransientProfile(name)));
 

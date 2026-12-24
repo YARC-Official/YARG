@@ -758,6 +758,7 @@ namespace YARG.Menu.Overshell
         public bool AnyControllerCardOpen() => Seating.CardsInSeatOrder.Any(card =>
             card.IsExpanded &&
             !IsSittingOut(card) &&
+            card.Player.Profile.CanControlOvershell &&
             card.Player.DeviceInfo.HasControllerAssigned);
 
         internal void RemoveCard(Card card)
@@ -1043,7 +1044,7 @@ namespace YARG.Menu.Overshell
             ReleasePlayer(picker);
             if (holderStaysSeated)
             {
-                AttachPlayer(holder, Game.CreatePlaceholderPlayer(placeholderName), holderController);
+                AttachPlayer(holder, Game.CreateDisplacedPlayer(placeholderName, target), holderController);
             }
 
             AttachSavedProfile(picker, target, pickerController);
