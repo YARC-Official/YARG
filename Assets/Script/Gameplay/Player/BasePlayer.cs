@@ -424,6 +424,8 @@ namespace YARG.Gameplay.Player
 
             IsFc = false;
 
+            EndStarPowerEffects();
+
             Player.IsScoreValid = false;
             PlayerHasFailed = false;
             EndStarPowerEffects();

@@ -757,9 +757,9 @@ namespace YARG.Gameplay.Player
 
         private bool IsAnyStarPowerActive()
         {
-            for (int i = 0; i < _vocalPlayers.Count; i++)
+            foreach (var player in _vocalPlayers)
             {
-                if (_vocalPlayers[i].Engine.EngineStats.IsStarPowerActive)
+                if (player.IsActive && player.Engine.EngineStats.IsStarPowerActive)
                 {
                     return true;
                 }
