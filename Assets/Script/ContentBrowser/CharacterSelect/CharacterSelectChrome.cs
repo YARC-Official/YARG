@@ -23,18 +23,21 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private void Awake()
         {
-            _heading.text = Localize.Key("Menu.Content.ContentMenu.Character");
+            _heading.text = Localize.Key("Menu.Content.Options.Character");
             _backButton.onClick.AddListener(RequestBack);
         }
 
-        private void OnEnable()
+        private void Start()
         {
             _overshell.OpenMenuStrip();
         }
 
         private void OnDisable()
         {
-            _overshell.CloseStrip();
+            if (_overshell != null)
+            {
+                _overshell.CloseStrip();
+            }
         }
 
         private void OnDestroy()
@@ -42,9 +45,6 @@ namespace YARG.ContentBrowser.CharacterSelect
             _backButton.onClick.RemoveListener(RequestBack);
         }
 
-        private void RequestBack()
-        {
-            BackRequested?.Invoke();
-        }
+        private void RequestBack() => BackRequested?.Invoke();
     }
 }

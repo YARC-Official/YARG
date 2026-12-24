@@ -133,6 +133,7 @@ namespace YARG.ContentBrowser.CharacterSelect
                 return;
             }
 
+            _characterInstance.SetActive(false);
             Destroy(_characterInstance);
 
             _characterInstance = null;
