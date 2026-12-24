@@ -102,7 +102,7 @@ namespace YARG.Gameplay.HUD
             _headingText.text = player.Profile.Name;
 
             _header = new PlayerCardHeader(_headingText, _icon);
-            _header.SetIcon(player.GetInstrumentSprite());
+            _header.SetIcon(player.GetInstrumentSprite(gameManager.Song));
 
             _gameManager = gameManager;
             _getAnchor = getAnchor;
