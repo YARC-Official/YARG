@@ -200,6 +200,15 @@ namespace YARG.Gameplay.Player
                 );
             }
 
+            if (GameManager.CanSkipToPlaytime)
+            {
+                playerMenuItems.Add(new PlayerMenuItem(
+                    label: Localize.Key("Menu.Pause.Generic.SkipToPlaytime"),
+                    onConfirm: GameManager.SkipToPlaytime,
+                    isEnabled: () => GameManager.CanSkipToPlaytime)
+                );
+            }
+
             return playerMenuItems;
         }
 

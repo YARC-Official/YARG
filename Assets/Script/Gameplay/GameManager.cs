@@ -634,6 +634,11 @@ namespace YARG.Gameplay
 
             YargLogger.LogFormatDebug("Fast-forwarding to playtime at {0} from {1}", target.Value, SongTime);
 
+            if (!_songRunner.Paused)
+            {
+                Pause(showMenu: false);
+            }
+
             _resumeInProgress = true;
             Rewinding = true;
 
