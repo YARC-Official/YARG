@@ -87,6 +87,9 @@ namespace YARG.Gameplay.Player
         public override int NotesPassed =>
             NoteTrack.Notes.Take(Engine.NoteIndex).Count(phrase => !phrase.IsPercussionPhrase);
 
+        public override double? FirstNoteTime =>
+            NoteTrack == null || NoteTrack.Notes.Count == 0 ? (double?) null : NoteTrack.Notes[0].Time;
+
         private MicInputContext _inputContext;
 
         private VocalNote _lastTargetNote;

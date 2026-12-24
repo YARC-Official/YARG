@@ -339,6 +339,11 @@ namespace YARG.Gameplay
             // Skip the rest if paused
             if (_songRunner.Paused)
             {
+                if (Rewinding)
+                {
+                    UpdatePlayerVisualsWhileSeeking();
+                }
+
                 return;
             }
 
@@ -391,8 +396,13 @@ namespace YARG.Gameplay
             _songRunner.SetSongTime(time, delayTime);
             ApplySongSpeed();
 
-            BeatEventHandler.Reset();
             BackgroundManager.SetTime(GetVideoPlaybackTime());
+            ResetTimeFollowers(time);
+        }
+
+        private void ResetTimeFollowers(double time)
+        {
+            BeatEventHandler.Reset();
             VenueCameraManager?.ResetTime(time);
             VenueCharacterManager?.ResetTime(time);
             SongTimeSet?.Invoke(time);
@@ -404,6 +414,14 @@ namespace YARG.Gameplay
             if (_unisonDisplay.gameObject.activeSelf)
             {
                 _unisonDisplay.SetSongTime(time);
+            }
+        }
+
+        private void UpdatePlayerVisualsWhileSeeking()
+        {
+            foreach (var player in _players)
+            {
+                player.UpdateVisualsWhileSeeking();
             }
         }
 
@@ -540,10 +558,7 @@ namespace YARG.Gameplay
             // We don't rewind in practice mode or in replay, so we can skip all the BS
             if (IsPractice || IsReplay)
             {
-                _pauseMenu.PopAllMenus();
-                _songRunner.Resume();
-                CloseAllPlayerMenus();
-                ResumeCore();
+                ResumeWithoutRewind();
                 return;
             }
 
@@ -578,10 +593,7 @@ namespace YARG.Gameplay
                 CloseAllPlayerMenus();
                 Time.timeScale = 1f;
 
-                // Update the last PauseInfo with the pause length
-                var currentPause = PauseInfo[^1];
-                currentPause.PauseLength = InputManager.InputUpdateTime - _pauseTime;
-                PauseInfo[^1] = currentPause;
+                RecordPauseLength();
 
                 // Don't allow rewinding past the rewind limit, unless a duration was explicitly passed to the resume function
                 var rewindSeconds = Math.Max(0, rewindDuration ?? SongTime - _rewindLimit);
@@ -603,6 +615,85 @@ namespace YARG.Gameplay
             {
                 _resumeInProgress = false;
             }
+        }
+
+        public bool CanSkipToPlaytime => IsPlaytimeSkipAllowed && PlaytimeSkipTarget.HasValue;
+
+        private bool IsPlaytimeSkipAllowed =>
+            IsSongStarted && !IsPractice && !IsReplay && !PlayerHasFailed && !_resumeInProgress;
+
+        private double? PlaytimeSkipTarget => PlaytimeSkip.FindTarget(Chart.SyncTrack, _players, SongTime);
+
+        public async void SkipToPlaytime()
+        {
+            var target = PlaytimeSkipTarget;
+            if (!IsPlaytimeSkipAllowed || !target.HasValue)
+            {
+                return;
+            }
+
+            YargLogger.LogFormatDebug("Fast-forwarding to playtime at {0} from {1}", target.Value, SongTime);
+
+            if (!_songRunner.Paused)
+            {
+                Pause(showMenu: false);
+            }
+
+            _resumeInProgress = true;
+            Rewinding = true;
+
+            try
+            {
+                _pauseMenu.PopAllMenus();
+                CloseAllPlayerMenus();
+                Time.timeScale = 1f;
+                RecordPauseLength();
+
+                GlobalAudioHandler.PlaySoundEffect(SfxSample.FastForward);
+                StartFastForwardVisuals(target.Value);
+
+                var canceled = await _songRunner.FastForwardAndResume(target.Value);
+                if (canceled)
+                {
+                    return;
+                }
+
+                ResumeCore();
+            }
+            finally
+            {
+                _resumeInProgress = false;
+            }
+        }
+
+        private void StartFastForwardVisuals(double targetSongTime)
+        {
+            double targetVisualTime = _songRunner.GetVisualTime(targetSongTime);
+            BackgroundManager.SetPaused(true, GetVideoPlaybackTime(targetVisualTime));
+            BackgroundManager.ResyncVideoWhenSongResumes();
+
+            ResetTimeFollowers(targetSongTime);
+
+            double sweepStartVisualTime = _songRunner.GetFastForwardSweepStartVisualTime(targetSongTime);
+            foreach (var player in _players)
+            {
+                player.JumpVisualsTo(sweepStartVisualTime);
+            }
+        }
+
+        private void ResumeWithoutRewind()
+        {
+            _pauseMenu.PopAllMenus();
+            _songRunner.Resume();
+            CloseAllPlayerMenus();
+            ResumeCore();
+        }
+
+        private void RecordPauseLength()
+        {
+            var currentPause = PauseInfo[^1];
+            currentPause.PauseLength = InputManager.InputUpdateTime - _pauseTime;
+            PauseInfo[^1] = currentPause;
         }
 
         public void UpdateCalibration()
@@ -1168,7 +1259,7 @@ namespace YARG.Gameplay
 
             if (_lyricBar.gameObject.activeSelf)
             {
-                _lyricBar.Rewind(VisualTime - seconds, 0.5f);
+                _lyricBar.Rewind(VisualTime - seconds, SongRunner.SEEK_ANIMATION_SECONDS);
             }
 
             // Rewind players
