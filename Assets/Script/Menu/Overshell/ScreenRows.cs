@@ -231,7 +231,7 @@ namespace YARG.Menu.Overshell
 
             if (device != null)
             {
-                AddIgnoreDeviceRow(rows);
+                AddIgnoreDeviceRow(card, rows);
             }
 
             if (unassigned)
@@ -244,11 +244,14 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void AddIgnoreDeviceRow(List<ShownRow> rows)
+        private void AddIgnoreDeviceRow(Card card, List<ShownRow> rows)
         {
+            string textKey = card.IsConfirmingIgnore
+                ? "Menu.DifficultySelect.Band.ConfirmIgnoreDevice"
+                : "Menu.DifficultySelect.Band.IgnoreDevice";
             rows.Add(ShownRow.SmallButton(
                 key: RowId.IgnoreDevice,
-                body: _game.Text("Menu.DifficultySelect.Band.IgnoreDevice"),
+                body: _game.Text(textKey),
                 pick: RowPick.IGNORE_DEVICE,
                 accentColor: IGNORE_COLOR,
                 selectedAccentColor: Color.white));
@@ -735,13 +738,6 @@ namespace YARG.Menu.Overshell
         {
             var profile = card.Player.Profile;
             var available = CollectAvailableSettings(profile);
-            if (!card.Player.IsReplay)
-            {
-                rows.Add(ScreenLinkRow(
-                    body: _game.Text("Menu.DifficultySelect.Band.ChangeProfile"),
-                    screen: ScreenId.ProfilePicker));
-            }
-
             AddSettingRow(card, rows, setting: ScreenId.InputMode);
             if (profile.GameMode != GameMode.Vocals)
             {
@@ -764,6 +760,13 @@ namespace YARG.Menu.Overshell
                     body: GetSettingLabel(MENU_CONTROL_LABEL),
                     setting: ProfileSetting.MenuControl,
                     toggleOn: profile.CanControlMenus));
+            }
+
+            if (!card.Player.IsReplay)
+            {
+                rows.Add(ScreenLinkRow(
+                    body: _game.Text("Menu.DifficultySelect.Band.ChangeProfile"),
+                    screen: ScreenId.ProfilePicker));
             }
 
             rows.Add(ScreenLinkRow(body: _game.Text("Menu.DifficultySelect.Band.Position"), screen: ScreenId.Position));
