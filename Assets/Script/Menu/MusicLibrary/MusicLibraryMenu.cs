@@ -34,6 +34,7 @@ namespace YARG.Menu.MusicLibrary
         public readonly Instrument Instrument;
         public readonly Difficulty Difficulty;
         public readonly int HumanPlayerCount;
+        public readonly string ActivePlayerInstruments;
         public readonly HighScoreHistoryMode HighScoreHistoryMode;
 
         private ScoreContext(
@@ -41,12 +42,14 @@ namespace YARG.Menu.MusicLibrary
             Instrument instrument,
             Difficulty difficulty,
             int humanPlayerCount,
+            string activePlayerInstruments,
             HighScoreHistoryMode highScoreHistoryMode)
         {
             ProfileId = profileId;
             Instrument = instrument;
             Difficulty = difficulty;
             HumanPlayerCount = humanPlayerCount;
+            ActivePlayerInstruments = activePlayerInstruments;
             HighScoreHistoryMode = highScoreHistoryMode;
         }
 
@@ -61,6 +64,9 @@ namespace YARG.Menu.MusicLibrary
                 profile?.CurrentInstrument ?? Instrument.FiveFretGuitar,
                 profile?.CurrentDifficulty ?? Difficulty.Expert,
                 PlayerContainer.Players.Count(player => !player.Profile.IsBot),
+                string.Join(";", PlayerContainer.Players
+                    .Where(player => !player.Profile.IsBot)
+                    .Select(player => $"{player.Profile.Id}:{player.Profile.GameMode}:{player.Profile.CurrentInstrument}")),
                 SettingsManager.Settings.HighScoreHistory);
         }
 
@@ -70,6 +76,7 @@ namespace YARG.Menu.MusicLibrary
                 Instrument == other.Instrument &&
                 Difficulty == other.Difficulty &&
                 HumanPlayerCount == other.HumanPlayerCount &&
+                ActivePlayerInstruments == other.ActivePlayerInstruments &&
                 HighScoreHistoryMode == other.HighScoreHistoryMode;
         }
     }
