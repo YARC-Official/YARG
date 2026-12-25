@@ -253,7 +253,7 @@ namespace YARG.Settings
 
     public static partial class SettingsManager
     {
-        public class SettingContainer
+        public partial class SettingContainer
         {
             /// <summary>
             /// Have the settings been initialized?
@@ -721,9 +721,8 @@ namespace YARG.Settings
             public ResolutionSetting Resolution { get; } = new(ResolutionCallback);
             public ToggleSetting FpsStats { get; } = new(false, FpsCounterCallback);
 
-            public ToggleSetting LowQuality { get; } = new(false, LowQualityCallback);
-            public ToggleSetting DisableBloom { get; } = new(false, DisableBloomCallback);
-            public ToggleSetting DisableFilmGrain { get; } = new(false, DisableFilmGrainCallback);
+            public ToggleSetting EnableBloom { get; } = new(true, EnableBloomCallback);
+            public ToggleSetting EnableFilmGrain { get; } = new(true, EnableFilmGrainCallback);
 
             public DropdownSetting<StarPowerHighwayFxMode> StarPowerHighwayFx { get; }
                 = new(StarPowerHighwayFxMode.On)
@@ -1234,27 +1233,19 @@ namespace YARG.Settings
                 SettingsMenu.Instance?.RefreshPreview(true);
             }
 
-            private static void LowQualityCallback(bool value)
+            private static void EnableBloomCallback(bool value)
             {
                 if (GraphicsManager.Instance != null)
                 {
-                    GraphicsManager.Instance.LowQuality = value;
+                    GraphicsManager.Instance.BloomEnabled = value;
                 }
             }
 
-            private static void DisableBloomCallback(bool value)
+            private static void EnableFilmGrainCallback(bool value)
             {
                 if (GraphicsManager.Instance != null)
                 {
-                    GraphicsManager.Instance.BloomEnabled = !value;
-                }
-            }
-
-            private static void DisableFilmGrainCallback(bool value)
-            {
-                if (GraphicsManager.Instance != null)
-                {
-                    GraphicsManager.Instance.FilmGrainEnabled = !value;
+                    GraphicsManager.Instance.FilmGrainEnabled = value;
                 }
             }
 

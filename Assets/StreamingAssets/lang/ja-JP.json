@@ -1030,13 +1030,13 @@
                     "Expanded": "拡張された"
                 }
             },
-            "DisableBloom": {
-                "Name": "ブルームをオフにする",
-                "Description": "Disables post-processing bloom (the glowly effect). May increase performance."
+            "EnableBloom": {
+                "Name": "ブルーム",
+                "Description": "明るい部分に光のにじみを加えます。\n予想される負荷：中"
             },
-            "DisableFilmGrain": {
-                "Name": "粒状性をオフにする",
-                "Description": "ポストプロセッシング粒状性エフェクトをオフにされます。GPU負荷を下げることができます。"
+            "EnableFilmGrain": {
+                "Name": "フィルムグレイン",
+                "Description": "映像に細かい粒子を加えます。\n予想される負荷：低"
             },
             "DisableDefaultBackground": {
                 "Name": "デフォルト背景をオフにする",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "ベニューアンチエイジング",
-                "Description": "ベニュー背景のアンチエイジング方法。",
+                "Description": "背景の輪郭を滑らかにします。\n予想される負荷：中",
                 "Dropdown": {
                     "None": "なし",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "ベニューポストプロセッシング",
-                "Description": "Determines if post-processing effects are applied to venue backgrounds."
+                "Description": "背景に映像効果を適用します。\n予想される負荷：中"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "ベニューレンダー画質",
-                "Description": "The quality/resolution to use for venue backgrounds.",
+                "Description": "ステージ背景の解像度を設定します。\n予想される負荷：高",
                 "Dropdown": {
                     "NativeAA": "ネイティブ",
                     "UltraQuality": "ウルトラ",

@@ -828,13 +828,13 @@
                     "Expanded": "Expanded"
                 }
             },
-            "DisableBloom": {
-                "Name": "Disable Bloom",
-                "Description": "Disables post-processing bloom (the glowly effect). May increase performance."
+            "EnableBloom": {
+                "Name": "블룸",
+                "Description": "밝은 부분에 빛 번짐을 추가합니다.\n예상 성능 영향: 보통"
             },
-            "DisableFilmGrain": {
-                "Name": "Disable Film Grain",
-                "Description": "Disables post-processing film grain effect. May increase performance."
+            "EnableFilmGrain": {
+                "Name": "필름 그레인",
+                "Description": "화면에 미세한 입자를 추가합니다.\n예상 성능 영향: 낮음"
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",
@@ -1213,7 +1213,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Venue Anti Aliasing",
-                "Description": "The anti-aliasing method to use for venue backgrounds.",
+                "Description": "무대의 계단 현상을 줄입니다.\n예상 성능 영향: 보통",
                 "Dropdown": {
                     "None": "None",
                     "FXAA": "FXAA",
@@ -1223,11 +1223,11 @@
             },
             "VenuePostProcessing": {
                 "Name": "Venue Post-Processing",
-                "Description": "Determines if post-processing effects are applied to venue backgrounds."
+                "Description": "무대에 시각 효과를 적용합니다.\n예상 성능 영향: 보통"
             },
             "VenueRenderingQuality": {
                 "Name": "Venue Rendering Quality",
-                "Description": "The quality/resolution to use for venue backgrounds.",
+                "Description": "무대 배경의 해상도를 설정합니다.\n예상 성능 영향: 높음",
                 "Dropdown": {
                     "NativeAA": "Native",
                     "UltraQuality": "Ultra Quality",

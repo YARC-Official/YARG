@@ -1030,13 +1030,13 @@
                     "Expanded": "Esteso"
                 }
             },
-            "DisableBloom": {
-                "Name": "Disablita Bloom",
-                "Description": "Disabilita il bloom del post-processing (l'effetto luminoso). Potrebbe migliorare le prestazioni."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Aggiunge un alone luminoso.\nImpatto previsto: medio"
             },
-            "DisableFilmGrain": {
-                "Name": "Disabilita Grana Film",
-                "Description": "Disabilita l'effetto della grana della pellicola in post-lavorazione. Può aumentare le prestazioni."
+            "EnableFilmGrain": {
+                "Name": "Grana della pellicola",
+                "Description": "Aggiunge grana all’immagine.\nImpatto previsto: basso"
             },
             "DisableDefaultBackground": {
                 "Name": "Disabilita Sfondo Predefinito",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Anti Aliasing Ambientazione",
-                "Description": "Il metodo anti-aliasing da usare per gli sfondi dell'ambientazione.",
+                "Description": "Smussa i bordi dello scenario.\nImpatto previsto: medio",
                 "Dropdown": {
                     "None": "Nessuno",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Post-Elaborazione Ambientazione",
-                "Description": "Determina se gli effetti post-elaborazione sono applicati agli sfondi dell'ambientazione."
+                "Description": "Applica effetti allo scenario.\nImpatto previsto: medio"
             },
             "ReduceFlashingLights": {
                 "Name": "Riduci Luci Lampeggianti",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Qualità Rendering Ambientazione",
-                "Description": "La qualità/risoluzione da usare per gli sfondi dell'ambientazione.",
+                "Description": "Regola la risoluzione dello sfondo dello scenario.\nImpatto previsto: alto",
                 "Dropdown": {
                     "NativeAA": "Nativa",
                     "UltraQuality": "Qualità Ultra",

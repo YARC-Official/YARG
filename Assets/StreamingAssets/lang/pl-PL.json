@@ -1030,13 +1030,13 @@
                     "Expanded": "Rozszerzony"
                 }
             },
-            "DisableBloom": {
-                "Name": "Wyłącz bloom",
-                "Description": "Wyłącza efekt bloom (efekt \"świecenia\"). Może pomóc w wydajności."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Dodaje poświatę.\nPrzewidywany wpływ: średni"
             },
-            "DisableFilmGrain": {
-                "Name": "Wyłącz ziarno filmu",
-                "Description": "Wyłącza efekt ziarna filmu. Może pomóc w wydajności."
+            "EnableFilmGrain": {
+                "Name": "Ziarno filmowe",
+                "Description": "Dodaje ziarno do obrazu.\nPrzewidywany wpływ: niski"
             },
             "DisableDefaultBackground": {
                 "Name": "Wyłącz domyślne tło",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Antyaliasing sceny",
-                "Description": "Metoda antyaliasingu używana przy renderowaniu trójwymiarowych scen w tle.",
+                "Description": "Wygładza krawędzie tła.\nPrzewidywany wpływ: średni",
                 "Dropdown": {
                     "None": "Brak",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Postprocessing sceny",
-                "Description": "Określa, czy efekty wizualne postprocessing są stosowane do scen w tle."
+                "Description": "Dodaje efekty wizualne do tła.\nPrzewidywany wpływ: średni"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Jakość renderowania sceny",
-                "Description": "Jakość/rozdzielczość używana przy renderowaniu trójwymiarowych scen w tle.",
+                "Description": "Ustawia rozdzielczość tła sceny.\nPrzewidywany wpływ: wysoki",
                 "Dropdown": {
                     "NativeAA": "Natywna",
                     "UltraQuality": "Ultra Jakość",

@@ -57,6 +57,8 @@ namespace YARG.Menu
             set => _slider.wholeNumbers = value;
         }
 
+        public string DisplaySuffix { get; set; } = string.Empty;
+
         private string _beforeEditText;
         private float _beforeEditValue;
 
@@ -70,6 +72,10 @@ namespace YARG.Menu
 
             _beforeEditText = _inputField.text;
             _beforeEditValue = _value;
+            if (DisplaySuffix.Length > 0)
+            {
+                _inputField.SetTextWithoutNotify(_value.ToString(_formatString));
+            }
         }
 
         public void OnDeselect()
@@ -151,7 +157,7 @@ namespace YARG.Menu
                 _value = value;
 
             if (setText)
-                _inputField.SetTextWithoutNotify(value.ToString(_formatString));
+                _inputField.SetTextWithoutNotify(value.ToString(_formatString) + DisplaySuffix);
 
             _isSettingValue = false;
 

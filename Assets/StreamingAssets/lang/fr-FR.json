@@ -1034,13 +1034,13 @@
                     "Expanded": "Étendu"
                 }
             },
-            "DisableBloom": {
-                "Name": "Désactiver le flou lumineux",
-                "Description": "Désactive le flou lumineux. Peut augmenter les performances."
+            "EnableBloom": {
+                "Name": "Halo lumineux",
+                "Description": "Ajoute un halo lumineux.\nImpact attendu : moyen"
             },
-            "DisableFilmGrain": {
-                "Name": "Désactiver le grain de film",
-                "Description": "Désactive l'effet de grain de film. Peut augmenter les performances."
+            "EnableFilmGrain": {
+                "Name": "Grain de film",
+                "Description": "Ajoute du grain à l’image.\nImpact attendu : faible"
             },
             "DisableDefaultBackground": {
                 "Name": "Désactiver l'arrière-plan par défaut",
@@ -1462,7 +1462,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Anti Aliasing des scènes",
-                "Description": "La méthode d'anti-aliasing utilisée pour le rendu des scènes.",
+                "Description": "Lisse les contours du décor.\nImpact attendu : moyen",
                 "Dropdown": {
                     "None": "Aucun",
                     "FXAA": "FXAA",
@@ -1472,7 +1472,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Post-traitement de scène",
-                "Description": "Détermine si les effets de post-traitement sont appliqués à la scène en arrière-plan."
+                "Description": "Applique des effets au décor.\nImpact attendu : moyen"
             },
             "ReduceFlashingLights": {
                 "Name": "Réduire les flashs lumineux",
@@ -1480,7 +1480,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Qualité de rendu des scènes",
-                "Description": "La qualité/résolution utilisée pour les scènes.",
+                "Description": "Règle la résolution du décor.\nImpact attendu : élevé",
                 "Dropdown": {
                     "NativeAA": "Natif",
                     "UltraQuality": "Ultra Qualité",

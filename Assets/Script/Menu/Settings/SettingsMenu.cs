@@ -90,6 +90,8 @@ namespace YARG.Menu.Settings
         private CareerHeader _careerActionRow;
 
         public string CurrentSection { get; private set; } = string.Empty;
+        internal bool IsGraphicsPreview => CurrentTab?.Name == "Graphics" && CurrentSection == "Visuals";
+        internal float PreviewRenderScale => IsGraphicsPreview ? SettingsManager.Settings.HighwayRenderScale.Value / 100f : 1f;
         private bool IsSearching => SearchQuery.Length > 0;
 
         public bool IsNavigationLevelActive(NavigationGroup group)
@@ -824,7 +826,7 @@ namespace YARG.Menu.Settings
             }
 
             // Set render texture(s)
-            CameraPreviewTexture.SetAllPreviews();
+            CameraPreviewTexture.SetAllPreviews(PreviewRenderScale);
 
             // Spawn UI preview
             await tabInfo.BuildPreviewUI(_previewContainerUI);

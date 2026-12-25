@@ -1989,6 +1989,8 @@
             "Graphics": "Graphics",
             "Camera": "Camera",
             "Visuals": "Visuals",
+            "AdvancedGraphics": "Advanced Graphics",
+            "VenueGraphics": "Venue Graphics",
             "SongFolders": "Song Folders",
             "SongUpgrades": "Song Upgrades",
             "Cache": "Cache",
@@ -2125,13 +2127,13 @@
                     "Pages": "Pages"
                 }
             },
-            "DisableBloom": {
-                "Name": "Disable Bloom",
-                "Description": "Disables post-processing bloom (the glowly effect). May increase performance."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Adds a soft glow around bright objects. Turning this off also disables Highway Bloom Quality.\nExpected impact: Medium"
             },
-            "DisableFilmGrain": {
-                "Name": "Disable Film Grain",
-                "Description": "Disables post-processing film grain effect. May increase performance."
+            "EnableFilmGrain": {
+                "Name": "Film Grain",
+                "Description": "Adds fine grain to the image.\nExpected impact: Low"
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",
@@ -2304,6 +2306,67 @@
                     "ReleaseDate": "Release Date"
                 }
             },
+            "GraphicsPreset": {
+                "Name": "Graphics Preset",
+                "Description": "High favors detail. Low favors performance. Adjust individual options for Custom. FPS gains vary by hardware.\nExpected impact: High",
+                "Dropdown": {
+                    "High": "High",
+                    "Low": "Low",
+                    "Custom": "Custom"
+                }
+            },
+            "SceneDetail": {
+                "Name": "Scene Detail",
+                "Description": "Controls textures, models, lighting and reflections.\nExpected impact: High",
+                "Dropdown": {
+                    "High": "High",
+                    "Low": "Low"
+                }
+            },
+            "Multisampling": {
+                "Name": "Multisampling (MSAA)",
+                "Description": "Smooths edges on supported cameras.\nExpected impact: Medium",
+                "Dropdown": {
+                    "Off": "Off",
+                    "X2": "2×",
+                    "X4": "4×",
+                    "X8": "8×"
+                }
+            },
+            "ShadowRange": {
+                "Name": "Shadow Distance",
+                "Description": "Sets how far real-time shadows are visible.\nExpected impact: High",
+                "Dropdown": {
+                    "Off": "Off",
+                    "Near": "Near",
+                    "Medium": "Medium",
+                    "Far": "Far"
+                }
+            },
+            "SoftShadows": {
+                "Name": "Soft Shadows",
+                "Description": "Softens shadow edges.\nExpected impact: Medium"
+            },
+            "HighwayAmbientOcclusion": {
+                "Name": "Highway Ambient Occlusion",
+                "Description": "Adds contact shadows around notes without changing venue lighting.\nExpected impact: High"
+            },
+            "HighwayAntiAliasing": {
+                "Name": "Highway Anti-Aliasing (SMAA)",
+                "Description": "Smooths jagged edges on highways and vocals.\nExpected impact: Medium"
+            },
+            "HighwayBloomQuality": {
+                "Name": "Highway Bloom Quality",
+                "Description": "Controls the spread of the glow around bright notes and vocals when Bloom is on.\nExpected impact: Low",
+                "Dropdown": {
+                    "High": "High",
+                    "Low": "Low"
+                }
+            },
+            "HighwayRenderScale": {
+                "Name": "Highway Render Scale",
+                "Description": "Lower resolutions soften notes and vocals. The HUD and venue keep their own resolution.\nExpected impact: High"
+            },
             "HighwayTiltMultiplier": {
                 "Name": "Highway Tilt Multiplier",
                 "Description": "Controls the amount that the tracks should tilt inward during multiplayer gameplay only."
@@ -2328,10 +2391,6 @@
             "KickBounceMultiplier": {
                 "Name": "Drum Kick Bounce Multiplier",
                 "Description": "Controls the amount the track should bounce when you hit a kick note (drums only). Set to \"0\" if you want to disable."
-            },
-            "LowQuality": {
-                "Name": "Low Quality Mode",
-                "Description": "If enabled, the game will disable anti-aliasing, and use lower quality models and textures. This will significantly increase performance."
             },
             "LyricDisplay": {
                 "Name": "Lyric Display",
@@ -2681,7 +2740,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Venue Anti Aliasing",
-                "Description": "The anti-aliasing method to use for venue backgrounds.",
+                "Description": "Smooths jagged edges in the venue.\nExpected impact: Medium",
                 "Dropdown": {
                     "None": "None",
                     "FXAA": "FXAA",
@@ -2691,7 +2750,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Venue Post-Processing",
-                "Description": "Determines if post-processing effects are applied to venue backgrounds."
+                "Description": "Applies visual effects to the venue.\nExpected impact: Medium"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -2699,7 +2758,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Venue Rendering Quality",
-                "Description": "The quality/resolution to use for venue backgrounds.",
+                "Description": "Sets the resolution of the venue background. Lower resolutions look softer.\nExpected impact: High",
                 "Dropdown": {
                     "NativeAA": "Native",
                     "UltraQuality": "Ultra Quality",

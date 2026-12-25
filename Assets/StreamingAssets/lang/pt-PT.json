@@ -1030,13 +1030,13 @@
                     "Expanded": "Expanded"
                 }
             },
-            "DisableBloom": {
-                "Name": "Disable Bloom",
-                "Description": "Disables post-processing bloom (the glowly effect). May increase performance."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Adiciona um brilho suave.\nImpacto esperado: médio"
             },
-            "DisableFilmGrain": {
-                "Name": "Disable Film Grain",
-                "Description": "Disables post-processing film grain effect. May increase performance."
+            "EnableFilmGrain": {
+                "Name": "Grão de filme",
+                "Description": "Adiciona grão à imagem.\nImpacto esperado: baixo"
             },
             "DisableDefaultBackground": {
                 "Name": "Disable Default Background",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Venue Anti Aliasing",
-                "Description": "The anti-aliasing method to use for venue backgrounds.",
+                "Description": "Suaviza os contornos do cenário.\nImpacto esperado: médio",
                 "Dropdown": {
                     "None": "None",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Venue Post-Processing",
-                "Description": "Determines if post-processing effects are applied to venue backgrounds."
+                "Description": "Aplica efeitos ao cenário.\nImpacto esperado: médio"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Venue Rendering Quality",
-                "Description": "The quality/resolution to use for venue backgrounds.",
+                "Description": "Define a resolução do fundo do cenário.\nImpacto esperado: alto",
                 "Dropdown": {
                     "NativeAA": "Native",
                     "UltraQuality": "Ultra Quality",

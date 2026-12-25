@@ -1030,13 +1030,13 @@
                     "Expanded": "Expandido"
                 }
             },
-            "DisableBloom": {
-                "Name": "Desactivar Bloom",
-                "Description": "Deshabilita el Bloom de postprocesamiento (el efecto brillante). Puede aumentar el rendimiento."
+            "EnableBloom": {
+                "Name": "Bloom",
+                "Description": "Añade un resplandor suave.\nImpacto previsto: medio"
             },
-            "DisableFilmGrain": {
-                "Name": "Desactivar Textura de Ruido",
-                "Description": "Desactiva el efecto de Ruido de película. Puede aumentar el rendimiento."
+            "EnableFilmGrain": {
+                "Name": "Grano de película",
+                "Description": "Añade grano a la imagen.\nImpacto previsto: bajo"
             },
             "DisableDefaultBackground": {
                 "Name": "Desactivar fondo por defecto",
@@ -1454,7 +1454,7 @@
             },
             "VenueAntiAliasing": {
                 "Name": "Antialiasing del Escenario",
-                "Description": "El método de Antialiasing para utilizar en los escenarios del fondo.",
+                "Description": "Suaviza los bordes del escenario.\nImpacto previsto: medio",
                 "Dropdown": {
                     "None": "Ninguno",
                     "FXAA": "FXAA",
@@ -1464,7 +1464,7 @@
             },
             "VenuePostProcessing": {
                 "Name": "Postprocesamiento de Escenario",
-                "Description": "Determina si los efectos de postprocesamiento se aplican al escenario de fondo."
+                "Description": "Aplica efectos al escenario.\nImpacto previsto: medio"
             },
             "ReduceFlashingLights": {
                 "Name": "Reduce Flashing Lights",
@@ -1472,7 +1472,7 @@
             },
             "VenueRenderingQuality": {
                 "Name": "Calidad de Renderizado del escenario",
-                "Description": "La calidad/resolución que se utiliza para los escenarios de fondo.",
+                "Description": "Ajusta la resolución del fondo del escenario.\nImpacto previsto: alto",
                 "Dropdown": {
                     "NativeAA": "Nativa",
                     "UltraQuality": "Calidad Ultra",
