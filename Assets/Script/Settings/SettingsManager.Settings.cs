@@ -716,6 +716,14 @@ namespace YARG.Settings
                      YARG.VenueAntiAliasingMethod.TAA,
                  };
 
+            public DropdownSetting<VenueAmbientOcclusionQuality> VenueAmbientOcclusion { get; }
+                 = new(VenueAmbientOcclusionQuality.Half, VenueAmbientOcclusionCallback)
+                 {
+                     VenueAmbientOcclusionQuality.Off,
+                     VenueAmbientOcclusionQuality.Half,
+                     VenueAmbientOcclusionQuality.Full,
+                 };
+
             public ToggleSetting VenuePostProcessing { get; } = new(true);
             public ToggleSetting ReduceFlashingLights { get; } = new(false);
             public ResolutionSetting Resolution { get; } = new(ResolutionCallback);
@@ -1186,6 +1194,14 @@ namespace YARG.Settings
                 if (GraphicsManager.Instance != null)
                 {
                     GraphicsManager.Instance.VenueAntiAliasing = value;
+                }
+            }
+
+            private static void VenueAmbientOcclusionCallback(VenueAmbientOcclusionQuality value)
+            {
+                if (GraphicsManager.Instance != null)
+                {
+                    GraphicsManager.Instance.VenueAmbientOcclusion = value;
                 }
             }
 
