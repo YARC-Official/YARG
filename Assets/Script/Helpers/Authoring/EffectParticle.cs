@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
+using YARG.Gameplay.Visuals;
 
 namespace YARG.Helpers.Authoring
 {
@@ -52,6 +53,7 @@ namespace YARG.Helpers.Authoring
         {
             _particleSystem = GetComponent<ParticleSystem>();
             _particleSystemRenderer = GetComponent<ParticleSystemRenderer>();
+            HighwayTilt.Ignore(_particleSystemRenderer);
 
             var main = _particleSystem.main;
             var emitter = _particleSystem.emission;

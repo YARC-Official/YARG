@@ -2438,6 +2438,15 @@
                 "Name": "Mute Only When All Players Miss",
                 "Description": "When several players share an instrument, only mute its stem if all of them are missing. Otherwise the stem's volume is divided between them. Has no effect on songs without a separate stem for the instrument."
             },
+            "HighwayReadability": {
+                "Name": "Highway Multiplayer Readability",
+                "Description": "Helps fit the highways on screen when playing with 3 or more players. Overlap lets neighbouring highways overlap slightly at the bottom. Overlap + Camera Adjustments also makes the highways taller and changes their camera angle, so your camera preset is only partly applied. The more players there are, the bigger the adjustments.",
+                "Dropdown": {
+                    "Off": "Off",
+                    "Overlap": "Overlap",
+                    "OverlapAndCameraAdjustments": "Overlap + Camera Adjustments"
+                }
+            },
             "NoKicks": {
                 "Name": "No Kicks",
                 "Description": "Removes all kick notes (drums only)."

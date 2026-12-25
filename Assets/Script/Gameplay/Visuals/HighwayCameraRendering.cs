@@ -29,9 +29,14 @@ namespace YARG.Gameplay.Visuals
         //In single player, allow more height
         private const float MAX_LANE_HEIGHT_SP = 0.72f;
 
+        private const float MAX_ORTHOGRAPHIC_LANE_HEIGHT_PERCENT = 0.7f;
+
         //This controls padding between lanes for multiple lanes by shrinking each lane from its full width
         //1.0f = no padding (full width), 0.9f means 90% of full width
         private const float MULTI_LANE_SCALE_FACTOR = 0.90f;
+
+        private static readonly HighwayLaneLayout DefaultLayout =
+            new(MULTI_LANE_SCALE_FACTOR, MAX_LANE_SCREEN_HEIGHT_PERCENT, 0f, 0f, 0f);
 
         [SerializeField]
         private RawImage _highwaysOutput;
@@ -39,9 +44,11 @@ namespace YARG.Gameplay.Visuals
         private readonly List<Camera> _cameras = new();
         private readonly List<Vector3> _highwayPositions = new();
         private readonly List<float> _raisedRotations = new();
+        private readonly float[] _trackBottomExtensions = new float[MAX_MATRICES];
 
         private Camera _renderCamera;
         private GameManager _gameManager;
+        private HighwayReadabilityMode _appliedReadabilityMode;
 
         public RenderTexture HighwaysOutputTexture { get; private set; }
         public event Action<RenderTexture> OnHighwaysTextureCreated;
@@ -58,12 +65,15 @@ namespace YARG.Gameplay.Visuals
         private readonly float[] _fadeSize = new float[MAX_MATRICES];
         private readonly float[] _fadeParams = new float[MAX_MATRICES * 2];
         private readonly Matrix4x4[] _camViewMatrices = new Matrix4x4[MAX_MATRICES];
+        private readonly Matrix4x4[] _camUntiltedViewMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly Matrix4x4[] _camInvViewMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly Matrix4x4[] _camProjMatrices = new Matrix4x4[MAX_MATRICES];
         private readonly float[] _laneScales = new float[MAX_MATRICES];
 
         public static readonly int YargHighwaysNumberID = Shader.PropertyToID("_YargHighwaysN");
+        public static readonly int YargHighwayOrderedDepthID = Shader.PropertyToID("_YargHighwayOrderedDepth");
         public static readonly int YargHighwayCamViewMatricesID = Shader.PropertyToID("_YargCamViewMatrices");
+        public static readonly int YargHighwayCamUntiltedViewMatricesID = Shader.PropertyToID("_YargCamUntiltedViewMatrices");
         public static readonly int YargHighwayCamInvViewMatricesID = Shader.PropertyToID("_YargCamInvViewMatrices");
         public static readonly int YargHighwayCamProjMatricesID = Shader.PropertyToID("_YargCamProjMatrices");
         public static readonly int YargCurveFactorsID = Shader.PropertyToID("_YargCurveFactors");
@@ -173,6 +183,12 @@ namespace YARG.Gameplay.Visuals
             return _cameras.Count - (_vocalTrack != null ? 1 : 0);
         }
 
+        private bool IsOrthographicHighway(int index)
+        {
+            var camera = _cameras[index];
+            return camera.orthographic && !(_vocalTrack != null && camera == _vocalTrack.GetTrackCamera());
+        }
+
         public void RecalculateScaleFactors()
         {
             if (_cameras.Count == 0)
@@ -185,6 +201,11 @@ namespace YARG.Gameplay.Visuals
                 camera.aspect = (float)Screen.width / Screen.height;
             }
 
+            for (int i = 0; i < _cameras.Count; i++)
+            {
+                _trackBottomExtensions[i] = GetTrackBottomExtension(i);
+            }
+
             //First pass, just scale according to aspect ratio, then recalculate matrices
             for (int i = 0; i < _cameras.Count; i++)
             {
@@ -195,17 +216,21 @@ namespace YARG.Gameplay.Visuals
             UpdateCameraProjectionMatrices();
 
             // Second pass, use screen width and height of the lane to adjust scale again
+            var layout = CurrentLayout;
             for (int i = 0; i < _cameras.Count; i++)
             {
                 var trackBounds = GetTrackBoundsScreenSpaceRaised(i);
                 float trackWidth = trackBounds.width;
                 float trackHeight = trackBounds.height;
 
+                bool orthographicHighway = UsingOverlap && IsOrthographicHighway(i);
+                float widthFactor = orthographicHighway ? Math.Min(layout.ScaleFactor, 1f) : layout.ScaleFactor;
+
                 float targetScreenWidth = HighwayCount() == 1
                     // Special case for single non-vocals highway
                     ? Math.Min(Screen.width, trackWidth)
                     // For multiple lanes, cap to a percentage of screen width and the scale factor to ensure padding
-                    : Math.Min(Screen.width * MAX_LANE_SCREEN_WIDTH_PERCENT, (float)Screen.width / HighwayCount() * MULTI_LANE_SCALE_FACTOR);
+                    : Math.Min(Screen.width * MAX_LANE_SCREEN_WIDTH_PERCENT, (float)Screen.width / HighwayCount() * widthFactor);
 
                 //Factor in scale multiplier (from hud scaling)
                 targetScreenWidth = Math.Min(Screen.width, targetScreenWidth * _scaleMultiplier);
@@ -217,7 +242,12 @@ namespace YARG.Gameplay.Visuals
                 float targetScreenHeight = _gameManager?.TotalPlayers < 2
                     ? Screen.height * MAX_LANE_HEIGHT_SP
                     // Track height can be taller if there is only one player
-                    : Screen.height * MAX_LANE_SCREEN_HEIGHT_PERCENT;
+                    : Screen.height * layout.HeightPercent;
+
+                if (orthographicHighway)
+                {
+                    targetScreenHeight = Screen.height * MAX_ORTHOGRAPHIC_LANE_HEIGHT_PERCENT;
+                }
 
                 //Factor in scale multiplier (from hud scaling)
                 targetScreenHeight = Math.Min(Screen.height, targetScreenHeight * _scaleMultiplier);
@@ -227,6 +257,130 @@ namespace YARG.Gameplay.Visuals
                 // Use the more restrictive scale factor
                 float scaleFactor = Math.Min(scaleFactorWidth, scaleFactorHeight);
                 _laneScales[i] *= scaleFactor;
+            }
+
+            if (UsingOverlap)
+            {
+                ApplyMultiplayerOffsets();
+            }
+        }
+
+        private bool IsVocalCamera(int cameraIndex)
+        {
+            return _vocalTrack != null && _cameras[cameraIndex] == _vocalTrack.GetTrackCamera();
+        }
+
+        private HighwayReadabilityMode ReadabilityMode =>
+            HighwayCount() >= HighwayLaneLayout.MIN_ADJUSTED_HIGHWAYS
+                ? SettingsManager.Settings.HighwayReadability.Value
+                : HighwayReadabilityMode.Off;
+
+        private bool UsingOverlap => ReadabilityMode != HighwayReadabilityMode.Off;
+
+        private bool UsingCameraAdjustments => ReadabilityMode == HighwayReadabilityMode.OverlapAndCameraAdjustments;
+
+        private HighwayLaneLayout CurrentLayout => ReadabilityMode switch
+        {
+            HighwayReadabilityMode.Overlap => DefaultLayout.WithScaleFactor(
+                HighwayLaneLayout.GetAdjusted(HighwayCount()).ScaleFactor),
+            HighwayReadabilityMode.OverlapAndCameraAdjustments => HighwayLaneLayout.GetAdjusted(HighwayCount()),
+            _ => DefaultLayout,
+        };
+
+        private void ApplyMultiplayerOffset(int cameraIndex, int highwayIndex)
+        {
+            float multiplayerXOffset = GetMultiplayerXOffset(highwayIndex, HighwayCount(),
+                -1f * SettingsManager.Settings.HighwayTiltMultiplier.Value);
+            OffsetLocalPosition(_cameras[cameraIndex].transform, multiplayerXOffset);
+        }
+
+        private static Matrix4x4 GetBaseProjectionMatrix(Camera camera)
+        {
+            if (!camera.orthographic)
+            {
+                return camera.projectionMatrix;
+            }
+
+            // For orthographic cameras, build the projection matrix explicitly
+            // with Matrix4x4.Ortho instead of using camera.projectionMatrix.
+            // The post-projection NDC tiling in GetModifiedProjectionMatrix
+            // performs clip.xy = clip.xy * scale + offset * clip.w, which requires
+            // clip.w == 1 for ortho. Building the matrix here guarantees that
+            // regardless of the convention camera.projectionMatrix returns
+            // internally (this project also runs the matrix through
+            // GL.GetGPUProjectionMatrix afterwards, same as the perspective path).
+            float halfHeight = camera.orthographicSize;
+            float halfWidth = halfHeight * Math.Max(Screen.width, 0.001f) / Math.Max(Screen.height, 0.001f);
+            return Matrix4x4.Ortho(-halfWidth, halfWidth, -halfHeight, halfHeight,
+                camera.nearClipPlane, camera.farClipPlane);
+        }
+
+        private void RefreshReadabilityMode()
+        {
+            var mode = ReadabilityMode;
+            if (mode == _appliedReadabilityMode)
+            {
+                return;
+            }
+
+            _appliedReadabilityMode = mode;
+            _needsCameraReset = true;
+        }
+
+        private void ApplyMultiplayerOffsets()
+        {
+            int highwayIndex = 0;
+            for (int i = 0; i < _cameras.Count; i++)
+            {
+                if (IsVocalCamera(i))
+                {
+                    continue;
+                }
+
+                ApplyMultiplayerOffset(i, highwayIndex);
+                highwayIndex++;
+            }
+        }
+
+        private Matrix4x4 GetViewMatrix(int index)
+        {
+            if (IsVocalCamera(index))
+            {
+                return _cameras[index].worldToCameraMatrix;
+            }
+
+            var pivot = new Vector3(0f, _highwayPositions[index].y, TrackPlayer.STRIKE_LINE_POS);
+            return _cameras[index].worldToCameraMatrix * CurrentLayout.GetPitchMatrix(pivot);
+        }
+
+        private float GetTrackBottom(int index)
+        {
+            return UsingCameraAdjustments && !IsVocalCamera(index)
+                ? TrackPlayer.STRIKE_LINE_POS - CurrentLayout.BottomDistance
+                : FindTrackBottom(_cameras[index], _highwayPositions[index]);
+        }
+
+        private float GetTrackBottomExtension(int index)
+        {
+            if (IsVocalCamera(index) || !UsingCameraAdjustments)
+            {
+                return 0f;
+            }
+
+            var camera = _cameras[index];
+            var trackPosition = _highwayPositions[index];
+            var originalRotation = camera.transform.localRotation;
+            camera.transform.localRotation = Quaternion.Euler(new Vector3().WithX(_raisedRotations[index]));
+
+            try
+            {
+                var clipPosition = GetBaseProjectionMatrix(camera) * GetViewMatrix(index) *
+                    new Vector4(trackPosition.x, trackPosition.y, GetTrackBottom(index), 1f);
+                return clipPosition.w > 0f ? -1f - clipPosition.y / clipPosition.w : 0f;
+            }
+            finally
+            {
+                camera.transform.localRotation = originalRotation;
             }
         }
 
@@ -346,6 +500,8 @@ namespace YARG.Gameplay.Visuals
                 return;
             }
 
+            RefreshReadabilityMode();
+
             if (ScreenSizeDetector.HasScreenSizeChanged || _needsCameraReset)
             {
                 ResetCameras();
@@ -364,22 +520,23 @@ namespace YARG.Gameplay.Visuals
                 // (which indexes players only, matching HighwayCount()). Otherwise
                 // vocals shift sideways and players after the vocal slot get an
                 // off-by-one world offset vs their NDC tile.
-                bool isVocal = _vocalTrack != null && camera == _vocalTrack.GetTrackCamera();
+                bool isVocal = IsVocalCamera(i);
                 if (!isVocal)
                 {
-                    float multiplayerXOffset = GetMultiplayerXOffset(highwayIndex, HighwayCount(),
-                        -1f * SettingsManager.Settings.HighwayTiltMultiplier.Value);
-                    OffsetLocalPosition(camera.transform, multiplayerXOffset);
+                    ApplyMultiplayerOffset(i, highwayIndex);
                     highwayIndex++;
                 }
 
-                _camViewMatrices[i] = camera.worldToCameraMatrix;
+                _camViewMatrices[i] = GetViewMatrix(i);
+                _camUntiltedViewMatrices[i] = camera.worldToCameraMatrix;
                 _camInvViewMatrices[i] = camera.cameraToWorldMatrix;
             }
 
             Shader.SetGlobalMatrixArray(YargHighwayCamViewMatricesID, _camViewMatrices);
+            Shader.SetGlobalMatrixArray(YargHighwayCamUntiltedViewMatricesID, _camUntiltedViewMatrices);
             Shader.SetGlobalMatrixArray(YargHighwayCamInvViewMatricesID, _camInvViewMatrices);
             Shader.SetGlobalInteger(YargHighwaysNumberID, _cameras.Count);
+            Shader.SetGlobalFloat(YargHighwayOrderedDepthID, UsingOverlap ? 1f : 0f);
             var renderer = _renderCamera.GetUniversalAdditionalCameraData().scriptableRenderer;
             renderer.EnqueuePass(_fadeCalcPass);
         }
@@ -400,11 +557,12 @@ namespace YARG.Gameplay.Visuals
 
         public void UpdateCameraProjectionMatrices()
         {
+            var layout = CurrentLayout;
             int highwayIndex = 0;
             for (int i = 0; i < _cameras.Count; ++i)
             {
                 var camera = _cameras[i];
-                _camViewMatrices[i] = camera.worldToCameraMatrix;
+                _camViewMatrices[i] = GetViewMatrix(i);
                 _camInvViewMatrices[i] = camera.cameraToWorldMatrix;
 
                 float safeScreenWidth = Mathf.Max(Screen.width, 0.001f);
@@ -417,25 +575,10 @@ namespace YARG.Gameplay.Visuals
                 }
                 else
                 {
-                    // For orthographic cameras, build the projection matrix explicitly
-                    // with Matrix4x4.Ortho instead of using camera.projectionMatrix.
-                    // The post-projection NDC tiling in GetModifiedProjectionMatrix
-                    // performs clip.xy = clip.xy * scale + offset * clip.w, which requires
-                    // clip.w == 1 for ortho. Building the matrix here guarantees that
-                    // regardless of the convention camera.projectionMatrix returns
-                    // internally (this project also runs the matrix through
-                    // GL.GetGPUProjectionMatrix afterwards, same as the perspective path).
-                    if (camera.orthographic)
-                    {
-                        float halfHeight = camera.orthographicSize;
-                        float halfWidth = halfHeight * Math.Max(Screen.width, 0.001f) /
-                                          Math.Max(Screen.height, 0.001f);
-                        projMatrix = Matrix4x4.Ortho(
-                            -halfWidth, halfWidth, -halfHeight, halfHeight,
-                            camera.nearClipPlane, camera.farClipPlane);
-                    }
-                    projMatrix = GetModifiedProjectionMatrix(projMatrix,
-                        highwayIndex, HighwayCount(), _laneScales[i], horizontalOffsetNdc);
+                    float taperReduction = camera.orthographic ? 0f : layout.TaperReduction;
+                    projMatrix = GetModifiedProjectionMatrix(GetBaseProjectionMatrix(camera),
+                        highwayIndex, HighwayCount(), _laneScales[i], horizontalOffsetNdc, taperReduction,
+                        _trackBottomExtensions[i]);
                     highwayIndex++;
                 }
                 _camProjMatrices[i] = GL.GetGPUProjectionMatrix(projMatrix, SystemInfo.graphicsUVStartsAtTop);
@@ -487,26 +630,38 @@ namespace YARG.Gameplay.Visuals
         /// <param name="highwayScale">Scale of each highway in NDC (e.g. 1.0 means full size)</param>
         /// <param name="horizontalOffsetNdc">Additional x-offset in NDC units.</param>
         public static Matrix4x4 GetPostProjectionMatrix(int index, int highwayCount, float highwayScale,
-            float horizontalOffsetNdc = 0f)
+            float horizontalOffsetNdc = 0f, float taperReduction = 0f, float bottomExtensionNdc = 0f)
         {
             if (highwayCount < 1)
                 return Matrix4x4.identity;
+
+            float bottomNdc = -1.0f - bottomExtensionNdc;
 
             // Divide screen into N equal regions: [-1, 1] => 2.0 width
             float laneWidth = 2.0f / highwayCount; // NDC horizontal span is [-1, 1] → 2.0
             float centerX = -1.0f + laneWidth * (index + 0.5f);
             float offsetX = centerX + GetMultiplayerXOffset(index, highwayCount,
                 -1f * SettingsManager.Settings.HighwayTiltMultiplier.Value / highwayCount) + horizontalOffsetNdc;
-            float offsetY = -1.0f + highwayScale; // Offset down if scaled vertically
+            float offsetY = -1.0f - highwayScale * bottomNdc; // Offset down if scaled vertically
+
+            float wFromY = -taperReduction;
+            float wFromW = 1f + taperReduction * bottomNdc;
 
             // This matrix modifies the output of clip space before perspective divide
             // Performs: clip.xy = clip.xy * scale + offset * clip.w
             Matrix4x4 postProj = Matrix4x4.identity;
 
             postProj.m00 = highwayScale;
-            postProj.m11 = highwayScale;
-            postProj.m03 = offsetX;
-            postProj.m13 = offsetY;
+            postProj.m01 = offsetX * wFromY;
+            postProj.m03 = offsetX * wFromW;
+            postProj.m11 = highwayScale + offsetY * wFromY;
+            postProj.m13 = offsetY * wFromW;
+
+            postProj.m21 = wFromY;
+            postProj.m23 = wFromW - 1f;
+
+            postProj.m31 = wFromY;
+            postProj.m33 = wFromW;
 
             return postProj;
         }
@@ -515,9 +670,11 @@ namespace YARG.Gameplay.Visuals
         /// Generates the modified projection matrix (postProj * camProj).
         /// </summary>
         public static Matrix4x4 GetModifiedProjectionMatrix(Matrix4x4 camProj, int index, int highwayCount,
-            float highwayScale, float horizontalOffsetNdc = 0f)
+            float highwayScale, float horizontalOffsetNdc = 0f, float taperReduction = 0f,
+            float bottomExtensionNdc = 0f)
         {
-            Matrix4x4 postProj = GetPostProjectionMatrix(index, highwayCount, highwayScale, horizontalOffsetNdc);
+            Matrix4x4 postProj = GetPostProjectionMatrix(index, highwayCount, highwayScale, horizontalOffsetNdc,
+                taperReduction, bottomExtensionNdc);
             return postProj * camProj; // HLSL-style: mul(postProj, proj)
         }
 
@@ -676,7 +833,7 @@ namespace YARG.Gameplay.Visuals
             if (camRotation.HasValue)
             {
                 camera.transform.localRotation = Quaternion.Euler(new Vector3().WithX(camRotation.Value));
-                _camViewMatrices[trackIndex] = camera.worldToCameraMatrix;
+                _camViewMatrices[trackIndex] = GetViewMatrix(trackIndex);
             }
 
             try
@@ -710,7 +867,7 @@ namespace YARG.Gameplay.Visuals
             finally
             {
                 camera.transform.localRotation = originalRotation;
-                _camViewMatrices[trackIndex] = camera.worldToCameraMatrix;
+                _camViewMatrices[trackIndex] = GetViewMatrix(trackIndex);
             }
         }
 
@@ -770,13 +927,13 @@ namespace YARG.Gameplay.Visuals
             if (camRotation.HasValue)
             {
                 camera.transform.localRotation = Quaternion.Euler(new Vector3().WithX(camRotation.Value));
-                _camViewMatrices[cameraIndex] = camera.worldToCameraMatrix;
+                _camViewMatrices[cameraIndex] = GetViewMatrix(cameraIndex);
             }
 
             try
             {
                 float halfWidth = TrackPlayer.TRACK_WIDTH / 2f;
-                var trackBottom = FindTrackBottom(camera, trackPosition);
+                var trackBottom = GetTrackBottom(cameraIndex);
                 var trackTop = _zeroFadePositions[cameraIndex];
 
                 // World space corners for the visible track segment
@@ -811,7 +968,7 @@ namespace YARG.Gameplay.Visuals
             {
                 //Reset camera rotation to original position
                 camera.transform.localRotation = originalRotation;
-                _camViewMatrices[cameraIndex] = camera.worldToCameraMatrix;
+                _camViewMatrices[cameraIndex] = GetViewMatrix(cameraIndex);
             }
         }
 
