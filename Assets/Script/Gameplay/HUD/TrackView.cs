@@ -41,6 +41,8 @@ namespace YARG.Gameplay.HUD
 
 
         private HighwayCameraRendering _highwayRenderer;
+
+        public HighwayCameraRendering HighwayRenderer => _highwayRenderer;
         private Vector3 _lastTrackPlayerPosition;
 
         private const float CENTER_ELEMENT_DEPTH = 0.35f;
