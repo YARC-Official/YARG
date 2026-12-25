@@ -433,7 +433,7 @@ namespace YARG.Gameplay.Player
             var events = NoteTrack.TextEvents;
 
             Engine = CreateEngine();
-            base.ComboMeter.Initialize(player.EnginePreset, Engine.BaseParameters.MaxMultiplier, GameManager.Players.Count > 1);
+            base.ComboMeter.Initialize(player.EnginePreset, Engine.BaseParameters.MaxMultiplier, GameManager.Players.Count > 1, player.Profile.Name);
 
             Engine.OnComboIncrement += OnComboIncrement;
             Engine.OnComboReset += OnComboReset;
@@ -1413,6 +1413,7 @@ namespace YARG.Gameplay.Player
                 }
             }
 
+            ComboMeter.JudgementPerfect();
             LastCombo = Combo;
         }
 
@@ -1440,6 +1441,7 @@ namespace YARG.Gameplay.Player
                 }
             }
 
+            ComboMeter.JudgementMiss();
             LastCombo = Combo;
         }
 
@@ -1456,6 +1458,7 @@ namespace YARG.Gameplay.Player
                 CameraPositioner.Punch();
             }
 
+            ComboMeter.JudgementPoor();
             LastCombo = Combo;
         }
 
