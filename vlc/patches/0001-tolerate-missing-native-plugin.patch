@@ -1,7 +1,12 @@
 diff --git a/Assets/VLCUnity/Internal/OnLoad.cs b/Assets/VLCUnity/Internal/OnLoad.cs
+index 55bb3b23e..ec382407f 100644
 --- a/Assets/VLCUnity/Internal/OnLoad.cs
 +++ b/Assets/VLCUnity/Internal/OnLoad.cs
-@@ -56,7 +56,15 @@ namespace LibVLCSharp
+@@ -50,15 +50,23 @@ namespace LibVLCSharp
+ #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX || UNITY_EMBEDDED_LINUX
+             var libDir = LibVLCDirectory;
+             var pluginPath = libDir + "/vlc/plugins";
+             System.Environment.SetEnvironmentVariable("VLC_PLUGIN_PATH", pluginPath);
              Debug.Log("[VLC] Set VLC_PLUGIN_PATH to " + pluginPath);
  #endif
            //  Debug.Log("UnityEngine.QualitySettings.activeColorSpace: " + PlayerColorSpace);
@@ -10,58 +15,50 @@ diff --git a/Assets/VLCUnity/Internal/OnLoad.cs b/Assets/VLCUnity/Internal/OnLoa
 +            {
 +                SetColorSpace(PlayerColorSpace);
 +            }
-+            catch (DllNotFoundException)
++            catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
 +            {
-+                // Leave VLC disabled if the native plugin is missing or excluded.
++                // The plugin links libvlc, so it can't load before libVLC 4 is found.
 +                return;
 +            }
  #if UNITY_ANDROID || UNITY_IOS || UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX || UNITY_EMBEDDED_LINUX
              GL.IssuePluginEvent(GetRenderEventFunc(), 1);
  #endif
-diff --git a/Assets/VLCUnity/Internal/TextureHelper.cs b/Assets/VLCUnity/Internal/TextureHelper.cs
---- a/Assets/VLCUnity/Internal/TextureHelper.cs
-+++ b/Assets/VLCUnity/Internal/TextureHelper.cs
-@@ -52,7 +52,16 @@ namespace LibVLCSharp
- 
-         internal static bool HasRetiredRenderers()
-         {
--            return HasRetiredRenderersNative();
-+            try
-+            {
-+                return HasRetiredRenderersNative();
-+            }
-+            catch (Exception exception) when (
-+                exception is DllNotFoundException ||
-+                exception is EntryPointNotFoundException)
-+            {
-+                return false;
-+            }
+             Application.onBeforeRender += PumpRendererCleanup;
+             Application.quitting += OnQuit;
          }
  
-         internal static void QueueRendererCleanupEvent()
 diff --git a/Assets/VLCUnity/Internal/TrialNotice.cs b/Assets/VLCUnity/Internal/TrialNotice.cs
+index 18d208bed..643703ea2 100644
 --- a/Assets/VLCUnity/Internal/TrialNotice.cs
 +++ b/Assets/VLCUnity/Internal/TrialNotice.cs
-@@ -1,3 +1,4 @@
+@@ -1,7 +1,8 @@
 +using System;
  using System.Runtime.InteropServices;
  using UnityEngine;
  #if UNITY_EDITOR
-@@ -26,7 +27,20 @@ public static class TrialNotice
+ using UnityEditor;
+ #endif
+ 
+ /// <summary>
+@@ -21,15 +22,28 @@ public static class TrialNotice
+     const string UnityPlugin = "@rpath/VLCUnityPlugin.framework/VLCUnityPlugin";
+ #else
+     const string UnityPlugin = "VLCUnityPlugin";
+ #endif
  
      [DllImport(UnityPlugin, CallingConvention = CallingConvention.Cdecl, EntryPoint = "libvlc_unity_is_trial")]
      [return: MarshalAs(UnmanagedType.I1)]
 -    static extern bool IsTrial();
 +    static extern bool IsTrialNative();
 +
-+    // Treat a missing native plugin as not a trial instead of throwing.
++    // Treat a plugin that can't load (no libVLC 4 found) as not a trial instead of throwing.
 +    static bool IsTrial()
 +    {
 +        try
 +        {
 +            return IsTrialNative();
 +        }
-+        catch (DllNotFoundException)
++        catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
 +        {
 +            return false;
 +        }
@@ -69,26 +66,7 @@ diff --git a/Assets/VLCUnity/Internal/TrialNotice.cs b/Assets/VLCUnity/Internal/
  
      private const string STORE_URL = "https://videolabs.io/store/unity/";
  
-diff --git a/Assets/VLCUnity/Internal/VLCMediaPlayer.cs b/Assets/VLCUnity/Internal/VLCMediaPlayer.cs
---- a/Assets/VLCUnity/Internal/VLCMediaPlayer.cs
-+++ b/Assets/VLCUnity/Internal/VLCMediaPlayer.cs
-@@ -91,8 +91,17 @@ namespace LibVLCSharp
-         #region unity
-         private void Awake()
-         {
--            if (LibVLC == null)
--                CreateLibVLC();
-+            try
-+            {
-+                if (LibVLC == null)
-+                    CreateLibVLC();
-+            }
-+            catch (DllNotFoundException)
-+            {
-+                // Disable VLC so the game falls back to Unity's video player.
-+                enabled = false;
-+                return;
-+            }
+     private const string TRIAL_MESSAGE =
+         "[VLC for Unity] TRIAL VERSION - 60 second playback limit per session, watermarked video output. Purchase full version: " + STORE_URL;
  
-             if (useUnityAudio)
-             {
+ #if UNITY_EDITOR

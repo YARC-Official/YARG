@@ -173,10 +173,12 @@ Everything above is automated by `vlc/build.sh`, which:
    `vlc/sdk/` as needed.
 3. Copies the binaries to `Assets/Plugins/vlc/` and mirrors
    `vlc-unity/Assets/VLCUnity/Internal` (+ asmdef) into `Assets/VLCUnity/`
-4. Re-applies `vlc/patches/*.patch` onto the imported C# sources. Those
-   patches are the YARG fixes (tolerate a missing native plugin, and a
-   missing `libvlc_unity_has_retired_renderers` export) and must be kept
-   when upstream moves.
+4. Re-applies `vlc/patches/*.patch` onto the imported C# sources. The only
+   patch makes `OnLoad` and `TrialNotice` tolerate a native plugin that can't
+   load at startup (it links libvlc, so it can't load until a libVLC 4 is
+   found, or ever if there is none) instead of logging uncaught exceptions.
+   Every other YARG change belongs in YARG code (`VlcLibraryLoader`,
+   `YargVideoPlayer`), not in the imported files.
 5. Writes the used commits to `vlc/BUILT_WITH` (including
    `libvlc-macos-sdk=` / `libvlc-win64-sdk=` when those plugins were built)
 6. Stages and commits everything as `Updating vlc assets`, with the exact
