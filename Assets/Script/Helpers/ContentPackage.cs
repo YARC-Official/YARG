@@ -387,9 +387,9 @@ namespace YARG.Helpers
 
         /// <summary>
         /// Loads a bundle from a seekable stream that is either a package or a bare AssetBundle, so gameplay can read
-        /// container files and <c>.sng</c>-embedded venues the same way. A bare bundle is loaded in place; a packaged
-        /// one uses the file offset when Unity can, and otherwise hands the caller the memory copy the bundle reads from
-        /// for its whole lifetime.
+        /// container files and <c>.sng</c>-embedded venues the same way. A bundle in a file loads from the file's path
+        /// (at an offset, for a package); otherwise the caller gets the memory copy the bundle reads from for its whole
+        /// lifetime. The bundle never reads from <paramref name="stream"/>, so the caller may dispose it on return.
         /// </summary>
         public static bool TryOpenBundleFromStream(Stream stream, out AssetBundle bundle, out FixedArray<byte> section,
             out string error)
@@ -420,9 +420,17 @@ namespace YARG.Helpers
 
                 if (read != magic.Length || !MatchesMagic(magic))
                 {
-                    // Legacy bare .yarground; zero overhead over the pre-container load path
-                    stream.Position = 0;
-                    bundle = AssetBundle.LoadFromStream(stream);
+                    // A bare .yarground. AssetBundle.LoadFromStream keeps reading its stream for the bundle's
+                    // lifetime, but callers dispose the stream as soon as this returns, so never hand it the stream.
+                    if (stream is FileStream bareFile)
+                    {
+                        bundle = AssetBundle.LoadFromFile(bareFile.Name);
+                    }
+                    else
+                    {
+                        bundle = LoadSection(stream, 0, checked((int) stream.Length), out section);
+                    }
+
                     if (bundle == null)
                     {
                         error = $"'{label}' is not a loadable AssetBundle.";
