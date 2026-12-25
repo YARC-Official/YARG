@@ -113,14 +113,15 @@ namespace YARG.Gameplay.Player
         private SongChart _chart;
 
         public void Initialize(int index, int vocalIndex, YargPlayer player, SongChart chart,
-            VocalsPlayerHUD hud, VocalPercussionTrack percussionTrack, int? lastHighScore, float trackSpeed)
+            VocalsPlayerHUD hud, VocalPercussionTrack percussionTrack, int? lastHighScore, float trackSpeed,
+            TrackPlayerMenu playerMenu)
         {
             if (IsInitialized)
             {
                 return;
             }
 
-            base.Initialize(index, player, chart, lastHighScore);
+            base.Initialize(index, player, chart, lastHighScore, playerMenu);
 
             var session = player.VocalSession;
             _chart = chart;
@@ -205,20 +206,79 @@ namespace YARG.Gameplay.Player
         protected override void FinishDestruction()
         {
             DetachPartyPhraseHandler();
-            _inputContext?.Stop();
+            StopMicInput();
             DetachNeedleSources();
             foreach (var handle in _needleMaterials) Addressables.Release(handle);
             _needleMaterials.Clear();
         }
 
-        protected override void OnMenuInput(YargPlayer _, ref GameInput input)
+        protected override PlayerMenuAnchor? GetPlayerMenuAnchor()
         {
-            if (input.Action != (int) MenuAction.Start || !input.Button || !GameManager.CanPause)
+            var highwayTop = GameManager.VocalTrack.GetVocalLayoutRect().yMax * Screen.height;
+            var hud = _hud.ScreenRect;
+            return PlayerMenuAnchor.DropDownFrom(
+                screenPoint: new Vector2(hud.center.x, highwayTop),
+                width: hud.width);
+        }
+
+        protected override void OnDroppedOut()
+        {
+            StopMicInput();
+            ReleaseCountdown();
+            StopNeedles();
+            _hud.Hide();
+            _percussionTrack.Hide();
+            GameManager.VocalTrack.HandleVocalistDroppedOut();
+        }
+
+        private void StopMicInput()
+        {
+            _inputContext?.Stop();
+            _inputContext = null;
+        }
+
+        private void ReleaseCountdown()
+        {
+            if (!_handlesCountdown)
             {
                 return;
             }
 
-            GameManager.TogglePause();
+            _handlesCountdown = false;
+            Engine.OnCountdownChange -= OnCountdownChange;
+        }
+
+        public void TakeOverCountdown()
+        {
+            if (_handlesCountdown)
+            {
+                return;
+            }
+
+            _handlesCountdown = true;
+            AttachCountdown(Engine);
+        }
+
+        private void AttachCountdown(VocalsEngine engine)
+        {
+            if (Player.Profile.CurrentInstrument == Instrument.Vocals)
+            {
+                engine.BuildCountdownsFromSelectedPart();
+            }
+            else
+            {
+                var countdownParts = Player.VocalSession.ScoreInstrument == Instrument.Harmony
+                    ? GameManager.VocalTrack.OriginalVocalsTrack.Parts
+                    : _allVocalParts;
+                engine.BuildCountdownsFromAllParts(countdownParts);
+            }
+
+            engine.OnCountdownChange += OnCountdownChange;
+        }
+
+        private void OnCountdownChange(double countdownLength, double endTime)
+        {
+            GameManager.VocalTrack.UpdateCountdown(countdownLength, endTime);
         }
 
         protected VocalsEngine CreateEngine()
@@ -323,22 +383,7 @@ namespace YARG.Gameplay.Player
 
             if (_handlesCountdown)
             {
-                if (Player.Profile.CurrentInstrument == Instrument.Vocals)
-                {
-                    engine.BuildCountdownsFromSelectedPart();
-                }
-                else
-                {
-                    var countdownParts = session.ScoreInstrument == Instrument.Harmony
-                        ? GameManager.VocalTrack.OriginalVocalsTrack.Parts
-                        : _allVocalParts;
-                    engine.BuildCountdownsFromAllParts(countdownParts);
-                }
-
-                engine.OnCountdownChange += (countdownLength, endTime) =>
-                {
-                    GameManager.VocalTrack.UpdateCountdown(countdownLength, endTime);
-                };
+                AttachCountdown(engine);
             }
 
             if (engine is PartyVocalsCoordinatorEngine party)
@@ -410,6 +455,11 @@ namespace YARG.Gameplay.Player
 
         public override void Rewind(double visualTime)
         {
+            StopNeedles();
+        }
+
+        private void StopNeedles()
+        {
             foreach (var needle in _needles) needle.View.Stop();
         }
 
@@ -454,6 +504,11 @@ namespace YARG.Gameplay.Player
 
         protected override void UpdateVisuals(double visualTime)
         {
+            if (!IsActive)
+            {
+                return;
+            }
+
             UpdatePercussionPhrase(visualTime);
             UpdateSingNeedle();
 

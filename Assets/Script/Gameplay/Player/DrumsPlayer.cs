@@ -203,13 +203,13 @@ namespace YARG.Gameplay.Player
 
 
         public override void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView, StemMixer mixer,
-            int? currentHighScore)
+            int? currentHighScore, TrackPlayerMenu playerMenu)
         {
             // Before we do anything, see if we're in five lane mode or not
             _fiveLaneMode = player.Profile.CurrentInstrument == Instrument.FiveLaneDrums;
             _kick = _fiveLaneMode ? (int) FiveLaneDrumPad.Kick : (int) FourLaneDrumPad.Kick;
             _wildcard = _fiveLaneMode ? (int) FiveLaneDrumPad.Wildcard : (int) FourLaneDrumPad.Wildcard;
-            base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
+            base.Initialize(index, player, chart, trackView, mixer, currentHighScore, playerMenu);
             _lastStem = GetLastAvailableDrumStem(mixer);
         }
 
@@ -555,7 +555,7 @@ namespace YARG.Gameplay.Player
             NoteTrack.SetDrumActivationFlags(Player.Profile.StarPowerActivationType);
             Notes = NoteTrack.Notes;
 
-            TrackView.ClosePlayerMenu();
+            ClosePlayerMenu();
         }
 
         protected override void ResetVisuals()

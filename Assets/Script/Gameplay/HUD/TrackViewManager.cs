@@ -14,6 +14,8 @@ namespace YARG.Gameplay.HUD
         private GameObject _vocalHudPrefab;
         [SerializeField]
         private HighwayCameraRendering _highwayCameraRendering;
+        [SerializeField]
+        private TrackPlayerMenu _playerMenuPrefab;
 
         [Header("References")]
         [SerializeField]
@@ -34,6 +36,7 @@ namespace YARG.Gameplay.HUD
 
         protected override void GameplayAwake()
         {
+            GameManager.VocalTrack.AllVocalistsDroppedOut += HideVocalTrackView;
         }
 
         public void CreateVocalTrackView(int highwayIndex)
@@ -49,13 +52,21 @@ namespace YARG.Gameplay.HUD
             return go.GetComponent<VocalsPlayerHUD>();
         }
 
+        public TrackPlayerMenu CreatePlayerMenu(Transform parent) => Instantiate(_playerMenuPrefab, parent);
+
         public void AddTrackPlayer(TrackPlayer trackPlayer)
         {
             _highwayCameraRendering.AddTrackPlayer(trackPlayer);
         }
 
+        private void HideVocalTrackView()
+        {
+            _vocalImage.gameObject.SetActive(false);
+        }
+
         protected override void GameplayDestroy()
         {
+            GameManager.VocalTrack.AllVocalistsDroppedOut -= HideVocalTrackView;
         }
     }
 }

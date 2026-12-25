@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core.Input;
+using YARG.Helpers.Extensions;
 using YARG.Player;
 using YARG.Settings;
 
@@ -49,13 +50,11 @@ namespace YARG.Gameplay.HUD
 
         private Canvas                        _canvas;
         private float                         _defaultWidth;
-        private float                         _openY;
-        private float                         _closedY;
-        private float                         _lastBaseX = -1f;
-        private float                         _lastTrackWidth = -1f;
         private RectTransform                 _panel;
         private YargPlayer                    _player;
         private PlayerCardHeader              _header;
+        private Func<PlayerMenuAnchor?>       _getAnchor;
+        private PlayerMenuAnchor?             _anchor;
         private IReadOnlyList<PlayerMenuItem> _items = Array.Empty<PlayerMenuItem>();
         private int                           _selectedIndex;
         private int                           _scrollOffset;
@@ -75,6 +74,11 @@ namespace YARG.Gameplay.HUD
             _defaultWidth = _panel.sizeDelta.x;
         }
 
+        private void LateUpdate()
+        {
+            ApplyAnchor();
+        }
+
         private void OnDisable()
         {
             _panel.DOKill();
@@ -83,25 +87,22 @@ namespace YARG.Gameplay.HUD
 
         private void OnDestroy()
         {
-            if (_player != null)
-            {
-                _player.MenuInput -= OnMenuInput;
-            }
-
             _panel.DOKill();
             _header?.ReleaseIcon();
         }
 
-        public void Initialize(YargPlayer player, GameManager gameManager)
+        public void Initialize(YargPlayer player, GameManager gameManager, Func<PlayerMenuAnchor?> getAnchor)
         {
             _player = player;
-            _player.MenuInput += OnMenuInput;
             _headingText.text = player.Profile.Name;
 
             _header = new PlayerCardHeader(_headingText, _icon);
-            _header.SetIcon(player.GetInstrumentSprite());
+            _header.SetIcon(player.GetInstrumentSprite(gameManager.Song));
 
             _gameManager = gameManager;
+            _getAnchor = getAnchor;
+
+            HideImmediate();
         }
 
         public void SetItems(IReadOnlyList<PlayerMenuItem> items)
@@ -114,17 +115,19 @@ namespace YARG.Gameplay.HUD
             _header.Fit(_panel.sizeDelta.x);
         }
 
-        public void Open()
+        public void Open(IReadOnlyList<PlayerMenuItem> items)
         {
-            if (IsOpen)
+            if (IsOpen || !ApplyAnchor())
             {
                 return;
             }
 
+            SetItems(items);
+
             IsOpen = true;
-            _panel.localPosition = new Vector3(_panel.localPosition.x, _closedY, 0f);
+            ApplyPose(GetPose(isOpen: false));
             gameObject.SetActive(true);
-            SlideTo(targetY: _openY, duration: OPEN_SECONDS, ease: Ease.OutCubic);
+            TweenTo(pose: GetPose(isOpen: true), duration: OPEN_SECONDS, ease: Ease.OutCubic);
             openCount++;
 
             if (SettingsManager.Settings.PauseOnMenuOpen.Value)
@@ -141,7 +144,7 @@ namespace YARG.Gameplay.HUD
             }
 
             MarkClosed();
-            SlideTo(targetY: _closedY, duration: CLOSE_SECONDS, ease: Ease.InCubic)
+            TweenTo(pose: GetPose(isOpen: false), duration: CLOSE_SECONDS, ease: Ease.InCubic)
                 .OnComplete(() =>
                 {
                     gameObject.SetActive(false);
@@ -164,48 +167,98 @@ namespace YARG.Gameplay.HUD
             openCount--;
         }
 
-        private Tweener SlideTo(float targetY, float duration, Ease ease)
+        private Sequence TweenTo(MenuPose pose, float duration, Ease ease)
         {
             _panel.DOKill();
-            return _panel.DOLocalMoveY(endValue: targetY, duration: duration)
-                .SetEase(ease)
+            return DOTween.Sequence()
+                .Join(_panel.DOLocalMoveY(endValue: pose.Y, duration: duration).SetEase(ease))
+                .Join(_panel.DOScaleY(endValue: pose.ScaleY, duration: duration).SetEase(ease))
+                .SetTarget(_panel)
                 .SetUpdate(isIndependentUpdate: true);
         }
 
-        public void SetLayout(float baseScreenX, float trackWidth)
+        private void ApplyPose(MenuPose pose)
         {
-            if (Mathf.Approximately(baseScreenX, _lastBaseX) && Mathf.Approximately(trackWidth, _lastTrackWidth))
+            var position = _panel.localPosition;
+            _panel.localPosition = new Vector3(x: position.x, y: pose.Y, z: 0f);
+            _panel.localScale = new Vector3(x: _panel.localScale.x, y: pose.ScaleY, z: 1f);
+        }
+
+        private bool ApplyAnchor()
+        {
+            var anchor = _getAnchor();
+            if (!anchor.HasValue)
             {
-                return;
+                HideImmediate();
+                return false;
             }
 
-            _lastBaseX = baseScreenX;
-            _lastTrackWidth = trackWidth;
+            if (_anchor.HasValue && _anchor.Value.Approximately(anchor.Value))
+            {
+                return true;
+            }
 
-            var parent = (RectTransform) transform.parent;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                rect: parent,
-                screenPoint: new Vector2(baseScreenX, 0f),
-                cam: CanvasCamera,
-                localPoint: out var screenBottom);
+            _anchor = anchor;
+            ApplyLayout(anchor.Value);
+            return true;
+        }
 
-            var trackScale = Mathf.Min(1f, (trackWidth / _canvas.scaleFactor) / _defaultWidth);
-            var panelHalfHeight = (_panel.rect.height * trackScale) * 0.5f;
-
-            _closedY = screenBottom.y - panelHalfHeight - (CLOSED_EXTRA_OFFSET * trackScale);
-            _openY = screenBottom.y + panelHalfHeight - (OPEN_BOTTOM_OFFSET * trackScale);
-
-            var width = trackWidth / _canvas.scaleFactor;
+        private void ApplyLayout(PlayerMenuAnchor anchor)
+        {
+            var width = anchor.Width / _canvas.scaleFactor;
             _panel.sizeDelta = new Vector2(x: Mathf.Max(_defaultWidth, width), y: _panel.sizeDelta.y);
-            _panel.localScale = Vector3.one * trackScale;
 
-            var currentY = DOTween.IsTweening(_panel) ? _panel.localPosition.y : (IsOpen ? _openY : _closedY);
-            _panel.localPosition = new Vector3(x: screenBottom.x, y: currentY, z: 0f);
+            var scale = TrackScale;
+            _panel.localScale = new Vector3(x: scale, y: scale, z: 1f);
+            _panel.localPosition = new Vector3(x: AnchorLocalPoint.x, y: _panel.localPosition.y, z: 0f);
+
+            if (!DOTween.IsTweening(_panel))
+            {
+                ApplyPose(GetPose(IsOpen));
+            }
 
             _header.Fit(_panel.sizeDelta.x);
         }
 
-        public void HideImmediate()
+        private float TrackScale => Mathf.Min(1f, (_anchor.Value.Width / _canvas.scaleFactor) / _defaultWidth);
+
+        private float ScaledHalfHeight => _panel.rect.height * TrackScale * 0.5f;
+
+        private Vector2 AnchorLocalPoint =>
+            ((RectTransform) transform.parent).ScreenPointToLocalPoint(
+                screenPoint: _anchor.Value.ScreenPoint,
+                cam: CanvasCamera) ?? Vector2.zero;
+
+        private MenuPose GetPose(bool isOpen)
+        {
+            return _anchor.Value.Opening switch
+            {
+                PlayerMenuOpening.RiseFromBelow => GetRisePose(isOpen),
+                PlayerMenuOpening.DropDown      => GetDropDownPose(isOpen),
+                _                               => throw new ArgumentOutOfRangeException()
+            };
+        }
+
+        private MenuPose GetRisePose(bool isOpen)
+        {
+            var scale = TrackScale;
+            var bottom = AnchorLocalPoint.y;
+            var halfHeight = ScaledHalfHeight;
+            var y = isOpen
+                ? bottom + halfHeight - (OPEN_BOTTOM_OFFSET * scale)
+                : bottom - halfHeight - (CLOSED_EXTRA_OFFSET * scale);
+            return new MenuPose(y: y, scaleY: scale);
+        }
+
+        private MenuPose GetDropDownPose(bool isOpen)
+        {
+            var top = AnchorLocalPoint.y;
+            return isOpen
+                ? new MenuPose(y: top - ScaledHalfHeight, scaleY: TrackScale)
+                : new MenuPose(y: top, scaleY: 0f);
+        }
+
+        private void HideImmediate()
         {
             MarkClosed();
             _panel.DOKill();
@@ -244,7 +297,7 @@ namespace YARG.Gameplay.HUD
             }
         }
 
-        private void OnMenuInput(YargPlayer _, ref GameInput input)
+        public void HandleInput(ref GameInput input)
         {
             if (!IsOpen || !input.Button)
             {
@@ -300,6 +353,18 @@ namespace YARG.Gameplay.HUD
                 {
                     _slots[i].Hide();
                 }
+            }
+        }
+
+        private readonly struct MenuPose
+        {
+            public float Y      { get; }
+            public float ScaleY { get; }
+
+            public MenuPose(float y, float scaleY)
+            {
+                Y = y;
+                ScaleY = scaleY;
             }
         }
 

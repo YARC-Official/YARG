@@ -36,6 +36,7 @@ namespace YARG.Gameplay.HUD
         private          int              _fadeIndex;
         private          LyricBarPhrase[] _lyricTextObjects;
         private          SongChart        _songChart;
+        private          Vector2          _noVocalsPosition;
 
         private const int    PHRASE_OBJECT_COUNT       = 3;
         private const double PHRASE_DISTANCE_THRESHOLD = 2.0; // At least 2 * FADE_DURATION, to allow for fade in/out
@@ -47,6 +48,9 @@ namespace YARG.Gameplay.HUD
 
         protected override void GameplayAwake()
         {
+            _noVocalsPosition = ((RectTransform) transform).anchoredPosition;
+            GameManager.VocalTrack.AllVocalistsDroppedOut += ShowNoVocalsLayout;
+
             var lyricSetting = SettingsManager.Settings.LyricDisplay.Value;
 
             if (!ShouldEnable)
@@ -70,6 +74,23 @@ namespace YARG.Gameplay.HUD
                     _transparentBackground.SetActive(false);
                     break;
             }
+        }
+
+        protected override void GameplayDestroy()
+        {
+            GameManager.VocalTrack.AllVocalistsDroppedOut -= ShowNoVocalsLayout;
+        }
+
+        private void ShowNoVocalsLayout()
+        {
+            if (_lyricTextObjects == null)
+            {
+                return;
+            }
+
+            ((RectTransform) transform).anchoredPosition = _noVocalsPosition;
+            gameObject.SetActive(true);
+            SetSongTime(GameManager.VisualTime);
         }
 
         public void SetVocalPlayerLayout()

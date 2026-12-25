@@ -551,7 +551,8 @@ namespace YARG.Gameplay
                         // Setup player
                         var trackPlayer = playerObject.GetComponent<TrackPlayer>();
                         var trackView = _trackViewManager.CreateTrackView();
-                        trackPlayer.Initialize(highwayIndex, player, Chart, trackView, _mixer, lastHighScore);
+                        var playerMenu = player.IsReplay ? null : _trackViewManager.CreatePlayerMenu(trackView.transform);
+                        trackPlayer.Initialize(highwayIndex, player, Chart, trackView, _mixer, lastHighScore, playerMenu);
 
                         _players.Add(trackPlayer);
                         _trackViewManager.AddTrackPlayer(trackPlayer);
@@ -591,7 +592,9 @@ namespace YARG.Gameplay
 
                         var percussionTrack = VocalTrack.CreatePercussionTrack();
                         percussionTrack.TrackSpeed = VocalTrack.TrackSpeed;
-                        vocalsPlayer.Initialize(index, vocalIndex, player, Chart, playerHud, percussionTrack, lastHighScore, VocalTrack.TrackSpeed);
+                        var vocalsMenu = player.IsReplay ? null : _trackViewManager.CreatePlayerMenu(_trackViewManager.transform);
+                        vocalsPlayer.Initialize(index, vocalIndex, player, Chart, playerHud, percussionTrack, lastHighScore,
+                            VocalTrack.TrackSpeed, vocalsMenu);
 
                         _players.Add(vocalsPlayer);
                     }
