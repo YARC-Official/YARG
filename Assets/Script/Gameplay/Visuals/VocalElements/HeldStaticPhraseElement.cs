@@ -3,6 +3,7 @@ using Cysharp.Text;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using YARG.Gameplay.Player;
 using static YARG.Gameplay.Visuals.StaticPhraseHelpers;
 
 namespace YARG.Gameplay.Visuals
@@ -65,8 +66,14 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private TextMeshPro _phraseText;
 
+        private Vector3? _defaultTextScale;
+
         public void Initialize()
         {
+            // Apply vocal font scaling so held (already-sung) words match the upcoming static phrases
+            _defaultTextScale ??= _phraseText.transform.localScale;
+            _phraseText.transform.localScale = _defaultTextScale.Value * VocalLyricContainer.VocalFontScale;
+
             _builder = ZString.CreateStringBuilder(false);
             _phraseText.text = string.Empty;
             _lastRenderState = int.MinValue;

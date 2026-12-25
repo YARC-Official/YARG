@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Gameplay.Visuals;
+using YARG.Helpers.Extensions;
 using YARG.Settings;
 using static YARG.Gameplay.Player.VocalTrack;
 
@@ -42,6 +43,46 @@ namespace YARG.Gameplay.Player
         private TextMeshPro[] _scrollingWidthTesters;
         private TextMeshPro[] _staticWidthTesters;
 
+        public static float VocalFontScale =>
+            SettingsManager.Settings.VocalFontScaling.Value;
+
+        // Authored (prefab) vertical positions of each lane's pools, so repositioning never compounds
+        private float[] _baseScrollingPoolZ;
+        private float[] _baseStaticPoolZ;
+
+        /// <summary>
+        /// Moves every lyric lane to <paramref name="remapZ"/> of its authored vertical position,
+        /// so lyrics stay centered in lanes that were stretched for larger text.
+        /// </summary>
+        public void RepositionLanes(Func<float, float> remapZ)
+        {
+            _baseScrollingPoolZ ??= GetPoolZ(_scrollingPools);
+            _baseStaticPoolZ ??= GetPoolZ(_staticPools);
+
+            SetPoolZ(_scrollingPools, _baseScrollingPoolZ, remapZ);
+            SetPoolZ(_staticPools, _baseStaticPoolZ, remapZ);
+        }
+
+        private static float[] GetPoolZ(Pool[] pools)
+        {
+            var z = new float[pools.Length];
+            for (int i = 0; i < pools.Length; i++)
+            {
+                z[i] = pools[i].transform.localPosition.z;
+            }
+
+            return z;
+        }
+
+        private static void SetPoolZ(Pool[] pools, float[] baseZ, Func<float, float> remapZ)
+        {
+            for (int i = 0; i < pools.Length; i++)
+            {
+                var t = pools[i].transform;
+                t.localPosition = t.localPosition.WithZ(remapZ(baseZ[i]));
+            }
+        }
+
         public static int GetLaneIndex(int totalHarms, int harmIndex)
         {
             var combineHarmonyLyrics = !SettingsManager.Settings.UseThreeLaneLyricsInHarmony.Value;
@@ -78,15 +119,17 @@ namespace YARG.Gameplay.Player
             string displayText = lyric.HarmonyHidden && allowHiding ? string.Empty : lyric.Text;
 
             float width = 0f;
+            float fontScale = VocalFontScale;
             if (!string.IsNullOrEmpty(displayText))
             {
                 var tester = GetScrollingWidthTester(GetLaneIndex(totalHarms, harmIndex));
                 tester.fontStyle = lyric.NonPitched ? FontStyles.Italic : FontStyles.Normal;
                 tester.text = displayText;
-                width = tester.GetPreferredValues().x;
+                width = tester.GetPreferredValues().x * fontScale;
             }
 
-            return new VocalScrollingLyricSyllableElement.PreparedLyric(lyric, allowHiding, width);
+            return new VocalScrollingLyricSyllableElement.PreparedLyric(
+                lyric, allowHiding, width, fontScale);
         }
 
         public VocalStaticLyricPhraseElement.PreparedPhrase PrepareStaticLyricPhrase(
@@ -100,9 +143,10 @@ namespace YARG.Gameplay.Player
             var tester = GetStaticWidthTester(GetLaneIndex(totalHarms, harmIndex));
             tester.fontStyle = FontStyles.Normal;
             tester.text = preparedPhrase.FutureText;
-            var width = tester.GetPreferredValues().x;
+            float fontScale = VocalFontScale;
+            var width = tester.GetPreferredValues().x * fontScale;
 
-            return preparedPhrase.WithWidth(width);
+            return preparedPhrase.WithLayout(width, fontScale);
         }
 
         public LyricSpawnResult TrySpawnScrollingLyric(VocalScrollingLyricSyllableElement.PreparedLyric preparedLyric,
