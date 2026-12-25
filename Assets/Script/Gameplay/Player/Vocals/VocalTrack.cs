@@ -761,6 +761,8 @@ namespace YARG.Gameplay.Player
             return (float)time * TrackSpeed;
         }
 
+        public float BottomPosition => TRACK_BOTTOM;
+
         public float GetPosForPitch(float pitch)
         {
             float rangePercent = Mathf.InverseLerp(_viewRange.Min, _viewRange.Max, pitch);

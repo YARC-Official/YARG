@@ -175,11 +175,9 @@ namespace YARG.Gameplay.Player
             }
             _hud.ShowPlayerName(player, _needleIds, connectedSlots);
 
-            // Create and start an input context for the mics
             if (!Player.IsReplay && (player.DeviceInfo.Microphones.Count > 0 || _microphoneSlots?.Count > 0))
             {
                 _inputContext = new MicInputContext(player.DeviceInfo.Microphones, GameManager, true, _microphoneSlots);
-                _inputContext.Start();
             }
 
             if (_chartSource == Instrument.Harmony && Engine is PartyVocalsCoordinatorEngine coordinator)
@@ -419,6 +417,27 @@ namespace YARG.Gameplay.Player
             UpdateVisuals(visualTime);
         }
 
+        protected override void Update()
+        {
+            base.Update();
+
+            if (_inputContext == null)
+            {
+                return;
+            }
+
+            // GameplayUpdate stops draining the mic while paused, rewinding or before the song
+            // starts. Stop analysis then, so a backlog doesn't build up and flood in on resume.
+            if (GameManager.Started && !GameManager.Paused && !GameManager.Rewinding)
+            {
+                _inputContext.Start();
+            }
+            else
+            {
+                _inputContext.Stop();
+            }
+        }
+
         protected override void UpdateInputs(double time)
         {
             if (Engine is PartyVocalsCoordinatorEngine coordinator) coordinator.ResetMicSangFlags();
@@ -598,6 +617,7 @@ namespace YARG.Gameplay.Player
                 var target = _lastTargetNote;
                 bool singing = IsInThreshold(GameManager.InputTime, _lastSingTime);
                 bool hitting = IsInThreshold(GameManager.InputTime, _lastHitTime);
+                bool unpitched = Engine.IsSingingUnpitched;
                 if (Engine is PartyVocalsCoordinatorEngine party)
                 {
                     if (party.DidMicSingThisTick(mic)) needle.LastSing = GameManager.InputTime;
@@ -615,10 +635,13 @@ namespace YARG.Gameplay.Player
                     singing = IsInThreshold(GameManager.InputTime, needle.LastSing);
                     hitting = IsInThreshold(GameManager.InputTime, needle.LastHit);
                     pitch = party.GetMicPitch(mic);
+                    unpitched = party.IsMicSingingUnpitched(mic);
                     part = needle.DisplayPart;
                     target = hitting ? needle.DisplayTarget ?? needle.Target : needle.Target;
                 }
-                needle.View.Update(target, pitch, singing, hitting, GetNeedleColor(part), GameManager, EngineParams, _shouldHideNeedle);
+                bool unpitchedOffTalkie = unpitched && !(hitting && target is { IsNonPitched: true });
+                needle.View.Update(target, pitch, unpitched, singing, hitting, GetNeedleColor(part), GameManager,
+                    EngineParams, _shouldHideNeedle || unpitchedOffTalkie);
             }
         }
 
