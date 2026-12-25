@@ -125,10 +125,13 @@ namespace YARG.Gameplay
         private bool IsRealignable => _curtain != null && _followsSong && _videoStarted &&
             !_heldSeekPending && _videoPlayer.playerEnabled;
 
+        // A song-folder video on VLC: the only kind whose rate changes must avoid a playing video
+        // (rule 3).
+        private bool FollowsOnVlc => _followsSong && _videoPlayer.usingVlc;
+
         // A non-100% song speed on VLC, where a seek on a running video must park rather than
         // take the rate while playing.
-        private bool ParksForRate => _followsSong && _videoPlayer.usingVlc &&
-            !Mathf.Approximately(_gameManager.SongSpeed, 1f);
+        private bool ParksForRate => FollowsOnVlc && !Mathf.Approximately(_gameManager.SongSpeed, 1f);
 
         public void Update()
         {
@@ -494,11 +497,20 @@ namespace YARG.Gameplay
             }
 
             CancelPark();
-            double ahead = VideoTargetFor(time + REPARK_MARGIN_SECONDS * _gameManager.SongSpeed);
-            if (IsWithinVideo(ahead))
-                BeginPark(ahead, releaseOnLanding: true);
-            else
+            if (!TryReparkAhead(time))
                 SeekWhilePlaying(target);
+        }
+
+        // Parks REPARK_MARGIN_SECONDS ahead of the song and releases as the song arrives; false
+        // when that is past the video's end.
+        private bool TryReparkAhead(double time)
+        {
+            double ahead = VideoTargetFor(time + REPARK_MARGIN_SECONDS * _gameManager.SongSpeed);
+            if (!IsWithinVideo(ahead))
+                return false;
+
+            BeginPark(ahead, releaseOnLanding: true);
+            return true;
         }
 
         // Where the park stops needn't be exact: the release reads back the picture actually
@@ -560,14 +572,12 @@ namespace YARG.Gameplay
                 return;
             }
 
-            double target = VideoTargetFor(time + REPARK_MARGIN_SECONDS * _gameManager.SongSpeed);
-            if (IsWithinVideo(target))
-                BeginPark(target, releaseOnLanding: true);
+            TryReparkAhead(time);
         }
 
         public void SetSpeed(float speed)
         {
-            if (!_followsSong || !_videoPlayer.usingVlc)
+            if (!FollowsOnVlc)
             {
                 _videoPlayer.playbackSpeed = speed;
                 return;
@@ -626,7 +636,7 @@ namespace YARG.Gameplay
 
             // The speed changed while paused: re-align at the new rate rather than change it on the
             // playing video.
-            if (!paused && _followsSong && _videoPlayer.usingVlc &&
+            if (!paused && FollowsOnVlc &&
                 !Mathf.Approximately(_videoPlayer.playbackSpeed, _gameManager.SongSpeed))
             {
                 _reparkAtUnscaledTime = Time.unscaledTime;
