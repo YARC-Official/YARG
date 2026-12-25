@@ -712,6 +712,9 @@ namespace YARG.Menu.Overshell
                 case ProfileSetting.LeftyFlip:
                     profile.LeftyFlip = on;
                     break;
+                case ProfileSetting.RandomColors:
+                    profile.RandomColors = on;
+                    break;
             }
         }
 

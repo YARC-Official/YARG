@@ -385,6 +385,7 @@
             "Modifiers": "Modifiers",
             "Accessibility": "Accessibility",
             "LeftyFlip": "Lefty Flip",
+            "RandomColors": "Random Colors",
             "NoRangeShifts": "No Range Shifts",
             "DedicatedOpenLane": "Open Note Lane",
             "OpenLaneAlways": "Open Lane Always",
@@ -1053,6 +1054,10 @@
                         "ColorProfile": {
                             "Title": "Color Profile",
                             "Text": "Select a set of colors to apply to gems and other gameplay graphics."
+                        },
+                        "UseRandomColors": {
+                            "Title": "Use Random Colors",
+                            "Text": "Toggles random colors for gems. If enabled, all gems use a random colors from the color scheme."
                         },
                         "CameraPreset": {
                             "Title": "Camera Preset",

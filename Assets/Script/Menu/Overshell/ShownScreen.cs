@@ -128,6 +128,7 @@ namespace YARG.Menu.Overshell
     {
         MenuControl,
         LeftyFlip,
+        RandomColors,
     }
 
     /// <summary>
