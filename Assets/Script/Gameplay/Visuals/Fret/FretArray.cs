@@ -272,6 +272,18 @@ namespace YARG.Gameplay.Visuals
             _frets[index].SetSustained(sustained);
         }
 
+        internal Fret PrewarmHit()
+        {
+            foreach (var fret in _frets.Values)
+            {
+                if (!fret.isActiveAndEnabled) continue;
+
+                fret.PrewarmHit();
+                return fret;
+            }
+            return null;
+        }
+
         public void PlayHitAnimation(int index)
         {
             _frets[index].PlayHitAnimation();

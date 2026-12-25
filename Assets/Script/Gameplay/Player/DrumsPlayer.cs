@@ -309,6 +309,17 @@ namespace YARG.Gameplay.Player
             return engine;
         }
 
+        protected override Fret PrewarmHit()
+        {
+            uint tick = SyncTrack.Resolution;
+            double time = SyncTrack.TickToTime(tick);
+            var track = new InstrumentDifficulty<DrumNote>(NoteTrack.Instrument, NoteTrack.Difficulty);
+            track.Notes.Add(new DrumNote(FourLaneDrumPad.RedDrum, DrumNoteType.Neutral, 0, 0, time, tick));
+            var warmup = new YargDrumsEngine(track, SyncTrack, EngineParams, true, false);
+            warmup.Update(time);
+            return _fretArray.PrewarmHit();
+        }
+
         protected override void FinishInitialization()
         {
             // Get the proper info for four/five lane
@@ -511,21 +522,9 @@ namespace YARG.Gameplay.Player
             {
                 GameManager.ChangeStemMuteState(stem, muted);
                 _stemMuteStates[stem] = muted;
-                IsStemMuted = AreAllStemsMuted();
+                // A hit can restore one stem while others are still muted.
+                IsStemMuted = muted || _stemMuteStates.ContainsValue(true);
             }
-        }
-
-        private bool AreAllStemsMuted()
-        {
-            foreach (var muteState in _stemMuteStates)
-            {
-                if (!muteState.Value)
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         private SongStem GetStem(DrumStem drumStem)

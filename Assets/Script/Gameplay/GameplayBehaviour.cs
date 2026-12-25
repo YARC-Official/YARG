@@ -23,8 +23,18 @@ namespace YARG.Gameplay
         // Protected to warn when hidden by an inheriting class
         protected void Awake()
         {
-            // Retrieve the game manager
-            GameManager = FindAnyObjectByType<GameManager>();
+            // Inactive pool entries awaken on first use. Reuse the scene lookup
+            // already made by their pool, even when many notes spawn together.
+            if (this is IPoolable pooled && pooled.ParentPool != null)
+            {
+                GameManager = pooled.ParentPool.Manager;
+            }
+
+            if (GameManager == null)
+            {
+                GameManager = FindAnyObjectByType<GameManager>();
+            }
+
             if (GameManager == null)
             {
                 YargLogger.LogFormatWarning("Gameplay object {0} was instantiated outside of the gameplay scene!", gameObject.name);

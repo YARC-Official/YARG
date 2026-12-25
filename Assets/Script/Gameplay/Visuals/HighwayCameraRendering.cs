@@ -365,7 +365,13 @@ namespace YARG.Gameplay.Visuals
                 // vocals shift sideways and players after the vocal slot get an
                 // off-by-one world offset vs their NDC tile.
                 bool isVocal = _vocalTrack != null && camera == _vocalTrack.GetTrackCamera();
-                if (!isVocal)
+                if (isVocal)
+                {
+                    // The shared camera culls against all highways at once. The
+                    // centered, orthographic vocal projection has a narrower view.
+                    _vocalTrack.UpdateNoteVisibility(1f / Mathf.Abs(_camProjMatrices[i].m00));
+                }
+                else
                 {
                     float multiplayerXOffset = GetMultiplayerXOffset(highwayIndex, HighwayCount(),
                         -1f * SettingsManager.Settings.HighwayTiltMultiplier.Value);
@@ -572,32 +578,22 @@ namespace YARG.Gameplay.Visuals
                     builder.SetRenderAttachment(maskHandle, 0, AccessFlags.Write);
                     builder.AllowPassCulling(false);
 
-                    // Create renderer list for transparents
-                    var transparentDesc = new RendererListDesc(_shaderTagIds, renderingData.cullResults, cameraData.camera)
+                    // Max blending and ZTest Always make coverage independent of
+                    // draw order. Group both queues by state for the mask only.
+                    var list = new RendererListDesc(_shaderTagIds, renderingData.cullResults, cameraData.camera)
                     {
-                        renderQueueRange          = RenderQueueRange.transparent,
+                        renderQueueRange          = RenderQueueRange.all,
+                        sortingCriteria           = SortingCriteria.OptimizeStateChanges,
                         overrideMaterial          = _material,
                         overrideMaterialPassIndex = 0,
                         layerMask                 = LayerMask,
                     };
-                    maskData.transparentRendererList = renderGraph.CreateRendererList(transparentDesc);
-                    builder.UseRendererList(maskData.transparentRendererList);
-
-                    // Create renderer list for opaques
-                    var opaqueDesc = new RendererListDesc(_shaderTagIds, renderingData.cullResults, cameraData.camera)
-                    {
-                        renderQueueRange          = RenderQueueRange.opaque,
-                        overrideMaterial          = _material,
-                        overrideMaterialPassIndex = 0,
-                        layerMask                 = LayerMask,
-                    };
-                    maskData.opaqueRendererList = renderGraph.CreateRendererList(opaqueDesc);
-                    builder.UseRendererList(maskData.opaqueRendererList);
+                    maskData.renderers = renderGraph.CreateRendererList(list);
+                    builder.UseRendererList(maskData.renderers);
 
                     builder.SetRenderFunc<MaskPassData>((MaskPassData data, RasterGraphContext context) =>
                     {
-                        context.cmd.DrawRendererList(data.transparentRendererList);
-                        context.cmd.DrawRendererList(data.opaqueRendererList);
+                        context.cmd.DrawRendererList(data.renderers);
                     });
                 }
 
@@ -623,8 +619,7 @@ namespace YARG.Gameplay.Visuals
 
             private class MaskPassData
             {
-                public RendererListHandle transparentRendererList;
-                public RendererListHandle opaqueRendererList;
+                public RendererListHandle renderers;
             }
 
             private class ApplyPassData

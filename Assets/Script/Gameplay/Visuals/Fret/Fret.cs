@@ -312,6 +312,28 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
+        internal void PrewarmHit()
+        {
+            // Cancel the trigger before the animator updates. Render the burst
+            // with its lights so the lit shader variant is ready for the first hit.
+            PlayHitAnimation();
+            ThemeBind.Animator.ResetTrigger(_hit);
+            PlayHitParticles();
+            ThemeBind.HitEffect.FastForward(1f / 30f);
+        }
+
+        internal void EndHitWarmup()
+        {
+            foreach (var particle in ThemeBind.HitEffect.EffectParticles)
+            {
+                particle.StopImmediate();
+            }
+            foreach (var light in ThemeBind.HitEffect.EffectLights)
+            {
+                light.StopImmediate();
+            }
+        }
+
         public void PlayHitAnimation()
         {
             // Cuts off any still-playing MissEffect burst from a previous overhit on this same

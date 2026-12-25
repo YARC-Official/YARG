@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
+using UnityEngine.Pool;
 using YARG.Core.Input;
 using YARG.Core.Logging;
 
@@ -128,15 +129,15 @@ namespace YARG.Input.Bindings
 
             // Automatically zero-out axis actions that were nonzero last frame but no longer have
             // any active source reporting them
-            var releasedAxes = new List<int>();
+            using var releaseBuffer = ListPool<int>.Get(out var releasedActions);
             foreach (var (action, oldState) in _axisStates)
             {
                 if (oldState is not 0 && !_newAxisStates.ContainsKey(action))
                 {
-                    releasedAxes.Add(action);
+                    releasedActions.Add(action);
                 }
             }
-            foreach (var action in releasedAxes)
+            foreach (var action in releasedActions)
             {
                 _axisStates[action] = 0;
 
@@ -146,15 +147,15 @@ namespace YARG.Input.Bindings
 
             // Automatically zero-out integer actions that were nonzero last frame but no longer have
             // any active source reporting them
-            var releasedIntegers = new List<int>();
+            releasedActions.Clear();
             foreach (var (action, oldState) in _integerStates)
             {
                 if (oldState is not 0 && !_newIntegerStates.ContainsKey(action))
                 {
-                    releasedIntegers.Add(action);
+                    releasedActions.Add(action);
                 }
             }
-            foreach (var action in releasedIntegers)
+            foreach (var action in releasedActions)
             {
                 _integerStates[action] = 0;
 

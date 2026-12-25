@@ -4,6 +4,7 @@ using DG.Tweening;
 using DG.Tweening.Core;
 using DG.Tweening.Plugins.Options;
 using UnityEngine;
+using YARG.Audio.BASS;
 using YARG.Core.Audio;
 using YARG.Settings;
 
@@ -19,6 +20,7 @@ namespace YARG.Gameplay
             public int Total;
             public int Audible;
             public int ReverbCount;
+            public bool HasStarPowerPhrases;
             public float WhammyPitch;
 
             public StemState(SongStem stem)
@@ -151,6 +153,25 @@ namespace YARG.Gameplay
             else
             {
                 _volumeTween.ChangeEndValue(volume);
+            }
+        }
+
+        private void PrepareStarPowerReverb()
+        {
+            var setting = SettingsManager.Settings.UseStarpowerFx.Value;
+            if (setting == AudioFxMode.Off)
+            {
+                return;
+            }
+
+            foreach (var channel in _mixer.Channels)
+            {
+                if (channel is BassStemChannel bass && _stemStates.TryGetValue(channel.Stem, out var state) &&
+                    state.HasStarPowerPhrases &&
+                    (setting != AudioFxMode.MultitrackOnly || channel.Stem != _backgroundStem))
+                {
+                    bass.PrewarmReverb();
+                }
             }
         }
 
