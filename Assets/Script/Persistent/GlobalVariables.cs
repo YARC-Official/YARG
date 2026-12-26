@@ -173,8 +173,8 @@ namespace YARG
 
         public void LoadScene(SceneIndex scene)
         {
-            bool openingCharacters = CurrentScene == SceneIndex.Menu && scene == SceneIndex.Content;
-            bool returningFromCharacters = CurrentScene == SceneIndex.Content && scene == SceneIndex.Menu;
+            var openingCharacters = CurrentScene == SceneIndex.Menu && scene == SceneIndex.Content;
+            var returningFromCharacters = CurrentScene == SceneIndex.Content && scene == SceneIndex.Menu;
             if (openingCharacters || returningFromCharacters)
             {
                 Navigator.Instance.PreserveHelpBarUntilNextScheme();

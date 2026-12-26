@@ -17,7 +17,7 @@ namespace YARG.ContentBrowser.CharacterSelect
         {
             base.Show(selected, viewType);
 
-            int badgeIndex = 0;
+            var badgeIndex = 0;
             foreach (var badge in viewType.Badges)
             {
                 if (badgeIndex == _badges.Count)

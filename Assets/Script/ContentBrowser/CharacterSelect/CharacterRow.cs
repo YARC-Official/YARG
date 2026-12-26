@@ -13,7 +13,9 @@ namespace YARG.ContentBrowser.CharacterSelect
         public IReadOnlyList<CharacterAssignmentBadge> Badges { get; }
         public override BackgroundType Background => BackgroundType.Normal;
 
-        public CharacterRow(CharacterInfo character, IReadOnlyList<CharacterAssignmentBadge> badges,
+        public CharacterRow(
+            CharacterInfo character,
+            IReadOnlyList<CharacterAssignmentBadge> badges,
             Action<CharacterInfo> select)
         {
             Character = character;

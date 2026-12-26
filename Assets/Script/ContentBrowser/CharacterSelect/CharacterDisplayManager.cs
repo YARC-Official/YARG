@@ -96,7 +96,9 @@ namespace YARG.ContentBrowser.CharacterSelect
             var cancellationToken = this.GetCancellationTokenOnDestroy();
             var loading = new LoadingContext();
             loading.SetLoadingText("Loading characters...");
-            var load = _loader.LoadAsync(context: loading, ct: cancellationToken).Preserve();
+            var load = _loader.LoadAsync(
+                context: loading,
+                cancellationToken: cancellationToken).Preserve();
             try
             {
                 await UniTask.WaitUntil(predicate: _loader.AreInitialSlotsReady, cancellationToken: cancellationToken);
@@ -171,8 +173,6 @@ namespace YARG.ContentBrowser.CharacterSelect
 
             if (PrimaryCharacter != null && _assignPopup != null)
             {
-                // TODO: When we have compatibility requirements, re-enable this guard together with the filter in CharacterSelectPopupMenu.
-                // if (CanSelectForSlot(PrimaryCharacter, _selectedSlot))
                 navigationEntries.Insert(0, assignEntry);
                 navigationEntries.Add(new NavigationScheme.Entry(
                     action: MenuAction.Up,
@@ -200,7 +200,9 @@ namespace YARG.ContentBrowser.CharacterSelect
                 }
             }
 
-            PushNavigationScheme(new NavigationScheme(navigationEntries, true));
+            PushNavigationScheme(new NavigationScheme(
+                entries: navigationEntries,
+                allowsMusicPlayer: true));
         }
 
         private void PushNavigationScheme(NavigationScheme scheme)
@@ -356,16 +358,6 @@ namespace YARG.ContentBrowser.CharacterSelect
             {
                 return;
             }
-
-            // Slot compatibility is intentionally not enforced while non-native assignments
-            // are being tested. Re-enable this together with the popup's filter.
-            //
-            // if (!CanSelectForSlot(PrimaryCharacter, slot))
-            // {
-            //     YargLogger.LogFormatWarning("Character {0} cannot be assigned to the {1} slot",
-            //         PrimaryCharacter.Name, slot);
-            //     return;
-            // }
 
             _selectedSlot = slot;
 

@@ -51,7 +51,7 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         public CharacterInfo GetNeighbor(int offset)
         {
-            int count = ViewList.Count;
+            var count = ViewList.Count;
             return count <= 1 ? null : ViewList[(SelectedIndex + offset + count) % count].Character;
         }
 
@@ -140,8 +140,10 @@ namespace YARG.ContentBrowser.CharacterSelect
             _ => null,
         };
 
-        private static void AddBadge(Dictionary<CustomCharacterInfo, List<CharacterAssignmentBadge>> assignments,
-            CustomCharacterInfo character, CharacterAssignmentBadge badge)
+        private static void AddBadge(
+            Dictionary<CustomCharacterInfo, List<CharacterAssignmentBadge>> assignments,
+            CustomCharacterInfo character,
+            CharacterAssignmentBadge badge)
         {
             if (!assignments.TryGetValue(character, out var badges))
             {
