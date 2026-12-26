@@ -33,8 +33,8 @@ namespace YARG.Menu.MusicLibrary
             _difficultyIcon.enabled = true;
             // Set width
             var rect = GetComponent<RectTransform>();
-            float length = GetDisplayWidth(true);
-            GetComponent<RectTransform>().sizeDelta = new Vector2(length, rect.sizeDelta.y);
+            var length = GetDisplayWidth(true);
+            rect.sizeDelta = new Vector2(x: length, y: rect.sizeDelta.y);
 
             // Set instrument icon
             _instrumentIcon.sprite = GetSprite($"InstrumentIcons[{scoreInfo.Instrument.ToResourceName()}]");
@@ -59,7 +59,9 @@ namespace YARG.Menu.MusicLibrary
         public void SetUnplayedInfo(Instrument instrument)
         {
             var rect = GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(GetDisplayWidth(true), rect.sizeDelta.y);
+            rect.sizeDelta = new Vector2(
+                x: GetDisplayWidth(true),
+                y: rect.sizeDelta.y);
             _instrumentIcon.sprite = GetSprite($"InstrumentIcons[{instrument.ToResourceName()}]");
             _difficultyIcon.enabled = false;
             _percentText.text = "—";

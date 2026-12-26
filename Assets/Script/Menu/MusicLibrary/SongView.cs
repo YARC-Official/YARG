@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,7 +6,6 @@ using YARG.Menu.Data;
 using YARG.Core.Game;
 using YARG.Menu.ListMenu;
 using YARG.Settings;
-using YARG.Scores;
 using YARG.Song;
 
 namespace YARG.Menu.MusicLibrary
@@ -15,8 +13,6 @@ namespace YARG.Menu.MusicLibrary
     public class SongView : ViewObject<ViewType>
     {
         private static readonly Type[] MarqueeScrollTypes = { typeof(SongViewType) };
-        private const float SCORE_DISPLAY_TIME = 3f;
-        private const float SCORE_ROLL_TIME = 0.35f;
 
         protected override bool AllowMarqueeScroll => true;
         protected override Type[] AllowedMarqueeScrollTypes => MarqueeScrollTypes;
@@ -78,6 +74,14 @@ namespace YARG.Menu.MusicLibrary
 
         [Space]
         [SerializeField]
+        private RectTransform _rollingInstrument;
+        [SerializeField]
+        private RectTransform _rollingStars;
+        [SerializeField]
+        private RectTransform _rollingScore;
+
+        [Space]
+        [SerializeField]
         private Image _trackGradient;
         [SerializeField]
         private Image _normalCategoryHeaderGradient;
@@ -99,24 +103,23 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private Sprite _starWhiteSprite;
 
-        private RectTransform[] _scoreDisplayTransforms;
-        private ScoreRollOverlay _scoreRollOverlay;
-        private IReadOnlyList<InstrumentScoreSlot> _rotatingScoreRecords;
-        private int? _scoreRecordIndex;
+        private SongScoreRotation _scoreRotation;
 
         private void Awake()
         {
-            _scoreDisplayTransforms = new[]
-            {
-                (RectTransform) _instrumentDifficultyViewContainer.transform,
-                (RectTransform) _starView.transform,
-                _scoreText.rectTransform
-            };
+            _scoreRotation = new SongScoreRotation(
+                instrumentContainer: (RectTransform) _instrumentDifficultyViewContainer.transform,
+                instrumentView: _instrumentDifficultyView,
+                starView: _starView,
+                scoreText: _scoreText,
+                rollingInstrument: _rollingInstrument,
+                rollingStars: _rollingStars,
+                rollingScore: _rollingScore);
         }
 
         public override void Show(bool selected, ViewType viewType)
         {
-            StopScoreRotation();
+            _scoreRotation.Clear();
             base.Show(selected, viewType);
 
             if (viewType is SecondaryHeaderViewType && viewType.GetIcon() == null)
@@ -146,10 +149,7 @@ namespace YARG.Menu.MusicLibrary
             var scoreInfo = viewType.GetScoreInfo();
             bool isSong = viewType is SongViewType;
             bool isHeader = viewType is SortHeaderViewType or SecondaryHeaderViewType;
-            if (viewType is SongViewType rotatingSongView)
-            {
-                _rotatingScoreRecords = rotatingSongView.GetActiveInstrumentScoreRecords();
-            }
+            var rotatingScores = (viewType as SongViewType)?.GetActiveInstrumentScoreRecords();
             // The centered FC badge leaves room inside its column for the header text.
             var categoryMargin = _categoryText.margin;
             categoryMargin.z = isHeader ? -24 : 0;
@@ -224,10 +224,7 @@ namespace YARG.Menu.MusicLibrary
                 _scoreText.text = string.Empty;
             }
 
-            if (_rotatingScoreRecords is { Count: > 0 })
-            {
-                UpdateScoreRotation();
-            }
+            _scoreRotation.Show(rotatingScores);
 
             // Show/hide favorite button
             var favoriteInfo = viewType.GetFavoriteInfo();
@@ -301,184 +298,15 @@ namespace YARG.Menu.MusicLibrary
 
         public override void Hide()
         {
-            StopScoreRotation();
+            _scoreRotation.Clear();
             base.Hide();
         }
 
         private void Update()
         {
-            if (Showing && _rotatingScoreRecords is { Count: > 1 })
+            if (Showing)
             {
-                UpdateScoreRotation();
-            }
-        }
-
-        private void UpdateScoreRotation()
-        {
-            int count = _rotatingScoreRecords.Count;
-            double duration = SCORE_DISPLAY_TIME + SCORE_ROLL_TIME;
-            double elapsed = Time.unscaledTimeAsDouble % (duration * count);
-            int index = (int) (elapsed / duration);
-            float phase = (float) (elapsed % duration);
-            if (_scoreRecordIndex != index)
-            {
-                _scoreRecordIndex = index;
-                ApplyScoreRecord(
-                    slot: _rotatingScoreRecords[index],
-                    instrumentView: _instrumentDifficultyView,
-                    starView: _starView,
-                    scoreText: _scoreText);
-            }
-
-            if (count == 1 || phase < SCORE_DISPLAY_TIME)
-            {
-                SetScoreDisplayRoll(1f, 0.5f);
-                _scoreRollOverlay?.Hide();
-                return;
-            }
-
-            float progress = Mathf.SmoothStep(0f, 1f, (phase - SCORE_DISPLAY_TIME) / SCORE_ROLL_TIME);
-            int nextIndex = (index + 1) % count;
-            _scoreRollOverlay ??= new ScoreRollOverlay(_scoreDisplayTransforms);
-            _scoreRollOverlay.Show(_rotatingScoreRecords[nextIndex], nextIndex);
-            _scoreRollOverlay.SetProgress(progress);
-            SetScoreDisplayRoll(1f - progress, 0f);
-        }
-
-        private static void ApplyScoreRecord(
-            InstrumentScoreSlot slot,
-            InstrumentDifficultyView instrumentView,
-            StarView starView,
-            TextMeshProUGUI scoreText)
-        {
-            PlayerScoreRecord record = slot.Record;
-            ViewType.ScoreInfo? scoreInfo = SongViewType.CreateScoreInfo(record);
-            instrumentView.gameObject.SetActive(true);
-            if (scoreInfo.HasValue)
-            {
-                instrumentView.SetInfo(scoreInfo.Value);
-            }
-            else
-            {
-                instrumentView.SetUnplayedInfo(slot.Instrument);
-            }
-            instrumentView.SetHeaderMode(
-                headerMode: false,
-                showPercent: SettingsManager.Settings.ShowHighScorePercent.Value);
-
-            starView.gameObject.SetActive(SettingsManager.Settings.ShowHighScoreStars.Value);
-            starView.SetStarsVisible(true);
-            starView.SetStars(record?.Stars ?? StarAmount.None);
-
-            scoreText.gameObject.SetActive(SettingsManager.Settings.ShowHighScore.Value);
-            scoreText.enableAutoSizing = record != null && record.Score >= 10_000_000;
-            if (!scoreText.enableAutoSizing)
-            {
-                scoreText.fontSize = scoreText.fontSizeMax;
-            }
-
-            string scoreColor = record?.IsFc == true ? "#ffd029" : "#ffffff";
-            scoreText.text = record == null
-                ? "—"
-                : $"<mspace=.5em><color={scoreColor}>{record.Score:N0}</color></mspace>";
-        }
-
-        private void SetScoreDisplayRoll(float scale, float pivot)
-        {
-            foreach (RectTransform rect in _scoreDisplayTransforms)
-            {
-                if (rect.pivot.y != pivot)
-                {
-                    rect.pivot = new Vector2(rect.pivot.x, pivot);
-                    LayoutRebuilder.MarkLayoutForRebuild((RectTransform) rect.parent);
-                }
-
-                if (rect.localScale.y != scale)
-                {
-                    Vector3 currentScale = rect.localScale;
-                    currentScale.y = scale;
-                    rect.localScale = currentScale;
-                }
-            }
-        }
-
-        private void StopScoreRotation()
-        {
-            _rotatingScoreRecords = null;
-            _scoreRecordIndex = null;
-            SetScoreDisplayRoll(1f, 0.5f);
-            _scoreRollOverlay?.Hide();
-        }
-
-        private sealed class ScoreRollOverlay
-        {
-            private readonly RectTransform[] _sources;
-            private readonly RectTransform[] _overlays;
-            private readonly InstrumentDifficultyView _instrumentView;
-            private readonly StarView _starView;
-            private readonly TextMeshProUGUI _scoreText;
-            private int? _index;
-
-            public ScoreRollOverlay(RectTransform[] sources)
-            {
-                _sources = sources;
-                _overlays = new RectTransform[sources.Length];
-                for (int i = 0; i < sources.Length; i++)
-                {
-                    RectTransform source = sources[i];
-                    RectTransform overlay = Instantiate(source, source.parent, false);
-                    overlay.GetComponent<LayoutElement>().ignoreLayout = true;
-                    foreach (Graphic graphic in overlay.GetComponentsInChildren<Graphic>(true))
-                    {
-                        graphic.raycastTarget = false;
-                    }
-                    _overlays[i] = overlay;
-                }
-
-                _instrumentView = _overlays[0].GetComponentInChildren<InstrumentDifficultyView>(true);
-                _starView = _overlays[1].GetComponent<StarView>();
-                _scoreText = _overlays[2].GetComponent<TextMeshProUGUI>();
-                Hide();
-            }
-
-            public void Show(InstrumentScoreSlot slot, int index)
-            {
-                if (_index == index)
-                {
-                    return;
-                }
-
-                _index = index;
-                _overlays[0].gameObject.SetActive(true);
-                ApplyScoreRecord(
-                    slot: slot,
-                    instrumentView: _instrumentView,
-                    starView: _starView,
-                    scoreText: _scoreText);
-            }
-
-            public void SetProgress(float progress)
-            {
-                for (int i = 0; i < _sources.Length; i++)
-                {
-                    RectTransform source = _sources[i];
-                    RectTransform overlay = _overlays[i];
-                    overlay.anchorMin = source.anchorMin;
-                    overlay.anchorMax = source.anchorMax;
-                    overlay.pivot = new Vector2(source.pivot.x, 1f);
-                    overlay.sizeDelta = source.sizeDelta;
-                    overlay.localPosition = source.localPosition + Vector3.up * (source.rect.height * (1f - source.pivot.y));
-                    overlay.localScale = new Vector3(source.localScale.x, progress, source.localScale.z);
-                }
-            }
-
-            public void Hide()
-            {
-                _index = null;
-                foreach (RectTransform overlay in _overlays)
-                {
-                    overlay.gameObject.SetActive(false);
-                }
+                _scoreRotation.Tick();
             }
         }
 

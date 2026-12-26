@@ -39,23 +39,11 @@ namespace YARG.Scores
         HighestScoreCurrentDifficulty = 5,
     }
 
-    public readonly struct InstrumentScoreSlot
-    {
-        public readonly Instrument Instrument;
-        public readonly PlayerScoreRecord Record;
-
-        public InstrumentScoreSlot(Instrument instrument, PlayerScoreRecord record)
-        {
-            Instrument = instrument;
-            Record = record;
-        }
-    }
-
     public static class ScoreContainer
     {
         public static string ScoreDirectory { get; private set; }
         public static string ScoreReplayDirectory { get; private set; }
-        public static int Revision { get; private set; }
+        public static int Revision => _db?.ScoreRevision ?? 0;
         public static CareerDatabase Careers { get; private set; }
 
         private static string _scoreDatabaseFile;
@@ -195,7 +183,7 @@ namespace YARG.Scores
                 }
 
                 SongContainer.InvalidateStarsCache();
-                Revision++;
+                _db.MarkScoresChanged();
                 YargLogger.LogInfo("Recorded score for song.");
 
                 try
@@ -475,87 +463,13 @@ namespace YARG.Scores
                     songChecksum, player.Profile.Id, player.Profile.CurrentInstrument);
         }
 
-        public static List<InstrumentScoreSlot> GetPreferredHighScoresForActiveInstruments(HashWrapper songChecksum)
-        {
-            List<InstrumentScoreSlot> records = new();
-            List<Instrument[]> activeInstrumentGroups = new();
+        public static List<InstrumentScoreSlot> GetPreferredHighScoresForActiveInstruments(HashWrapper songChecksum) =>
+            ActiveInstrumentScores.Collect(songChecksum);
 
-            foreach (YargPlayer player in PlayerContainer.Players)
-            {
-                if (player.Profile.IsBot)
-                {
-                    continue;
-                }
-
-                Instrument[] instruments = MidiDrumkitHelper.GetInstruments(player.Profile.GameMode)
-                    ?? new[] { player.Profile.CurrentInstrument };
-                if (!ContainsInstrumentGroup(activeInstrumentGroups, instruments))
-                {
-                    activeInstrumentGroups.Add(instruments);
-                }
-            }
-
-            foreach (Instrument[] instruments in activeInstrumentGroups)
-            {
-                PlayerScoreRecord bestRecord = null;
-                foreach (YargPlayer player in PlayerContainer.Players)
-                {
-                    if (player.Profile.IsBot)
-                    {
-                        continue;
-                    }
-
-                    PlayerScoreRecord record = GetPreferredHighScoreForInstruments(
-                        songChecksum,
-                        player.Profile.Id,
-                        instruments,
-                        allowCacheUpdate: false);
-                    if (record != null && IsPreferredRecord(record, bestRecord))
-                    {
-                        bestRecord = record;
-                    }
-                }
-
-                records.Add(new InstrumentScoreSlot(instruments[0], bestRecord));
-            }
-
-            return records;
-        }
-
-        private static bool ContainsInstrumentGroup(List<Instrument[]> groups, Instrument[] instruments)
-        {
-            foreach (Instrument[] group in groups)
-            {
-                if (group.Length != instruments.Length)
-                {
-                    continue;
-                }
-
-                bool matches = true;
-                for (int i = 0; i < group.Length; i++)
-                {
-                    if (group[i] != instruments[i])
-                    {
-                        matches = false;
-                        break;
-                    }
-                }
-
-                if (matches)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool IsPreferredRecord(PlayerScoreRecord candidate, PlayerScoreRecord current)
-        {
-            return UseHighestScore
+        internal static bool IsPreferredRecord(PlayerScoreRecord candidate, PlayerScoreRecord current) =>
+            UseHighestScore
                 ? IsBetterScore(candidate, current)
                 : IsBetterPercentage(candidate, current);
-        }
 
         private static Difficulty CurrentDifficultyOf(Guid playerId) =>
             PlayerContainer.GetProfileById(playerId)?.CurrentDifficulty ?? Difficulty.Expert;
@@ -1002,10 +916,10 @@ namespace YARG.Scores
             if (instruments.Count == 1)
             {
                 return GetHighScore(
-                    songChecksum,
-                    playerId,
-                    instruments[0],
-                    allowCacheUpdate);
+                    songChecksum: songChecksum,
+                    playerId: playerId,
+                    instrument: instruments[0],
+                    allowCacheUpdate: allowCacheUpdate);
             }
 
             if (allowCacheUpdate)
@@ -1042,10 +956,10 @@ namespace YARG.Scores
             if (instruments.Count == 1)
             {
                 return GetBestPercentageScore(
-                    songChecksum,
-                    playerId,
-                    instruments[0],
-                    allowCacheUpdate);
+                    songChecksum: songChecksum,
+                    playerId: playerId,
+                    instrument: instruments[0],
+                    allowCacheUpdate: allowCacheUpdate);
             }
 
             if (allowCacheUpdate)

@@ -69,7 +69,10 @@ namespace YARG.Scores
     {
         public SQLiteConnection _db;
         private int _currentLibraryHashRevision = -1;
+        internal int ScoreRevision { get; private set; }
         public CareerDatabase   Careers { get; }
+
+        internal void MarkScoresChanged() => ScoreRevision++;
 
         public ScoreDatabase(string path)
         {
