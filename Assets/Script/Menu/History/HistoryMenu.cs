@@ -122,8 +122,8 @@ namespace YARG.Menu.History
         private static IEnumerable<ViewType> BuildHistoryRows(IEnumerable<GameRecord> records,
             Dictionary<int, List<PlayerScoreRecord>> gameIdToPlayerRecords)
         {
-            int categoryIndex = 0;
-            int previousCategory = -1;
+            var categoryIndex = 0;
+            int? previousCategory = null;
             foreach (var record in records)
             {
                 while (record.Date < _categoryTimes[categoryIndex].MinTime)
@@ -136,24 +136,6 @@ namespace YARG.Menu.History
                     previousCategory = categoryIndex;
                     yield return new CategoryViewType(
                         Localize.Key("Menu.History.Time", _categoryTimes[categoryIndex].UnlocalizedName));
-                }
-
-                gameIdToPlayerRecords.TryGetValue(record.Id, out var playerScoreRecords);
-                yield return new ReplayViewType(record, playerScoreRecords);
-            }
-        }
-
-        internal static IEnumerable<ViewType> BuildDailyHistoryRows(IEnumerable<GameRecord> records,
-            Dictionary<int, List<PlayerScoreRecord>> gameIdToPlayerRecords)
-        {
-            DateTime? previousDate = null;
-            foreach (var record in records)
-            {
-                var date = record.Date.Date;
-                if (date != previousDate)
-                {
-                    previousDate = date;
-                    yield return new CategoryViewType(date.ToShortDateString());
                 }
 
                 gameIdToPlayerRecords.TryGetValue(record.Id, out var playerScoreRecords);

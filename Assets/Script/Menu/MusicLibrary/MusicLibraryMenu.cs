@@ -16,7 +16,6 @@ using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Filters;
-using YARG.Menu.History;
 using YARG.Menu.ListMenu;
 using YARG.Menu.Navigation;
 using YARG.Menu.Overshell;
@@ -109,37 +108,12 @@ namespace YARG.Menu.MusicLibrary
 
         public static MusicLibraryMode LibraryMode;
 
-        internal static Color ThemeTextColor(Color original)
-        {
-            if (LibraryMode == MusicLibraryMode.QuickPlay)
-            {
-                return original;
-            }
+        internal static Color ThemeTextColor(Color original) => MusicLibraryTheme.TextColor(
+            original: original,
+            mode: LibraryMode);
 
-            var (hueShift, saturationScale) = LibraryMode == MusicLibraryMode.History
-                ? (-175f / 360f, 0.65f)
-                : (-65f / 360f, 0.85f);
-            const float opacity = 0.60f;
-
-            // Use the HSV hue, but adjust chroma at constant HSL lightness.
-            Color.RGBToHSV(original, out float hue, out float saturation, out float value);
-            float chroma = value * saturation;
-            float lightness = value - chroma / 2f;
-            float adjustedChroma = chroma * saturationScale;
-            var hueColor = Color.HSVToRGB(Mathf.Repeat(hue + hueShift, 1f), 1f, 1f);
-            float minimum = lightness - adjustedChroma / 2f;
-            var adjusted = new Color(
-                minimum + hueColor.r * adjustedChroma,
-                minimum + hueColor.g * adjustedChroma,
-                minimum + hueColor.b * adjustedChroma,
-                original.a);
-            return Color.Lerp(original, adjusted, opacity);
-        }
-
-        internal static string StyleText(string text, Color color, int fontWeight)
-        {
-            return TextColorer.StyleString(text, ThemeTextColor(color), fontWeight);
-        }
+        internal static string StyleText(string text, Color color, int fontWeight) =>
+            TextColorer.StyleString(text, ThemeTextColor(color), fontWeight);
 
         public static SongEntry CurrentlyPlaying;
         public        MenuState MenuState;
@@ -176,7 +150,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         protected Sidebar _sidebar;
         [SerializeField]
-        private HistoryView _historyRowPrefab;
+        private SongHistorySidebar _historySidebar;
         [SerializeField]
         private MusicLibraryPopupMenu _popupMenu;
         [SerializeField]
@@ -229,12 +203,7 @@ namespace YARG.Menu.MusicLibrary
 
         private static ScoreContext _lastScoreContext;
 
-        private readonly Dictionary<HashWrapper, List<GameRecord>> _historyBySong = new();
-        private readonly Dictionary<int, List<PlayerScoreRecord>> _historyPlayersByGame = new();
-        private readonly List<HistoryView> _historyRows = new();
-        private ScrollRect _historyPanel;
-        private bool _wasHistoryMode;
-        private HashWrapper? _displayedHistorySong;
+        private MusicLibraryMode _previousLibraryMode;
 
         private static bool _needsReload                  = false;
         protected      bool _needsNavigationSchemeRefresh = false;
@@ -279,9 +248,7 @@ namespace YARG.Menu.MusicLibrary
 
                 foreach (var sprites in _modeSprites)
                 {
-                    if (image.sprite == sprites.Quickplay ||
-                        image.sprite == sprites.Practice ||
-                        image.sprite == sprites.History)
+                    if (image.sprite == sprites.Quickplay || image.sprite == sprites.Practice || image.sprite == sprites.History)
                     {
                         var target = LibraryMode switch
                         {
@@ -298,23 +265,17 @@ namespace YARG.Menu.MusicLibrary
 
         protected override void OnEnable()
         {
-            bool showHistory = LibraryMode == MusicLibraryMode.History;
-            bool leavingHistory = _wasHistoryMode && !showHistory;
-            _wasHistoryMode = showHistory;
+            var showHistory = LibraryMode == MusicLibraryMode.History;
+            var leavingHistory = _previousLibraryMode == MusicLibraryMode.History && !showHistory;
+            _previousLibraryMode = LibraryMode;
             if (showHistory)
             {
                 MenuState = MenuState.Library;
                 SelectedPlaylist = null;
             }
+
             _sidebar.SetContentsVisible(!showHistory);
-            if (showHistory && _historyPanel == null)
-            {
-                CreateHistoryPanel();
-            }
-            if (_historyPanel != null)
-            {
-                _historyPanel.gameObject.SetActive(showHistory);
-            }
+            _historySidebar.gameObject.SetActive(showHistory);
             base.OnEnable();
             ApplyModeArtwork(gameObject);
 
@@ -349,11 +310,7 @@ namespace YARG.Menu.MusicLibrary
 
             float helpBarHeight = ((RectTransform) HelpBar.Instance.transform).rect.height;
             _helpBarSpacer.preferredHeight = helpBarHeight + OvershellStrip.JOIN_STRIP_HEIGHT;
-            if (_historyPanel != null)
-            {
-                ((RectTransform) _historyPanel.transform).offsetMin =
-                    new Vector2(0, _helpBarSpacer.preferredHeight);
-            }
+            _historySidebar.SetBottomInset(_helpBarSpacer.preferredHeight);
 
             // Restore search
             if (SearchAllowed)
@@ -373,9 +330,9 @@ namespace YARG.Menu.MusicLibrary
 
             InitializeFilters();
 
-            if (LibraryMode == MusicLibraryMode.History)
+            if (showHistory)
             {
-                RefreshHistoryRecords();
+                _historySidebar.RefreshRecords();
             }
 
             StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
@@ -486,13 +443,12 @@ namespace YARG.Menu.MusicLibrary
             _setlistHadSongs = ShowPlaylist.Count > 0;
             Setlist.Changed += OnSetlistChanged;
 
-            // Reapply the current mode's palette to reused rows.
             RefreshViewsObjects();
 
             // Ensure the sidebar is rendered correctly on first entry
             if (showHistory)
             {
-                UpdateHistoryPanel();
+                _historySidebar.ShowSong((CurrentSelection as SongViewType)?.SongEntry.Hash);
             }
             else
             {
@@ -500,136 +456,8 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
-        private void RefreshHistoryRecords()
-        {
-            _displayedHistorySong = null;
-            _historyBySong.Clear();
-            _historyPlayersByGame.Clear();
-            List<GameRecord> records = ScoreContainer.GetAllGameRecords();
-            if (records != null)
-            {
-                foreach (var record in records)
-                {
-                    var hash = HashWrapper.Create(record.SongChecksum);
-                    if (!_historyBySong.TryGetValue(hash, out var songRecords))
-                    {
-                        songRecords = new List<GameRecord>();
-                        _historyBySong.Add(hash, songRecords);
-                    }
-                    songRecords.Add(record);
-                }
-            }
-
-            var playerRecords = ScoreContainer.GetAllPlayerScoreRecords();
-            if (playerRecords == null)
-            {
-                return;
-            }
-            foreach (var record in playerRecords)
-            {
-                if (!_historyPlayersByGame.TryGetValue(record.GameRecordId, out var gamePlayers))
-                {
-                    gamePlayers = new List<PlayerScoreRecord>();
-                    _historyPlayersByGame.Add(record.GameRecordId, gamePlayers);
-                }
-                gamePlayers.Add(record);
-            }
-        }
-
-        internal bool HasHistoryForSong(SongEntry song)
-        {
-            return LibraryMode != MusicLibraryMode.History ||
-                _historyBySong.ContainsKey(song.Hash);
-        }
-
-        private void CreateHistoryPanel()
-        {
-            var panel = new GameObject("Song Play History", typeof(RectTransform), typeof(Image),
-                typeof(RectMask2D), typeof(ScrollRect));
-            var viewport = (RectTransform) panel.transform;
-            viewport.SetParent(_sidebar.transform, false);
-            viewport.anchorMin = Vector2.zero;
-            viewport.anchorMax = Vector2.one;
-            viewport.offsetMin = new Vector2(0, 8);
-            viewport.offsetMax = new Vector2(-12, -158);
-            panel.GetComponent<Image>().color = new Color(0.025f, 0.035f, 0.055f, 1);
-
-            var content = (RectTransform) new GameObject("History Rows", typeof(RectTransform)).transform;
-            content.SetParent(viewport, false);
-            content.anchorMin = new Vector2(0, 1);
-            content.anchorMax = Vector2.one;
-            content.pivot = new Vector2(0.5f, 1);
-            content.sizeDelta = new Vector2(-8, 0);
-            content.anchoredPosition = new Vector2(-4, 0);
-
-            _historyPanel = panel.GetComponent<ScrollRect>();
-            _historyPanel.viewport = viewport;
-            _historyPanel.content = content;
-            _historyPanel.horizontal = false;
-            _historyPanel.movementType = ScrollRect.MovementType.Clamped;
-            _historyPanel.scrollSensitivity = 65;
-
-            var track = new GameObject("Scrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
-            var trackRect = (RectTransform) track.transform;
-            trackRect.SetParent(viewport, false);
-            trackRect.anchorMin = Vector2.right;
-            trackRect.anchorMax = Vector2.one;
-            trackRect.offsetMin = new Vector2(-8, 0);
-            trackRect.offsetMax = Vector2.zero;
-            track.GetComponent<Image>().color = new Color(0.06f, 0.11f, 0.16f);
-            var handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
-            var handleRect = (RectTransform) handle.transform;
-            handleRect.SetParent(trackRect, false);
-            handleRect.offsetMin = handleRect.offsetMax = Vector2.zero;
-            var handleImage = handle.GetComponent<Image>();
-            handleImage.color = new Color(0.18f, 0.73f, 0.92f);
-            var scrollbar = track.GetComponent<Scrollbar>();
-            scrollbar.direction = Scrollbar.Direction.BottomToTop;
-            scrollbar.handleRect = handleRect;
-            scrollbar.targetGraphic = handleImage;
-            _historyPanel.verticalScrollbar = scrollbar;
-            _historyPanel.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-        }
-
-        private void UpdateHistoryPanel()
-        {
-            var hash = (CurrentSelection as SongViewType)?.SongEntry.Hash;
-            if (hash.HasValue && hash.Equals(_displayedHistorySong))
-            {
-                return;
-            }
-            _displayedHistorySong = hash;
-            int rowIndex = 0;
-            float height = 0;
-            if (hash.HasValue && _historyBySong.TryGetValue(hash.Value, out var records))
-            {
-                foreach (var entry in HistoryMenu.BuildDailyHistoryRows(records, _historyPlayersByGame))
-                {
-                    if (rowIndex == _historyRows.Count)
-                    {
-                        _historyRows.Add(Instantiate(_historyRowPrefab, _historyPanel.content));
-                    }
-                    var row = _historyRows[rowIndex++];
-                    row.gameObject.SetActive(true);
-                    row.ShowCompact(entry);
-                    var rect = (RectTransform) row.transform;
-                    rect.anchorMin = new Vector2(0, 1);
-                    rect.anchorMax = Vector2.one;
-                    rect.pivot = new Vector2(0.5f, 1);
-                    float rowHeight = entry is YARG.Menu.History.CategoryViewType ? 56 : 82;
-                    rect.sizeDelta = new Vector2(0, rowHeight);
-                    rect.anchoredPosition = new Vector2(0, -height);
-                    height += rowHeight;
-                }
-            }
-            for (int i = rowIndex; i < _historyRows.Count; i++)
-            {
-                _historyRows[i].gameObject.SetActive(false);
-            }
-            _historyPanel.StopMovement();
-            _historyPanel.content.sizeDelta = new Vector2(-8, height);
-            _historyPanel.content.anchoredPosition = new Vector2(-4, 0);
-        }
+        internal bool HasHistoryForSong(SongEntry song) =>
+            LibraryMode != MusicLibraryMode.History || _historySidebar.HasHistory(song.Hash);
 
         protected virtual void InitializeFilters()
         {
@@ -718,15 +546,7 @@ namespace YARG.Menu.MusicLibrary
                     OpenSortSelect, holdSeconds: MENU_HOLD_SECONDS,
                     onHoldHandler: OpenFilters);
 
-            NavigationScheme.Entry orangeEntry = LibraryMode == MusicLibraryMode.History
-                ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.HoldGoToSection",
-                    () => { }, holdSeconds: MENU_HOLD_SECONDS, onHoldHandler: OpenGoToSection)
-                : MenuState == MenuState.Library
-                ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptionsAndGoToSection",
-                    () => _popupMenu.gameObject.SetActive(true), holdSeconds: MENU_HOLD_SECONDS,
-                    onHoldHandler: OpenGoToSection)
-                : new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
-                    () => _popupMenu.gameObject.SetActive(true));
+            var orangeEntry = CreateOrangeEntry();
 
             var entries = new List<NavigationScheme.Entry>
             {
@@ -794,6 +614,34 @@ namespace YARG.Menu.MusicLibrary
             ReplaceNavigationScheme(scheme);
         }
 
+        private NavigationScheme.Entry CreateOrangeEntry()
+        {
+            if (LibraryMode == MusicLibraryMode.History)
+            {
+                return new NavigationScheme.Entry(
+                    action: MenuAction.Orange,
+                    localizationKey: "Menu.MusicLibrary.HoldGoToSection",
+                    handler: () => { },
+                    holdSeconds: MENU_HOLD_SECONDS,
+                    onHoldHandler: OpenGoToSection);
+            }
+
+            if (MenuState == MenuState.Library)
+            {
+                return new NavigationScheme.Entry(
+                    action: MenuAction.Orange,
+                    localizationKey: "Menu.MusicLibrary.MoreOptionsAndGoToSection",
+                    handler: () => _popupMenu.gameObject.SetActive(true),
+                    holdSeconds: MENU_HOLD_SECONDS,
+                    onHoldHandler: OpenGoToSection);
+            }
+
+            return new NavigationScheme.Entry(
+                action: MenuAction.Orange,
+                localizationKey: "Menu.MusicLibrary.MoreOptions",
+                handler: () => _popupMenu.gameObject.SetActive(true));
+        }
+
         private void ReplaceNavigationScheme(NavigationScheme scheme)
         {
             Navigator.Instance.ReplaceScheme(_navigationScheme, scheme);
@@ -804,8 +652,11 @@ namespace YARG.Menu.MusicLibrary
         {
             if (LibraryMode == MusicLibraryMode.History)
             {
-                return new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
-                    () => CurrentSelection?.PrimaryButtonClick(), hide: true);
+                return new NavigationScheme.Entry(
+                    action: MenuAction.Green,
+                    localizationKey: "Menu.Common.Confirm",
+                    handler: () => CurrentSelection?.PrimaryButtonClick(),
+                    hide: true);
             }
 
             string key = ShowPlaylist.Count > 0
@@ -827,7 +678,7 @@ namespace YARG.Menu.MusicLibrary
 
             if (LibraryMode == MusicLibraryMode.History)
             {
-                UpdateHistoryPanel();
+                _historySidebar.ShowSong((CurrentSelection as SongViewType)?.SongEntry.Hash);
             }
             else
             {

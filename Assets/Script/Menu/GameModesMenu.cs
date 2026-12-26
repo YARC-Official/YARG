@@ -38,7 +38,9 @@ namespace YARG.Menu
 
         public void Practice()
         {
-            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary, false);
+            var menu = MenuManager.Instance.PushMenu(
+                menu: MenuManager.Menu.MusicLibrary,
+                setActiveImmediate: false);
 
             MusicLibraryMenu.LibraryMode = MusicLibraryMode.Practice;
 

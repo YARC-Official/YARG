@@ -63,10 +63,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private GameObject _sidebarContents;
 
-        internal void SetContentsVisible(bool visible)
-        {
-            _sidebarContents.SetActive(visible);
-        }
+        internal void SetContentsVisible(bool visible) => _sidebarContents.SetActive(visible);
         [SerializeField]
         private GameObject _difficultiesContainer;
         [SerializeField]

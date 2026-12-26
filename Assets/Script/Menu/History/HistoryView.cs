@@ -42,15 +42,11 @@ namespace YARG.Menu.History
             ViewType.ViewClick();
         }
 
-        public override void Show(bool selected, ViewType viewType)
-        {
-            ShowRow(selected, viewType, compact: false);
-        }
+        public override void Show(bool selected, ViewType viewType) =>
+            ShowRow(selected: selected, viewType: viewType, compact: false);
 
-        internal void ShowCompact(ViewType viewType)
-        {
-            ShowRow(false, viewType, compact: true);
-        }
+        internal void ShowCompact(ViewType viewType) =>
+            ShowRow(selected: false, viewType: viewType, compact: true);
 
         private void ShowRow(bool selected, ViewType viewType, bool compact)
         {
@@ -58,33 +54,22 @@ namespace YARG.Menu.History
 
             if (compact)
             {
-                bool isCategory = viewType is CategoryViewType;
-                _songLabels.gameObject.SetActive(isCategory);
-                _songLabels.offsetMin = new Vector2(16, 0);
-                _songLabels.offsetMax = new Vector2(-12, 0);
+                _songLabels.gameObject.SetActive(viewType is CategoryViewType);
                 SetIcon(null);
-
-                var score = (RectTransform) _scoreContainer.transform;
-                score.anchorMin = score.anchorMax = new Vector2(1, 0.5f);
-                score.anchoredPosition = new Vector2(-12, 0);
-                score.localScale = Vector3.one * 0.82f;
-
-                var instruments = (RectTransform) _instrumentsContainer.transform;
-                instruments.anchoredPosition = new Vector2(-405, 0);
-                instruments.localScale = Vector3.one * 0.65f;
-            }
-
-            // Adjust height based on what is displayed
-            if (viewType is CategoryViewType)
-            {
-                gameObject.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 70);
             }
             else
             {
-                gameObject.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 105);
+                var rowHeight = viewType is CategoryViewType ? 70f : 105f;
+                ((RectTransform) transform).SetSizeWithCurrentAnchors(axis: RectTransform.Axis.Vertical, size: rowHeight);
             }
 
             var replay = compact ? null : viewType as ReplayViewType;
+            ShowReplayVersion(replay);
+            ShowGameStats(viewType);
+        }
+
+        private void ShowReplayVersion(ReplayViewType replay)
+        {
             replay?.LoadReplay();
             var replayVersion = replay?.ReplayVersion;
             var engineVersion = replay?.EngineVersion;
@@ -126,7 +111,10 @@ namespace YARG.Menu.History
                 }
                 _replayVersionPill.SetValues(text, preset);
             }
+        }
 
+        private void ShowGameStats(ViewType viewType)
+        {
             var gameInfo = viewType.GetGameInfo();
 
             // Show the stats
