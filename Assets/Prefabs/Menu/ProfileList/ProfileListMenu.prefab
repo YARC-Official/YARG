@@ -10407,6 +10407,7 @@ MonoBehaviour:
   _contents: {fileID: 6466591484018395708}
   _profileActionsRow: {fileID: 7861622407118730657}
   _profileActionButtonPrefab: {fileID: 7647390644060677083, guid: 23b94837fb849574ebf1ad7d180706e3, type: 3}
+  _colors: {fileID: 11400000, guid: 8d1613cfd8baba7469ae5fb576fc2691, type: 2}
   _trashIcon: {fileID: 576907288, guid: d61b57863fe4fc742a1234c2896ca0cd, type: 3}
   _pencilIcon: {fileID: 21300000, guid: 65eb8871e80c89b46ad5218c280b28d2, type: 3}
   _upIcon: {fileID: -1079830279, guid: d61b57863fe4fc742a1234c2896ca0cd, type: 3}

@@ -393,12 +393,12 @@ namespace YARG.Menu.ProfileList
                 return;
 
             var (allUsers, activeUsers) = BindingSetHelper.GetUsersOfBindingSet(bindingSet);
-            const string messageKeyPrefix = "Menu.ProfileList.DeleteBindingSet.";
+            const string MESSAGE_KEY_PREFIX = "Menu.ProfileList.DeleteBindingSet.";
             string message = allUsers.Count switch
             {
-                0 => Localize.Key($"{messageKeyPrefix}Zero"),
-                1 => Localize.KeyFormat($"{messageKeyPrefix}One{(activeUsers.Count > 0 ? "Active" : "Inactive")}", allUsers[0].Name),
-                _ => Localize.KeyFormat($"{messageKeyPrefix}Multiple", allUsers.Count.ToString())
+                0 => Localize.Key($"{MESSAGE_KEY_PREFIX}Zero"),
+                1 => Localize.KeyFormat($"{MESSAGE_KEY_PREFIX}One{(activeUsers.Count > 0 ? "Active" : "Inactive")}", allUsers[0].Name),
+                _ => Localize.KeyFormat($"{MESSAGE_KEY_PREFIX}Multiple", allUsers.Count.ToString())
             };
 
             PresetSubTab.ShowCompactConfirmation(

@@ -26,7 +26,7 @@ namespace YARG.Menu.ProfileInfo
         private CancellationTokenSource _cancellationToken;
         private CancellationTokenSource _bindingTokenSource;
         private NavigationGroup _navigation;
-        private bool _selectionSchemeActive;
+        private NavigationScheme _selectionScheme;
 
         [SerializeField]
         private Transform _controlContainer;
@@ -69,7 +69,6 @@ namespace YARG.Menu.ProfileInfo
             try
             {
                 List<InputControl> possibleControls;
-                // Capture the raw input without also moving or confirming the menu.
                 using (Navigator.Instance.PushInputBlocker())
                 {
                     possibleControls = await InputControlBindingHelper.Instance.GetControl(controller, bindingToken, bindingType);
@@ -85,14 +84,7 @@ namespace YARG.Menu.ProfileInfo
                     RefreshList();
                     _navigation.PushNavGroupToStack();
                     _navigation.SelectFirst(SelectionOrigin.Navigation);
-                    _selectionSchemeActive = true;
-                    Navigator.Instance.PushSchemeImmediate(new NavigationScheme(new()
-                    {
-                        NavigationScheme.Entry.NavigateUp,
-                        NavigationScheme.Entry.NavigateDown,
-                        NavigationScheme.Entry.NavigateSelect,
-                        new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", CancelAndClose),
-                    }, null, popCallback: () => _selectionSchemeActive = false));
+                    PushControlSelectionScheme();
 
                     // Wait until the dialog is closed
                     await UniTask.WaitUntil(() => !gameObject.activeSelf, cancellationToken: token);
@@ -144,11 +136,29 @@ namespace YARG.Menu.ProfileInfo
             }
         }
 
+        private void PushControlSelectionScheme()
+        {
+            _selectionScheme = new NavigationScheme(
+                entries: new()
+                {
+                    NavigationScheme.Entry.NavigateUp,
+                    NavigationScheme.Entry.NavigateDown,
+                    NavigationScheme.Entry.NavigateSelect,
+                    new NavigationScheme.Entry(
+                        action: MenuAction.Red,
+                        localizationKey: "Menu.Common.Back",
+                        handler: CancelAndClose),
+                },
+                allowsMusicPlayer: null,
+                popCallback: () => _selectionScheme = null);
+            Navigator.Instance.PushSchemeImmediate(_selectionScheme);
+        }
+
         private void OnDisable()
         {
-            if (_selectionSchemeActive)
+            if (_selectionScheme != null)
             {
-                Navigator.Instance?.PopScheme();
+                Navigator.Instance?.RemoveScheme(_selectionScheme);
             }
         }
 

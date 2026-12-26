@@ -123,7 +123,7 @@ namespace YARG.Menu.ProfileInfo.Overview
 
         public void Focus() => FocusProfileSummary(true);
 
-        public bool HasFocus => NavigationGroup.CurrentNavigationGroup is { } group &&
+        public bool HasFocus => NavigationGroup.CurrentNavigationGroup is NavigationGroup group &&
             (group == _profileSummaryNavigationGroup || group == _statsNavigationGroup);
 
         public void SwapSide()

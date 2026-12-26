@@ -30,6 +30,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private ColoredButton _profileActionButtonPrefab;
         [SerializeField]
+        private MenuColors _colors;
+        [SerializeField]
         private Sprite _trashIcon;
         [SerializeField]
         private Sprite _pencilIcon;
@@ -136,14 +138,32 @@ namespace YARG.Menu.ProfileList
         {
             var connectionRow = (RectTransform) _disconnectGroup.transform;
 
-            const string listTooltip = "Profiles.List.";
-            const string tooltipTitle = "Menu.ProfileList.Tooltip.Profiles.List.";
-            _moveUpButton = CreateProfileAction(connectionRow, tooltipTitle + "MoveUp.Title", MoveUp, 24, 160,
-                icon: _upIcon, tooltip: listTooltip + "MoveUp").GetComponentInChildren<Button>(true);
-            _moveDownButton = CreateProfileAction(connectionRow, tooltipTitle + "MoveDown.Title", MoveDown, 194, 170,
-                icon: _downIcon, tooltip: listTooltip + "MoveDown").GetComponentInChildren<Button>(true);
-            CreateProfileAction(connectionRow, "Menu.ProfileList.DisconnectProfile", Disconnect, -24, 170,
-                destructive: true, tooltip: listTooltip + "Disconnect");
+            const string LIST_TOOLTIP = "Profiles.List.";
+            const string TOOLTIP_TITLE = "Menu.ProfileList.Tooltip.Profiles.List.";
+            _moveUpButton = CreateProfileAction(
+                row: connectionRow,
+                key: TOOLTIP_TITLE + "MoveUp.Title",
+                action: MoveUp,
+                x: 24,
+                width: 160,
+                icon: _upIcon,
+                tooltip: LIST_TOOLTIP + "MoveUp").GetComponentInChildren<Button>(true);
+            _moveDownButton = CreateProfileAction(
+                row: connectionRow,
+                key: TOOLTIP_TITLE + "MoveDown.Title",
+                action: MoveDown,
+                x: 194,
+                width: 170,
+                icon: _downIcon,
+                tooltip: LIST_TOOLTIP + "MoveDown").GetComponentInChildren<Button>(true);
+            CreateProfileAction(
+                row: connectionRow,
+                key: "Menu.ProfileList.DisconnectProfile",
+                action: Disconnect,
+                x: -24,
+                width: 170,
+                destructive: true,
+                tooltip: LIST_TOOLTIP + "Disconnect");
 
             _changePictureButton = CreateProfileAction(_profileActionsRow, "Menu.ProfileList.ChangeProfilePicture",
                 EditProfilePicture, 24, 250, icon: _pencilIcon).gameObject;
@@ -251,7 +271,6 @@ namespace YARG.Menu.ProfileList
             _contents.SetActive(true);
 
             // Display the profile's options
-            _profileName.text = Profile.Name;
             _gameModeDropdown.SetValueWithoutNotify(_gameModesByIndex.IndexOf(profile.GameMode));
             _starPowerActivationTypeDropdown.value = _starPowerActivationTypesByIndex
                 .IndexOf(profile.StarPowerActivationType);
@@ -418,7 +437,10 @@ namespace YARG.Menu.ProfileList
 
             var addButton = CreateProfileAction(header, "Menu.ProfileList.AddNewController", AddController, -24, 240);
             addButton.Text.text = "+  " + addButton.Text.text;
-            addButton.SetBackgroundAndTextColor(MenuData.Colors.ConfirmButton);
+            addButton.SetBackgroundAndTextColor(
+                background: _colors.ConfirmButton,
+                brightColor: _colors.BrightText,
+                darkColor: _colors.DarkText);
             var pill = (RectTransform) addButton.GetComponentInChildren<Button>(true).transform;
             pill.sizeDelta = new Vector2(pill.sizeDelta.x, 34);
         }
@@ -429,7 +451,7 @@ namespace YARG.Menu.ProfileList
             var content = _connectGroup.activeSelf ? _connectGroup : _sidebarContent;
             foreach (var background in content.GetComponentsInChildren<SettingRowBackground>())
             {
-                background.AssignIndex(index++);
+                background.AssignIndex(index: index++, colors: _colors);
             }
         }
 
@@ -440,9 +462,11 @@ namespace YARG.Menu.ProfileList
             button.name = key;
             button.Text.text = Localize.Key(key);
             button.Text.fontSize = 20;
-            var colors = MenuData.Colors;
-            button.SetBackgroundAndTextColor(destructive ? colors.CancelButton : colors.BrightButton);
-            button.Text.color = destructive ? colors.BrightText : colors.DarkText;
+            button.SetBackgroundAndTextColor(
+                background: destructive ? _colors.CancelButton : _colors.BrightButton,
+                brightColor: _colors.BrightText,
+                darkColor: _colors.DarkText);
+            button.Text.color = destructive ? _colors.BrightText : _colors.DarkText;
             button.OnClick.AddListener(action);
 
             var rect = (RectTransform) button.transform;
@@ -711,10 +735,10 @@ namespace YARG.Menu.ProfileList
 
             // Add buttons
 
-            dialog.AddDialogButton("Menu.Common.DontApply", MenuData.Colors.CancelButton,
+            dialog.AddDialogButton("Menu.Common.DontApply", _colors.CancelButton,
                 () => DialogManager.Instance.ClearDialog());
 
-            dialog.AddDialogButton("Menu.Common.Apply", MenuData.Colors.ConfirmButton, () =>
+            dialog.AddDialogButton("Menu.Common.Apply", _colors.ConfirmButton, () =>
             {
                 Profile.CameraPreset = cameraPreset?.Id ?? CameraPreset.Default.Id;
                 Profile.ColorProfile = colorProfile?.Id ?? ColorProfile.Default.Id;

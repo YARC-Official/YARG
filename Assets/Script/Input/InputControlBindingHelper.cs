@@ -145,7 +145,6 @@ namespace YARG.Input
                     continue;
                 }
 
-                // The controller button that opened Record may still be held.
                 if (_heldAtCaptureStart.Contains(control))
                 {
                     continue;

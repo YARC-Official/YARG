@@ -17,7 +17,7 @@ namespace YARG.Menu.ProfileList
 {
     public class ControllerEntryView : MonoBehaviour
     {
-        private const float RowHeight = 84f;
+        private const float ROW_HEIGHT = 84f;
 
         [SerializeField]
         private TextMeshProUGUI _name;
@@ -184,7 +184,7 @@ namespace YARG.Menu.ProfileList
         {
             _drawer.SetActive(open);
             _arrow.localScale = _arrow.localScale.WithY(open ? -1f : 1f);
-            _layoutElement.preferredHeight = RowHeight * (open ? 3 : 1);
+            _layoutElement.preferredHeight = ROW_HEIGHT * (open ? 3 : 1);
         }
 
         public void JumpToGameplayBindingSet()

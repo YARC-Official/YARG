@@ -130,6 +130,15 @@ namespace YARG.Input.Bindings
         public void UpdateForFrame(double time)
         {
             ProcessPendingButtons(time);
+            CollectSampledInputs();
+            ReleaseMissingAxes(time);
+            ReleaseMissingIntegers(time);
+            EmitChangedAxes(time);
+            EmitChangedIntegers(time);
+        }
+
+        private void CollectSampledInputs()
+        {
             _newAxisStates.Clear();
             _newIntegerStates.Clear();
 
@@ -142,26 +151,37 @@ namespace YARG.Input.Bindings
 
                 foreach (var binding in source)
                 {
-                    switch (binding) {
+                    switch (binding)
+                    {
                         case RuntimeAxisBinding axis:
-                            if (!_newAxisStates.TryGetValue(axis.Action, out var axisState) ||
-                                    Math.Abs(axis.State) > Math.Abs(axisState.Value))
-                            {
-                                _newAxisStates[axis.Action] = new(axis.State, source);
-                            }
+                            CollectAxis(axis: axis, source: source);
                             break;
                         case RuntimeIntegerBinding integer:
-                            if (!_newIntegerStates.TryGetValue(integer.Action, out var intState) ||
-                                    integer.State > intState.Value)
-                            {
-                                _newIntegerStates[integer.Action] = new(integer.State, source);
-                            }
+                            CollectInteger(integer: integer, source: source);
                             break;
                     }
                 }
             }
+        }
 
+        private void CollectAxis(RuntimeAxisBinding axis, RuntimeBindingSet source)
+        {
+            if (!_newAxisStates.TryGetValue(axis.Action, out var current) || Math.Abs(axis.State) > Math.Abs(current.Value))
+            {
+                _newAxisStates[axis.Action] = new(value: axis.State, source: source);
+            }
+        }
 
+        private void CollectInteger(RuntimeIntegerBinding integer, RuntimeBindingSet source)
+        {
+            if (!_newIntegerStates.TryGetValue(integer.Action, out var current) || integer.State > current.Value)
+            {
+                _newIntegerStates[integer.Action] = new(value: integer.State, source: source);
+            }
+        }
+
+        private void ReleaseMissingAxes(double time)
+        {
             // Automatically zero-out axis actions that were nonzero last frame but no longer have
             // any active source reporting them
             var releasedAxes = new List<int>();
@@ -180,7 +200,10 @@ namespace YARG.Input.Bindings
                 var input = new GameInput(time, action, 0f);
                 Emit(source, ref input);
             }
+        }
 
+        private void ReleaseMissingIntegers(double time)
+        {
             // Automatically zero-out integer actions that were nonzero last frame but no longer have
             // any active source reporting them
             var releasedIntegers = new List<int>();
@@ -199,10 +222,10 @@ namespace YARG.Input.Bindings
                 var input = new GameInput(time, action, 0);
                 Emit(source, ref input);
             }
+        }
 
-
-            
-
+        private void EmitChangedAxes(double time)
+        {
             foreach (var (action, newState) in _newAxisStates)
             {
                 _axisStates.TryGetValue(action, out var oldState);
@@ -216,7 +239,10 @@ namespace YARG.Input.Bindings
                 var input = new GameInput(time, action, newState.Value);
                 Emit(newState.Value == 0 ? oldState.Source : newState.Source, ref input);
             }
+        }
 
+        private void EmitChangedIntegers(double time)
+        {
             foreach (var (action, newState) in _newIntegerStates)
             {
                 _integerStates.TryGetValue(action, out var oldState);

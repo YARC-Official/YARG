@@ -167,10 +167,12 @@ namespace YARG.Tests.EditMode
             var player = AddPlayer(GameMode.FourLaneDrums);
             var profile = (YargProfile) Property(player, "Profile");
             PlayersByProfile.Add(profile, player);
+            var activePlayers = (IList) Field(ContainerType, "_players").GetValue(null);
             var menu = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(MENU_PREFAB));
 
             try
             {
+                activePlayers.Add(player);
                 var pane = menu.GetComponentInChildren(CenterPaneType, includeInactive: true);
                 Call(pane, "Awake");
                 var dropdown = Field(CenterPaneType, "_gameModeDropdown").GetValue(pane);
@@ -186,6 +188,7 @@ namespace YARG.Tests.EditMode
             }
             finally
             {
+                activePlayers.Remove(player);
                 Object.DestroyImmediate(menu);
             }
         }

@@ -60,10 +60,6 @@ namespace YARG.Menu.ProfileList
             UpdateDisplay(profile);
         }
 
-        /// <summary>
-        /// Shows a set-aside profile record that this version of the game could
-        /// not load. Selecting it exposes its delete action.
-        /// </summary>
         public void InitUnloaded(ProfilesMenu menu, PlayerContainer.UnloadedProfile record, ProfileCenterPane sidebar)
         {
             _profileListMenu = menu;
