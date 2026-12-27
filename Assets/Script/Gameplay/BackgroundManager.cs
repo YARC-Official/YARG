@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using Cinemachine;
@@ -86,126 +85,150 @@ namespace YARG.Gameplay
 
 #if UNITY_EDITOR
         private          bool             _usingEditorVenue;
-        private          string           _editorVenuePath;
         private          Scene            _editorVenueScene;
 #endif
 
         protected override void OnSongLoaded()
         {
-#if UNITY_EDITOR
-            // If we're using the editor venue, don't load anything
-            if (VenueEditorHelper.IsSceneEnabled())
-            {
-                return;
-            }
-#endif
             enabled = false;
             ResolveVenueAsync(GameManager.Song.VocalGender).Forget();
         }
 
-        [SuppressMessage("Type Safety", "UNT0006", Justification = "UniTaskVoid is a compatible return type.")]
-        private async UniTaskVoid Start()
+        private void Start()
         {
             // We don't need to update unless we're using a video
             enabled = false;
+        }
 
 #if UNITY_EDITOR
-            if (VenueEditorHelper.IsSceneEnabled())
+        private async UniTask<bool> TryLoadEditorVenueAsync()
+        {
+            if (!VenueEditorHelper.IsSceneEnabled())
             {
-                if (VenueEditorHelper.TryGetScenePath(out _editorVenuePath))
-                {
-                    var loadedScene = SceneManager.GetSceneByName(_editorVenuePath);
-                    if (loadedScene.IsValid() && loadedScene.isLoaded)
-                    {
-                        _editorVenueScene = loadedScene;
-                    }
-                    else
-                    {
-                        var op = EditorSceneManager.LoadSceneAsyncInPlayMode(
-                            _editorVenuePath, new LoadSceneParameters(LoadSceneMode.Additive));
-
-                        await op;
-                        _editorVenueScene = SceneManager.GetSceneByPath(_editorVenuePath);
-                    }
-                }
-
-                if (!_editorVenueScene.IsValid() || !_editorVenueScene.isLoaded)
-                {
-                    YargLogger.LogFormatError("Failed to load editor venue scene {0}", _editorVenuePath);
-                    return;
-                }
-
-                BundleBackgroundManager editorBg = null;
-                foreach (var go in _editorVenueScene.GetRootGameObjects())
-                {
-                    editorBg = go.GetComponent<BundleBackgroundManager>();
-
-                    if (editorBg != null)
-                    {
-                        break;
-                    }
-                }
-
-                if (editorBg == null)
-                {
-                    YargLogger.LogFormatError("Scene {0} missing BundleBackgroundManager", _editorVenuePath);
-                    return;
-                }
-
-                _usingEditorVenue = true;
-
-                ShowVenue();
-
-                var editorRenderers = editorBg.GetComponentsInChildren<Renderer>(true);
-
-                // Song specific textures
-                var tm = GetComponent<TextureManager>();
-                var songBg = GameManager.Song.LoadBackground(true);
-
-                foreach (var renderer in editorRenderers)
-                {
-                    var materials = renderer.materials;
-
-                    for (int i = 0; i < materials.Length; i++)
-                    {
-                        tm.ProcessMaterial(materials[i], songBg?.Type);
-                    }
-
-                    renderer.materials = materials;
-                }
-
-                editorBg.SetupVenueCamera(editorBg.gameObject);
-                editorBg.LimitVenueLights(editorBg.gameObject);
-
-                if (_videoPlayer != null && _videoPlayer.targetCamera != null)
-                {
-                    Destroy(_videoPlayer.targetCamera.gameObject);
-                }
-
-                _type = BackgroundType.Yarground;
-
-                // Initialize CharacterManager, if it exists
-                var characterManager = editorBg.GetComponentInChildren<CharacterManager>();
-                if (characterManager != null)
-                {
-                    characterManager.Initialize();
-                }
-
-                _venueReady.TrySetResult();
-
-                return;
+                return false;
             }
-#endif
 
-            _backgroundDimmer.color = _backgroundDimmer.color.WithAlpha(
-                1 - SettingsManager.Settings.SongBackgroundOpacity.Value);
+            if (!VenueEditorHelper.TryGetScenePath(out var path) || !File.Exists(path))
+            {
+                YargLogger.LogFormatWarning("Editor venue scene \"{0}\" was not found, using the normal background. " +
+                    "Select another scene or turn off YARG > Venue > Enable Editor Venue.", path);
+                return false;
+            }
+
+            var scene = SceneManager.GetSceneByName(path);
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                var operation = EditorSceneManager.LoadSceneAsyncInPlayMode(
+                    path, new LoadSceneParameters(LoadSceneMode.Additive));
+                if (operation != null)
+                {
+                    await operation;
+                }
+
+                scene = SceneManager.GetSceneByPath(path);
+            }
+
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                YargLogger.LogFormatWarning("Failed to load editor venue scene {0}, using the normal background", path);
+                return false;
+            }
+
+            if (IsGameplaySceneGone)
+            {
+                SceneManager.UnloadSceneAsync(scene);
+                return false;
+            }
+
+            var editorBg = FindEditorVenueManager(scene);
+            if (editorBg == null)
+            {
+                YargLogger.LogFormatWarning(
+                    "Editor venue scene {0} is missing a BundleBackgroundManager, using the normal background", path);
+                await SceneManager.UnloadSceneAsync(scene);
+                return false;
+            }
+
+            _editorVenueScene = scene;
+            _usingEditorVenue = true;
+            SetUpEditorVenue(editorBg);
+            return true;
         }
+
+        private static BundleBackgroundManager FindEditorVenueManager(Scene scene)
+        {
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root.TryGetComponent<BundleBackgroundManager>(out var manager))
+                {
+                    return manager;
+                }
+            }
+
+            return null;
+        }
+
+        private void SetUpEditorVenue(BundleBackgroundManager editorBg)
+        {
+            ShowVenue();
+
+            var editorRenderers = editorBg.GetComponentsInChildren<Renderer>(true);
+
+            // Song specific textures
+            var tm = GetComponent<TextureManager>();
+            var songBg = GameManager.Song.LoadBackground(true);
+
+            foreach (var renderer in editorRenderers)
+            {
+                var materials = renderer.materials;
+
+                foreach (var material in materials)
+                {
+                    tm.ProcessMaterial(material, songBg?.Type);
+                }
+
+                renderer.materials = materials;
+            }
+
+            editorBg.SetupVenueCamera(editorBg.gameObject);
+            editorBg.LimitVenueLights(editorBg.gameObject);
+
+            if (_videoPlayer != null && _videoPlayer.targetCamera != null)
+            {
+                Destroy(_videoPlayer.targetCamera.gameObject);
+            }
+
+            _type = BackgroundType.Yarground;
+
+            // Initialize CharacterManager, if it exists
+            var characterManager = editorBg.GetComponentInChildren<CharacterManager>();
+            if (characterManager != null)
+            {
+                characterManager.Initialize();
+            }
+        }
+#endif
 
         private async UniTask ResolveVenueAsync(VocalGender vocalGender)
         {
             // TODO: rework this so the try block isn't necessary to ensure venue load is always eventually considered complete
             try
             {
+#if UNITY_EDITOR
+                if (await TryLoadEditorVenueAsync())
+                {
+                    return;
+                }
+
+                if (IsGameplaySceneGone)
+                {
+                    return;
+                }
+#endif
+
+                _backgroundDimmer.color = _backgroundDimmer.color.WithAlpha(
+                    1 - SettingsManager.Settings.SongBackgroundOpacity.Value);
+
                 // 1. Curated career venue, unless the user disabled it
                 if (await TryLoadHintedVenueAsync(GlobalVariables.State.CurrentCareer?.VenueHint, vocalGender))
                 {
