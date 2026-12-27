@@ -1,6 +1,6 @@
 #pragma once
 
-#include "signalsmith-linear/fft.h"
+#include "stretch/HalfBinTransform.h"
 
 #include <algorithm>
 #include <array>
@@ -123,10 +123,8 @@ public:
     float readOutput(int channel, int sample) const { return ready_[channel][sample]; }
 
 private:
-    using FFT = signalsmith::linear::RealFFT<float, false, true>;
-
     struct Transform {
-        FFT fft;
+        HalfBinTransform fft;
         int size = 0;
         std::vector<float> window;
         std::vector<float> time;
@@ -261,11 +259,11 @@ private:
         for (int i = -half; i < 0; ++i) {
             time[transform.size + i] = -centre[i] * window[i];
         }
-        transform.fft.fft(time, transform.spectra[channel].data());
+        transform.fft.forward(time, transform.spectra[channel].data());
     }
 
     void inverse(Transform& transform, int channel) {
-        transform.fft.ifft(transform.spectra[channel].data(), transform.time.data());
+        transform.fft.inverse(transform.spectra[channel].data(), transform.time.data());
         const int half = static_cast<int>(transform.window.size() / 2);
         const float* window = transform.window.data() + half;
         const float* time = transform.time.data();

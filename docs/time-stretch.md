@@ -6,7 +6,7 @@ All stems are mixed before one tempo stream processes the combined audio. The cu
 
 ## Processing and Timing
 
-YargStretch is derived from Signalsmith Stretch 1.3.2 and uses the bundled `signalsmith-linear` FFT code. It analyzes overlapping windows, modifies their frequency spectra, and reconstructs the waveform through normalized overlap-add.
+YargStretch is derived from Signalsmith Stretch 1.3.2 and uses the bundled PFFFT library for its Fourier transforms. It analyzes overlapping windows, modifies their frequency spectra, and reconstructs the waveform through normalized overlap-add.
 
 The native adapter targets a 96 ms analysis frame, rounded up to a multiple of 512 samples, with a minimum of 1024 samples. The synthesis hop is one eighteenth of that frame. At 44.1 kHz, the frame is 4608 samples (104.5 ms) and the hop is 256 samples (5.8 ms). The adapter serves BASS requests from 256-frame processing blocks, carrying fractional input-frame counts between blocks.
 
@@ -80,6 +80,6 @@ Bass notes closer than about 20 Hz, such as a low semitone, still beat unevenly.
 - [Pitch resampler](../Native/YargAudio/src/stretch/InputResampler.h)
 - [Envelope EQ](../Native/YargAudio/src/stretch/EnvelopeEq.h)
 - [Signalsmith Stretch licence](../Native/YargAudio/third_party/signalsmith-stretch-LICENSE.txt)
-- [Signalsmith Linear licence](../Native/YargAudio/third_party/signalsmith-linear/LICENSE.txt)
+- [PFFFT licence](../Native/YargAudio/third_party/pffft/pffft.h)
 
 The distribution includes these notices in [YargAudio-Licenses.txt](../Assets/StreamingAssets/YargAudio-Licenses.txt).
