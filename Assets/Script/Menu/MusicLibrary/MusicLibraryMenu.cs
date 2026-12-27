@@ -315,7 +315,8 @@ namespace YARG.Menu.MusicLibrary
 
             if (MenuState == MenuState.Library && _hasSavedSelectionSnapshot)
             {
-                RestoreSelectionSnapshot(_savedSelectionSnapshot);
+                bool returningFromSong = CurrentlyPlaying != null && !_forceGoToCurrentlyPlaying;
+                RestoreSelectionSnapshot(_savedSelectionSnapshot, returningFromSong);
                 _hasSavedSelectionSnapshot = false;
             }
 
@@ -1532,7 +1533,7 @@ namespace YARG.Menu.MusicLibrary
                 ScoreContext.Capture());
         }
 
-        private void RestoreSelectionSnapshot(SelectionSnapshot snapshot)
+        private void RestoreSelectionSnapshot(SelectionSnapshot snapshot, bool returningFromSong = false)
         {
             if (snapshot.SelectionWasRecommended && _recommendedHeaderIndex >= 0)
             {
@@ -1541,12 +1542,10 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            bool dynamicSortContextChanged =
-                IsDynamicScoreSort(SettingsManager.Settings.LibrarySort) &&
-                !snapshot.ScoreContext.Equals(ScoreContext.Capture());
+            bool shouldKeepIndex = returningFromSong || snapshot.ScoreContext.Equals(ScoreContext.Capture());
 
             if (snapshot.PreserveIndexOnDynamicSort &&
-                !dynamicSortContextChanged &&
+                shouldKeepIndex &&
                 IsDynamicScoreSort(SettingsManager.Settings.LibrarySort))
             {
                 if (ViewList.Count == 0) return;
