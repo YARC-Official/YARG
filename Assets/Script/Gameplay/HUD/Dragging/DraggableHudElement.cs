@@ -49,7 +49,8 @@ namespace YARG.Gameplay.HUD
 
         private Vector2? PersistedPosition => PositionProfile.GetElementPosition(_draggableElementName);
         private float?   PersistedScale    => PositionProfile.GetElementScale(_draggableElementName);
-        public bool HasCustomPosition => enabled && PositionProfile.HasElementPosition(_draggableElementName);
+        public bool HasCustomPosition => enabled &&
+            (_dragMode == DragMode.POSITION || PositionProfile.HasElementPosition(_draggableElementName));
         public float CurrentScale => _scaleHandler?.CurrentScale ?? MIN_SCALE;
         public bool AllowScaling => _allowScaling;
 

@@ -1005,7 +1005,7 @@ namespace YARG.Gameplay
 
         public void TogglePause()
         {
-            if (IsHudEditing)
+            if (IsHudEditing && !DialogManager.Instance.IsDialogShowing)
             {
                 SetEditHUD(on: false);
             }
@@ -1111,7 +1111,7 @@ namespace YARG.Gameplay
             InvalidateScores("Menu.Toast.NoFailScore");
 
             EngineManager.NoFailChanged(mode != NoFailMode.Off);
-            _failMeter.SetActive(mode != NoFailMode.NoMeter);
+            _failMeter.SetActive(mode != NoFailMode.NoMeter && !IsPractice);
         }
 
         internal void InvalidateScores(string toastKey)

@@ -4,6 +4,7 @@ using System.Runtime.Serialization;
 using NUnit.Framework;
 using UnityEngine;
 using YARG.Core.Chart;
+using YARG.Core.Engine;
 using YARG.Core.Input;
 using static YARG.Tests.EditMode.ProductionObjects;
 
@@ -14,8 +15,11 @@ namespace YARG.Tests.EditMode
     /// </summary>
     public class GameplayStateTests
     {
+        private const string DIALOG_MANAGER = "YARG.Menu.Persistent.DialogManager";
+
         private GameObject _host;
         private TemporarySettings _settings;
+        private object _previousDialogManager;
 
         [SetUp]
         public void SetUp()
@@ -24,6 +28,9 @@ namespace YARG.Tests.EditMode
             _host.SetActive(false);
 
             _settings = new TemporarySettings();
+
+            _previousDialogManager = GetMember(Find(DIALOG_MANAGER), "Instance");
+            SetMember(Find(DIALOG_MANAGER), "Instance", NewComponent(DIALOG_MANAGER));
         }
 
         [TearDown]
@@ -34,6 +41,7 @@ namespace YARG.Tests.EditMode
                 SetMember(behaviour, "GameManager", null);
             }
 
+            SetMember(Find(DIALOG_MANAGER), "Instance", _previousDialogManager);
             UnityEngine.Object.DestroyImmediate(_host);
             _settings.Dispose();
         }
@@ -72,15 +80,7 @@ namespace YARG.Tests.EditMode
         [TestCase(false)]
         public void PressThatLeavesHudEditingKeepsTheSongPaused(bool didMenuHandlePressFirst)
         {
-            var hud = NewComponent("YARG.Gameplay.HUD.DraggableHudManager");
-            SetMember(hud, "EditMode", true);
-            SetMember(hud, "_draggableElements",
-                Activator.CreateInstance(typeof(List<>).MakeGenericType(Find("YARG.Gameplay.HUD.DraggableHudElement"))));
-            var manager = NewComponent("YARG.Gameplay.GameManager");
-            var runner = PausedSongRunner();
-            SetMember(manager, "_draggableHud", hud);
-            SetMember(manager, "_pauseMenu", NewComponent("YARG.Gameplay.HUD.PauseMenuManager"));
-            SetMember(manager, "_songRunner", runner);
+            var (manager, hud, runner) = PausedHudEditing();
 
             if (didMenuHandlePressFirst)
             {
@@ -91,6 +91,88 @@ namespace YARG.Tests.EditMode
 
             Assert.That(GetMember(hud, "EditMode"), Is.False);
             Assert.That(GetMember(runner, "Paused"), Is.True);
+        }
+
+        [Test]
+        public void OpenDialogKeepsHudEditingOpenWhenPauseIsPressed()
+        {
+            var (manager, hud, runner) = PausedHudEditing();
+            var dialogs = GetMember(Find(DIALOG_MANAGER), "Instance");
+            SetMember(dialogs, "_currentDialog", NewComponent("YARG.Menu.Dialogs.MessageDialog"));
+
+            Call(manager, "TogglePause");
+
+            Assert.That(GetMember(hud, "EditMode"), Is.True);
+            Assert.That(GetMember(runner, "Paused"), Is.True);
+        }
+
+        [Test]
+        public void ElementCountsAsMovedDuringItsFirstDrag()
+        {
+            var hud = NewComponent("YARG.Gameplay.HUD.DraggableHudManager");
+            var element = NewComponent("YARG.Gameplay.HUD.DraggableHudElement");
+            SetMember(element, "_manager", hud);
+            SetMember(element, "_draggableElementName", "highwayTrack");
+            Assert.That(GetMember(element, "HasCustomPosition"), Is.False);
+
+            Call(element, "BeginDrag", new object[] { null });
+
+            Assert.That(GetMember(element, "HasCustomPosition"), Is.True);
+        }
+
+        [Test]
+        public void OpeningSettingsInThePauseMenuHighlightsTheFirstRow()
+        {
+            var menu = NewComponent("YARG.Gameplay.HUD.QuickSettings");
+            FillEmptyComponents(menu);
+            var panel = new GameObject("Settings panel");
+            panel.transform.SetParent(menu.transform);
+            panel.SetActive(false);
+            SetMember(menu, "_subSettingsObject", panel);
+
+            var backButton = (Transform) GetMember(menu, "_subSettingsBackButton");
+            var row = backButton.gameObject.AddComponent(Find("YARG.Menu.Navigation.NavigatableButton"));
+            var highlight = new GameObject("Highlight");
+            highlight.transform.SetParent(backButton);
+            SetMember(row, "_selectedVisual", highlight);
+            backButton.SetParent(panel.transform);
+            backButton.gameObject.SetActive(true);
+            menu.gameObject.SetActive(true);
+            _host.SetActive(true);
+
+            Call(menu, "OpenSubSettings", new List<string>(), null);
+
+            Assert.That(GetMember(row, "Selected"), Is.True);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ChangingNoFailShowsTheFailMeterOnlyOutsidePractice(bool isPractice)
+        {
+            var manager = NewComponent("YARG.Gameplay.GameManager");
+            var meter = InitializedFailMeter(manager);
+            SetMember(manager, "IsPractice", isPractice);
+            SetMember(manager, "_failMeter", meter);
+            Call(meter, "SetActive", false);
+
+            Call(manager, "OnNoFailModeChanged", Enum.Parse(Find("YARG.Gameplay.HUD.NoFailMode"), "On"));
+
+            var isMovingOnscreen = GetMember(GetMember(meter, "_meterPositionTweener"), "isBackwards");
+            Assert.That(isMovingOnscreen, Is.EqualTo(!isPractice));
+        }
+
+        [Test]
+        public void HiddenFailMeterReturnsToWhereThePlayerMovedIt()
+        {
+            SetSetting(_settings.Current, "NoFail", "NoMeter");
+            var meter = InitializedFailMeter(NewComponent("YARG.Gameplay.GameManager"));
+            var container = ((GameObject) GetMember(meter, "_meterContainer")).transform;
+            meter.transform.position += new Vector3(400, -250);
+
+            Call(meter, "SetActive", true);
+            Call(Find("DG.Tweening.TweenExtensions"), "Rewind", GetMember(meter, "_meterPositionTweener"), true);
+
+            Assert.That(container.position, Is.EqualTo(meter.transform.position));
         }
 
         [Test]
@@ -210,6 +292,35 @@ namespace YARG.Tests.EditMode
             child.SetActive(false);
             child.transform.SetParent(_host.transform);
             return child.AddComponent(Find(typeName));
+        }
+
+        private (Component manager, Component hud, object runner) PausedHudEditing()
+        {
+            var hud = NewComponent("YARG.Gameplay.HUD.DraggableHudManager");
+            SetMember(hud, "EditMode", true);
+            SetMember(hud, "_draggableElements",
+                Activator.CreateInstance(typeof(List<>).MakeGenericType(Find("YARG.Gameplay.HUD.DraggableHudElement"))));
+            var manager = NewComponent("YARG.Gameplay.GameManager");
+            var runner = PausedSongRunner();
+            SetMember(manager, "_draggableHud", hud);
+            SetMember(manager, "_pauseMenu", NewComponent("YARG.Gameplay.HUD.PauseMenuManager"));
+            SetMember(manager, "_songRunner", runner);
+            return (manager, hud, runner);
+        }
+
+        private Component InitializedFailMeter(Component manager)
+        {
+            var engines = new EngineManager();
+            SetMember(manager, "EngineManager", engines);
+            SetMember(manager, "_players",
+                Activator.CreateInstance(typeof(List<>).MakeGenericType(Find("YARG.Gameplay.Player.BasePlayer"))));
+            var meter = NewComponent("YARG.Gameplay.HUD.FailMeter");
+            FillEmptyComponents(meter);
+            var container = new GameObject("Meter");
+            container.transform.SetParent(meter.transform);
+            SetMember(meter, "_meterContainer", container);
+            Call(meter, "Initialize", engines, manager);
+            return meter;
         }
 
         private static object PausedSongRunner()

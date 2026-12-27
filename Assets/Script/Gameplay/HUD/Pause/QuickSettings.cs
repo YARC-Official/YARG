@@ -200,9 +200,9 @@ namespace YARG.Gameplay.HUD
                 }
             }
 
-            _subSettingsNavGroup.SelectFirst();
             _quickSettingsContainer.gameObject.SetActive(false);
             _subSettingsObject.SetActive(true);
+            _subSettingsNavGroup.SelectFirst();
         }
     }
 }
