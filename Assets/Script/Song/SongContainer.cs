@@ -744,6 +744,10 @@ namespace YARG.Song
                 songs.Add(song);
             }
 
+            foreach (var songs in intensities.Values)
+            {
+                songs.Sort(SongEntrySorting.MetadataComparer.Instance);
+            }
             noPart.Sort(new FreeHarmonyIntensityComparer(VocalChartSelection.Harmonies));
 
             var categories = new SongCategory[intensities.Count + (noPart.Count > 0 ? 1 : 0)];

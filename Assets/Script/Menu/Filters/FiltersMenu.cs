@@ -914,9 +914,10 @@ namespace YARG.Menu.Filters
 
             if (_leftNavGroup == null || _leftNavGroup.Count == 0) return;
 
-            if (_lastLeftIndex != null)
+            if (_lastLeftIndex.HasValue)
             {
-                _leftNavGroup.SelectAt(_lastLeftIndex, SelectionOrigin.Navigation);
+                int index = Math.Min(_lastLeftIndex.Value, _leftNavGroup.Count - 1);
+                _leftNavGroup.SelectAt(index, SelectionOrigin.Navigation);
             }
             else
             {

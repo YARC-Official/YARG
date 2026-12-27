@@ -543,6 +543,25 @@ namespace YARG.Menu.Navigation
             UpdateHelpBar().Forget();
         }
 
+        public void ReplaceScheme(NavigationScheme current, NavigationScheme replacement)
+        {
+            if (current == null || !_schemeStack.Contains(current))
+            {
+                PushScheme(replacement).Forget();
+                return;
+            }
+
+            var schemes = _schemeStack.ToArray();
+            _schemeStack.Clear();
+            foreach (var scheme in schemes.Reverse())
+            {
+                _schemeStack.Push(ReferenceEquals(scheme, current) ? replacement : scheme);
+            }
+
+            current.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+        }
+
         public void PopScheme()
         {
             if (_schemeStack.Count == 0)
