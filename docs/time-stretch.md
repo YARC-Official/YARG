@@ -1,85 +1,94 @@
 # Time Stretching in YARG
 
-YARG changes playback speed in Practice Mode and makes temporary speed corrections to synchronize audio with gameplay. Choose **Quality** in the **Effects** dropdown under **Sound** settings to use YargStretch. **Performance** uses BASS_FX. This setting also chooses the corresponding reverb implementation.
+Time stretching changes how fast a song plays without changing its pitch. YARG uses it in two places:
 
-All stems are mixed before one tempo stream processes the combined audio. The custom engine does not maintain separate playback clocks for individual stems. Its frequency processing can still affect different instruments differently because several sources can overlap within a frequency bin.
+- **Changing the song speed**, for example slowing a song to 50% to practise it.
+- **Keeping the music in sync.** If the audio drifts slightly from the notes, YARG briefly speeds it up or slows it down to catch up.
 
-## Processing and Timing
+## Choosing a Mode
 
-YargStretch is derived from Signalsmith Stretch 1.3.2 and uses the bundled PFFFT library for its Fourier transforms. It analyzes overlapping windows, modifies their frequency spectra, and reconstructs the waveform through normalized overlap-add.
+The **Effects** option under **Sound** settings picks which time stretcher is used:
 
-The native adapter targets a 96 ms analysis frame, rounded up to a multiple of 512 samples, with a minimum of 1024 samples. The synthesis hop is one eighteenth of that frame. At 44.1 kHz, the frame is 4608 samples (104.5 ms) and the hop is 256 samples (5.8 ms). The adapter serves BASS requests from 256-frame processing blocks, carrying fractional input-frame counts between blocks.
+- **Quality** uses YargStretch, YARG's own time stretcher. This page explains how it works.
+- **Performance** uses the one built into BASS_FX, the audio effects library YARG ships with.
 
-At 50% playback speed, input advances half as far as output. At 200%, it advances twice as far. Practice Mode exposes 10% through 200%; the native adapter accepts a wider range for other callers, including temporary synchronization corrections.
+The same option also picks which reverb is used.
 
-Startup and seeks reset and prime the engine. Priming supplies the analysis latency and discards the synthesis warm-up output. The adapter records each processed block's input-frame mapping; playback-position queries interpolate that history. Read-ahead and endpoint delay are handled by the surrounding song pipeline. Processing does not add independent stem offsets or insert local transient speed changes.
+## The Basic Idea
 
-The custom engine reports a conservative command-response estimate: its synthesis latency rounded up to whole 256-frame processing blocks, plus one block for output already processed when the request arrives. At 44.1 kHz this is 2560 frames, about 58 ms; measured position feedback begins reflecting a speed change after 2304–2559 frames, depending on where the request falls within a block. This bounds the timing-map response rather than measuring the first perceptible change in the overlapping audio windows. Read-ahead and endpoint queues add their own transport delay separately. See [song synchronization](song_sync.md) and [the audio pipeline](audio_pipeline.md) for buffering and control behavior.
+You can't just play a recording slower, because that lowers the pitch too. Instead, YargStretch does this:
 
-## Window Lengths
+1. It cuts the song into short, overlapping slices, each about a tenth of a second long.
+2. It breaks each slice into the separate frequencies it contains, from low to high.
+3. It puts the slices back together with different spacing: further apart to slow down, closer together to speed up.
 
-A long window separates closely spaced bass notes but smears sharp attacks. A short window does the opposite. YargStretch uses three Gaussian windows, each covering the range it suits:
+The hard part is step 3. Once the slices have moved, their sound waves no longer line up. If nothing is done about that, notes wobble or cancel out and drums turn to mush. Most of YargStretch is about lining the waves back up.
 
-| Range | Gaussian width (standard deviation) |
+All the instruments are mixed together before this happens, so they can't drift apart from each other.
+
+## Keeping Bass Clear and Drums Sharp
+
+The length of a slice is a trade-off. Long slices can tell close bass notes apart, but they blur drum hits. Short slices keep drum hits sharp, but muddle bass notes.
+
+YargStretch avoids choosing by using three lengths at once: long for bass (below 400 Hz), medium for the middle (400 to 2500 Hz), and short for treble (above 2500 Hz). The three share as much of the work as they can, to save CPU.
+
+## Lining the Waves Back Up
+
+For each frequency, YargStretch weighs two things:
+
+- **What came just before.** A steady note should carry on smoothly from the last slice.
+- **What its neighbours are doing.** Nearby frequencies in a drum hit start together, and should stay together.
+
+It then finds the best balance between the two. In the bass it is careful about tying neighbours together, because two close bass notes would cancel each other out. In the treble it does so more freely.
+
+Left and right are moved together, so instruments stay where they were in the stereo image.
+
+## Avoiding Echoes Before Drum Hits
+
+Slowing a song down can smear a drum hit so that you hear a faint echo just before it. This comes from slices that only catch the hit near their edge. YargStretch fades the hit out of those slices and lets the slices that caught it near the middle play it instead.
+
+## Playing at Normal Speed
+
+At 100% there is nothing to stretch, so YargStretch passes the sound through almost untouched. When you go back to 100% from another speed, it blends into the original sound over about a tenth of a second, so there is no click or dip in volume.
+
+## When Pitch Follows Speed
+
+With **Chipmunk Speed** turned on, the pitch rises and falls with the speed, like a tape played faster or slower. In that case the song really is just played faster or slower, and there is nothing left to stretch. This gives the cleanest result. Only the brief sync corrections still use stretching.
+
+Whammy is separate. It has its own pitch shifter and does not use YargStretch.
+
+## Keeping the Volume Even
+
+Slowing a song down can make some parts slightly louder or quieter than they should be. YargStretch slowly compares the bass, middle and treble with the original and nudges them back. The changes are small, between about -2 and +1 decibels, and only happen when a song is slowed down.
+
+## Delay
+
+YargStretch needs to hear a little of what comes next before it can produce sound. It works about 52 ms ahead on the way in and holds sound for about 52 ms on the way out. YARG knows about this delay and allows for it, so it does not put the music out of sync with the notes.
+
+A change of speed takes up to about 58 ms to come through. [Song synchronization](song_sync.md) and [the audio pipeline](audio_pipeline.md) explain how YARG handles this and the other delays in playback.
+
+## What Still Doesn't Sound Perfect
+
+- Very low bass chords, around the lowest notes of a bass guitar, can still wobble.
+- Very slow speeds and busy mixes can sound a little metallic, and drum hits can be softer than in the original.
+- The settings were chosen by measuring test clips, not by a proper listening test.
+
+## For Developers
+
+Delays and sizes on this page are for 44.1 kHz audio. The exact values are in the code:
+
+| Part | File |
 | --- | --- |
-| Below 400 Hz | 16 ms |
-| 400–2500 Hz | 10 ms |
-| Above 2500 Hz | 4.5 ms |
+| Connects YargStretch to the rest of the audio code, and tracks the song position | [StretchTempoStream.cpp](../Native/YargAudio/src/stretch/StretchTempoStream.cpp) |
+| Main time stretcher | [YargStretch.h](../Native/YargAudio/src/stretch/YargStretch.h) |
+| The three slice lengths | [WindowLayers.h](../Native/YargAudio/src/stretch/WindowLayers.h) |
+| Splitting sound into frequencies and back | [HalfBinTransform.h](../Native/YargAudio/src/stretch/HalfBinTransform.h) |
+| Lining the waves back up | [PhaseSolver.h](../Native/YargAudio/src/stretch/PhaseSolver.h) |
+| Changing pitch along with speed | [InputResampler.h](../Native/YargAudio/src/stretch/InputResampler.h) |
+| Keeping the volume even | [EnvelopeEq.h](../Native/YargAudio/src/stretch/EnvelopeEq.h) |
 
-To limit processor use, the ranges share work. The bass and middle ranges use one long transform, 6144 points at 44.1 kHz. The middle range's shorter window is applied to that transform's result by blending neighbouring bins, which has the same effect as windowing the audio again. The treble uses a transform a third as long. Its bins line up with every third long bin, so the ranges join into one list of bins and only one set of output phases is solved. The transform sizes are three times a power of two and a power of two, which the FFT code handles fastest.
+This kind of time stretcher is called a phase vocoder, which is the term to search for if you want to read more.
 
-All ranges share one frame position and hop. Around a crossover, where two windows contribute, the second window receives the same phase rotation as the first, so the two stay aligned. The crossover weights are corrected for each window's spectral spread so that unmodified audio adds back up to the source.
+## Credits and Licences
 
-## Preserving Audio at 100%
-
-When the current processing call consumes and produces the same number of samples, and the analysis and synthesis hops match, the engine keeps the source spectrum instead of reconstructing its phase. Startup and seeks at 100% also use this path. Buffering and overlap-add remain in place, so the result is very close to the source but not bit-identical. In tests on music the difference was at least 70 dB below the source.
-
-After a speed change, a shared weight increases over one analysis frame. The engine rotates reconstructed phase toward source phase while preserving spectral magnitude, then copies the source spectrum once the weight reaches one. This avoids an abrupt phase reset that could make overlapping windows partially cancel. The envelope EQ correction fades out with the same weight.
-
-Gameplay can temporarily request a different effective speed even when the selected song speed is 100%. Those hops use phase reconstruction, and the return to source phase begins when the input and output hops match again.
-
-## Pitch
-
-Pitch changes are made by resampling the source before it reaches the stretcher. The stretcher then only makes up the difference between the requested speed and the pitch. When pitch follows song speed, nothing is left to stretch, so the result is a plain resample apart from temporary synchronization corrections.
-
-The resampler is a windowed-sinc filter, which also removes frequencies the new rate cannot represent. The position history accounts for the resampler, and stays continuous when the pitch changes during playback.
-
-## Phase Reconstruction
-
-A phase vocoder estimates how a sound's phase progresses so that changing window spacing does not simply change its pitch. YargStretch reads each bin's exact frequency from the imaginary part of a time-weighted analysis relative to the source spectrum. The time-weighted analysis is also derived by combining neighbouring bins, not by another transform. The real part gives the energy's position within the window.
-
-Two kinds of prediction are combined:
-
-- **Over time**: each bin continues from its phase in the previous output frame. This carries more weight when the measured source phase agrees with the estimated frequency.
-- **Between neighbours**: adjacent bins keep the phase relation they have in the source, which holds attacks together. This applies only when that relation is stable between two source frames.
-
-Together they form a tridiagonal system, solved once per frame with a forward and a backward pass. The stability requirement is strict in the bass and looser in the treble. Bins between two close bass notes drift relative to each other, and tying them together makes the notes cancel.
-
-Each bin uses its strongest channel as the reference. Other channels keep their source phase relation to it, which preserves the stereo image.
-
-## Attacks
-
-Slowing down moves energy that sits away from the window's centre further out, by the stretch factor. Past the window's edge it can no longer be placed correctly and is heard as a smear or an echo before the hit. The engine fades out energy whose stretched position would fall more than two window widths from the centre, reaching minimum level at three. The neighbouring frames, where the same attack sits closer to the centre, still render it. There is no separate attack detector or phase reset.
-
-## Broad-Band Volume Matching
-
-The envelope EQ compares broad source-band power with the reconstructed audio. The nominal crossovers are 2000 and 6000 Hz, scaled down at low sample rates. Source references are aligned to the synthesis delay.
-
-Power estimates use a 250 ms time constant and gain changes use 150 ms. Gains are limited to approximately -2 dB through +1 dB. Adaptation requires slowdown above a 1.01 stretch factor and a warm-up interval. At other speeds the gains relax toward unity. Seeks, resets, and sustained silence clear the state.
-
-## Limitations
-
-Bass notes closer than about 20 Hz, such as a low semitone, still beat unevenly. Dense mixtures and very slow playback can still produce metallic texture or softened attacks. The settings were chosen from measurements on synthetic and recorded material, not from formal listening tests.
-
-## Source and Licensing
-
-- [Native adapter](../Native/YargAudio/src/stretch/StretchTempoStream.cpp)
-- [Stretch engine](../Native/YargAudio/src/stretch/YargStretch.h)
-- [Window layers](../Native/YargAudio/src/stretch/WindowLayers.h)
-- [Phase solver](../Native/YargAudio/src/stretch/PhaseSolver.h)
-- [Pitch resampler](../Native/YargAudio/src/stretch/InputResampler.h)
-- [Envelope EQ](../Native/YargAudio/src/stretch/EnvelopeEq.h)
-- [Signalsmith Stretch licence](../Native/YargAudio/third_party/signalsmith-stretch-LICENSE.txt)
-- [PFFFT licence](../Native/YargAudio/third_party/pffft/pffft.h)
-
-The distribution includes these notices in [YargAudio-Licenses.txt](../Assets/StreamingAssets/YargAudio-Licenses.txt).
+YargStretch started from [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) ([licence](../Native/YargAudio/third_party/signalsmith-stretch-LICENSE.txt)). It uses [PFFFT](https://bitbucket.org/jpommier/pffft) to split sound into frequencies ([licence](../Native/YargAudio/third_party/pffft/pffft.h)). The game includes both licences in [YargAudio-Licenses.txt](../Assets/StreamingAssets/YargAudio-Licenses.txt).

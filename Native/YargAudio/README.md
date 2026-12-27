@@ -19,7 +19,7 @@ Used in Practice Mode to slow songs down (to 10%) or speed them up (to 200%) wit
 - Uses PFFFT for its fast Fourier transforms.
 - Uses long windows for bass and short ones for treble, so low notes stay separate and attacks stay sharp. Source spectra are preserved at 100% speed; quality still depends on the recording and stretch ratio.
 - Accepts tempo commands from gameplay synchronization; changes apply at native processing-block boundaries.
-- See [`docs/time-stretch.md`](../../docs/time-stretch.md) for an in-depth explanation of how the phase vocoder works.
+- See [`docs/time-stretch.md`](../../docs/time-stretch.md) for a plain-English explanation of how it works.
 
 #### 2. Song Read-Ahead Streaming (`yarg_read_ahead_stream`)
 Decodes and pre-buffers audio stems into lock-free ring buffers on a dedicated background native thread.
