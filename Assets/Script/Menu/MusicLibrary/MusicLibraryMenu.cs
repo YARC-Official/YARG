@@ -521,9 +521,8 @@ namespace YARG.Menu.MusicLibrary
 
         private void ReplaceNavigationScheme(NavigationScheme scheme)
         {
-            Navigator.Instance.RemoveScheme(_navigationScheme);
+            Navigator.Instance.ReplaceScheme(_navigationScheme, scheme);
             _navigationScheme = scheme;
-            _ = Navigator.Instance.PushScheme(scheme);
         }
 
         private NavigationScheme.Entry CreateGreenEntry()
