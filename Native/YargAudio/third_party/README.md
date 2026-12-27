@@ -1,6 +1,6 @@
 # Signalsmith dependencies
 
-Signalsmith Linear is an unmodified header-only dependency. YARG's time stretching engine (`src/stretch/YargStretch.h`) is derived from Signalsmith Stretch 1.3.2 and uses Linear 0.3.1 for STFT and FFT processing.
+Signalsmith Linear is an unmodified header-only dependency. YARG's time stretching engine (`src/stretch/YargStretch.h`) is derived from Signalsmith Stretch 1.3.2 and uses Linear 0.3.1 for FFT processing.
 
 | Library | Version | Upstream commit | License | Location |
 | --- | --- | --- | --- | --- |

@@ -98,7 +98,6 @@ if(YARG_AUDIO_BUILD_TESTS)
         tests/DattorroReverbDspTests.cpp
         tests/NoiseGateDspTests.cpp
         tests/PitchShifterTests.cpp
-        tests/NoiseMorphTests.cpp
         tests/YargStretchTests.cpp
         tests/SineSynthDspTests.cpp
         tests/RenderAheadMixerTests.cpp

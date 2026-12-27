@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BassCoreBindings.h"
+#include "stretch/InputResampler.h"
 #include "stretch/YargStretch.h"
 
 #include <atomic>
@@ -12,8 +13,8 @@
 namespace yarg::audio {
 
 // Adapts YargStretch to BASS: owns the decode stream, feeds the engine fixed
-// BLOCK_FRAMES blocks, and records each block's input mapping so getPosition()
-// can convert output frames back to song time.
+// BLOCK_FRAMES blocks, applies pitch by resampling the source first, and records each
+// block's input mapping so getPosition() can convert output frames back to song time.
 //
 // The audio thread produces from the STREAMPROC callback; the game thread queries
 // position. Ordering rule: each history entry is fully written under historyMutex_
@@ -23,6 +24,7 @@ public:
     static constexpr int BLOCK_FRAMES = 256;
     static constexpr float MIN_SPEED = 0.05f;
     static constexpr float MAX_SPEED = 51.0f;
+    static constexpr float MAX_PITCH = 32.0f;
 
     static std::shared_ptr<StretchTempoStream> create(BassCoreBindings& bass,
         std::uint32_t source, int* bassError) noexcept;
@@ -47,7 +49,7 @@ private:
     struct PositionBlock {
         std::uint64_t index = UINT64_MAX;
         double inputFrame = 0;
-        int inputFrames = 0;
+        double inputFrames = 0;
     };
 
     StretchTempoStream(BassCoreBindings& bass, std::uint32_t source,
@@ -58,9 +60,11 @@ private:
         void* buffer, std::uint32_t length, void* user) noexcept;
     std::uint32_t read(float* output, std::uint32_t frames) noexcept;
     bool readInput(int frames) noexcept;
-    void deinterleave(int frames, int readFrames) noexcept;
     bool process() noexcept;
-    int nextInputFrames(float speed) noexcept;
+    bool readEngineInput(int frames) noexcept;
+    int nextEngineFrames(double stretchSpeed) noexcept;
+    void setPitchNow(double pitch) noexcept;
+    void advanceCentreDelay(int frames) noexcept;
     bool prime() noexcept;
 
     BassCoreBindings& bass_;
@@ -69,7 +73,8 @@ private:
     const std::uint32_t channels_;
     std::uint32_t stream_ = 0;
     // Engine and per-channel views into engineInput_/engineOutput_.
-    YargStretch<float> stretch_{0};
+    YargStretch stretch_;
+    InputResampler resampler_;
     std::vector<float> fileScratch_;
     std::vector<float> engineInput_;
     std::vector<float*> inputChannels_;
@@ -84,14 +89,16 @@ private:
     // under historyMutex_ (fields stored before the entry becomes visible through
     // processedBlocks_).
     mutable std::mutex historyMutex_;
-    std::atomic<double> inputRemainder_{0};
     std::atomic<std::uint64_t> processedBlocks_{0};
-    std::atomic<std::uint64_t> inputFrames_{0};
     std::atomic<std::uint64_t> sourceFrames_{0};
     std::atomic<std::uint64_t> deliveredFrames_{0};
     std::atomic<int> outputOffset_{BLOCK_FRAMES};
     std::atomic<bool> primed_{false};
     std::atomic<bool> ended_{false};
+    double inputRemainder_ = 0;
+    double activePitch_ = 1;
+    double centreDelay_ = 0;
+    double centreDelayStep_ = 0;
 };
 
 }

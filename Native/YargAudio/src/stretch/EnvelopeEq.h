@@ -1,7 +1,7 @@
 #ifndef YARG_AUDIO_STRETCH_ENVELOPE_EQ_H
 #define YARG_AUDIO_STRETCH_ENVELOPE_EQ_H
 
-#include "signalsmith-linear/stft.h"
+#include "stretch/WindowLayers.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,9 +10,8 @@
 
 namespace yarg::audio {
 
-template<typename Sample>
-class EnvelopeEq {
-    using STFT = signalsmith::linear::DynamicSTFT<Sample, false, true>;
+class EnvelopeEq final {
+    using Sample = float;
     using Power = std::array<double, 3>;
     struct Reference {
         Power power{};
@@ -44,9 +43,9 @@ class EnvelopeEq {
     int updateSamples = 0;
 
 public:
-    void configure(const STFT &analysis, int channels, Sample sampleRate) {
-        hop = int(analysis.defaultInterval());
-        delay = int(analysis.synthesisLatency());
+    void configure(const WindowLayers &analysis, int channels, double sampleRate) {
+        hop = analysis.hop();
+        delay = analysis.outputLatency();
         warmup = int(sampleRate * POWER_SECONDS);
         powerRate = -std::expm1(-1 / (sampleRate * POWER_SECONDS));
         gainRate = Sample(-std::expm1(-1 / (sampleRate * GAIN_SECONDS)));
@@ -54,15 +53,10 @@ public:
         poles[1] = Sample(std::exp(-2 * PI * std::min(double(sampleRate) * 0.4, HIGH_CROSSOVER_HZ) / sampleRate));
         filters.resize(channels);
         references.resize(delay + hop + 1);
-        weights.resize(analysis.bands());
-        double windowPower = 0;
-        for (int i = 0; i < int(analysis.blockSamples()); ++i) {
-            const double window = analysis.analysisWindow()[i];
-            windowPower += window * window;
-        }
-        const double scale = 2 / (analysis.fftSamples() * windowPower);
+        weights.resize(analysis.bins());
         for (int b = 0; b < int(weights.size()); ++b) {
-            const auto rotation = std::polar(1.0, -2 * PI * analysis.binToFreq(Sample(b)));
+            const double scale = 2 / (analysis.fftSamples(b) * analysis.windowPower(b));
+            const auto rotation = std::polar(1.0, -2 * PI * analysis.binToFrequency(b));
             const auto low = (1 - double(poles[0])) / (1.0 - double(poles[0]) * rotation);
             const auto upper = (1 - double(poles[1])) / (1.0 - double(poles[1]) * rotation);
             weights[b] = {std::norm(low) * scale, std::norm(upper - low) * scale,
@@ -81,14 +75,13 @@ public:
         position = activeSamples = 0;
     }
 
-    template<class Input>
-    void setReference(Input input, bool active) {
+    void setReference(const std::vector<std::complex<float>> &spectrum, bool active) {
         Reference reference;
         reference.active = active;
         if (active) {
             for (int c = 0; c < int(filters.size()); ++c) {
                 for (int b = 0; b < int(weights.size()); ++b) {
-                    const double power = std::norm(input(c, b));
+                    const double power = std::norm(spectrum[c * weights.size() + b]);
                     for (int band = 0; band < 3; ++band) {
                         reference.power[band] += power * weights[b][band];
                     }
@@ -100,7 +93,7 @@ public:
         }
     }
 
-    Sample filter(int channel, Sample value) {
+    Sample filter(int channel, Sample value, Sample bypass) {
         auto &state = filters[channel];
         state[0] += (Sample(1) - poles[0]) * (value - state[0]);
         state[1] += (Sample(1) - poles[1]) * (value - state[1]);
@@ -110,10 +103,10 @@ public:
             samplePower[band] += double(bands[band]) * bands[band];
             result += (gains[band] - Sample(1)) * bands[band];
         }
-        return result;
+        return result + (value - result) * bypass;
     }
 
-    void advance(bool adapt = true) {
+    void advance() {
         const auto &reference = references[position];
         if (reference.active) {
             activeSamples = std::min(warmup, activeSamples + 1);
@@ -129,15 +122,13 @@ public:
         for (int band = 0; band < 3; ++band) {
             sourcePower[band] += powerRate * (reference.power[band] - sourcePower[band]);
             outputPower[band] += powerRate * (samplePower[band] - outputPower[band]);
-            if (adapt) {
-                if (!reference.active || activeSamples < warmup) {
-                    targets[band] = Sample(1);
-                } else if (update) {
-                    targets[band] = Sample(std::clamp(std::sqrt((sourcePower[band] + regularization) /
-                        (outputPower[band] + regularization)), MIN_GAIN, MAX_GAIN));
-                }
-                gains[band] += gainRate * (targets[band] - gains[band]);
+            if (!reference.active || activeSamples < warmup) {
+                targets[band] = Sample(1);
+            } else if (update) {
+                targets[band] = Sample(std::clamp(std::sqrt((sourcePower[band] + regularization) /
+                    (outputPower[band] + regularization)), MIN_GAIN, MAX_GAIN));
             }
+            gains[band] += gainRate * (targets[band] - gains[band]);
         }
         samplePower = {};
         references[position] = {};

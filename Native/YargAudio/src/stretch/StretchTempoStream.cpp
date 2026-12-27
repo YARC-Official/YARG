@@ -17,12 +17,8 @@ constexpr std::uint32_t BASS_STREAMPROC_END = 0x80000000;
 constexpr int BASS_ERROR_ENDED = 45;
 // Seconds of position history retained.
 constexpr int HISTORY_SECONDS = 12;
-// STFT window length in seconds.
-constexpr double WINDOW_SECONDS = 0.060;
-// Window divided into this many processing intervals.
-constexpr int INTERVAL_DIVISOR = 8;
-// Transient-protection crossover frequency.
-constexpr float TRANSIENT_MIN_HZ = 1500.0f;
+constexpr double WINDOW_SECONDS = 0.096;
+constexpr int HOPS_PER_WINDOW = 18;
 
 }
 
@@ -66,13 +62,15 @@ StretchTempoStream::StretchTempoStream(BassCoreBindings& bass,
     const int windowSteps = static_cast<int>(std::ceil(sampleRate_ * WINDOW_SECONDS /
         (2 * BLOCK_FRAMES)));
     const int window = std::max(4 * BLOCK_FRAMES, windowSteps * 2 * BLOCK_FRAMES);
-    stretch_.configure(channels_, sampleRate_, window, window / INTERVAL_DIVISOR);
-    const float transientCutoff = std::clamp(TRANSIENT_MIN_HZ / sampleRate_, 0.001f, 0.49f);
-    stretch_.setTransientFrequency(transientCutoff);
+    stretch_.configure(channels_, sampleRate_, window, window / HOPS_PER_WINDOW);
+    const int blockCapacity = static_cast<int>(MAX_SPEED * BLOCK_FRAMES) + 1;
+    const int primeCapacity = static_cast<int>(MAX_PITCH) * stretch_.inputLatency();
+    const int sourceCapacity = std::max(blockCapacity, primeCapacity) + InputResampler::lookahead(MAX_PITCH);
     const int capacity = std::max(stretch_.inputLatency(),
-        static_cast<int>(MAX_SPEED * BLOCK_FRAMES) + 1);
-    engineInput_.resize(capacity * channels_);
-    fileScratch_.resize(engineInput_.size());
+        static_cast<int>(MAX_SPEED * MAX_PITCH * BLOCK_FRAMES) + 1);
+    resampler_.configure(channels_, sourceCapacity, MAX_PITCH);
+    engineInput_.resize(static_cast<std::size_t>(capacity) * channels_);
+    fileScratch_.resize(static_cast<std::size_t>(sourceCapacity) * channels_);
     engineOutput_.resize(BLOCK_FRAMES * channels_);
     for (std::uint32_t channel = 0; channel < channels_; ++channel) {
         inputChannels_.push_back(engineInput_.data() + channel * capacity);
@@ -124,11 +122,11 @@ void StretchTempoStream::setSpeed(float speed, float pitch) noexcept {
 }
 
 void StretchTempoStream::reset() noexcept {
-    stretch_.reset(0);
+    stretch_.reset();
+    resampler_.reset();
     std::lock_guard lock(historyMutex_);
-    inputRemainder_.store(0, std::memory_order_relaxed);
+    inputRemainder_ = 0;
     processedBlocks_.store(0, std::memory_order_relaxed);
-    inputFrames_.store(0, std::memory_order_relaxed);
     sourceFrames_.store(0, std::memory_order_relaxed);
     deliveredFrames_.store(0, std::memory_order_relaxed);
     outputOffset_.store(BLOCK_FRAMES, std::memory_order_relaxed);
@@ -193,60 +191,81 @@ bool StretchTempoStream::readInput(int frames) noexcept {
         }
     }
     sourceFrames_.fetch_add(static_cast<std::uint64_t>(readFrames), std::memory_order_relaxed);
-    deinterleave(frames, readFrames);
+    std::fill(fileScratch_.begin() + readFrames * channels_, fileScratch_.begin() + frames * channels_, 0.0f);
+    resampler_.write(fileScratch_.data(), frames);
     return true;
 }
 
-// Splits interleaved file frames into per-channel buffers; zero-fills short reads.
-void StretchTempoStream::deinterleave(int frames, int readFrames) noexcept {
-    for (std::uint32_t channel = 0; channel < channels_; ++channel) {
-        auto* input = inputChannels_[channel];
-        for (int frame = 0; frame < readFrames; ++frame) {
-            input[frame] = fileScratch_[frame * channels_ + channel];
-        }
-        std::fill(input + readFrames, input + frames, 0.0f);
+bool StretchTempoStream::readEngineInput(int frames) noexcept {
+    if (!readInput(resampler_.framesNeeded(frames))) {
+        return false;
     }
+    resampler_.read(inputChannels_.data(), frames);
+    return true;
 }
 
 bool StretchTempoStream::process() noexcept {
-    const auto speed = speed_.load(std::memory_order_relaxed);
-    const auto pitch = pitch_.load(std::memory_order_relaxed);
-    const int frames = nextInputFrames(speed);
-    if (!readInput(frames)) {
+    const double pitch = pitch_.load(std::memory_order_relaxed);
+    const double stretchSpeed = speed_.load(std::memory_order_relaxed) / pitch;
+    setPitchNow(pitch);
+    const int frames = nextEngineFrames(stretchSpeed);
+    const double start = resampler_.position() - centreDelay_;
+    if (!readEngineInput(frames)) {
         return false;
     }
+    advanceCentreDelay(frames);
+    const double end = resampler_.position() - centreDelay_;
     const auto blockIndex = processedBlocks_.load(std::memory_order_relaxed);
-    const auto baseInput = inputFrames_.load(std::memory_order_relaxed);
     {
         std::lock_guard lock(historyMutex_);
-        history_[blockIndex % history_.size()] = PositionBlock{blockIndex,
-            static_cast<double>(baseInput), frames};
+        history_[blockIndex % history_.size()] = PositionBlock{blockIndex, start, end - start};
     }
-    stretch_.setTransposeFactor(pitch);
-    stretch_.process(inputChannels_, frames, outputChannels_, BLOCK_FRAMES);
-    inputFrames_.fetch_add(static_cast<std::uint64_t>(frames), std::memory_order_relaxed);
+    stretch_.process(inputChannels_.data(), frames, outputChannels_.data(), BLOCK_FRAMES);
     processedBlocks_.fetch_add(1, std::memory_order_release);
     return true;
 }
 
-int StretchTempoStream::nextInputFrames(float speed) noexcept {
-    const double exact = speed * static_cast<double>(BLOCK_FRAMES) +
-        inputRemainder_.load(std::memory_order_relaxed);
+int StretchTempoStream::nextEngineFrames(double stretchSpeed) noexcept {
+    const double exact = stretchSpeed * BLOCK_FRAMES + inputRemainder_;
     const int frames = static_cast<int>(exact);
-    inputRemainder_.store(exact - frames, std::memory_order_relaxed);
-    const int capacity = static_cast<int>(engineInput_.size() / channels_);
-    return std::max(0, std::min(frames, capacity));
+    inputRemainder_ = exact - frames;
+    return std::clamp(frames, 0, static_cast<int>(engineInput_.size() / channels_));
+}
+
+void StretchTempoStream::setPitchNow(double pitch) noexcept {
+    if (pitch == activePitch_) {
+        return;
+    }
+    activePitch_ = pitch;
+    resampler_.setPitch(pitch);
+    centreDelayStep_ = pitch - centreDelay_ / stretch_.inputLatency();
+}
+
+void StretchTempoStream::advanceCentreDelay(int frames) noexcept {
+    const double target = activePitch_ * stretch_.inputLatency();
+    const double change = centreDelayStep_ * frames;
+    if (std::abs(target - centreDelay_) <= std::abs(change)) {
+        centreDelay_ = target;
+        centreDelayStep_ = 0;
+    } else {
+        centreDelay_ += change;
+    }
 }
 
 bool StretchTempoStream::prime() noexcept {
     // Feeds the engine its input latency, then discards the warm-up blocks.
-    const auto speed = speed_.load(std::memory_order_relaxed);
+    const double pitch = pitch_.load(std::memory_order_relaxed);
+    const double stretchSpeed = speed_.load(std::memory_order_relaxed) / pitch;
     const auto inputLatency = stretch_.inputLatency();
     const auto outputLatency = stretch_.outputLatency();
-    if (!readInput(inputLatency)) {
+    activePitch_ = pitch;
+    resampler_.setPitch(pitch);
+    centreDelay_ = pitch * inputLatency;
+    centreDelayStep_ = 0;
+    if (!readEngineInput(inputLatency)) {
         return false;
     }
-    stretch_.seek(inputChannels_, inputLatency, speed);
+    stretch_.seek(inputChannels_.data(), inputLatency, stretchSpeed);
     for (int discarded = 0; discarded < outputLatency;
          discarded += BLOCK_FRAMES) {
         if (!process()) {
