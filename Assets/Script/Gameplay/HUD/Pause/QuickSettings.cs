@@ -63,6 +63,7 @@ namespace YARG.Gameplay.HUD
             UpdateToggleLabels();
 
             _editHudButton.gameObject.SetActive(GameManager.Players.Count <= 1);
+            _noFailButton.SetActive(!GameManager.IsPractice && !GameManager.IsReplay);
         }
 
         protected override void OnEnable()

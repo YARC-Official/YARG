@@ -6,6 +6,7 @@ using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
 using YARG.Core.Input;
+using YARG.Core.Replays;
 using static YARG.Tests.EditMode.ProductionObjects;
 
 namespace YARG.Tests.EditMode
@@ -143,6 +144,34 @@ namespace YARG.Tests.EditMode
             Call(menu, "OpenSubSettings", new List<string>(), null);
 
             Assert.That(GetMember(row, "Selected"), Is.True);
+        }
+
+        [TestCase(false, false, true)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, false)]
+        public void PauseMenuOffersNoFailOnlyWhereItWorks(bool isPractice, bool isReplay, bool isOffered)
+        {
+            var manager = NewComponent("YARG.Gameplay.GameManager");
+            SetMember(manager, "_players",
+                Activator.CreateInstance(typeof(List<>).MakeGenericType(Find("YARG.Gameplay.Player.BasePlayer"))));
+            SetMember(manager, "IsPractice", isPractice);
+            SetMember(manager, "ReplayInfo",
+                isReplay ? FormatterServices.GetUninitializedObject(typeof(ReplayInfo)) : null);
+            var menu = NewComponent("YARG.Gameplay.HUD.QuickSettings");
+            FillEmptyComponents(menu);
+            SetMember(menu, "GameManager", manager);
+            var noFail = NewComponent("TMPro.TextMeshProUGUI").gameObject;
+            var venue = NewComponent("TMPro.TextMeshProUGUI").gameObject;
+            SetMember(menu, "_editHudButton", NewComponent("UnityEngine.CanvasGroup").gameObject);
+            SetMember(menu, "_noFailButton", noFail);
+            SetMember(menu, "_venuePostProcessingButton", venue);
+            noFail.SetActive(true);
+            venue.SetActive(true);
+            _host.SetActive(true);
+
+            Call(menu, "OnSongStarted");
+
+            Assert.That(noFail.activeSelf, Is.EqualTo(isOffered));
         }
 
         [TestCase(true)]
