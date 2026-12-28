@@ -144,7 +144,7 @@ namespace YARG.Menu.ProfileList
                 row: connectionRow,
                 key: TOOLTIP_TITLE + "MoveUp.Title",
                 action: MoveUp,
-                x: 24,
+                inset: 0,
                 width: 160,
                 icon: _upIcon,
                 tooltip: LIST_TOOLTIP + "MoveUp").GetComponentInChildren<Button>(true);
@@ -152,7 +152,7 @@ namespace YARG.Menu.ProfileList
                 row: connectionRow,
                 key: TOOLTIP_TITLE + "MoveDown.Title",
                 action: MoveDown,
-                x: 194,
+                inset: 170,
                 width: 170,
                 icon: _downIcon,
                 tooltip: LIST_TOOLTIP + "MoveDown").GetComponentInChildren<Button>(true);
@@ -160,16 +160,34 @@ namespace YARG.Menu.ProfileList
                 row: connectionRow,
                 key: "Menu.ProfileList.DisconnectProfile",
                 action: Disconnect,
-                x: -24,
+                inset: 0,
                 width: 170,
+                rightAligned: true,
                 destructive: true,
                 tooltip: LIST_TOOLTIP + "Disconnect");
 
-            _changePictureButton = CreateProfileAction(_profileActionsRow, "Menu.ProfileList.ChangeProfilePicture",
-                EditProfilePicture, 24, 250, icon: _pencilIcon).gameObject;
-            _removePictureButton = CreateProfileAction(_profileActionsRow, "Menu.ProfileList.RemoveProfilePicture",
-                DeleteProfilePicture, 284, 250, icon: _trashIcon, destructive: true).gameObject;
-            CreateProfileAction(_profileActionsRow, "Menu.ProfileList.RenameProfile", RenameProfile, -24, 210,
+            _changePictureButton = CreateProfileAction(
+                row: _profileActionsRow,
+                key: "Menu.ProfileList.ChangeProfilePicture",
+                action: EditProfilePicture,
+                inset: 0,
+                width: 250,
+                icon: _pencilIcon).gameObject;
+            _removePictureButton = CreateProfileAction(
+                row: _profileActionsRow,
+                key: "Menu.ProfileList.RemoveProfilePicture",
+                action: DeleteProfilePicture,
+                inset: 260,
+                width: 250,
+                icon: _trashIcon,
+                destructive: true).gameObject;
+            CreateProfileAction(
+                row: _profileActionsRow,
+                key: "Menu.ProfileList.RenameProfile",
+                action: RenameProfile,
+                inset: 0,
+                width: 210,
+                rightAligned: true,
                 icon: _pencilIcon);
             CreateControllersHeader();
 
@@ -435,14 +453,17 @@ namespace YARG.Menu.ProfileList
             header.offsetMax = new Vector2(padding.right, 0);
             header.GetComponentInChildren<TMP_Text>().text = Localize.Key("Menu.ProfileList.ControllersHeading");
 
-            var addButton = CreateProfileAction(header, "Menu.ProfileList.AddNewController", AddController, -24, 240);
-            addButton.Text.text = "+  " + addButton.Text.text;
+            var addButton = CreateProfileAction(
+                row: header,
+                key: "Menu.ProfileList.AddNewController",
+                action: AddController,
+                inset: padding.right,
+                width: 220,
+                rightAligned: true);
             addButton.SetBackgroundAndTextColor(
                 background: _colors.ConfirmButton,
                 brightColor: _colors.BrightText,
                 darkColor: _colors.DarkText);
-            var pill = (RectTransform) addButton.GetComponentInChildren<Button>(true).transform;
-            pill.sizeDelta = new Vector2(pill.sizeDelta.x, 34);
         }
 
         internal void RefreshRowBackgrounds()
@@ -456,7 +477,8 @@ namespace YARG.Menu.ProfileList
         }
 
         private ColoredButton CreateProfileAction(RectTransform row, string key, UnityEngine.Events.UnityAction action,
-            float x, float width, Sprite icon = null, bool destructive = false, string tooltip = null)
+            float inset, float width, bool rightAligned = false, Sprite icon = null, bool destructive = false,
+            string tooltip = null)
         {
             var button = Instantiate(_profileActionButtonPrefab, row);
             button.name = key;
@@ -470,9 +492,9 @@ namespace YARG.Menu.ProfileList
             button.OnClick.AddListener(action);
 
             var rect = (RectTransform) button.transform;
-            float side = x < 0 ? 1 : 0;
+            float side = rightAligned ? 1 : 0;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(side, 0.5f);
-            rect.anchoredPosition = new Vector2(x, 0);
+            rect.anchoredPosition = new Vector2(rightAligned ? -inset : inset, 0);
             rect.sizeDelta = new Vector2(width, 50);
 
             if (tooltip != null)

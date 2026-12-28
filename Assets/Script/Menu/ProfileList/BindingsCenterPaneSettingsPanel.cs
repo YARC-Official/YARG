@@ -19,7 +19,7 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private GameObject _uneditableMessageGroup;
         [SerializeField]
-        private RectTransform _dummyControllerDropdownRect;
+        private GameObject _quickBindRow;
         [SerializeField]
         private GameObject _inputCalibrationRow;
         [SerializeField]
@@ -164,20 +164,18 @@ namespace YARG.Menu.ProfileList
 
         private void RefreshQuickBindButton()
         {
-            if (_centerPane.BindingSet is not null && _centerPane.BindingSet.Mode.IsQuickBindable())
+            var bindingSet = _centerPane.BindingSet;
+            bool showQuickBind = bindingSet != null && bindingSet.Mode.IsQuickBindable();
+            _quickBindRow.SetActive(showQuickBind);
+            if (!showQuickBind)
             {
-                _quickBindButton.transform.parent.gameObject.SetActive(true);
-                _dummyControllerDropdownRect.offsetMax = new Vector2(-75, _dummyControllerDropdownRect.offsetMax.y);
-
-                // Same rules as manual binding: built-in and locked shared sets can't be edited
-                bool isEditable = !_centerPane.BindingSet.IsHardcoded && !Locked;
-                bool hasDummyController = _centerPane.DummyController is not null;
-                _quickBindButton.interactable = isEditable && hasDummyController;
-            } else
-            {
-                _quickBindButton.transform.parent.gameObject.SetActive(false);
-                _dummyControllerDropdownRect.offsetMax = new Vector2(-25, _dummyControllerDropdownRect.offsetMax.y);
+                return;
             }
+
+            // Same rules as manual binding: built-in and locked shared sets can't be edited
+            bool isEditable = !bindingSet.IsHardcoded && !Locked;
+            bool hasDummyController = _centerPane.DummyController is not null;
+            _quickBindButton.interactable = isEditable && hasDummyController;
         }
     }
 }

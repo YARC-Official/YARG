@@ -30,7 +30,8 @@ namespace YARG.Menu.ProfileList
         private const string PROFILES_TAB = "profiles";
         private const string BINDINGS_TAB = "bindings";
         private const string STATISTICS_TAB = "statistics";
-        private const string ACHIEVEMENTS_TAB = "achievements";
+        private const string CHALLENGES_TAB = "challenges";
+        private const float BINDINGS_LIST_FRACTION = 0.55f;
         public const string YARGBINDS_EXTENSION = "yargbinds";
 
         private enum ProfileMenuTab
@@ -38,7 +39,7 @@ namespace YARG.Menu.ProfileList
             Profiles,
             Bindings,
             Statistics,
-            Achievements,
+            Challenges,
         }
 
         private static ProfileMenuTab _currentTab = ProfileMenuTab.Profiles;
@@ -57,6 +58,8 @@ namespace YARG.Menu.ProfileList
         [Space]
         [SerializeField]
         private Transform _leftPaneList;
+        [SerializeField]
+        private RectTransform _body;
         [SerializeField]
         private RectTransform _listPane;
         [SerializeField]
@@ -80,11 +83,11 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Sprite _statisticsIcon;
         [SerializeField]
-        private Sprite _achievementsIcon;
+        private Sprite _challengesIcon;
         [SerializeField]
         private OverviewTab _statistics;
         [SerializeField]
-        private GameObject _achievementsPane;
+        private GameObject _challengesPane;
         [SerializeField]
         private GameObject _helpPane;
         [SerializeField]
@@ -123,7 +126,7 @@ namespace YARG.Menu.ProfileList
                 new(PROFILES_TAB, Localize.Key("Menu.ProfileList.ProfilesTab"), _profilesIcon),
                 new(BINDINGS_TAB, Localize.Key("Menu.ProfileList.BindingsTab"), _bindingsIcon),
                 new(STATISTICS_TAB, Localize.Key("Menu.ProfileList.StatisticsTab"), _statisticsIcon),
-                new(ACHIEVEMENTS_TAB, Localize.Key("Menu.ProfileList.AchievementsTab"), _achievementsIcon),
+                new(CHALLENGES_TAB, Localize.Key("Menu.ProfileList.ChallengesTab"), _challengesIcon),
             });
         }
 
@@ -348,7 +351,7 @@ namespace YARG.Menu.ProfileList
                 SetSelectedProfile(selectedProfile);
             }
 
-            if ((_currentTab is ProfileMenuTab.Statistics or ProfileMenuTab.Achievements) &&
+            if ((_currentTab is ProfileMenuTab.Statistics or ProfileMenuTab.Challenges) &&
                 _navigationGroup.SelectedBehaviour == null)
             {
                 _navigationGroup.SelectFirst();
@@ -716,15 +719,15 @@ namespace YARG.Menu.ProfileList
             _bindingSetsFilter.gameObject.SetActive(tabId == BINDINGS_TAB);
             _helpPane.SetActive(tabId is PROFILES_TAB or BINDINGS_TAB);
             _statistics.gameObject.SetActive(false);
-            _achievementsPane.SetActive(tabId == ACHIEVEMENTS_TAB);
-            UpdatePaneWidths(tabId == BINDINGS_TAB);
+            _challengesPane.SetActive(tabId == CHALLENGES_TAB);
+            UpdatePaneWidths(tabId);
 
             _currentTab = tabId switch
             {
                 PROFILES_TAB => ProfileMenuTab.Profiles,
                 BINDINGS_TAB => ProfileMenuTab.Bindings,
                 STATISTICS_TAB => ProfileMenuTab.Statistics,
-                ACHIEVEMENTS_TAB => ProfileMenuTab.Achievements,
+                CHALLENGES_TAB => ProfileMenuTab.Challenges,
                 _ => throw new ArgumentOutOfRangeException($"Unexpected tabId {tabId}"),
             };
 
@@ -740,10 +743,15 @@ namespace YARG.Menu.ProfileList
             _sidebar.NavigationGroup.PushNavGroupToStack();
         }
 
-        private void UpdatePaneWidths(bool equalSplit)
+        private void UpdatePaneWidths(string tabId)
         {
-            float dividerAnchor = equalSplit ? 0.5f : 0f;
-            float dividerOffset = equalSplit ? 0f : _profileListWidth;
+            var helpPaneRect = (RectTransform) _helpPane.transform;
+            float rightInset = tabId == CHALLENGES_TAB ? 0f : helpPaneRect.rect.width;
+            _body.offsetMax = new Vector2(-rightInset, _body.offsetMax.y);
+
+            bool isBindingsTab = tabId == BINDINGS_TAB;
+            float dividerAnchor = isBindingsTab ? BINDINGS_LIST_FRACTION : 0f;
+            float dividerOffset = isBindingsTab ? 0f : _profileListWidth;
 
             _listPane.anchorMax = new Vector2(dividerAnchor, _listPane.anchorMax.y);
             _listPane.offsetMax = new Vector2(dividerOffset, _listPane.offsetMax.y);
@@ -815,7 +823,7 @@ namespace YARG.Menu.ProfileList
 
         private void FocusSelectedPane()
         {
-            if (_currentTab == ProfileMenuTab.Achievements)
+            if (_currentTab == ProfileMenuTab.Challenges)
             {
                 return;
             }
@@ -842,7 +850,7 @@ namespace YARG.Menu.ProfileList
 
         internal bool TryShowReadOnlyTab(YargProfile profile)
         {
-            if (_currentTab == ProfileMenuTab.Achievements)
+            if (_currentTab == ProfileMenuTab.Challenges)
             {
                 return true;
             }

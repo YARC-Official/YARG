@@ -3982,6 +3982,7 @@ MonoBehaviour:
   CurrentBindingSetFilter: 0
   _navigationGroup: {fileID: 398563533533948189}
   _leftPaneList: {fileID: 2542308448775651636}
+  _body: {fileID: 9051000000000000002}
   _listPane: {fileID: 1731608352109147676}
   _centerPane: {fileID: 2128586033879703065}
   _profileListWidth: 390
@@ -3992,9 +3993,9 @@ MonoBehaviour:
   _profilesIcon: {fileID: -889782273, guid: 0a16c58d433eacb44a1354456c1c8abd, type: 3}
   _bindingsIcon: {fileID: -1055201595, guid: 0a16c58d433eacb44a1354456c1c8abd, type: 3}
   _statisticsIcon: {fileID: -1583428670, guid: 0a16c58d433eacb44a1354456c1c8abd, type: 3}
-  _achievementsIcon: {fileID: 21300000, guid: 09049ef1b47e79e46a2b18b3bf9ed718, type: 3}
+  _challengesIcon: {fileID: 21300000, guid: 09049ef1b47e79e46a2b18b3bf9ed718, type: 3}
   _statistics: {fileID: 435696239090928344}
-  _achievementsPane: {fileID: 3428721001834906630}
+  _challengesPane: {fileID: 3428721001834906630}
   _helpPane: {fileID: 1093605619034371882}
   _addProfileButton: {fileID: 1765094110262375327}
   _addBotButton: {fileID: 5539081022582750951}
@@ -8122,7 +8123,7 @@ GameObject:
   - component: {fileID: 9206906624004972414}
   - component: {fileID: 6315085066773303036}
   m_Layer: 5
-  m_Name: Achievements Pane
+  m_Name: Challenges Pane
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -8175,7 +8176,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Achievements are not available yet.
+  m_text: Coming soon...
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 69b34e9e884c55947b52d9bbbd4258d7, type: 2}
   m_sharedMaterial: {fileID: 4264900350419322127, guid: 69b34e9e884c55947b52d9bbbd4258d7, type: 2}
@@ -8208,7 +8209,7 @@ MonoBehaviour:
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
   m_fontSizeMax: 22
-  m_fontStyle: 0
+  m_fontStyle: 2
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
   m_textAlignment: 65535
@@ -8278,7 +8279,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7666ce39360a4330a733067d9e66b929, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Localization.LocalizeText
-  _localizationKey: Menu.ProfileList.AchievementsUnavailable
+  _localizationKey: Menu.ProfileList.ChallengesUnavailable
 --- !u!1 &3470546410711705900
 GameObject:
   m_ObjectHideFlags: 0
