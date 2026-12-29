@@ -99,7 +99,7 @@ namespace YARG.Input
                     continue;
                 }
 
-                DeviceAdded?.Invoke(device);
+                AnnounceDeviceAdded(device);
             }
 
             // Register formatter for device descriptions, we want them to output as JSON in logs
@@ -360,6 +360,12 @@ namespace YARG.Input
             _focusChanged = true;
         }
 
+        private static void AnnounceDeviceAdded(InputDevice device)
+        {
+            IgnoredDevices.OnDeviceConnected(device);
+            DeviceAdded?.Invoke(device);
+        }
+
         private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
             if (SuppressDeviceToasts)
@@ -380,7 +386,7 @@ namespace YARG.Input
                     if (device.enabled)
                     {
                         ToastManager.ToastMessage($"Device added: {DeviceIdentity.GetName(device)}");
-                        DeviceAdded?.Invoke(device);
+                        AnnounceDeviceAdded(device);
                     }
                     else
                     {
@@ -428,7 +434,7 @@ namespace YARG.Input
                     {
                         // Toast as a newly-added device, for simplicity to the user
                         ToastManager.ToastMessage($"Device added: {DeviceIdentity.GetName(device)}");
-                        DeviceAdded?.Invoke(device);
+                        AnnounceDeviceAdded(device);
                     }
 
                     _seenDevices.Add(device);
