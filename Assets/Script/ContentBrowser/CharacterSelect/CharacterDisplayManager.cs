@@ -42,10 +42,13 @@ namespace YARG.ContentBrowser.CharacterSelect
         private Transform _leftLocation;
         [SerializeField]
         private Transform _rightLocation;
+        [SerializeField]
+        private Transform _farLeftLocation;
+        [SerializeField]
+        private Transform _farRightLocation;
 
-        private Podium _leftPodium;
+        private readonly Dictionary<int, Podium> _neighborPodiums = new();
         private Podium _selectedPodium;
-        private Podium _rightPodium;
 
         private const float SPOTLIGHT_INTENSITY = 15.0f;
 
@@ -125,21 +128,25 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private void CreatePodiums()
         {
-            _selectedPodium = Instantiate(_displayPrefab, _selectedLocation).GetComponent<Podium>();
-            _leftPodium = Instantiate(_displayPrefab, _leftLocation).GetComponent<Podium>();
-            _rightPodium = Instantiate(_displayPrefab, _rightLocation).GetComponent<Podium>();
+            _selectedPodium = CreatePodium(_selectedLocation);
+            _neighborPodiums.Add(-1, CreatePodium(_leftLocation));
+            _neighborPodiums.Add(1, CreatePodium(_rightLocation));
+            _neighborPodiums.Add(-2, CreatePodium(_farLeftLocation));
+            _neighborPodiums.Add(2, CreatePodium(_farRightLocation));
         }
+
+        private Podium CreatePodium(Transform location) => Instantiate(_displayPrefab, location).GetComponent<Podium>();
 
         private void RefreshCharacterList() => _selectionList.ShowCharacters(_loader.LoadedCharacters());
 
         private void ShowSelection()
         {
             var selected = PrimaryCharacter;
-            var left = _selectionList.GetNeighbor(-1);
-            var right = _selectionList.GetNeighbor(1);
             ShowPodium(podium: _selectedPodium, character: selected);
-            ShowPodium(podium: _leftPodium, character: left);
-            ShowPodium(podium: _rightPodium, character: right == left ? null : right);
+            foreach (var (offset, podium) in _neighborPodiums)
+            {
+                ShowPodium(podium: podium, character: _selectionList.GetNeighbor(offset));
+            }
 
             _detailsName.text = selected?.Name ?? Localize.Key("Menu.Content.CharacterSelect.NoCharacters");
             _detailsAuthor.text = selected?.Author ?? Localize.Key("Menu.Content.CharacterSelect.NoCharactersSubtext");
@@ -255,9 +262,12 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private void RefreshSelectionLights()
         {
-            RefreshPodiumLight(_leftPodium);
             RefreshPodiumLight(_selectedPodium);
-            RefreshPodiumLight(_rightPodium);
+            foreach (var podium in _neighborPodiums.Values)
+            {
+                RefreshPodiumLight(podium);
+            }
+
             _spotlight.color = GetSelectionLightColor(PrimaryCharacter);
         }
 
@@ -411,8 +421,10 @@ namespace YARG.ContentBrowser.CharacterSelect
             _spotlight.DOColor(Color.gold, ACTION_FEEDBACK_DURATION * 0.333f);
             _selectedPodium.SetLightColor(Color.gold, ACTION_FEEDBACK_DURATION * 0.333f);
 
-            FadePreviousAssignment(_leftPodium);
-            FadePreviousAssignment(_rightPodium);
+            foreach (var podium in _neighborPodiums.Values)
+            {
+                FadePreviousAssignment(podium);
+            }
         }
 
         private static void FadePreviousAssignment(Podium podium)
