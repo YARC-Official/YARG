@@ -6,7 +6,10 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
 using YARG.Core;
+using Object = UnityEngine.Object;
 
 namespace YARG.Tests.EditMode
 {
@@ -35,6 +38,44 @@ namespace YARG.Tests.EditMode
             var template = (ICollection) Templates.GetMethod("GetTemplate", STATIC).Invoke(null, new object[] { mode });
 
             Assert.That(Bindings(set).Count(), Is.EqualTo(template.Count));
+        }
+
+        [Test]
+        public void BindingChoicesKeepTheirIdentityWhenReorderedOrRemoved()
+        {
+            const string PATH = "Assets/Prefabs/Menu/ProfileList/ControllerEntry.prefab";
+            var row = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PATH));
+            try
+            {
+                var view = row.GetComponent(Production("YARG.Menu.ProfileList.ControllerEntryView"));
+                var dropdown = ProductionObjects.GetMember(view, "_gameplayBindingSetDropdown");
+                var sets = (IList) Activator.CreateInstance(typeof(List<>).MakeGenericType(BindingSet));
+                var first = MakeBlankSet(GameMode.FourLaneDrums);
+                var second = MakeBlankSet(GameMode.FourLaneDrums);
+                sets.Add(first);
+                sets.Add(second);
+
+                void Rebuild() => ProductionObjects.Call(
+                    target: view.GetType(),
+                    name: "PopulateBindingSets",
+                    arguments: new[] { dropdown, sets, second, "None", "Unavailable" });
+
+                Rebuild();
+                Assert.That(Member(view, "GameplayBindingSet"), Is.SameAs(second));
+                Assert.That(Member(dropdown, "value"), Is.EqualTo(2));
+                sets.Remove(first);
+                Rebuild();
+                Assert.That(Member(view, "GameplayBindingSet"), Is.SameAs(second));
+                Assert.That(Member(dropdown, "value"), Is.EqualTo(1));
+                sets.Clear();
+                Rebuild();
+                Assert.That(Member(view, "GameplayBindingSet"), Is.Null);
+                Assert.That(Member(dropdown, "interactable"), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(row);
+            }
         }
 
         [Test]

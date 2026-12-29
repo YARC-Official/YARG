@@ -12,16 +12,12 @@ namespace YARG.Menu.Navigation
 
         private NavigationGroup _navigationGroup;
         private ScrollRect _scrollRect;
-        private RectTransform _viewportTransform;
 
         private void Awake()
         {
             _navigationGroup = GetComponent<NavigationGroup>();
             _scrollRect = GetComponent<ScrollRect>();
             _contentTransform ??= _scrollRect.content;
-            _viewportTransform = _scrollRect.viewport != null
-                ? _scrollRect.viewport
-                : GetComponent<RectTransform>();
 
             _navigationGroup.SelectionChanged += OnSelectionChanged;
         }
@@ -32,60 +28,96 @@ namespace YARG.Menu.Navigation
             if (selectionOrigin != SelectionOrigin.Navigation || selected == null)
                 return;
 
-            if (!selected.transform.IsChildOf(_scrollRect.content))
+            ScrollToSelection(
+                scrollRect: _scrollRect,
+                content: _contentTransform,
+                selected: selected);
+        }
+
+        public static void ScrollToSelection(NavigatableBehaviour selected)
+        {
+            var scrollRect = selected.GetComponentInParent<ScrollRect>();
+            if (scrollRect == null)
+                return;
+
+            ScrollToSelection(
+                scrollRect: scrollRect,
+                content: scrollRect.content,
+                selected: selected);
+        }
+
+        private static void ScrollToSelection(ScrollRect scrollRect, RectTransform content, NavigatableBehaviour selected)
+        {
+            if (!scrollRect.vertical || content == null || selected.transform is not RectTransform item)
+                return;
+
+            if (!item.IsChildOf(content))
                 return;
 
             Canvas.ForceUpdateCanvases();
 
-            // Reveal a non-selectable heading above the first row when navigation wraps.
-            if (_navigationGroup.SelectedIndex == 0)
+            var viewport = scrollRect.viewport != null ? scrollRect.viewport : (RectTransform) scrollRect.transform;
+            var rect = viewport.rect;
+            float scrollableHeight = content.rect.height - rect.height;
+            var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, item);
+            float bottomFromTop = content.anchoredPosition.y + rect.yMax - bounds.min.y;
+            bool firstRowFits = selected.NavigationGroup?.SelectedIndex == 0 && bottomFromTop <= rect.height;
+            if (scrollableHeight <= 0f || firstRowFits)
             {
-                _scrollRect.verticalNormalizedPosition = 1f;
+                scrollRect.StopMovement();
+                scrollRect.verticalNormalizedPosition = 1f;
                 return;
             }
 
-            if (_scrollRect.ScrollableHeight() <= 0f)
+            var heading = FindHeading(item, content);
+            if (heading != null)
             {
-                _scrollRect.verticalNormalizedPosition = 1f;
-                return;
+                var combined = bounds;
+                combined.Encapsulate(RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, heading));
+                if (combined.size.y <= rect.height)
+                    bounds = combined;
             }
 
-            var selectedTransform = selected.transform as RectTransform;
-            if (selectedTransform == null) return;
-
-            var viewportBounds = new Bounds(_viewportTransform.rect.center, _viewportTransform.rect.size);
-            var selectedBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(
-                _viewportTransform, selectedTransform);
-
-            // If this is the first selectable row after a heading, keep that heading in view
-            // as well. This lets headings remain display-only without losing their context
-            // while navigating through a long list.
-            int siblingIndex = selectedTransform.GetSiblingIndex();
-            if (siblingIndex > 0 &&
-                selectedTransform.parent.GetChild(siblingIndex - 1) is RectTransform previousSibling &&
-                previousSibling.GetComponent<NavigatableBehaviour>() == null)
-            {
-                var previousBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(
-                    _viewportTransform, previousSibling);
-                selectedBounds.Encapsulate(previousBounds);
-            }
-
-            var newPos = _contentTransform.anchoredPosition.y;
-            if (selectedBounds.max.y > viewportBounds.max.y)
-            {
-                newPos -= selectedBounds.max.y - viewportBounds.max.y;
-            }
-            else if (selectedBounds.min.y < viewportBounds.min.y)
-            {
-                newPos += viewportBounds.min.y - selectedBounds.min.y;
-            }
+            float position = content.anchoredPosition.y;
+            if (bounds.max.y > rect.yMax)
+                position -= bounds.max.y - rect.yMax;
+            else if (bounds.min.y < rect.yMin)
+                position += rect.yMin - bounds.min.y;
             else
-            {
                 return;
+
+            scrollRect.StopMovement();
+            position = Mathf.Clamp(position, 0f, scrollableHeight);
+            content.anchoredPosition = content.anchoredPosition.WithY(position);
+        }
+
+        private static RectTransform FindHeading(RectTransform item, RectTransform content)
+        {
+            Transform row = item;
+            while (row != content && row.parent != content && !row.parent.TryGetComponent<VerticalLayoutGroup>(out _))
+            {
+                row = row.parent;
             }
 
-            newPos = Mathf.Clamp(newPos, 0f, _scrollRect.ScrollableHeight());
-            _contentTransform.anchoredPosition = _contentTransform.anchoredPosition.WithY(newPos);
+            if (row == content)
+                return null;
+
+            for (int i = row.GetSiblingIndex() - 1; i >= 0; i--)
+            {
+                var previous = row.parent.GetChild(i);
+                if (!previous.gameObject.activeSelf)
+                    continue;
+
+                if (previous.TryGetComponent<NavigatableBehaviour>(out _))
+                    return null;
+
+                if (row != item && previous.GetComponentInChildren<NavigatableBehaviour>() != null)
+                    return null;
+
+                return previous as RectTransform;
+            }
+
+            return null;
         }
 
         private void OnDestroy()

@@ -2,10 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using YARG.Core.Input;
-using YARG.Helpers.Extensions;
 using YARG.Menu.Navigation;
 
 namespace YARG.Menu.ProfileList
@@ -16,29 +13,57 @@ namespace YARG.Menu.ProfileList
         private readonly BindingSetsCenterPane _bindingSetsCenterPane;
         private readonly List<Selectable> _selectables = new();
         private readonly List<RuntimeNavigatable> _activeControls = new();
-        private NavigationScheme _numericEditScheme;
-        private TMP_InputField _editingInput;
+        private readonly InputFieldNavigation _inputNavigation = new();
 
-        public NavigationGroup Group { get; }
+        private readonly NavigationGroup _group;
+        private readonly NavigationGroup _listGroup;
+        private readonly Action<TMP_InputField> _editInput;
 
         public ProfileControlNavigation(
             NavigationGroup group,
+            NavigationGroup listGroup,
             ProfileCenterPane profileCenterPane,
             BindingSetsCenterPane bindingSetsCenterPane)
         {
-            Group = group;
+            _group = group;
+            _listGroup = listGroup;
+            _editInput = BeginInputEdit;
             _profileCenterPane = profileCenterPane;
             _bindingSetsCenterPane = bindingSetsCenterPane;
         }
 
-        public void Subscribe() => Group.SelectionChanged += ScrollControlSelection;
+        public void Subscribe()
+        {
+            _listGroup.SelectionChanged += ScrollControlSelection;
+            _group.SelectionChanged += ScrollControlSelection;
+        }
 
         public void Close()
         {
-            EndNumericEdit();
-            _editingInput?.DeactivateInputField();
-            Group.SelectionChanged -= ScrollControlSelection;
-            Group.ClearNavigatables();
+            _inputNavigation.Close();
+            _listGroup.SelectionChanged -= ScrollControlSelection;
+            _group.SelectionChanged -= ScrollControlSelection;
+            _group.ClearNavigatables();
+        }
+
+        public void Focus(bool showProfileControls)
+        {
+            Refresh(showProfileControls);
+            if (_group.Count > 0)
+                _group.Focus();
+        }
+
+        public void Confirm(bool showProfileControls)
+        {
+            var selected = _group.SelectedBehaviour;
+            Refresh(showProfileControls);
+            if (selected == null || !selected.Selected || selected != _group.SelectedBehaviour)
+            {
+                _group.SelectFirst(SelectionOrigin.Navigation);
+                return;
+            }
+
+            _group.ConfirmSelection();
         }
 
         public void Refresh(bool showProfileControls)
@@ -55,26 +80,7 @@ namespace YARG.Menu.ProfileList
                 CollectControls(_bindingSetsCenterPane.gameObject);
             }
 
-            var previous = Group.SelectedBehaviour;
-            var registered = Group.Navigatables;
-            if (registered.Count == _activeControls.Count)
-            {
-                int i = 0;
-                while (i < registered.Count && registered[i] == _activeControls[i])
-                    i++;
-                if (i == registered.Count)
-                    return;
-            }
-
-            Group.ClearNavigatables();
-            for (int i = 0; i < _activeControls.Count; i++)
-            {
-                Group.AddNavigatable(_activeControls[i]);
-                if (_activeControls[i] == previous)
-                {
-                    Group.SelectAt(i, SelectionOrigin.Navigation);
-                }
-            }
+            _group.RefreshNavigatables(_activeControls);
         }
 
         private void CollectControls(GameObject root)
@@ -97,95 +103,10 @@ namespace YARG.Menu.ProfileList
                     continue;
                 }
 
-                if (control is Button or TMP_Dropdown or Toggle or TMP_InputField { readOnly: false })
-                {
-                    var navigation = GetControlNavigation(control);
-                    if (!_activeControls.Contains(navigation))
-                    {
-                        _activeControls.Add(navigation);
-                    }
-                }
+                var navigation = ControlNavigation.ForControl(control, _editInput);
+                if (navigation != null && !_activeControls.Contains(navigation))
+                    _activeControls.Add(navigation);
             }
-        }
-
-        public RuntimeNavigatable GetControlNavigation(Selectable control)
-        {
-            if (control.TryGetComponent<RuntimeNavigatable>(out var existing))
-            {
-                return existing;
-            }
-
-            if (control is TMP_InputField or Toggle)
-            {
-                var navigation = control.gameObject.AddComponent<RuntimeNavigatable>();
-                var outline = RuntimeNavigatable.CreateSelectionOutline(
-                    parent: control.transform,
-                    color: new Color(0f, 0.8f, 1f));
-                navigation.SelectionVisual = outline.SetActive;
-                navigation.ConfirmCallback = () => ConfirmControl(control);
-                return navigation;
-            }
-
-            return RuntimeNavigatable.Attach(
-                go: control.gameObject,
-                confirm: () => ConfirmControl(control));
-        }
-
-        private void ConfirmControl(Selectable control)
-        {
-            if (!control.isActiveAndEnabled || !control.IsInteractable())
-            {
-                return;
-            }
-
-            switch (control)
-            {
-                case Button button:
-                    button.onClick.Invoke();
-                    break;
-                case TMP_Dropdown dropdown:
-                    RuntimeNavigatable.OpenDropdownList(dropdown);
-                    break;
-                case Toggle toggle:
-                    toggle.isOn = !toggle.isOn;
-                    break;
-                case TMP_InputField input:
-                    BeginInputEdit(input);
-                    break;
-            }
-        }
-
-        public static void ScrollToControl(ScrollRect scrollRect, Transform item)
-        {
-            if (scrollRect == null || !scrollRect.vertical || scrollRect.content == null)
-            {
-                return;
-            }
-
-            var content = scrollRect.content;
-            var viewport = scrollRect.viewport != null ? scrollRect.viewport : (RectTransform) scrollRect.transform;
-
-            Canvas.ForceUpdateCanvases();
-
-            var viewportRect = viewport.rect;
-            var itemBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, item);
-
-            var newPos = content.anchoredPosition.y;
-            if (itemBounds.max.y > viewportRect.yMax)
-            {
-                newPos -= itemBounds.max.y - viewportRect.yMax;
-            }
-            else if (itemBounds.min.y < viewportRect.yMin)
-            {
-                newPos += viewportRect.yMin - itemBounds.min.y;
-            }
-            else
-            {
-                return;
-            }
-
-            scrollRect.StopMovement();
-            content.anchoredPosition = content.anchoredPosition.WithY(Mathf.Clamp(newPos, 0f, scrollRect.ScrollableHeight()));
         }
 
         private void ScrollControlSelection(NavigatableBehaviour selected, SelectionOrigin origin)
@@ -193,86 +114,16 @@ namespace YARG.Menu.ProfileList
             EndNumericEdit();
             if (selected != null && origin == SelectionOrigin.Navigation)
             {
-                ScrollToControl(
-                    scrollRect: selected.GetComponentInParent<ScrollRect>(),
-                    item: selected.transform);
+                ScrollViewNavigationUpdater.ScrollToSelection(selected);
             }
         }
 
         private void BeginInputEdit(TMP_InputField input)
         {
             var adjust = _profileCenterPane.GetNumericAdjustment(input) ?? _bindingSetsCenterPane.GetNumericAdjustment(input);
-            if (adjust != null)
-                BeginNumericEdit(input, adjust);
-            else
-                BeginTextEdit(input);
+            _inputNavigation.Begin(input, adjust);
         }
 
-        private void BeginNumericEdit(TMP_InputField input, Action<int> adjust)
-        {
-            EndNumericEdit();
-            _numericEditScheme = NavigationScheme.NumericEdit(adjust);
-            input.onSelect.AddListener(OnNumericFieldSelected);
-            _numericEditScheme.PopCallback = () =>
-            {
-                input.onSelect.RemoveListener(OnNumericFieldSelected);
-                _numericEditScheme = null;
-            };
-            Navigator.Instance.PushSchemeImmediate(_numericEditScheme);
-        }
-
-        private void OnNumericFieldSelected(string _) => EndNumericEdit();
-
-        public void EndNumericEdit()
-        {
-            if (_numericEditScheme != null)
-                Navigator.Instance?.RemoveScheme(_numericEditScheme);
-        }
-
-        private void BeginTextEdit(TMP_InputField input)
-        {
-            _editingInput = input;
-            input.onEndEdit.AddListener(EndTextEdit);
-            var scheme = new NavigationScheme(
-                entries: new()
-                {
-                    new NavigationScheme.Entry(
-                        action: MenuAction.Green,
-                        localizationKey: "Menu.Common.Confirm",
-                        handler: FinishTextEdit),
-                    new NavigationScheme.Entry(
-                        action: MenuAction.Red,
-                        localizationKey: "Menu.Common.Back",
-                        handler: FinishTextEdit),
-                },
-                allowsMusicPlayer: null,
-                popCallback: () =>
-                {
-                    input.onEndEdit.RemoveListener(EndTextEdit);
-                    _editingInput = null;
-                });
-            Navigator.Instance.PushTextInputScheme(scheme);
-            input.Select();
-            input.ActivateInputField();
-        }
-
-        private void FinishTextEdit()
-        {
-            var input = _editingInput;
-            if (input == null)
-                return;
-
-            input.DeactivateInputField();
-            if (EventSystem.current?.currentSelectedGameObject == input.gameObject)
-            {
-                EventSystem.current.SetSelectedGameObject(null);
-            }
-            if (_editingInput == input)
-            {
-                Navigator.Instance.PopScheme();
-            }
-        }
-
-        private void EndTextEdit(string _) => Navigator.Instance.PopScheme();
+        public void EndNumericEdit() => _inputNavigation.EndNumericEdit();
     }
 }

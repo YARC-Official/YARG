@@ -74,9 +74,7 @@ namespace YARG.Menu.ProfileList
                 return;
 
             _rowBackgroundsDirty = false;
-            int index = 0;
-            foreach (var background in _bindsList.GetComponentsInChildren<SettingRowBackground>())
-                background.AssignIndex(index++);
+            SettingRowBackground.Refresh(_bindsList);
         }
 
         public InputDevice DummyController {

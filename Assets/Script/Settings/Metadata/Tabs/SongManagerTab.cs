@@ -1,6 +1,5 @@
 ﻿using UnityEngine;
 using UnityEngine.AddressableAssets;
-using UnityEngine.UI;
 using YARG.Menu.Navigation;
 using YARG.Menu.Settings;
 
@@ -41,20 +40,14 @@ namespace YARG.Settings.Metadata
 
             // Spawn in the special header
             var header = Object.Instantiate(_songManagerHeader, settingContainer);
-            foreach (var button in header.GetComponentsInChildren<Button>())
-            {
-                navGroup.AddNavigatable(RuntimeNavigatable.Attach(button.gameObject, button.onClick.Invoke));
-            }
+            navGroup.AddButtons(header, interactableOnly: false);
 
             // Create all of the directories
             for (int i = 0; i < SettingsManager.Settings.SongFolders.Count; i++)
             {
                 var go = Object.Instantiate(_songManagerDirectory, settingContainer);
                 go.GetComponent<SettingsDirectory>().SetIndex(i);
-                foreach (var button in go.GetComponentsInChildren<Button>())
-                {
-                    navGroup.AddNavigatable(RuntimeNavigatable.Attach(button.gameObject, button.onClick.Invoke));
-                }
+                navGroup.AddButtons(go, interactableOnly: false);
             }
 
         }

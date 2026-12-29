@@ -192,7 +192,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Settings.Visuals.FileInfoSettingVisual
   _settingLabel: {fileID: 8398173980181265035}
-  _evenBackground: {fileID: 8036200387225160625}
+  _evenBackground: {fileID: 6633877978820333785}
   _statusText: {fileID: 1482936140848510206}
   _removeButton: {fileID: 4312601872095803265}
 --- !u!224 &6395833747087873664 stripped
@@ -200,9 +200,9 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 8331225728328382101, guid: 6f46741e648c07044852bd3391146600, type: 3}
   m_PrefabInstance: {fileID: 3124624307905060885}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &8036200387225160625 stripped
+--- !u!1 &6633877978820333785 stripped
 GameObject:
-  m_CorrespondingSourceObject: {fileID: 4961476867242781604, guid: 6f46741e648c07044852bd3391146600, type: 3}
+  m_CorrespondingSourceObject: {fileID: 8596423494959640780, guid: 6f46741e648c07044852bd3391146600, type: 3}
   m_PrefabInstance: {fileID: 3124624307905060885}
   m_PrefabAsset: {fileID: 0}
 --- !u!114 &8398173980181265035 stripped

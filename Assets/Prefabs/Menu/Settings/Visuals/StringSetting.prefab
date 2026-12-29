@@ -325,14 +325,14 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: -2867767098677203895}
   m_SourcePrefab: {fileID: 100100000, guid: 9e8d8e31702f842419d7f9fad6c4bbb8, type: 3}
+--- !u!1 &144150982416083248 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 417845071981845823, guid: 9e8d8e31702f842419d7f9fad6c4bbb8, type: 3}
+  m_PrefabInstance: {fileID: 561924585986929679}
+  m_PrefabAsset: {fileID: 0}
 --- !u!224 &491724387822645097 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 80695180182657894, guid: 9e8d8e31702f842419d7f9fad6c4bbb8, type: 3}
-  m_PrefabInstance: {fileID: 561924585986929679}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &3573102715348841048 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 3916564399364949591, guid: 9e8d8e31702f842419d7f9fad6c4bbb8, type: 3}
   m_PrefabInstance: {fileID: 561924585986929679}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &5193855779276512656 stripped
@@ -353,8 +353,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Settings.Visuals.StringSettingVisual
   _settingLabel: {fileID: 570787222009218205}
-  _evenBackground: {fileID: 3573102715348841048}
-  _advancedMarker: {fileID: 6806644309712241296}
+  _evenBackground: {fileID: 144150982416083248}
   _inputField: {fileID: 2819224819180888597}
 --- !u!224 &5193855779276512659 stripped
 RectTransform:

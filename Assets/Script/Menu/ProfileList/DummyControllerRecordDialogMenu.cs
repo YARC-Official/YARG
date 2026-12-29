@@ -82,8 +82,7 @@ namespace YARG.Menu.ProfileInfo
 
                     // Multiple controls actuated, let the user choose
                     RefreshList();
-                    _navigation.PushNavGroupToStack();
-                    _navigation.SelectFirst(SelectionOrigin.Navigation);
+                    _navigation.Focus();
                     PushControlSelectionScheme();
 
                     // Wait until the dialog is closed
@@ -131,7 +130,7 @@ namespace YARG.Menu.ProfileInfo
                 var selectable = button.GetComponentInChildren<Button>();
                 if (selectable != null)
                 {
-                    _navigation.AddNavigatable(RuntimeNavigatable.Attach(selectable.gameObject, selectable.onClick.Invoke));
+                    _navigation.AddNavigatable(ControlNavigation.ForButton(selectable, interactableOnly: false));
                 }
             }
         }
