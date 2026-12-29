@@ -414,7 +414,9 @@ namespace YARG.Player
 
         private static void OnDeviceAdded(InputDevice device)
         {
-            foreach (var player in PlayersIncludingPlaceholders)
+            var playersMissingControllersFirst =
+                PlayersIncludingPlaceholders.OrderByDescending(player => player.IsMissingController);
+            foreach (var player in playersMissingControllersFirst)
             {
                 if (IsControllerTaken(device))
                 {
