@@ -668,9 +668,10 @@ namespace YARG.Gameplay.Player
                 InitializeBRELane(newLane, laneParameters.CenterKey);
                 newLane.MultiplyScale(laneParameters.Width);
                 newLane.MultiplyScale(0.95f);
+                newLane.WidenAt(timeStart);
                 newLane.EnableFromPool();
 
-                newLane.SetEmissionColor(0);
+                newLane.SetEmissionColor(1);
 
                 BRELanes[i] = newLane;
             }

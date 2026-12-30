@@ -447,8 +447,7 @@ namespace YARG.Gameplay.Visuals
         private float GetXScaleForLeadUp()
         {
             // Hide lead-up if the chosen star power activation type does not need it
-            if (Player.Player.Profile.StarPowerActivationType is StarPowerActivationType.AllNotes
-                or StarPowerActivationType.Freestyle)
+            if (Player.Player.Profile.StarPowerActivationType is StarPowerActivationType.AllNotes)
             {
                 return 0f;
             }
@@ -608,7 +607,7 @@ namespace YARG.Gameplay.Visuals
 
         protected override void HideElement()
         {
-
+            Active = false;
         }
 
         protected override void UpdateElement()

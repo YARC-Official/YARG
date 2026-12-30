@@ -70,7 +70,20 @@ namespace YARG.Gameplay.Player
             { SongStem.Drums4, false },
         };
 
+        private DrumsEngine.FreestyleFill _currentFill;
+
+        // we need to separate the BRE lanes from the freestyle fill lanes since they could be on the track at the same time
+        private LaneElement[] _fillLanes;
+
+        private bool _isFillSkipped;
+        private bool _isFillHighlighted;
+        private bool _isFillGemSpawned;
+        private bool _isFillPlaying;
+        private bool _isFillMuted;
+
         public int NumberOfDedicatedKickLanes { get; private set; } = 0;
+        public override int NotesPassed => base.NotesPassed - Engine.FreestyleNoteCount;
+
         public int CenteredPosition => (LaneCount - 1) / 2;
 
         public float NoteScaleFactor = 1f;
@@ -393,12 +406,13 @@ namespace YARG.Gameplay.Player
             BRELanes = new LaneElement[LaneCount];
 
             base.FinishInitialization();
-            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, _fiveLaneMode ? 5 : 4);
+            DefineLaneScale();
         }
 
         protected override void ResetDifficulty(double time)
         {
             Engine.ReplaceChart(NoteTrack);
+            ResetFreestyleFill();
             _fretArray.ResetAll();
             base.ResetDifficulty(time);
         }
@@ -507,11 +521,35 @@ namespace YARG.Gameplay.Player
 
         private void SetDrumStemMuteState(SongStem stem, bool muted)
         {
+            if (_isFillMuted)
+            {
+                return;
+            }
+
             if (_stemMuteStates.TryGetValue(stem, out var isMuted) && isMuted != muted)
             {
                 GameManager.ChangeStemMuteState(stem, muted);
                 _stemMuteStates[stem] = muted;
                 IsStemMuted = AreAllStemsMuted();
+            }
+        }
+
+        private void SetFillMuteState(bool muted)
+        {
+            if (_isFillMuted == muted)
+            {
+                return;
+            }
+
+            if (muted)
+            {
+                SetStemMuteState(false);
+            }
+
+            _isFillMuted = muted;
+            foreach (var stem in _stemMuteStates.Keys)
+            {
+                GameManager.ChangeStemMuteState(stem, muted, ignoreSetting: true);
             }
         }
 
@@ -560,6 +598,8 @@ namespace YARG.Gameplay.Player
 
         protected override void ResetVisuals()
         {
+            ResetFreestyleFill();
+
             base.ResetVisuals();
 
             _fretArray.ResetAll();
@@ -888,12 +928,23 @@ namespace YARG.Gameplay.Player
             if (Engine.IsCodaActive)
             {
                 CurrentCoda.HitLane(GameManager.VisualTime, (int) action);
+            }
 
+            // we're either in a BRE or in a freestyle fill (but didn't hit a charted note close to the edge)
+            if (Engine.IsCodaActive || (Engine.IsFreestyleActive && !wasNoteHit))
+            {
                 if (_actionToBreLaneIndex.TryGetValue(action, out var breLaneIndex))
                 {
                     _breLaneIndexToMostRecentTime[breLaneIndex] = GameManager.VisualTime;
                 }
 
+                if (action is DrumsAction.Kick && Engine.IsFreestyleActive)
+                {
+                    foreach (var index in _highwayOrderingIndexToBreLaneIndex.Values)
+                    {
+                        _breLaneIndexToMostRecentTime[index] = GameManager.VisualTime;
+                    }
+                }
             }
 
             var kickHasLane = NumberOfDedicatedKickLanes > 0;
@@ -1025,6 +1076,12 @@ namespace YARG.Gameplay.Player
 
         private void PlayDrumSoundEffect(DrumsAction action, float velocity)
         {
+            // don't replay all drum hit sounds when seeking
+            if (GameManager.IsSeekingReplay)
+            {
+                return;
+            }
+
             int actionIndex = (int) action;
 
             if (actionIndex == (int) DrumsAction.WildcardPad)
@@ -1070,7 +1127,8 @@ namespace YARG.Gameplay.Player
             return Engine.NoteIndex == 0 ||        // Can freestyle before first note is hit/missed
                 Engine.NoteIndex >= Notes.Count || // Can freestyle after last note
                 Engine.IsWaitCountdownActive ||    // Can freestyle during WaitCountdown
-                Engine.IsCodaActive;               // Can freestyle during Coda
+                Engine.IsCodaActive ||             // Can freestyle during Coda
+                Engine.IsFreestyleActive;          // Can freestyle during freestyle fill star power activation
         }
 
         public override (ReplayFrame Frame, ReplayStats Stats) ConstructReplayData()
@@ -1079,19 +1137,197 @@ namespace YARG.Gameplay.Player
             return (frame, Engine.EngineStats.ConstructReplayStats(Player.Profile.Name, Player.IsReplay));
         }
 
+        protected override bool IsNoteHidden(DrumNote note)
+        {
+            return base.IsNoteHidden(note) || Engine.CurrentFill?.Contains(note) == true;
+        }
+
+        protected override bool IsEffectHidden(TrackEffect effect)
+        {
+            // don't show unison highlights if they're overlapping a freestyle fill
+            if (Player.Profile.StarPowerActivationType is StarPowerActivationType.Freestyle &&
+                effect.EffectType is TrackEffectType.Unison &&
+                Notes.Find(i => i.Time >= effect.Time) is { IsStarPower: false })
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private void UpdateFreestyleFill(double visualTime)
+        {
+            if (!_isFillSkipped && _currentFill is { IsGemSkipped: true })
+            {
+                _isFillSkipped = true;
+                ReturnHiddenEffects();
+            }
+
+            // ignore fills that are already open but not visible yet
+            var fill = Engine.CurrentFill;
+            if (fill is not null && fill.StartTime > visualTime + SpawnTimeOffset)
+            {
+                fill = null;
+            }
+
+            if (_currentFill != fill)
+            {
+                ResetFreestyleFill();
+                _currentFill = fill;
+
+                if (_currentFill is not null)
+                {
+                    StartFreestyleFill();
+                }
+            }
+
+            TotalNotes = Engine.EngineStats.TotalNotes;
+
+            bool isPlaying = IsInFill(visualTime);
+            if (_isFillPlaying != isPlaying)
+            {
+                _isFillPlaying = isPlaying;
+                _fretArray.SetBreMode(isPlaying);
+            }
+
+            SetFillMuteState(IsActive && IsInFill(GameManager.SongTime));
+
+            // don't update the lanes any more after we're past the fill
+            if (_currentFill is null || visualTime >= _currentFill.EndTime)
+            {
+                return;
+            }
+
+            foreach (var (pad, info) in _highwayOrdering)
+            {
+                if (_fillLanes[info.Position] != null)
+                {
+                    _fillLanes[info.Position].SetFill(
+                        _currentFill.GetLaneFill(pad == DOUBLE_KICK_FRET_INDEX ? 0 : pad));
+                }
+            }
+
+            if (_currentFill is not { IsFilled: true, Gem: { WasHit: false } })
+            {
+                return;
+            }
+
+            if (!_isFillHighlighted)
+            {
+                _isFillHighlighted = true;
+                HighlightFillGem();
+            }
+
+            if (!_isFillGemSpawned &&
+                _currentFill.EndTime <= visualTime + SpawnTimeOffset && NotePool.CanSpawnAmount(1))
+            {
+                _isFillGemSpawned = true;
+                SpawnNote(_currentFill.Gem);
+                (NotePool.GetByKey(_currentFill.Gem) as DrumsNoteElement)?.GrowIn();
+            }
+        }
+
+        private bool IsInFill(double time)
+        {
+            return _currentFill is not null && time >= _currentFill.StartTime && time < _currentFill.EndTime;
+        }
+
+        private void StartFreestyleFill()
+        {
+            foreach (var poolable in NotePool.AllSpawned.ToList())
+            {
+                if (poolable is DrumsNoteElement element && _currentFill.Contains(element.NoteRef))
+                {
+                    NotePool.Return(poolable);
+                }
+            }
+
+            foreach (var poolable in LanePool.AllSpawned.ToList())
+            {
+                if (poolable is LaneElement lane && lane.ElementTime >= _currentFill.StartTime &&
+                    lane.ElementTime <= _currentFill.EndTime)
+                {
+                    LanePool.Return(poolable);
+                }
+            }
+
+            ReturnHiddenEffects();
+
+            var breLanes = BRELanes;
+            BRELanes = _fillLanes = new LaneElement[LaneCount];
+            StartBRE(_currentFill.StartTime, _currentFill.EndTime);
+            BRELanes = breLanes;
+
+            // reset the lane width for future drum rolls
+            DefineLaneScale();
+        }
+
+        private void ReturnHiddenEffects()
+        {
+            foreach (var poolable in EffectPool.AllSpawned.ToList())
+            {
+                if (poolable is TrackEffectElement element && IsEffectHidden(element.EffectRef))
+                {
+                    EffectPool.Return(poolable);
+                }
+            }
+        }
+
+        private void HighlightFillGem()
+        {
+            if (SettingsManager.Settings.EnableTrackEffects.Value)
+            {
+                var effect = new TrackEffect(_currentFill.StartTime, _currentFill.EndTime, TrackEffectType.DrumFill)
+                {
+                    FillLanePosition = GetHighwayOrderingInfo(_currentFill.Gem.Pad).Position,
+                    TotalLanes = LaneCount,
+                    // track highlight starts off invisible, then fades in
+                    Visibility = 0f,
+                };
+                SpawnEffect(effect, true);
+            }
+        }
+
+        private void ResetFreestyleFill()
+        {
+            if (_isFillPlaying)
+            {
+                _fretArray.SetBreMode(false);
+            }
+
+            SetFillMuteState(false);
+
+            _currentFill = null;
+            _isFillPlaying = false;
+            _isFillSkipped = false;
+            _isFillHighlighted = false;
+            _isFillGemSpawned = false;
+        }
+
+        private void DefineLaneScale()
+        {
+            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, _fiveLaneMode ? 5 : 4);
+        }
+
         protected override void UpdateVisuals(double visualTime)
         {
+            UpdateFreestyleFill(visualTime);
+
             base.UpdateVisuals(visualTime);
 
-            if (Engine.IsCodaActive)
+            if (Engine.IsCodaActive || _isFillPlaying)
             {
                 // Set emission color of BRE lanes depending on time since last hit
+                var lanes = Engine.IsCodaActive ? BRELanes : _fillLanes;
 
                 foreach (var (highwayOrderingIndex, breLaneIndex) in _highwayOrderingIndexToBreLaneIndex)
                 {
                     var mostRecentTime = _breLaneIndexToMostRecentTime[breLaneIndex];
                     var normalizedTimeSinceLastHit = CodaSection.GetNormalizedTimeSinceLastHit(visualTime, mostRecentTime);
-                    BRELanes[highwayOrderingIndex].SetEmissionColor(normalizedTimeSinceLastHit);
+                    if (lanes[highwayOrderingIndex] != null)
+                    {
+                        lanes[highwayOrderingIndex].SetEmissionColor(normalizedTimeSinceLastHit);
+                    }
                 }
             }
 

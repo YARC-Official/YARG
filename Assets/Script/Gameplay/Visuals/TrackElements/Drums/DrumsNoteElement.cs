@@ -10,7 +10,12 @@ namespace YARG.Gameplay.Visuals
     public abstract class DrumsNoteElement : NoteElement<DrumNote, DrumsPlayer>, IThemeNoteCreator
     {
         
+        private const double GROW_DURATION = 0.2;
+
         private Vector3? _scalingFactor = null;
+
+        private double? _growTime;
+        private Vector3 _fullScale;
 
         protected enum NoteType
         {
@@ -83,12 +88,32 @@ namespace YARG.Gameplay.Visuals
         protected override void InitializeElement()
         {
             base.InitializeElement();
+            _growTime = null;
 
             _scalingFactor ??= new Vector3(Player.NoteScaleFactor, Player.NoteScaleFactor, Player.NoteScaleFactor);
 
             if ((NoteRef.Pad != 0 || Player.NumberOfDedicatedKickLanes > 0) && NoteRef.Pad != (int)FourLaneDrumPad.Wildcard)
             {
                 gameObject.transform.localScale = Vector3.Scale(transform.localScale, _scalingFactor.Value);
+            }
+        }
+
+        public void GrowIn()
+        {
+            _growTime = GameManager.VisualTime;
+            _fullScale = transform.localScale;
+            transform.localScale = Vector3.zero;
+        }
+
+        protected override void UpdateElement()
+        {
+            // Potentially update flash in case of activation note
+            UpdateColor();
+
+            if (_growTime is { } growTime)
+            {
+                float progress = Mathf.Clamp01((float) ((GameManager.VisualTime - growTime) / GROW_DURATION));
+                transform.localScale = _fullScale * Mathf.SmoothStep(0f, 1f, progress);
             }
         }
 

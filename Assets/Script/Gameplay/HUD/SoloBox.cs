@@ -46,7 +46,10 @@ namespace YARG.Gameplay.HUD
         private int _displayedNotesHit = int.MinValue;
         private int _displayedNoteCount = int.MinValue;
 
-        private int HitPercent => Mathf.FloorToInt((float) _solo.NotesHit / _solo.NoteCount * 100f);
+        // if all solo notes are hidden by a freestyle drum fill, don't divide by zero
+        private int HitPercent => _solo.NoteCount == 0
+            ? 100
+            : Mathf.FloorToInt((float) _solo.NotesHit / _solo.NoteCount * 100f);
 
         private Coroutine _currentCoroutine;
 

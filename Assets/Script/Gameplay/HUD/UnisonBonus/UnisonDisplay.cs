@@ -360,7 +360,13 @@ namespace YARG.Gameplay.HUD
 
                     DrumsEngine.StarPowerPhraseMissEvent
                         drumsStarPowerMissed =
-                            note => OnStarPowerPhraseMissed(note, engineId);
+                            note =>
+                            {
+                                if (!drumsEngine.IsPhraseReplacedByFill(note))
+                                {
+                                    OnStarPowerPhraseMissed(note, engineId);
+                                }
+                            };
                     drumsEngine.OnStarPowerPhraseMissed += drumsStarPowerMissed;
                     _unsubscribeActions.Add(() => drumsEngine.OnStarPowerPhraseMissed -= drumsStarPowerMissed);
                     break;

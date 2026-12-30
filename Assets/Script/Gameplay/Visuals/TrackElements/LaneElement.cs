@@ -20,6 +20,9 @@ namespace YARG.Gameplay.Visuals
 
         private const float FULL_WIDTH_LANE_SCALE = 0.5f;
 
+        private const float  THIN_LANE_WIDTH = 0.32f;
+        private const double WIDEN_DURATION  = 0.2;
+
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
         private const string EMISSION_ENABLED_KEYWORD = "_EMISSION_ENABLED";
@@ -71,6 +74,12 @@ namespace YARG.Gameplay.Visuals
 
         private bool _isFullWidth = false;
 
+        private float _fill       = 1f;
+        private float _startFill  = 1f;
+        private float _targetFill = 1f;
+
+        private double? _widenTime;
+
         public void SetAppearance(Instrument instrument, int index, float lateralPosition, int subdivisions, Color color)
         {
             _xPosition = GetElementX(lateralPosition, subdivisions);
@@ -98,7 +107,7 @@ namespace YARG.Gameplay.Visuals
             // var strength = 1 - Mathf.Sin(Mathf.Pow(normalizedTime, 0.5f) * 1.6f);
             // var strength = Mathf.Atan(normalizedTime * 8) * -0.69f + 1;
             var strength = 1 - Mathf.Pow(normalizedTime, 0.2f);
-            var newColor = emissionColor * strength;
+            var newColor = emissionColor * (strength * _targetFill);
 
             _innerMaterial.SetColor(EmissionColor, newColor);
             _innerMaterial.DisableKeyword(EMISSION_DISABLED_KEYWORD);
@@ -121,6 +130,25 @@ namespace YARG.Gameplay.Visuals
             {
                 RenderScale();
             }
+        }
+
+        public void WidenAt(double time)
+        {
+            _fill = _startFill = 0f;
+            _targetFill = 1f;
+            _widenTime = time;
+        }
+
+        public void SetFill(float fill)
+        {
+            if (Mathf.Approximately(fill, _targetFill))
+            {
+                return;
+            }
+
+            _startFill = _fill;
+            _targetFill = fill;
+            _widenTime = GameManager.VisualTime;
         }
 
         public void SetTimeRange(double startTime, double endTime)
@@ -235,11 +263,21 @@ namespace YARG.Gameplay.Visuals
 
         protected override void UpdateElement()
         {
+            if (_widenTime is not { } widenTime)
+            {
+                return;
+            }
+
+            float progress = Mathf.Clamp01((float) ((GameManager.VisualTime - widenTime) / WIDEN_DURATION));
+            _fill = Mathf.Lerp(_startFill, _targetFill, progress);
+            RenderScale();
         }
 
         protected override void HideElement()
         {
             ToggleFullWidth(false);
+            _widenTime = null;
+            _fill = _startFill = _targetFill = 1f;
         }
 
         private void RenderLength()
@@ -249,7 +287,7 @@ namespace YARG.Gameplay.Visuals
 
         private void RenderScale()
         {
-            _meshTransform.localScale = new Vector3(_scale, 1f, _scale);
+            _meshTransform.localScale = new Vector3(_scale * Mathf.Lerp(THIN_LANE_WIDTH, 1f, _fill), 1f, _scale);
             RenderLength();
         }
 

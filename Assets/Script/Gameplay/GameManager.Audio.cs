@@ -120,9 +120,9 @@ namespace YARG.Gameplay
                 StarPowerActivations = 0;
         }
 
-        public void ChangeStemMuteState(SongStem stem, bool muted, float duration = 0.0f)
+        public void ChangeStemMuteState(SongStem stem, bool muted, float duration = 0.0f, bool ignoreSetting = false)
         {
-            var setting = SettingsManager.Settings.MuteOnMiss.Value;
+            var setting = ignoreSetting ? AudioFxMode.MultitrackOnly : SettingsManager.Settings.MuteOnMiss.Value;
             if (setting == AudioFxMode.Off
             || !_stemStates.TryGetValue(stem, out var state)
             || (setting == AudioFxMode.MultitrackOnly && stem == _backgroundStem))
