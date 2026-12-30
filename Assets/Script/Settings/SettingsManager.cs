@@ -273,6 +273,9 @@ namespace YARG.Settings
                 nameof(Settings.DataStreamEnable),
                 nameof(Settings.SaveScoresWithBots),
                 nameof(Settings.HighwayReadability),
+                new FieldMetadata(
+                    fieldName: nameof(Settings.MultiplayerCameraAdjustments),
+                    visibleWhen: IsCameraAdjustmentsVisible),
                 new HeaderMetadata("Accessibility"),
                 nameof(Settings.FontScaling),
                 new HeaderMetadata("OutputConfiguration"),
@@ -302,6 +305,9 @@ namespace YARG.Settings
             RuntimePlatform.WindowsEditor;
 
         private static bool IsAsioVisible() => IsWindows() && Settings?.OutputMode.Value == AudioOutputMode.Asio;
+
+        private static bool IsCameraAdjustmentsVisible() =>
+            Settings?.HighwayReadability.Value == HighwayReadabilityMode.OverlapAndCameraAdjustments;
 
         public static void LoadSettings()
         {

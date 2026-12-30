@@ -49,6 +49,7 @@ namespace YARG.Gameplay.Visuals
         private Camera _renderCamera;
         private GameManager _gameManager;
         private HighwayReadabilityMode _appliedReadabilityMode;
+        private float _appliedCameraAdjustmentAmount;
 
         public RenderTexture HighwaysOutputTexture { get; private set; }
         public event Action<RenderTexture> OnHighwaysTextureCreated;
@@ -275,15 +276,22 @@ namespace YARG.Gameplay.Visuals
 
         private bool UsingOverlap => ReadabilityMode != HighwayReadabilityMode.Off;
 
-        private bool UsingCameraAdjustments => ReadabilityMode == HighwayReadabilityMode.OverlapAndCameraAdjustments;
+        private float CameraAdjustmentAmount => ReadabilityMode == HighwayReadabilityMode.OverlapAndCameraAdjustments
+            ? SettingsManager.Settings.MultiplayerCameraAdjustments.Value / 100f
+            : 0f;
 
-        private HighwayLaneLayout CurrentLayout => ReadabilityMode switch
+        private bool UsingCameraAdjustments => CameraAdjustmentAmount > 0f;
+
+        private HighwayLaneLayout CurrentLayout => UsingOverlap ? GetOverlapLayout() : DefaultLayout;
+
+        private HighwayLaneLayout GetOverlapLayout()
         {
-            HighwayReadabilityMode.Overlap => DefaultLayout.WithScaleFactor(
-                HighwayLaneLayout.GetAdjusted(HighwayCount()).ScaleFactor),
-            HighwayReadabilityMode.OverlapAndCameraAdjustments => HighwayLaneLayout.GetAdjusted(HighwayCount()),
-            _ => DefaultLayout,
-        };
+            var adjustedLayout = HighwayLaneLayout.GetAdjusted(HighwayCount());
+            return HighwayLaneLayout.Lerp(
+                a: DefaultLayout.WithScaleFactor(adjustedLayout.ScaleFactor),
+                b: adjustedLayout,
+                t: CameraAdjustmentAmount);
+        }
 
         private void ApplyMultiplayerOffset(int cameraIndex, int highwayIndex)
         {
@@ -316,12 +324,14 @@ namespace YARG.Gameplay.Visuals
         private void RefreshReadabilityMode()
         {
             var mode = ReadabilityMode;
-            if (mode == _appliedReadabilityMode)
+            float adjustmentAmount = CameraAdjustmentAmount;
+            if (mode == _appliedReadabilityMode && adjustmentAmount == _appliedCameraAdjustmentAmount)
             {
                 return;
             }
 
             _appliedReadabilityMode = mode;
+            _appliedCameraAdjustmentAmount = adjustmentAmount;
             _needsCameraReset = true;
         }
 
@@ -353,9 +363,15 @@ namespace YARG.Gameplay.Visuals
 
         private float GetTrackBottom(int index)
         {
-            return UsingCameraAdjustments && !IsVocalCamera(index)
-                ? TrackPlayer.STRIKE_LINE_POS - CurrentLayout.BottomDistance
-                : FindTrackBottom(_cameras[index], _highwayPositions[index]);
+            float presetBottom = FindTrackBottom(_cameras[index], _highwayPositions[index]);
+            if (IsVocalCamera(index) || !UsingCameraAdjustments)
+            {
+                return presetBottom;
+            }
+
+            float adjustedBottom = TrackPlayer.STRIKE_LINE_POS -
+                HighwayLaneLayout.GetAdjusted(HighwayCount()).BottomDistance;
+            return Mathf.Lerp(presetBottom, adjustedBottom, CameraAdjustmentAmount);
         }
 
         private float GetTrackBottomExtension(int index)

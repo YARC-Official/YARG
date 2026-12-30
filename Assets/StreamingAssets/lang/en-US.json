@@ -2428,6 +2428,10 @@
                     "OverlapAndCameraAdjustments": "Overlap + Camera Adjustments"
                 }
             },
+            "MultiplayerCameraAdjustments": {
+                "Name": "Multiplayer Camera Adjustments",
+                "Description": "Controls how much the camera is adjusted when playing with 3 or more players. Set to \"0\" to use each player's camera preset without any adjustments."
+            },
             "NoKicks": {
                 "Name": "No Kicks",
                 "Description": "Removes all kick notes (drums only)."

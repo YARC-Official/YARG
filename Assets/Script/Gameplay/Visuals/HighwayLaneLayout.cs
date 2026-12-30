@@ -65,7 +65,7 @@ namespace YARG.Gameplay.Visuals
                 Matrix4x4.Translate(-pivot);
         }
 
-        private static HighwayLaneLayout Lerp(HighwayLaneLayout a, HighwayLaneLayout b, float t)
+        public static HighwayLaneLayout Lerp(HighwayLaneLayout a, HighwayLaneLayout b, float t)
         {
             return new HighwayLaneLayout(
                 Mathf.Lerp(a.ScaleFactor, b.ScaleFactor, t),
