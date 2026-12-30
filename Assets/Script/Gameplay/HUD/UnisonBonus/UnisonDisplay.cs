@@ -444,6 +444,13 @@ namespace YARG.Gameplay.HUD
 
         public void OnUnisonPhraseSuccess()
         {
+            // This event can trigger for unisons that don't exist in _phrases because not enough participants
+            // so we need to make sure nothing breaks
+            if (_currentPhraseIndex >= _phrases.Count || !_phrases[_currentPhraseIndex].Event.EveryoneSucceeded)
+            {
+                return;
+            }
+
             YargLogger.LogTrace("Unison phrase completed successfully");
             _backgroundImage.sprite = _successSprite;
             foreach (var (participantId, _) in _phrases[_currentPhraseIndex].Event.ParticipantToPhrase)
@@ -519,7 +526,7 @@ namespace YARG.Gameplay.HUD
                 _activeUnisonObject.AddParticipant(participantId, phrase.NoteCount);
                 if (!_unisonState.TryGetValue(participantId, out var unisonState))
                 {
-                    return;
+                    continue;
                 }
 
                 unisonState.NotesHitInCurrentPhrase = 0;
