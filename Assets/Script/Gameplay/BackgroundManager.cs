@@ -1415,6 +1415,7 @@ namespace YARG.Gameplay
             {
                 return;
             }
+
             var cinemachines = venueRoot.GetComponentsInChildren<CinemachineVirtualCamera>(true);
             var anchors = newCharacter.GetComponentInChildren<InstrumentAnchors>(true);
             if (anchors is not GuitarInstrumentAnchors guitarAnchors)
@@ -1422,7 +1423,9 @@ namespace YARG.Gameplay
                 return;
             }
 
-            var targetName = newCharacter.Type == VenueCharacter.CharacterType.Guitar ? "Guitar Closeup" : "Bass Closeup";
+            var targetName = newCharacter.Type == VenueCharacter.CharacterType.Guitar
+                ? "Guitar Closeup"
+                : "Bass Closeup";
 
             foreach (var cinemachine in cinemachines)
             {
@@ -1449,7 +1452,8 @@ namespace YARG.Gameplay
                     continue;
                 }
 
-                var (lookAtTarget, followTarget) = guitarAnchors.GetCloseupCamTargets();
+                var (lookAtTarget, followTarget) =
+                    guitarAnchors.GetCloseupCamTargets(newCharacter.RigController.LeftHandTarget, newCharacter.Type);
 
                 cinemachine.LookAt = lookAtTarget;
                 //composer.m_TrackedObjectOffset = new Vector3(0.2f, -0.05f, 0.05f);
@@ -1459,17 +1463,28 @@ namespace YARG.Gameplay
                 // transposer.m_FollowOffset = new Vector3(0.1f, 0.4f, zChange * 2.7f);
                 transposer.m_FollowOffset = Vector3.zero;
 
+                // Stupid workaround for old venues like Festival and Outdoor concert that use a normal Camera rather than cinemachine vcams
+                var camera = cinemachine.GetComponent<Camera>();
+                if (camera != null)
+                {
+                    // Set the projection FOV to 20
+                    camera.fieldOfView = 20f;
+                    // Set the cinemachine Lens Vertical FOV to 5
+                    cinemachine.m_Lens.FieldOfView = 5f;
+                    // These values were chosen at a crisp 3:21am
+                }
+
                 var parentConstraint = cinemachine.GetComponent<ParentConstraint>();
                 var parentTransform = guitarAnchors.gameObject.GetComponentInParent<Transform>();
                 if (parentConstraint != null && parentTransform != null)
                 {
-                    // What is this used for?
                     parentConstraint.SetSource(0, new ConstraintSource
                     {
                         sourceTransform = parentTransform,
                         weight = 1f
                     });
                 }
+
                 return;
             }
         }
