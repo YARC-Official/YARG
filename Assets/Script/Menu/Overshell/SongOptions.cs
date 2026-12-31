@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using YARG.Menu.DifficultySelect;
 
 namespace YARG.Menu.Overshell
@@ -14,6 +15,7 @@ namespace YARG.Menu.Overshell
 
         public Card Owner { get; private set; }
         public bool IsTaken => Owner != null;
+        public bool IsInUse => IsTaken || _rows.Any(row => row.IsTyping);
 
         private SongOptionRow SelectedRow => _rows[_selectedIndex];
 
@@ -57,10 +59,10 @@ namespace YARG.Menu.Overshell
             switch (key.Kind)
             {
                 case KeyAction.Up:
-                    Move(direction: -1, isRepeat: key.IsHeldRepeat);
+                    Move(direction: -1);
                     break;
                 case KeyAction.Down:
-                    Move(direction: 1, isRepeat: key.IsHeldRepeat);
+                    Move(direction: 1);
                     break;
                 case KeyAction.Confirm:
                     Focus(rowIndex: _selectedIndex, editing: !_isEditing);
@@ -71,7 +73,7 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private void Move(int direction, bool isRepeat)
+        private void Move(int direction)
         {
             if (_isEditing)
             {
@@ -79,15 +81,8 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            int target = Math.Max(_selectedIndex + direction, 0);
-            if (target < _rows.Count)
-            {
-                Focus(rowIndex: target, editing: false);
-            }
-            else if (!isRepeat)
-            {
-                Release();
-            }
+            int target = Math.Clamp(_selectedIndex + direction, 0, _rows.Count - 1);
+            Focus(rowIndex: target, editing: false);
         }
 
         private void GoBack()

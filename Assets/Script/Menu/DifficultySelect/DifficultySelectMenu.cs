@@ -192,7 +192,11 @@ namespace YARG.Menu.DifficultySelect
             return Mathf.Clamp(percent, MIN_SPEED_PERCENT, MAX_SPEED_PERCENT);
         }
 
-        public void SongSpeedEndEdit(string text) => ShowSpeedPercent(ParseSpeedPercent(text));
+        public void SongSpeedEndEdit(string text)
+        {
+            ShowSpeedPercent(ParseSpeedPercent(text));
+            MenuManager.Instance.Overshell.CheckSongStart();
+        }
 
         private void ShowSpeedPercent(float percent)
         {

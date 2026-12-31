@@ -41,6 +41,8 @@ namespace YARG.Tests.EditMode
         private static readonly Type SongOptionsType = Production("YARG.Menu.Overshell.SongOptions");
         private static readonly Type SongInfoChipType = Production("YARG.Menu.DifficultySelect.SongInfoChip");
         private static readonly Type SongOptionRowType = Production("YARG.Menu.DifficultySelect.SongOptionRow");
+        private static readonly Type DifficultyMenuType =
+            Production("YARG.Menu.DifficultySelect.DifficultySelectMenu");
         private static readonly Type StripKeyType = Production("YARG.Menu.Overshell.StripKey");
         private static readonly Type KeyActionType = Production("YARG.Menu.Overshell.KeyAction");
         private static readonly Type MicDeviceType = Production("YARG.Audio.BASS.BassMicDevice");
@@ -493,8 +495,7 @@ namespace YARG.Tests.EditMode
                 var options = Activator.CreateInstance(SongOptionsType);
                 Call(options, "SetRows", OptionRows(rows[0], rows[1]));
                 Call(options, "Toggle", card);
-                Call(options, "Press", Activator.CreateInstance(
-                    StripKeyType, ParseEnum(KeyActionType, "Down"), null, false));
+                PressOption(options, "Down");
                 Call(options, "Release");
 
                 Call(options, "SetRows", OptionRows(rows[0]));
@@ -528,6 +529,46 @@ namespace YARG.Tests.EditMode
             });
         }
 
+        [Test]
+        public void SongOptionsOnlyCloseOnPurpose()
+        {
+            WithDifficultyMenu(menu =>
+            {
+                var rows = menu.GetComponentsInChildren(SongOptionRowType, includeInactive: true);
+                var card = AddHuman(NewEverywhereBand());
+                var options = Activator.CreateInstance(SongOptionsType);
+                Call(options, "SetRows", OptionRows(rows[0], rows[1]));
+                Call(options, "Toggle", card);
+
+                for (int press = 0; press < 3; press++)
+                {
+                    PressOption(options, "Down");
+                }
+
+                Assert.That(Get(options, "SelectedRow"), Is.SameAs(rows[1]));
+                Assert.That(Get(options, "IsInUse"), Is.True);
+
+                PressOption(options, "Back");
+                Assert.That(Get(options, "IsInUse"), Is.False);
+            });
+        }
+
+        [Test]
+        public void SongOptionsAreInUseWhileTypingASpeed()
+        {
+            WithDifficultyMenu(menu =>
+            {
+                var speedRow = (Component) Get(menu.GetComponent(DifficultyMenuType), "_speedRow");
+                var options = Activator.CreateInstance(SongOptionsType);
+                Call(options, "SetRows", OptionRows(speedRow));
+                Assert.That(Get(options, "IsInUse"), Is.False);
+
+                SetField(Get(speedRow, "_input"), "m_AllowInput", true);
+
+                Assert.That(Get(options, "IsInUse"), Is.True);
+            });
+        }
+
         [TestCase("1998", true)]
         [TestCase("####", false)]
         [TestCase("", false)]
@@ -555,6 +596,9 @@ namespace YARG.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(menu);
             }
         }
+
+        private static void PressOption(object options, string key) =>
+            Call(options, "Press", Activator.CreateInstance(StripKeyType, ParseEnum(KeyActionType, key), null, false));
 
         private static object OptionRows(params Component[] rows)
         {

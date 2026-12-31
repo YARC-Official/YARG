@@ -239,7 +239,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            if (_band.CanStart && !_songOptions.IsTaken)
+            if (_band.CanStart && !_songOptions.IsInUse)
             {
                 StartSong();
             }
@@ -405,12 +405,6 @@ namespace YARG.Menu.Overshell
                 entryCard == null ||
                 entryCard.Player.Profile.CanControlOvershell;
             var card = canControl ? entryCard : null;
-            if (card != null && MovesOntoSongOptions(card, key))
-            {
-                _songOptions.Toggle(card);
-                return;
-            }
-
             bool isMenuExit = key.Kind == KeyAction.Back &&
                 (card == null || (entryCard != null && entryCard.IsAtTopLevel));
             if (isMenuExit || card == null)
@@ -420,13 +414,6 @@ namespace YARG.Menu.Overshell
             }
 
             _strip.Press(card, key: key);
-        }
-
-        private bool MovesOntoSongOptions(Card card, StripKey key)
-        {
-            bool isNewUpPress = key.Kind == KeyAction.Up && !key.IsHeldRepeat;
-            bool canTakeOptions = !_songOptions.IsTaken && CanControlMenus(card.Player);
-            return card.IsReady && isNewUpPress && canTakeOptions;
         }
 
         private void ExitMenuOnBack(StripKey key)

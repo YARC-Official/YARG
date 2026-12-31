@@ -921,6 +921,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.DifficultySelect.SongOptionRow
   _highlight: {fileID: 6752066953020525201}
   _value: {fileID: 9057961718767556340}
+  _input: {fileID: 0}
 --- !u!1 &2063745885820367338
 GameObject:
   m_ObjectHideFlags: 0
@@ -1065,6 +1066,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.DifficultySelect.SongOptionRow
   _highlight: {fileID: 8412380635553562104}
   _value: {fileID: 1899027808317054083}
+  _input: {fileID: 6020820594688902813}
 --- !u!1 &4182772545011562827
 GameObject:
   m_ObjectHideFlags: 0
