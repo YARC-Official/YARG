@@ -22,6 +22,8 @@ public class YargVideoPlayer : MonoBehaviour
 #if VLC_SUPPORTED
     [SerializeField] private LibVLCSharp.VLCMediaPlayer _vlcPlayer;
     private bool _usingVLC = false;
+    // The 180-degree flip happens in BlitContained rather than in VLCMediaPlayer; see TryInitializeVLC.
+    private bool _flipInBlit;
     // Latches prepareCompleted to one fire per Prepare() -- see OnVLCTextureResized.
     private bool _vlcPreparedFired = false;
     private VlcTimeWatch _timeWatch;
@@ -175,8 +177,6 @@ public class YargVideoPlayer : MonoBehaviour
 #endif
             return _unityVideoPlayer.time;
         }
-
-        set => Seek(value);
     }
 
     /// <summary>
@@ -255,22 +255,16 @@ public class YargVideoPlayer : MonoBehaviour
         }
     }
 
+    // Set on Unity's player whichever backend is active: it is idle under VLC, and a fallback then
+    // keeps the loop.
     public bool isLooping
     {
-#if VLC_SUPPORTED
-        get => _usingVLC ? _isLooping : _unityVideoPlayer.isLooping;
+        get => _isLooping;
         set
         {
             _isLooping = value;
-            if (!_usingVLC)
-            {
-                _unityVideoPlayer.isLooping = value;
-            }
+            _unityVideoPlayer.isLooping = value;
         }
-#else
-        get => _unityVideoPlayer.isLooping;
-        set => _unityVideoPlayer.isLooping = value;
-#endif
     }
 
     public bool isPaused
@@ -445,7 +439,7 @@ public class YargVideoPlayer : MonoBehaviour
             YargLogger.LogFormatWarning("[YargVideoPlayer] Stopping the failed VLC player threw: {0}", ex.Message);
         }
 
-        SwitchToVideoPlayerFallback();
+        FallBackToUnity("VLC failed to open the video");
         PrepareUnity();
     }
 #endif
@@ -453,8 +447,7 @@ public class YargVideoPlayer : MonoBehaviour
     private void PrepareUnity()
     {
         // Unity VideoPlayer path. Works identically on Windows (VLC compiled out) and
-        // on the VLC fallback path, so it must fully configure the player itself:
-        // SwitchToVideoPlayerFallback (which also set renderMode) is VLC-only.
+        // on the VLC fallback path, so it must fully configure the player itself.
         _unityVideoPlayer.url = _url;
         _unityVideoPlayer.renderMode = UnityRenderMode;
         ApplyUnityMode();
@@ -635,7 +628,7 @@ public class YargVideoPlayer : MonoBehaviour
         }
 
         float displayAspect = RefreshVlcDisplayAspect(source);
-        BlitContained(source, _targetTexture, displayAspect);
+        BlitContained(source, _targetTexture, displayAspect, _flipInBlit);
     }
 #endif
 
@@ -656,7 +649,7 @@ public class YargVideoPlayer : MonoBehaviour
         float sarDenominator = _unityVideoPlayer.pixelAspectRatioDenominator;
         float sar = SampleAspectRatio(sarNumerator, sarDenominator);
         float displayAspect = DisplayAspect(source, _unityVideoPlayer.width, _unityVideoPlayer.height, sar);
-        BlitContained(source, _targetTexture, displayAspect);
+        BlitContained(source, _targetTexture, displayAspect, false);
     }
 
     private static bool HasSource(Texture source) =>
@@ -779,7 +772,8 @@ public class YargVideoPlayer : MonoBehaviour
 
     // Centers source inside dest at its display aspect, black bars in the remainder.
     // Consumers map the whole texture onto a fixed rect, so unstretched fitting is required here.
-    private static void BlitContained(Texture source, RenderTexture dest, float displayAspect)
+    // flip rotates the picture 180 degrees, the flipTextureX/Y the VLC player would otherwise apply.
+    private static void BlitContained(Texture source, RenderTexture dest, float displayAspect, bool flip)
     {
         float destWidth = dest.width;
         float destHeight = dest.height;
@@ -807,7 +801,10 @@ public class YargVideoPlayer : MonoBehaviour
         GL.PushMatrix();
         // y-down: DrawTexture maps v=0 to the rect top, so y-up would flip the image.
         GL.LoadPixelMatrix(0, destWidth, destHeight, 0);
-        Graphics.DrawTexture(fitted, source);
+        if (flip)
+            Graphics.DrawTexture(fitted, source, new Rect(1f, 1f, -1f, -1f), 0, 0, 0, 0);
+        else
+            Graphics.DrawTexture(fitted, source);
         GL.PopMatrix();
         RenderTexture.active = previous;
     }
@@ -856,8 +853,16 @@ public class YargVideoPlayer : MonoBehaviour
         {
             _vlcPlayer.enabled = true;
             _vlcPlayer.playOnAwake = false;
-            _vlcPlayer.flipTextureX = true;
-            _vlcPlayer.flipTextureY = true;
+            // On Linux Vulkan, any flip makes vlc-unity copy each frame into a Texture2D and
+            // Graphics.Blit it into a second texture. Without one, the plugin writes straight into
+            // OutputTexture, and the flip rides along in our own blit.
+            _flipInBlit = (Application.platform is RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor) &&
+                SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Vulkan;
+            _vlcPlayer.flipTextureX = !_flipInBlit;
+            _vlcPlayer.flipTextureY = !_flipInBlit;
+            YargLogger.LogInfo(_flipInBlit
+                ? "[YargVideoPlayer] VLC output: direct Vulkan, flip in blit"
+                : "[YargVideoPlayer] VLC output: vlc-unity flip");
             _vlcPlayer.logPlayerActivity = false;
             _vlcPlayer.OnTextureResized += OnVLCTextureResized;
 
@@ -869,14 +874,6 @@ public class YargVideoPlayer : MonoBehaviour
                 throw new InvalidOperationException("VLC player failed initialization");
             }
 
-            if (LibVLCSharp.VLCMediaPlayer.LibVLC == null)
-            {
-                _usingVLC = false;
-                YargLogger.LogInfo("[YargVideoPlayer] VLC not available, using Unity VideoPlayer");
-                SwitchToVideoPlayerFallback();
-                return;
-            }
-
             _usingVLC = true;
             _timeWatch = new VlcTimeWatch(_vlcPlayer);
             _timeWatch.Start();
@@ -884,13 +881,13 @@ public class YargVideoPlayer : MonoBehaviour
         }
         catch (Exception ex)
         {
-            YargLogger.LogInfo("[YargVideoPlayer] VLC initialization failed, falling back to Unity VideoPlayer: " + ex.Message);
-            _usingVLC = false;
             if (_vlcPlayer != null)
             {
+                // It was already enabled above, so it would otherwise keep updating.
+                Destroy(_vlcPlayer);
                 _vlcPlayer = null;
             }
-            SwitchToVideoPlayerFallback();
+            FallBackToUnity("VLC initialization failed: " + ex.Message);
         }
     }
 
@@ -926,15 +923,13 @@ public class YargVideoPlayer : MonoBehaviour
         prepareCompleted?.Invoke(this);
     }
 
-    private void SwitchToVideoPlayerFallback()
+    private void FallBackToUnity(string reason)
     {
+        YargLogger.LogInfo($"[YargVideoPlayer] {reason}; using Unity VideoPlayer");
         _usingVLC = false;
         _unityVideoPlayer.enabled = true;
-        _unityVideoPlayer.url = _url;
-        _unityVideoPlayer.renderMode = UnityRenderMode;
-        ApplyUnityMode();
-        // prepareCompleted/seekCompleted are wired in Prepare() instead, so the Unity
-        // path stays identical whether we got here via fallback or via a VLC-less build.
+        // Prepare() configures the player, so the Unity path stays identical whether we got
+        // here via fallback or via a VLC-less build.
     }
 #endif
 
