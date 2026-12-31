@@ -1453,7 +1453,8 @@ namespace YARG.Gameplay
                 }
 
                 var (lookAtTarget, followTarget) =
-                    guitarAnchors.GetCloseupCamTargets(newCharacter.RigController.LeftHandTarget, newCharacter.Type);
+                    guitarAnchors.GetCloseupCamTargets(newCharacter.RigController.LeftHandTarget,
+                        newCharacter.RigController.LeftHandCalibration, newCharacter.Type);
 
                 cinemachine.LookAt = lookAtTarget;
                 //composer.m_TrackedObjectOffset = new Vector3(0.2f, -0.05f, 0.05f);

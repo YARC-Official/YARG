@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using YARG.Venue.Characters;
+using YARG.Venue.Characters.Rigging;
 
 namespace YARG.Venue.Instruments
 {
@@ -197,12 +198,24 @@ namespace YARG.Venue.Instruments
         }
 
         /// <summary>
+        /// Closeup camera look-at offset from the fretting point
+        /// (+X across the knuckles toward the headstock, +Y back of the hand, +Z along the fingers). <br/>
+        /// Not exposed to instrument authors because if it's bad, it probably just means the code needs to be smarter.
+        /// </summary>
+        private static readonly Vector3 CloseupLookAtFretOffset = new Vector3(0.3f, 0.05f, 0.05f);
+
+        /// <summary>
         /// Gets the targets for the closeup camera based on the left hand IK target and character type.
         /// </summary>
         /// <param name="leftHandIKTarget">The left hand IK target. If null, the Look At target will be set to a point above the headstock, based on <see cref="Fret1"/></param>
+        /// <param name="leftHandCalibration">
+        /// The character's left hand calibration. The IK target is rotated into the avatar's raw hand bone axes and
+        /// shifted for its palm length, so we need to undo both to keep the lookat point consistent.
+        /// </param>
         /// <param name="characterType">The type of the character. Only does anything if set to <see cref="VenueCharacter.CharacterType.Bass">Bass</see>.</param>
         /// <returns>A tuple containing the Look At target and Follow target for the closeup camera.</returns>
-        public (Transform lookAtTarget, Transform followTarget) GetCloseupCamTargets(Transform leftHandIKTarget, VenueCharacter.CharacterType characterType)
+        public (Transform lookAtTarget, Transform followTarget) GetCloseupCamTargets(Transform leftHandIKTarget,
+            in HandCalibration leftHandCalibration, VenueCharacter.CharacterType characterType)
         {
             const float fretboardLengthScaleForCamera = 3f; // 3f was revealed to me in a dream
             var zChange = Fret20.localPosition.z - Fret1.localPosition.z;
@@ -219,7 +232,16 @@ namespace YARG.Venue.Instruments
             {
                 closeupLookAt = new GameObject("Closeup Camera LookAt Target").transform;
                 closeupLookAt.SetParent(leftHandIKTarget, worldPositionStays: false);
-                closeupLookAt.localPosition = new Vector3(0.3f, 0.05f, 0.05f);
+
+                // Undo the left hand calibration's rotation and apply a palm correction to get the lookat point in instrument space
+                // Still not perfect on every character, but it's not completely broken at least.
+                var boneToCanonical = leftHandCalibration.IsValid
+                    ? Quaternion.Inverse(leftHandCalibration.CanonicalToBoneOffset)
+                    : Quaternion.identity;
+                var palmCorrection = InstrumentReachSolver.ComputePalmCorrection(
+                    leftHandCalibration, Quaternion.identity, EffectiveReferencePalmLength);
+                closeupLookAt.SetLocalPositionAndRotation(
+                    boneToCanonical * (CloseupLookAtFretOffset + palmCorrection), boneToCanonical);
             }
 
             var closeupFollow = DuplicateWithoutRotation(Fret20);
