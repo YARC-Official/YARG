@@ -33,9 +33,9 @@ namespace YARG.Gameplay.HUD
     /// inside the highway render target, so the highway camera's
     /// post-processing grades these colors, unlike the old overlay UI.
     ///
-    /// Position and scale are edited through the HUD edit mode: TrackView
-    /// synchronizes a "Fail Meter Edit Target" DraggableHudElement with this
-    /// component (same pattern as the highway edit target).
+    /// Position and scale are edited through the HUD edit mode:
+    /// <see cref="FailMeterEditTarget"/> synchronizes a "Fail Meter Edit Target"
+    /// <see cref="DraggableHudElement"/> on the HUD canvas with this component.
     /// </summary>
     public class FailMeter : MonoBehaviour
     {
@@ -103,10 +103,8 @@ namespace YARG.Gameplay.HUD
         public void Initialize(EngineManager engineManager, GameManager gameManager)
         {
             // Hidden in practice mode: failing is not possible there.
-            if (SettingsManager.Settings.NoFail.Value != NoFailMode.NoMeter && !gameManager.IsPractice)
-            {
-                this.gameObject.SetActive(true);
-            }
+            gameObject.SetActive(
+                SettingsManager.Settings.NoFail.Value != NoFailMode.NoMeter && !gameManager.IsPractice);
 
             _gameManager = gameManager;
             _engineManager = engineManager;
@@ -237,7 +235,7 @@ namespace YARG.Gameplay.HUD
 
         /// <summary>
         /// Applies an offset (in world units) from the default position.
-        /// Called by TrackView when the fail meter edit target is dragged.
+        /// Called by <see cref="FailMeterEditTarget"/> when the fail meter edit target is dragged.
         /// </summary>
         public void SetOffset(Vector2 offset)
         {
@@ -245,7 +243,7 @@ namespace YARG.Gameplay.HUD
         }
 
         /// <summary>
-        /// Scales the whole meter uniformly. Called by TrackView when the
+        /// Scales the whole meter uniformly. Called by <see cref="FailMeterEditTarget"/> when the
         /// fail meter edit target is scaled.
         /// </summary>
         public void SetScale(float scale)

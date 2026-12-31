@@ -179,29 +179,64 @@ namespace YARG.Tests.EditMode
         public void ChangingNoFailShowsTheFailMeterOnlyOutsidePractice(bool isPractice)
         {
             var manager = NewComponent("YARG.Gameplay.GameManager");
-            var meter = InitializedFailMeter(manager);
             SetMember(manager, "IsPractice", isPractice);
+            var meter = InitializedFailMeter(manager);
             SetMember(manager, "_failMeter", meter);
-            Call(meter, "SetActive", false);
+            meter.gameObject.SetActive(false);
 
             Call(manager, "OnNoFailModeChanged", Enum.Parse(Find("YARG.Gameplay.HUD.NoFailMode"), "On"));
 
-            var isMovingOnscreen = GetMember(GetMember(meter, "_meterPositionTweener"), "isBackwards");
-            Assert.That(isMovingOnscreen, Is.EqualTo(!isPractice));
+            Assert.That(meter.gameObject.activeSelf, Is.EqualTo(!isPractice));
         }
 
         [Test]
         public void HiddenFailMeterReturnsToWhereThePlayerMovedIt()
         {
             SetSetting(_settings.Current, "NoFail", "NoMeter");
-            var meter = InitializedFailMeter(NewComponent("YARG.Gameplay.GameManager"));
-            var container = ((GameObject) GetMember(meter, "_meterContainer")).transform;
-            meter.transform.position += new Vector3(400, -250);
+            var manager = NewComponent("YARG.Gameplay.GameManager");
+            var meter = InitializedFailMeter(manager);
+            SetMember(manager, "_failMeter", meter);
+            Assert.That(meter.gameObject.activeSelf, Is.False);
 
-            Call(meter, "SetActive", true);
-            Call(Find("DG.Tweening.TweenExtensions"), "Rewind", GetMember(meter, "_meterPositionTweener"), true);
+            Call(meter, "SetOffset", new Vector2(2f, -1.5f));
+            var movedPosition = meter.transform.position;
 
-            Assert.That(container.position, Is.EqualTo(meter.transform.position));
+            Call(manager, "OnNoFailModeChanged", Enum.Parse(Find("YARG.Gameplay.HUD.NoFailMode"), "On"));
+
+            Assert.That(meter.gameObject.activeSelf, Is.True);
+            Assert.That(meter.transform.position, Is.EqualTo(movedPosition));
+        }
+
+        [Test]
+        public void EnablingFailMeterWhilePausedBringsEditTargetOnscreen()
+        {
+            SetSetting(_settings.Current, "NoFail", "NoMeter");
+            var (manager, _, meter, draggable, editTarget, targetRect) = CreateFailMeterEditSetup();
+
+            Call(draggable, "OnSongStarted");
+            Call(editTarget, "OnSongStarted");
+            Assert.That(targetRect.anchoredPosition, Is.EqualTo(new Vector2(-10000f, -10000f)));
+
+            Call(manager, "OnNoFailModeChanged", Enum.Parse(Find("YARG.Gameplay.HUD.NoFailMode"), "On"));
+            Call(draggable, "OnEditModeChanged", true);
+
+            Assert.That(targetRect.anchoredPosition, Is.Not.EqualTo(new Vector2(-10000f, -10000f)));
+        }
+
+        [Test]
+        public void FailMeterEditTargetAppliesSavedTransformWithoutTrackView()
+        {
+            var (_, hud, meter, draggable, editTarget, _) = CreateFailMeterEditSetup();
+            var profile = GetMember(hud, "PositionProfile");
+            Call(profile, "SaveElementPosition", "failMeter", new Vector2(120f, -60f));
+            Call(profile, "SaveElementScale", "failMeter", 1.35f);
+            var defaultPosition = meter.transform.position;
+
+            Call(draggable, "OnSongStarted");
+            Call(editTarget, "OnSongStarted");
+
+            Assert.That(meter.transform.localScale, Is.EqualTo(Vector3.one * 1.35f));
+            Assert.That(meter.transform.position, Is.Not.EqualTo(defaultPosition));
         }
 
         [Test]
@@ -344,12 +379,60 @@ namespace YARG.Tests.EditMode
             SetMember(manager, "_players",
                 Activator.CreateInstance(typeof(List<>).MakeGenericType(Find("YARG.Gameplay.Player.BasePlayer"))));
             var meter = NewComponent("YARG.Gameplay.HUD.FailMeter");
-            FillEmptyComponents(meter);
-            var container = new GameObject("Meter");
-            container.transform.SetParent(meter.transform);
-            SetMember(meter, "_meterContainer", container);
             Call(meter, "Initialize", engines, manager);
             return meter;
+        }
+
+        private (Component manager, Component hud, Component meter, Component draggable, Component editTarget, RectTransform targetRect)
+            CreateFailMeterEditSetup()
+        {
+            var manager = NewComponent("YARG.Gameplay.GameManager");
+            var meter = InitializedFailMeter(manager);
+            SetMember(manager, "_failMeter", meter);
+
+            var hud = NewComponent("YARG.Gameplay.HUD.DraggableHudManager");
+
+            var canvasGo = new GameObject("Canvas");
+            canvasGo.transform.SetParent(_host.transform);
+            canvasGo.AddComponent<Canvas>();
+
+            var parentGo = new GameObject("Tracks View Manager", typeof(RectTransform));
+            parentGo.transform.SetParent(canvasGo.transform, false);
+            var parentRect = parentGo.GetComponent<RectTransform>();
+            parentRect.sizeDelta = new Vector2(1920f, 1080f);
+
+            var displayPrefabGo = new GameObject("DraggingDisplay");
+            displayPrefabGo.transform.SetParent(_host.transform, false);
+            displayPrefabGo.SetActive(false);
+            var displayPrefab = displayPrefabGo.AddComponent(Find("YARG.Gameplay.HUD.DraggingDisplay"));
+            FillEmptyComponents(displayPrefab);
+            var buttonsGo = new GameObject("Buttons");
+            buttonsGo.transform.SetParent(displayPrefabGo.transform, false);
+            SetMember(displayPrefab, "_buttonContainer", buttonsGo);
+
+            var targetGo = new GameObject("Fail Meter Edit Target", typeof(RectTransform));
+            targetGo.SetActive(false);
+            targetGo.transform.SetParent(parentGo.transform, false);
+            var targetRect = targetGo.GetComponent<RectTransform>();
+            targetRect.anchoredPosition = new Vector2(-10000f, -10000f);
+            var draggable = targetGo.AddComponent(Find("YARG.Gameplay.HUD.DraggableHudElement"));
+            SetMember(draggable, "GameManager", manager);
+            SetMember(draggable, "_draggableElementName", "failMeter");
+            SetMember(draggable, "_allowScaling", true);
+            SetMember(draggable, "_onEditModeChanged", new UnityEngine.Events.UnityEvent<bool>());
+            SetMember(draggable, "_draggingDisplayPrefab", displayPrefab);
+
+            var editTarget = targetGo.AddComponent(Find("YARG.Gameplay.HUD.FailMeterEditTarget"));
+            SetMember(editTarget, "GameManager", manager);
+            SetMember(editTarget, "_failMeter", meter);
+
+            // Activate host so meter.gameObject.activeInHierarchy reflects activeSelf and Canvas is active.
+            _host.SetActive(true);
+            Call(draggable, "GameplayAwake");
+            SetMember(draggable, "_manager", hud);
+            Call(editTarget, "GameplayAwake");
+
+            return (manager, hud, meter, draggable, editTarget, targetRect);
         }
 
         private static object PausedSongRunner()

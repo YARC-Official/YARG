@@ -58,6 +58,7 @@ namespace YARG.Gameplay.HUD
         public Vector2 CurrentPosition => _rectTransform.anchoredPosition;
         public event Action<Vector2> PositionChanged;
         public event Action<float> ScaleChanged;
+        public event Action<bool> EditModeChanged;
 
         private enum DragMode
         {
@@ -141,6 +142,7 @@ namespace YARG.Gameplay.HUD
         {
             _draggingDisplay.gameObject.SetActive(on);
             _onEditModeChanged.Invoke(on);
+            EditModeChanged?.Invoke(on);
         }
 
         public void OnBeginDrag(PointerEventData eventData)
