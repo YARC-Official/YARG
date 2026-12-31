@@ -73,6 +73,7 @@ namespace YARG.Integration.RB3E
             SendPacket((byte) CommandID.DisableAll, 0x00);
 
             _sendClient.Dispose();
+            _sendClient = null;
         }
 
         private void HandleLedEvent(StageKitLedColor color, byte led)
