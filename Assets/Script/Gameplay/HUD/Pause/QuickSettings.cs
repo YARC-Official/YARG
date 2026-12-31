@@ -60,10 +60,10 @@ namespace YARG.Gameplay.HUD
             _noFailText = _noFailButton.GetComponentInChildren<TextMeshProUGUI>();
             _venuePostProcessingText = _venuePostProcessingButton.GetComponentInChildren<TextMeshProUGUI>();
             // Need to do this here instead of in the prefab since the value depends on the user's settings
-            _noFailText.text = Localize.Key("Menu.Pause.QuickSettings.NoFail", SettingsManager.Settings.NoFail.Value != NoFailMode.Off ? "Disable" : "Enable");
-            _venuePostProcessingText.text = Localize.Key("Menu.Pause.QuickSettings.VenuePP", SettingsManager.Settings.VenuePostProcessing.Value ? "Disable" : "Enable");
+            UpdateToggleLabels();
 
             _editHudButton.gameObject.SetActive(GameManager.Players.Count <= 1);
+            _noFailButton.SetActive(!GameManager.IsPractice && !GameManager.IsReplay);
         }
 
         protected override void OnEnable()
@@ -73,8 +73,7 @@ namespace YARG.Gameplay.HUD
             _quickSettingsContainer.gameObject.SetActive(true);
             _subSettingsObject.SetActive(false);
             // _noFailButton.SetActive(!SettingsManager.Settings.NoFailMode.Value);
-            _noFailText.text = Localize.Key("Menu.Pause.QuickSettings.NoFail", SettingsManager.Settings.NoFail.Value != NoFailMode.Off ? "Disable" : "Enable");
-            _venuePostProcessingText.text = Localize.Key("Menu.Pause.QuickSettings.VenuePP", SettingsManager.Settings.VenuePostProcessing.Value ? "Disable" : "Enable");
+            UpdateToggleLabels();
         }
 
         public override void Back()
@@ -125,15 +124,19 @@ namespace YARG.Gameplay.HUD
             {
                 SettingsManager.Settings.NoFail.Value = NoFailMode.Off;
             }
-            _noFailText.text = SettingsManager.Settings.NoFail.Value != NoFailMode.Off ? "Disable No Fail" : "Enable No Fail";
+            UpdateToggleLabels();
         }
 
         public void ToggleVenuePostProcessing()
         {
             SettingsManager.Settings.VenuePostProcessing.Value = !SettingsManager.Settings.VenuePostProcessing.Value;
-            _venuePostProcessingText.text = SettingsManager.Settings.VenuePostProcessing.Value
-                ? "Disable Venue Post Processing"
-                : "Enable Venue Post Processing";
+            UpdateToggleLabels();
+        }
+
+        private void UpdateToggleLabels()
+        {
+            _noFailText.text = Localize.Key("Menu.Pause.QuickSettings.NoFail", SettingsManager.Settings.NoFail.Value != NoFailMode.Off ? "Disable" : "Enable");
+            _venuePostProcessingText.text = Localize.Key("Menu.Pause.QuickSettings.VenuePP", SettingsManager.Settings.VenuePostProcessing.Value ? "Disable" : "Enable");
         }
 
         private void OpenSubSettings(List<string> settings, IntSetting extraIntSetting = null)
@@ -198,9 +201,9 @@ namespace YARG.Gameplay.HUD
                 }
             }
 
-            _subSettingsNavGroup.SelectFirst();
             _quickSettingsContainer.gameObject.SetActive(false);
             _subSettingsObject.SetActive(true);
+            _subSettingsNavGroup.SelectFirst();
         }
     }
 }

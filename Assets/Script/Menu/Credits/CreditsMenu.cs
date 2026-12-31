@@ -176,7 +176,13 @@ namespace YARG.Menu.Credits
             {
                 foreach (var song in SongContainer.Artists[artist])
                 {
-                    if (song.Source.ToString() is not ("yarg" or "yargdlc" or "yarn" or "creativech"))
+                    if (song.Source.ToString() is not (
+                        "yarg" or
+                        "yarg1" or
+                        "yarg2" or
+                        "yargdlc" or
+                        "yarn" or
+                        "creativech"))
                     {
                         continue;
                     }

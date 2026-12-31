@@ -3,6 +3,7 @@ using Cysharp.Threading.Tasks;
 using YARG.Core.Input;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
@@ -14,35 +15,39 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class StripInput
     {
+        internal const float GREEN_HOLD_SECONDS = 1f;
+
         private NavigationScheme _songScheme;
         private Func<NavigationContext, bool> _menuInterceptor;
 
-        public void InstallSongNavigation(Action<StripKey> onKey)
+        public void InstallSongNavigation(Action<StripKey> onKey, Action<YargPlayer> onHoldStart)
         {
             Remove();
+            var greenHoldEntry = new NavigationScheme.Entry(
+                action: MenuAction.Green,
+                localizationKey: "Menu.Common.Confirm",
+                handler: null,
+                onHoldHandler: context => onHoldStart(context.Player),
+                holdSeconds: GREEN_HOLD_SECONDS,
+                hide: true,
+                allowsRestrictedPlayers: true);
             _songScheme = new NavigationScheme(new()
             {
                 SongEntry(MenuAction.Up, "Menu.Common.Up", onKey),
                 SongEntry(MenuAction.Down, "Menu.Common.Down", onKey),
                 SongEntry(MenuAction.Green, "Menu.Common.Confirm", onKey),
+                greenHoldEntry,
                 SongEntry(MenuAction.Red, "Menu.Common.Back", onKey),
                 SongEntry(MenuAction.Left, "Menu.Common.Left", onKey, hide: true),
                 SongEntry(MenuAction.Right, "Menu.Common.Right", onKey, hide: true),
-            }, allowsMusicPlayer: false)
-            {
-                AllowsRestrictedPlayers = true,
-            };
+            }, allowsMusicPlayer: false);
             PushWhenNoDialog(_songScheme).Forget();
         }
 
         public void InstallMenuInterceptor(Func<StripKey, bool> onKey)
         {
             Remove();
-            _menuInterceptor = context =>
-            {
-                var key = KeyFor(context);
-                return key.HasValue && onKey(key.Value);
-            };
+            _menuInterceptor = context => onKey(KeyFor(context));
             Navigator.Instance.AddInputInterceptor(_menuInterceptor);
         }
 
@@ -84,15 +89,9 @@ namespace YARG.Menu.Overshell
             new(
                 action: action,
                 localizationKey: localizationKey,
-                handler: context =>
-                {
-                    var key = KeyFor(context);
-                    if (key.HasValue)
-                    {
-                        onKey(key.Value);
-                    }
-                },
-                hide: hide);
+                handler: context => onKey(KeyFor(context)),
+                hide: hide,
+                allowsRestrictedPlayers: true);
 
         private async UniTaskVoid PushWhenNoDialog(NavigationScheme scheme)
         {
@@ -110,9 +109,9 @@ namespace YARG.Menu.Overshell
         private static bool IsDialogShowing() =>
             DialogManager.Instance != null && DialogManager.Instance.IsDialogShowing;
 
-        private static StripKey? KeyFor(NavigationContext context)
+        private static StripKey KeyFor(NavigationContext context)
         {
-            KeyAction? action = context.Action switch
+            var action = context.Action switch
             {
                 MenuAction.Up => KeyAction.Up,
                 MenuAction.Down => KeyAction.Down,
@@ -121,14 +120,9 @@ namespace YARG.Menu.Overshell
                 MenuAction.Green => KeyAction.Confirm,
                 MenuAction.Red => KeyAction.Back,
                 MenuAction.Start => KeyAction.Start,
-                _ => null,
+                _ => KeyAction.Other,
             };
-            if (!action.HasValue)
-            {
-                return null;
-            }
-
-            return new StripKey(kind: action.Value, context.Player, isHeldRepeat: context.IsRepeat);
+            return new StripKey(kind: action, context.Player, isHeldRepeat: context.IsRepeat);
         }
     }
 }

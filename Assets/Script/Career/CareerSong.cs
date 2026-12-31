@@ -84,7 +84,7 @@ namespace YARG.Career
         public CareerSong(HashWrapper songHash)
         {
             // We're using md5 here because it happens to generate 16 bytes, so we can make it into a stable guid
-            var md5 = MD5.Create();
+            using var md5 = MD5.Create();
             Id = new Guid(md5.ComputeHash(songHash.HashBytes));
             Identifier = CareerSongIdentifier.SongHash;
             SongHash = songHash;
@@ -93,7 +93,7 @@ namespace YARG.Career
 
         public CareerSong(string shortName)
         {
-            var md5 = MD5.Create();
+            using var md5 = MD5.Create();
             Id = new Guid(md5.ComputeHash(Encoding.UTF8.GetBytes(shortName)));
             Identifier = CareerSongIdentifier.ShortName;
             ShortName = shortName;
@@ -102,7 +102,7 @@ namespace YARG.Career
 
         public CareerSong(SongTuple songTuple)
         {
-            var md5 = MD5.Create();
+            using var md5 = MD5.Create();
             Id = new Guid(md5.ComputeHash(Encoding.UTF8.GetBytes(songTuple.ToString())));
             Identifier = CareerSongIdentifier.SongTuple;
             SongTuple = songTuple;
@@ -267,9 +267,9 @@ namespace YARG.Career
                             // deterministic GUID derived from their hash by
                             // FromSongEntry/UpdateIdentifier. Resolve that same
                             // fallback form when the career is refreshed.
+                            using var md5 = MD5.Create();
                             foreach (var pair in SongContainer.SongsByHash)
                             {
-                                using var md5 = MD5.Create();
                                 var derivedId = new Guid(md5.ComputeHash(pair.Key.HashBytes));
                                 if (derivedId == SongId.Value && pair.Value.Count > 0)
                                 {

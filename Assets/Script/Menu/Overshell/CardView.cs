@@ -36,9 +36,12 @@ namespace YARG.Menu.Overshell
         private const float PROFILE_AVATAR_WIDTH_SHARE = 0.18f;
         internal const float LABEL_FONT_SIZE = 18f;
         internal const float VALUE_FONT_SIZE = 28f;
+        private const float SEAT_TAG_SIZE_SCALE = 0.65f;
+        private const string SEAT_TAG_ALPHA = "#99";
         private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
         private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
         private const float SMALL_FONT_SIZE = 20f;
+        private const string REASON_TEXT_SIZE = "70%";
         private const float SCROLLBAR_WIDTH = 15f;
         private const float SCROLLBAR_WIDTH_SHARE = 0.08f;
         private const int COLLAPSED_BOTTOM_PADDING_TRIM = 18;
@@ -302,7 +305,7 @@ namespace YARG.Menu.Overshell
             RefreshLit();
         }
 
-        public bool Press(StripKey key)
+        public void Press(StripKey key)
         {
             bool endsEditing = key.Kind == KeyAction.Confirm ||
                 key.Kind == KeyAction.Back ||
@@ -310,32 +313,32 @@ namespace YARG.Menu.Overshell
             if (_editing != null && endsEditing)
             {
                 EndEditing();
-                return true;
+                return;
             }
 
             switch (key.Kind)
             {
                 case KeyAction.Up:
                     MoveSelection(direction: -1, isRepeat: key.IsHeldRepeat);
-                    return true;
+                    break;
                 case KeyAction.Down:
                     MoveSelection(direction: 1, isRepeat: key.IsHeldRepeat);
-                    return true;
+                    break;
                 case KeyAction.Left:
-                    return StepSelectedStepper(-1);
+                    StepSelectedStepper(-1);
+                    break;
                 case KeyAction.Right:
-                    return StepSelectedStepper(1);
+                    StepSelectedStepper(1);
+                    break;
                 case KeyAction.Confirm:
                     Confirm();
-                    return true;
+                    break;
                 case KeyAction.Back:
                     _cardModel.Back();
-                    return true;
+                    break;
                 case KeyAction.Start:
                     _cardModel.ToggleExpanded();
-                    return true;
-                default:
-                    return false;
+                    break;
             }
         }
 
@@ -357,16 +360,15 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool StepSelectedStepper(int direction)
+        private void StepSelectedStepper(int direction)
         {
             var selected = SelectedRow;
             if (selected == null || !selected.IsStepper)
             {
-                return false;
+                return;
             }
 
             selected.Step(direction);
-            return true;
         }
 
         private void Confirm()
@@ -449,6 +451,20 @@ namespace YARG.Menu.Overshell
             return SlideOffScreen(_card);
         }
 
+        internal void CancelSlideOut()
+        {
+            _isLeaving = false;
+            _canvasGroup.blocksRaycasts = true;
+            if (_card.anchoredPosition.y < 0f)
+            {
+                _card.DOKill();
+                _card.DOAnchorPosY(0f, StripView.SLIDE_SECONDS)
+                    .SetEase(Ease.OutCubic)
+                    .SetUpdate(true)
+                    .SetLink(_card.gameObject);
+            }
+        }
+
         internal void RiseFromBelowScreen()
         {
             if (!_isLeaving)
@@ -457,12 +473,17 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        internal void DismissAndDestroy(Action onComplete = null)
+        internal void DismissAndDestroy(Action onComplete)
         {
             _nav.SelectionChanged -= OnNavSelectionChanged;
             _nav.RemoveNavGroupFromStack();
-            Leave();
-            SlideOffAndDestroy(_card, onComplete);
+            SlideOut()
+                .SetLink(_card.gameObject)
+                .OnComplete(() =>
+                {
+                    Destroy(gameObject);
+                    onComplete();
+                });
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -945,6 +966,7 @@ namespace YARG.Menu.Overshell
                 RowKind.Label => RenderLabel(shown),
                 RowKind.Toggle => RenderToggle(shown),
                 RowKind.ReadyButton => RenderButton(_readyPrefab, shown),
+                RowKind.SittingOut => RenderSittingOut(shown),
                 RowKind.SmallButton => RenderSmallButton(shown),
                 RowKind.Instrument => RenderButton(_instrumentPrefab, shown),
                 RowKind.Profile => RenderProfile(shown),
@@ -1026,6 +1048,25 @@ namespace YARG.Menu.Overshell
             return Track(row, shown);
         }
 
+        private RowView RenderSittingOut(ShownRow shown)
+        {
+            var row = RenderButton(_readyPrefab, shown);
+            if (shown.Reason != null)
+            {
+                row.Item.SetBody(FormatSittingOut(shown.Body, shown.Reason));
+                row.Item.RemoveDimming();
+            }
+
+            return row;
+        }
+
+        private static string FormatSittingOut(string body, string reason)
+        {
+            string dimmed = ColorUtility.ToHtmlStringRGBA(Color.white.WithAlpha(DifficultyItem.DISABLED_ALPHA));
+            string warning = ColorUtility.ToHtmlStringRGB(Card.WARNING_COLOR);
+            return $"<color=#{dimmed}>{body}</color>\n<size={REASON_TEXT_SIZE}><color=#{warning}>{reason}</color></size>";
+        }
+
         private RowView RenderSmallButton(ShownRow shown)
         {
             var row = RenderButton(_smallPrefab, shown);
@@ -1047,10 +1088,15 @@ namespace YARG.Menu.Overshell
             item.Initialize(body: shown.Body, action: () => row.Pick());
             item.SetBodyColor(shown.BodyColor);
             EnableItem(item, enabled: true);
-            var avatarSprite = _game.AvatarSpriteFor(profile);
+            bool isGuestRow = shown.Pick.Kind == RowPickKind.GuestProfile;
+            var avatarSprite = isGuestRow ? null : _game.AvatarSpriteFor(profile);
             row.AvatarLayout = item.GetComponent<VerticalLayoutGroup>();
             Track(row, shown);
-            if (avatarSprite != null)
+            if (isGuestRow)
+            {
+                item.SetAvatar(sprite: null, flipped: false);
+            }
+            else if (avatarSprite != null)
             {
                 item.SetAvatar(avatarSprite, flipped: true);
             }
@@ -1059,8 +1105,15 @@ namespace YARG.Menu.Overshell
                 item.SetAvatar(sprite: profile.IsBot ? _profileBotSprite : _profileGenericSprite, flipped: false);
             }
 
+            item.SetTag(shown.SeatTag.HasValue ? FormatSeatTag(shown.SeatTag.Value) : null);
             FitAvatar(row: row, cardWidth: Width);
             return row;
+        }
+
+        private static string FormatSeatTag(SeatTagInfo seatTag)
+        {
+            string dotColor = ColorUtility.ToHtmlStringRGB(seatTag.DotColor);
+            return $"<color=#{dotColor}>●</color> <alpha={SEAT_TAG_ALPHA}>P{seatTag.SeatNumber}";
         }
 
         private RowView RenderStepper(ShownRow shown)
@@ -1147,15 +1200,11 @@ namespace YARG.Menu.Overshell
             if (header.Profile != null)
             {
                 ShowProfileImage(header.Profile);
-                text = header.IsSatOut ? header.Heading : header.Profile.Name;
+                text = header.Profile.Name;
             }
 
             _heading.text = text;
-            bool isReadyProfile = header.Profile != null && header.IsReady;
-            bool isSatOutProfile = header.Profile != null && header.IsSatOut;
-            _nameColor = isReadyProfile ? READY_COLOR
-                : isSatOutProfile ? Card.SITTING_OUT_COLOR
-                : _defaultNameColor;
+            _nameColor = header.IsReady ? READY_COLOR : _defaultNameColor;
             KillNameTween();
             _heading.color = IsLit ? LitNameColor : _nameColor;
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
@@ -1225,18 +1274,16 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var nameRows = profileRows.Where(row => !row.Shown.BodyColor.HasValue).ToList();
-            var sizingRows = nameRows.Count > 0 ? nameRows : profileRows;
             var inset = AvatarInset.For(profileRows[0].BaseHeight, Width);
             float innerWidth = InnerWidth(profileRows[0]);
             float centeredWidth = innerWidth - inset.NameStart * 2;
-            float centeredSize = SharedNameSize(sizingRows, centeredWidth);
-            bool centered = centeredSize >= MIN_CENTERED_NAME_FONT_SIZE;
-            int rightPadding = centered ? inset.NameStart : Mathf.CeilToInt(inset.Edge);
-            float nameWidth = innerWidth - inset.NameStart - rightPadding;
-            float sharedSize = centered ? centeredSize : SharedNameSize(sizingRows, nameWidth);
+            float sharedSize = SharedNameSize(profileRows, centeredWidth);
             foreach (var row in profileRows)
             {
+                row.Item.SetTagFontSize(sharedSize * SEAT_TAG_SIZE_SCALE);
+                bool centered = FittingNameSize(row, centeredWidth) >= MIN_CENTERED_NAME_FONT_SIZE;
+                int rightPadding = centered ? inset.NameStart : Mathf.CeilToInt(inset.Edge + row.Item.TagWidth);
+                float nameWidth = innerWidth - inset.NameStart - rightPadding;
                 row.AvatarLayout.padding = new RectOffset(
                     left: inset.NameStart,
                     right: rightPadding,
@@ -1253,8 +1300,12 @@ namespace YARG.Menu.Overshell
             return row.Item.BodyWidth + padding.left + padding.right;
         }
 
-        private static float SharedNameSize(List<RowView> rows, float nameWidth) =>
-            Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, rows.Min(row => FittingNameSize(row, nameWidth)));
+        private static float SharedNameSize(List<RowView> rows, float centeredWidth) =>
+            rows.Where(row => !row.Shown.BodyColor.HasValue)
+                .Select(row => FittingNameSize(row, centeredWidth))
+                .Where(size => size >= MIN_CENTERED_NAME_FONT_SIZE)
+                .DefaultIfEmpty(VALUE_FONT_SIZE)
+                .Min();
 
         private static float FittingNameSize(RowView row, float nameWidth)
         {
@@ -1401,17 +1452,6 @@ namespace YARG.Menu.Overshell
             return card.DOAnchorPosY(-StripView.SLIDE_DISTANCE, StripView.SLIDE_SECONDS)
                 .SetEase(Ease.InCubic)
                 .SetUpdate(true);
-        }
-
-        private static void SlideOffAndDestroy(RectTransform card, Action onComplete)
-        {
-            SlideOffScreen(card)
-                .SetLink(card.gameObject)
-                .OnComplete(() =>
-                {
-                    Destroy(card.gameObject);
-                    onComplete?.Invoke();
-                });
         }
 
         private readonly struct RowsToRestore

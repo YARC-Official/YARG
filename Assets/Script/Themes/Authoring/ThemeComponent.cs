@@ -117,6 +117,17 @@ namespace YARG.Themes
         [ContextMenu("Export Theme")]
         public void ExportTheme()
         {
+            ExportTheme(currentPlatformOnly: false);
+        }
+
+        [ContextMenu("Export debug (Current platform only)")]
+        public void ExportThemeDebug()
+        {
+            ExportTheme(currentPlatformOnly: true);
+        }
+
+        public void ExportTheme(bool currentPlatformOnly)
+        {
             string path = EditorUtility.SaveFilePanel("Export Theme", string.Empty, "theme", "yargtheme");
             if (string.IsNullOrEmpty(path)) return;
 
@@ -150,9 +161,15 @@ namespace YARG.Themes
             metaAsset.name = THEME_META_NAME;
             AssetDatabase.CreateAsset(metaAsset, THEME_META_PATH);
 
-            BackgroundHelper.Export(gameObject, BackgroundHelper.ExportType.Generic, new string[] { THEME_META_PATH }, path);
-
-            AssetDatabase.DeleteAsset(THEME_META_PATH);
+            try
+            {
+                BackgroundHelper.Export(gameObject, BackgroundHelper.ExportType.Generic,
+                    new string[] { THEME_META_PATH }, path, currentPlatformOnly);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(THEME_META_PATH);
+            }
         }
 #endif
     }

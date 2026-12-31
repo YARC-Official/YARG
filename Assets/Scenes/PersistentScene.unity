@@ -219,6 +219,7 @@ MonoBehaviour:
   _dialogContainer: {fileID: 168781094}
   _messagePrefab: {fileID: 5569820376419873017, guid: bb2052d9134d6de48bb6671a51b88fad, type: 3}
   _oneTimeMessagePrefab: {fileID: 5878393473600114087, guid: d7832c3dff3a7ef4d9f6657d0be696ec, type: 3}
+  _flashingLightsDialog: {fileID: 5094320222526618951, guid: be25048a4a62347fdb9908fd99185d24, type: 3}
   _listPrefab: {fileID: 6104937224666551306, guid: 85932d0ee89038a4f9371483105be7a0, type: 3}
   _listWithSettingsPrefab: {fileID: 5189717438775081047, guid: 46701725c7615444fabaaafa4ad05bb9, type: 3}
   _renameDialog: {fileID: 6875389962297087115, guid: c2acd5def9b51644bb085fb5583b855c, type: 3}
@@ -1584,7 +1585,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -28.51642, y: 0}
+  m_AnchoredPosition: {x: -13.51642, y: 0}
   m_SizeDelta: {x: 750, y: 0}
   m_Pivot: {x: 1.0000001, y: 0.5}
 --- !u!114 &674775830
@@ -5406,7 +5407,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 18, y: 0}
+  m_AnchoredPosition: {x: 3, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: -0.00000001071021, y: 0.5000001}
 --- !u!114 &3534602385155217651

@@ -71,8 +71,9 @@ namespace YARG.Gameplay.Player
         {
             // 5-fret charts played in 6-fret mode are remapped into legal 6-fret chords;
             // lefty flip additionally swaps the black/white pad rows of every note
-            var instrumentDifficulty = chart.GetSixFretPlayableDifficulty(Player.Profile.CurrentInstrument, Player.Profile.CurrentDifficulty,
-                Player.Profile.LeftyFlip);
+            var profile = Player.Profile;
+            var sharedDifficulty = chart.GetSixFretPlayableDifficulty(profile.CurrentInstrument, profile.CurrentDifficulty, profile.LeftyFlip);
+            var instrumentDifficulty = sharedDifficulty.Clone();
             if (instrumentDifficulty.Instrument is Instrument.FiveFretBass or Instrument.FiveFretGuitar)
             {
                 _chartIsFiveFretOnSixFret = true;
@@ -207,7 +208,7 @@ namespace YARG.Gameplay.Player
 
         protected override void RescaleLanesForBRE()
         {
-            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, 3, true);
+            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, 3);
         }
 
         /// <summary>
@@ -241,6 +242,7 @@ namespace YARG.Gameplay.Player
             // 6-fret condenses its 6 fret buttons into 3 BRE lanes (one per fret number)
             CurrentCoda.SetLaneIndexes(new()
             {
+                { YargFiveFretGuitarEngine.OPEN_BRE_INPUT, 0 },
                 { 0, 0 }, // B1
                 { 1, 1 }, // B2
                 { 2, 2 }, // B3

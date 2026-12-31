@@ -23,4 +23,12 @@ namespace YARG.Venue
         /// </summary>
         void Update(double visualTime);
     }
+
+    /// <summary>
+    /// A channel that keeps its own place in the song and must start over when the song time is set.
+    /// </summary>
+    public interface IRewindableVenueChannel : IVenueChannel
+    {
+        void Rewind();
+    }
 }

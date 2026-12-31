@@ -216,7 +216,7 @@ namespace YARG.Menu.MusicLibrary
             bool createdPlaylistSelectHoldActions = false;
 
             // Add/remove to favorites
-            var favoriteInfo = viewType.GetFavoriteInfo();
+            var favoriteInfo = viewType?.GetFavoriteInfo() ?? default;
             if (favoriteInfo.ShowFavoriteButton)
             {
                 if (!favoriteInfo.IsFavorited)
@@ -316,8 +316,13 @@ namespace YARG.Menu.MusicLibrary
                 {
                     CreateItem("RenamePlaylist", () =>
                     {
-                        DialogManager.Instance.ShowRenameDialog(playlistView.Playlist.Name, newName =>
+                        DialogManager.Instance.ShowRenameDialog(playlistView.Playlist.Name, input =>
                         {
+                            if (!MusicLibraryMenu.TryGetPlaylistName(input, playlistView.Playlist, out string newName))
+                            {
+                                return;
+                            }
+
                             PlaylistContainer.RenamePlaylist(playlistView.Playlist, newName);
                             ToastManager.ToastSuccess($"Renamed to '{newName}'");
                             _musicLibrary.RefreshAndSelectPlaylist(playlistView.Playlist);
@@ -561,30 +566,14 @@ namespace YARG.Menu.MusicLibrary
                 // Show text entry dialog
                 DialogManager.Instance.ShowRenameDialog("New Playlist Name", value =>
                 {
-                    value = value.Trim();
-
-                    bool nameAlreadyExists = string.Equals(
-                            PlaylistContainer.FavoritesPlaylist.Name,
-                            value,
-                            System.StringComparison.OrdinalIgnoreCase) ||
-                        PlaylistContainer.Playlists.Any(playlist => string.Equals(
-                            playlist.Name,
-                            value,
-                            System.StringComparison.OrdinalIgnoreCase)) ||
-                        string.Equals(
-                            Localize.Key("Menu.MusicLibrary.CurrentSetlist"),
-                            value,
-                            System.StringComparison.OrdinalIgnoreCase);
-
-                    if (string.IsNullOrEmpty(value) || nameAlreadyExists)
+                    if (!MusicLibraryMenu.TryGetPlaylistName(value, renamedPlaylist: null, out string playlistName))
                     {
-                        ToastManager.ToastError("A playlist with that name already exists");
                         CloseAfterDialog().Forget();
                         return;
                     }
 
                     // Create the playlist
-                    var playlist = PlaylistContainer.CreatePlaylist(value);
+                    var playlist = PlaylistContainer.CreatePlaylist(playlistName);
                     // Add selected song to new playlist
                     if (_musicLibrary.CurrentSelection is SongViewType songView)
                     {

@@ -70,7 +70,7 @@ namespace YARG.Gameplay.Player
         {
             var pool = _notePools[harmonyIndex];
 
-            while (tracker.CurrentNoteInBounds && tracker.CurrentNote.Time <= GameManager.SongTime + SpawnTimeOffset)
+            while (tracker.CurrentNoteInBounds && tracker.CurrentNote.Time <= GameManager.VisualTime + SpawnTimeOffset)
             {
                 var note = tracker.CurrentNote;
 
@@ -111,7 +111,7 @@ namespace YARG.Gameplay.Player
         {
             int spawnedThisFrame = 0;
             while (tracker.CurrentLyricInBounds &&
-                tracker.CurrentLyric.Time <= GameManager.SongTime + SpawnTimeOffset &&
+                tracker.CurrentLyric.Time <= GameManager.VisualTime + SpawnTimeOffset &&
                 spawnedThisFrame < SCROLLING_LYRIC_SPAWN_BUDGET)
             {
                 var spawnResult = _lyricContainer.TrySpawnScrollingLyric(
@@ -141,7 +141,7 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
-            var change = tracker.UpdateCurrentPhrase(GameManager.SongTime);
+            var change = tracker.UpdateCurrentPhrase(GameManager.VisualTime);
             var queue = _staticPhraseQueues[harmonyIndex];
 
             EnqueueStaticPhrases(harmonyIndex, STATIC_PHRASE_ENQUEUE_BUDGET);
@@ -295,7 +295,7 @@ namespace YARG.Gameplay.Player
             var phrases = _vocalsTrack.Parts[harmonyIndex].NotePhrases;
             int index = _phraseMarkerIndices[harmonyIndex];
 
-            while (index < phrases.Count && phrases[index].TimeEnd <= GameManager.SongTime + SpawnTimeOffset)
+            while (index < phrases.Count && phrases[index].TimeEnd <= GameManager.VisualTime + SpawnTimeOffset)
             {
                 // Spawn the phrase end line
                 var poolable = _phraseLinePool.TakeWithoutEnabling();

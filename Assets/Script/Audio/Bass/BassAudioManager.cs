@@ -39,6 +39,7 @@ namespace YARG.Audio.BASS
             _runtime = new BassRuntime();
             _sampleLoader = new BassSampleLoader(_router, FORMATS);
             _outputFactory = new BassOutputFactory(_router);
+            MaximumBufferLength = 5000;
 
             string startupDevice = SettingsManager.OutputDeviceAtStartup;
             bool result = SetOutputDeviceInternal(startupDevice);
@@ -62,7 +63,6 @@ namespace YARG.Audio.BASS
             var info = Bass.Info;
             UpdatePlaybackLatency();
             MinimumBufferLength = info.MinBufferLength + Bass.UpdatePeriod;
-            MaximumBufferLength = 5000;
 
             YargLogger.LogInfo("BASS Successfully Initialized");
             YargLogger.LogFormatInfo("BASS: {0} - BASS.FX: {1} - BASS.Mix: {2}", Bass.Version, BassFx.Version,

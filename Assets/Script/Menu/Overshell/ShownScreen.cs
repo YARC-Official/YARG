@@ -34,7 +34,6 @@ namespace YARG.Menu.Overshell
     internal enum RowId
     {
         Ready,
-        SitOut,
         Link,
         MoveLeft,
         MoveRight,
@@ -44,6 +43,7 @@ namespace YARG.Menu.Overshell
         IgnoreDevice,
         SittingOut,
         Profile,
+        GuestProfile,
         Option,
         Toggle,
         Stepper,
@@ -84,6 +84,7 @@ namespace YARG.Menu.Overshell
         Button,
         TwoLine,
         ReadyButton,
+        SittingOut,
         SmallButton,
         Instrument,
         Profile,
@@ -97,12 +98,12 @@ namespace YARG.Menu.Overshell
     {
         None,
         Profile,
+        GuestProfile,
         IgnoreDevice,
         DropOut,
         OpenScreen,
         Done,
         Ready,
-        SitOut,
         Instrument,
         VocalChart,
         Difficulty,
@@ -130,6 +131,22 @@ namespace YARG.Menu.Overshell
     }
 
     /// <summary>
+    /// The seat a profile row's holder sits in and the colour of its dot: the values the view
+    /// formats into the seat-tag text.
+    /// </summary>
+    internal readonly struct SeatTagInfo
+    {
+        public readonly int SeatNumber;
+        public readonly Color DotColor;
+
+        public SeatTagInfo(int seatNumber, Color dotColor)
+        {
+            SeatNumber = seatNumber;
+            DotColor = dotColor;
+        }
+    }
+
+    /// <summary>
     /// What picking a row does, with exactly the value that pick needs. Built by one factory per
     /// pick; the card reads only the field its kind names.
     /// </summary>
@@ -140,7 +157,6 @@ namespace YARG.Menu.Overshell
         public static readonly RowPick DROP_OUT = new(RowPickKind.DropOut);
         public static readonly RowPick DONE = new(RowPickKind.Done);
         public static readonly RowPick READY = new(RowPickKind.Ready);
-        public static readonly RowPick SIT_OUT = new(RowPickKind.SitOut);
 
         private RowPick(RowPickKind kind)
         {
@@ -164,6 +180,9 @@ namespace YARG.Menu.Overshell
 
         public static RowPick ChooseProfile(YargProfile profile) =>
             new(RowPickKind.Profile) { Profile = profile };
+
+        public static RowPick ChooseGuestProfile() =>
+            new(RowPickKind.GuestProfile);
 
         public static RowPick OpenScreen(ScreenId screen) =>
             new(RowPickKind.OpenScreen) { Screen = screen };
@@ -221,6 +240,7 @@ namespace YARG.Menu.Overshell
         public RowPick Pick { get; }
         public string Header { get; private set; }
         public string Body { get; private set; }
+        public string Reason { get; private set; }
         public Color? AccentColor { get; private set; }
         public Color? SelectedAccentColor { get; private set; }
         public Color? BodyColor { get; private set; }
@@ -231,6 +251,7 @@ namespace YARG.Menu.Overshell
         public float? BaseHeight { get; private set; }
         public bool AllowTinyText { get; private set; }
         public string StepperText { get; private set; }
+        public SeatTagInfo? SeatTag { get; private set; }
         public bool ToggleOn { get; private set; }
         public IReadOnlyList<Instrument> RingInstruments { get; private set; }
         public Instrument RingSelected { get; private set; }
@@ -280,11 +301,15 @@ namespace YARG.Menu.Overshell
                 Body = body,
             };
 
-        public static ShownRow SitOutButton(string body) =>
-            new(key: RowId.SitOut, kind: RowKind.ReadyButton, pick: RowPick.SIT_OUT)
+        public static ShownRow SittingOut(string body, string reason) =>
+            new(key: RowId.SittingOut, kind: RowKind.SittingOut, pick: RowPick.NONE)
             {
                 Body = body,
-                BodyColor = Card.SITTING_OUT_COLOR,
+                Reason = reason,
+                BodyColor = Color.white,
+                IsEnabled = false,
+                WrapIfLong = reason != null,
+                BaseHeight = reason != null ? CardView.TWO_LINE_ROW_HEIGHT : null,
             };
 
         public static ShownRow SmallButton(RowKey key, string body, RowPick pick,
@@ -315,11 +340,20 @@ namespace YARG.Menu.Overshell
                 RingSong = ringSong,
             };
 
-        public static ShownRow Profile(YargProfile profile, string body, Color? bodyColor, bool isDefault) =>
+        public static ShownRow Profile(YargProfile profile, string body, Color? bodyColor, bool isDefault,
+            SeatTagInfo? seatTag = null) =>
             new(key: new RowKey(RowId.Profile, profile), kind: RowKind.Profile, pick: RowPick.ChooseProfile(profile))
             {
                 Body = body,
                 BodyColor = bodyColor,
+                IsDefault = isDefault,
+                SeatTag = seatTag,
+            };
+
+        public static ShownRow GuestProfile(string body, bool isDefault) =>
+            new(key: new RowKey(RowId.GuestProfile), kind: RowKind.Profile, pick: RowPick.ChooseGuestProfile())
+            {
+                Body = body,
                 IsDefault = isDefault,
             };
 
@@ -352,30 +386,21 @@ namespace YARG.Menu.Overshell
     /// </summary>
     internal sealed class ShownHeader
     {
-        private ShownHeader(string heading, YargProfile profile, bool isReady, bool isSatOut)
+        private ShownHeader(string heading, YargProfile profile, bool isReady)
         {
             Heading = heading;
             Profile = profile;
             IsReady = isReady;
-            IsSatOut = isSatOut;
         }
 
         public string Heading { get; }
         public YargProfile Profile { get; }
         public bool IsReady { get; }
-        public bool IsSatOut { get; }
 
-        public static ShownHeader Titled(string heading) => new(
-            heading: heading,
-            profile: null,
-            isReady: false,
-            isSatOut: false);
+        public static ShownHeader Titled(string heading) => new(heading, profile: null, isReady: false);
 
-        public static ShownHeader ForPlayer(YargProfile profile, bool isReady, bool isSatOut, string satOutHeading) => new(
-            heading: isSatOut ? satOutHeading : null,
-            profile: profile,
-            isReady: isReady,
-            isSatOut: isSatOut);
+        public static ShownHeader ForPlayer(YargProfile profile, bool isReady) =>
+            new(heading: null, profile, isReady);
     }
 
     /// <summary>

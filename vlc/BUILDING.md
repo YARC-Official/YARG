@@ -41,18 +41,18 @@ playback limit).
 
 ### Linux
 
-- libVLC 4.x development files (headers + pkg-config file `libvlc.pc`). This is
-  an unreleased branch, so you most likely have to build libVLC itself from
-  source first.
+- squashfs-tools (`unsquashfs`)
+- `7z`/`7zz` (p7zip), or `bsdtar` (libarchive), to read the win64 nightly's `.7z`
+- gl, egl, x11, gbm and libdrm development files (vlc-unity's renderers)
 
-vlc-unity contains a helper script that builds libvlc in the same Docker image
-its CI uses:
-
-```sh
-cd vlc-unity
-./build-libvlc-linux.sh
-# Output: ./linux-x86_64/linux-install/
-```
+VideoLAN publishes no Linux libVLC SDK. Its only Linux nightly is a daily snap
+(`artifacts.videolan.org/vlc/nightly-snap/`) that ships `libvlc`, `libvlccore`
+and a `libvlc.pc`, but an empty `include/`. So `vlc/build.sh` downloads the
+snap pinned by `LINUX_SNAP_URL` into `vlc/sdk/` and extracts only libvlc and
+libvlccore. It takes libvlc's headers from the win64 SDK of the same commit;
+they don't vary by platform. It then writes its own
+`vlc/sdk/linux-x86_64/lib/pkgconfig/libvlc.pc` pointing at both. No libVLC
+install or build is needed.
 
 ### macOS
 
@@ -101,16 +101,13 @@ desktop-specific code paths in LibVLCSharp.
 
 ## libVLCUnityPlugin.so (Linux)
 
-The native plugin is built with meson against the libVLC built above:
+The native plugin is built with meson against the nightly snap's libvlc (see
+*Prerequisites › Linux*). After `vlc/build.sh` has fetched it:
 
 ```sh
 cd vlc-unity
 
-# Fix up the prefix inside libvlc.pc so pkg-config resolves the local build
-sed -i "1s|.*|prefix=$(pwd)/linux-x86_64/linux-install|" \
-    linux-x86_64/linux-install/lib/pkgconfig/libvlc.pc
-
-PKG_CONFIG_PATH=$(pwd)/linux-x86_64/linux-install/lib/pkgconfig \
+PKG_CONFIG_PATH=$(pwd)/../sdk/linux-x86_64/lib/pkgconfig \
     meson setup build_linux_x86_64 --buildtype release \
     -Dfatal_warnings=false -Dwatermark=false
 ninja -C build_linux_x86_64
@@ -164,10 +161,13 @@ Direct3D 11 (Unity's default on Windows).
 
 Everything above is automated by `vlc/build.sh`, which:
 
-1. Shallow-clones (depth 1) `LibVLCSharp` (from `master`, matching
-   vlc-unity's CI — the default `3.x` branch has a restructured
-   `LibVLCSharp.Shared.*` namespace that doesn't compile against vlc-unity)
-   and `vlc-unity` into this directory
+1. Shallow-clones (depth 1) `LibVLCSharp` and `vlc-unity` into this
+   directory at the commits pinned at the top of the script
+   (`LIBVLCSHARP_COMMIT`, `VLC_UNITY_COMMIT`). The LibVLCSharp pin must be on
+   `master`: the default `3.x` branch has a restructured
+   `LibVLCSharp.Shared.*` namespace that doesn't compile against vlc-unity.
+   Move the pins and the SDK nightlies together; see the comment there for
+   the export check against a new libvlc.
 2. Builds `LibVLCSharp.dll` and the host native plugin, plus the Windows
    plugin when mingw-w64 is installed. SDK nightlies are downloaded into
    `vlc/sdk/` as needed.
@@ -175,10 +175,14 @@ Everything above is automated by `vlc/build.sh`, which:
    `vlc-unity/Assets/VLCUnity/Internal` (+ asmdef) into `Assets/VLCUnity/`
 4. Re-applies `vlc/patches/*.patch` onto the imported C# sources. Those
    patches are the YARG fixes (tolerate a missing native plugin, and a
-   missing `libvlc_unity_has_retired_renderers` export) and must be kept
-   when upstream moves.
+   missing `libvlc_unity_has_retired_renderers` export; decode in software
+   with `--codec=avcodec` on Linux + NVIDIA, whose nvdec interop freezes on
+   the first frame outside VLC's own window) and must be kept when upstream
+   moves. A YARG change to `Assets/VLCUnity/` that isn't in a patch is lost
+   on the next import.
 5. Writes the used commits to `vlc/BUILT_WITH` (including
-   `libvlc-macos-sdk=` / `libvlc-win64-sdk=` when those plugins were built)
+   `libvlc-macos-sdk=` / `libvlc-win64-sdk=` / `libvlc-linux-snap=` when
+   those plugins were built)
 6. Stages and commits everything as `Updating vlc assets`, with the exact
    hashes and a changelog against the previously built commits
    (obtained by comparing against `vlc/BUILT_WITH`)
@@ -191,7 +195,102 @@ Windows host leaves `Assets/Plugins/vlc/Linux/` untouched.
 ./vlc/build.sh --no-commit  # build + import, leave changes staged
 ```
 
-The script does not build libVLC itself. On Linux it links against the libvlc
-4.x dev files available to pkg-config; on macOS and Windows it links against
-the downloaded SDKs. Runtime still needs libvlc 4 next to the plugin (or on
-the system library path).
+The script does not build libVLC itself. Every plugin links against nightlies
+of one libVLC commit, `VLC_SDK_COMMIT`: the macOS and win64 SDKs, and on Linux
+the nightly snap plus the win64 SDK's headers. The script refuses to run if
+any pinned URL is from another commit. To move to a newer nightly, pick one
+date whose `nightly-snap`, `nightly-macos-arm64`, `nightly-macos-x86_64` and
+`nightly-win64` folders all carry the same commit, and update all five URLs
+together. Runtime still needs libvlc 4 next to the plugin (or on the system
+library path).
+
+## Testing in the macOS Editor
+
+libVLC isn't shipped, so the Editor plays VLC video only from a local copy of
+the pinned macOS SDK (`vlc/sdk/macos-arm64` after `vlc/build.sh`, or the
+nightly's `vlc-macos-sdk-*` download). `.gitignore` keeps these copies out of
+commits.
+
+```sh
+SDK=vlc/sdk/macos-arm64
+cp -L "$SDK"/lib/libvlc.dylib "$SDK"/lib/libvlccore.dylib Assets/Plugins/vlc/Mac/
+mkdir -p Assets/VLCUnity/Plugins/macOS/ARM64/vlc
+cp -R "$SDK"/lib/vlc/plugins Assets/VLCUnity/Plugins/macOS/ARM64/vlc/
+./vlc/unquarantine.sh
+```
+
+In the Inspector, both dylibs must be enabled for the Editor (OS: OSX) and
+macOS. Without the modules folder, libVLC finds no demuxer or decoder and YARG
+falls back to Unity's player. Restart the Editor after changing any of these
+files: native libraries stay loaded across Play sessions.
+
+## Running a Linux standalone build on a libVLC 4 nightly
+
+libVLC isn't shipped, and the game has no setting for where it lives. A Linux
+standalone build finds it through `LD_LIBRARY_PATH`, and finds the VLC plugins
+at `<Product>_Data/Plugins/vlc/plugins`: vlc-unity's `OnLoad` sets
+`VLC_PLUGIN_PATH` to that folder on every launch.
+
+VideoLAN's only Linux nightly is a snap. Extract it with `unsquashfs` (no
+snapd needed) and keep its `usr/lib` as the nightly's `lib/` folder.
+
+**The nightly must match `LibVLCSharp.dll`'s API era.** libVLC 4's API still
+changes between nightlies, and a missing function only fails on its first call.
+Run the export check from the top of `vlc/build.sh` against the nightly's
+`libvlc.so.12` first. If libvlc renamed a function the DLL imports, the video
+falls back to Unity's player and `Player.log` shows
+`VLC failed to open the video, falling back to Unity VideoPlayer`, as it does
+when libVLC presents no picture within 5s (e.g. no demux or codec modules).
+
+Four things go wrong with a snap on a non-Ubuntu distro:
+
+- **VLC 3's `libvlccore.so.9`.** VLC 3 and 4 both name their core library
+  `libvlccore.so.9`. Without the nightly's `lib/` on `LD_LIBRARY_PATH`, VLC 4's
+  libvlc binds the distro's VLC 3 core and crashes in `libvlc_media_player_new`.
+- **Don't put the snap's `x86_64-linux-gnu/` on `LD_LIBRARY_PATH`.** It holds
+  Ubuntu's Mesa, Vulkan loader, X11 and Wayland, which replace the system's and
+  break Unity's renderer (`No supported renderers found`). Link only the
+  libraries the system lacks into a separate folder (libidn, FFmpeg 60,
+  libmatroska, ...), never the graphics stack.
+- **No libvlc copies in `<Product>_Data/Plugins/`.** Unity `dlopen`s every
+  `.so*` there at startup, so a stale `libvlc.so.12` there claims the SONAME
+  before `LD_LIBRARY_PATH`'s nightly can.
+- **`libbz2.so.1.0`.** The snap's FFmpeg needs Ubuntu's name for libbz2.
+  Fedora names it `libbz2.so.1` (same libbz2 1.0.8 ABI), so link that under
+  Ubuntu's name. Without it, `libavformat` fails and the avcodec plugin is
+  silently unavailable.
+
+To launch a build against a nightly, with `NIGHTLY` set to the snap's `usr/lib`
+and `build/test.x86_64` as the player:
+
+```sh
+NIGHTLY=~/vlc_libs/vlc_2026_12_07/lib
+DATA=build/test_Data
+
+ls "$DATA"/Plugins/libvlc* 2>/dev/null  # must print nothing
+# vlc-unity's OnLoad points VLC_PLUGIN_PATH at <Data>/Plugins/vlc/plugins.
+ln -sfn "$NIGHTLY/vlc" "$DATA/Plugins/vlc"
+
+# A gap folder: the bundled libraries the system lacks, never the graphics stack.
+GAP=~/.cache/yarg-vlc-gap
+rm -rf "$GAP"; mkdir -p "$GAP"
+for lib in "$NIGHTLY"/x86_64-linux-gnu/*.so.*; do
+    name=$(basename "$lib")
+    case $name in libGL*|libEGL*|libgbm*|libvulkan*|libdrm*|libX*|libxcb*|libwayland*) continue ;; esac
+    ls /usr/lib64/"$name" /usr/lib/"$name" /usr/lib/x86_64-linux-gnu/"$name" >/dev/null 2>&1 && continue
+    ln -s "$lib" "$GAP/$name"
+done
+[ -e "$GAP/libbz2.so.1.0" ] || ln -s /usr/lib64/libbz2.so.1 "$GAP/libbz2.so.1.0"
+
+export LD_LIBRARY_PATH="$NIGHTLY:$NIGHTLY/vlc:$GAP"
+ldd "$NIGHTLY/libvlccore.so.9" "$NIGHTLY/libvlc.so.12" | grep "not found"  # must print nothing
+build/test.x86_64
+```
+
+Use your distro's `libbz2.so.1` path in the alias (`/usr/lib64` on Fedora).
+Extra arguments go to the player (e.g. `-force-glcore`).
+
+Setting `LD_LIBRARY_PATH` to the nightly alone isn't enough. `libvlccore`
+needs `libidn.so.12` from the gap folder, and without it `libVLCUnityPlugin.so`
+fails to load (`Player.log`: `Couldn't open ... libVLCUnityPlugin.so, error:
+libidn.so.12`), so YARG falls back to Unity's player.

@@ -11,6 +11,7 @@ using YARG.Core.Game;
 using YARG.Core.Engine.Vocals;
 using YARG.Helpers.Extensions;
 using YARG.Assets.Script.Helpers;
+using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.ProfileList;
@@ -38,11 +39,13 @@ namespace YARG.Menu.Overshell
 
         private readonly Game _game;
         private readonly Band _band;
+        private readonly ProfileGuess _profileGuess;
 
         public ScreenRows(Game game, Band band)
         {
             _game = game;
             _band = band;
+            _profileGuess = new ProfileGuess(game);
         }
 
         public ShownScreen For(Card card)
@@ -121,13 +124,7 @@ namespace YARG.Menu.Overshell
             {
                 ScreenId.ProfilePicker => ShownHeader.Titled(_game.Text("Menu.DifficultySelect.Band.ChooseProfile")),
                 ScreenId.BotPicker => ShownHeader.Titled(_game.Text("Menu.ProfileList.Bots")),
-                _ => ShownHeader.ForPlayer(
-                    profile: card.Player.Profile,
-                    isReady: card.IsReady,
-                    isSatOut: card.IsSatOut,
-                    satOutHeading: _game.Text(
-                        key: "Menu.DifficultySelect.Band.SittingOutHeader",
-                        args: new object[] { card.Player.Profile.Name })),
+                _ => ShownHeader.ForPlayer(card.Player.Profile, isReady: card.IsReady),
             };
         }
 
@@ -196,19 +193,21 @@ namespace YARG.Menu.Overshell
             var device = card.JoinDevice;
             if (device != null)
             {
-                rows.Add(ShownRow.Label(device.displayName));
+                rows.Add(ShownRow.Label(DeviceIdentity.GetName(device)));
             }
 
-            var choosable = _band.ChoosableProfiles(card);
-            var people = choosable
+            var profiles = _game.Profiles;
+            bool unassigned = _game.IsUnassignedProfile(card.Player.Profile);
+            var likelyProfile = unassigned ? _profileGuess.For(device) : card.Player.Profile;
+            var people = profiles
                 .Where(profile => !profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in people)
             {
-                AddProfileRow(card, rows, profile);
+                AddProfileRow(card, rows, profile, isDefault: profile == likelyProfile);
             }
 
-            int botCount = choosable.Count(profile => profile.IsBot);
+            int botCount = profiles.Count(profile => profile.IsBot);
             if (botCount > 0)
             {
                 string available = _game.Text("Menu.DifficultySelect.Band.BotsAvailable", new object[] { botCount });
@@ -220,19 +219,39 @@ namespace YARG.Menu.Overshell
                     isDefault: card.Player.Profile.IsBot));
             }
 
-            if (device != null)
+            rows.Add(ShownRow.GuestProfile(
+                _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
+                isDefault: likelyProfile == null || _game.IsGuestProfile(likelyProfile)));
+
+            if (!card.IsJoining)
             {
-                AddIgnoreDeviceRow(rows);
+                AddCancelRow(rows, RowPick.DONE);
+                return;
             }
 
-            AddDropOutRow(rows);
+            if (device != null)
+            {
+                AddIgnoreDeviceRow(card, rows);
+            }
+
+            if (unassigned)
+            {
+                AddCancelRow(rows, RowPick.DROP_OUT);
+            }
+            else
+            {
+                AddDropOutRow(rows);
+            }
         }
 
-        private void AddIgnoreDeviceRow(List<ShownRow> rows)
+        private void AddIgnoreDeviceRow(Card card, List<ShownRow> rows)
         {
+            string textKey = card.IsConfirmingIgnore
+                ? "Menu.DifficultySelect.Band.ConfirmIgnoreDevice"
+                : "Menu.DifficultySelect.Band.IgnoreDevice";
             rows.Add(ShownRow.SmallButton(
                 key: RowId.IgnoreDevice,
-                body: _game.Text("Menu.DifficultySelect.Band.IgnoreDevice"),
+                body: _game.Text(textKey),
                 pick: RowPick.IGNORE_DEVICE,
                 accentColor: IGNORE_COLOR,
                 selectedAccentColor: Color.white));
@@ -240,50 +259,86 @@ namespace YARG.Menu.Overshell
 
         private void BuildBotPicker(Card card, List<ShownRow> rows)
         {
-            var bots = _band.ChoosableProfiles(card)
+            var bots = _game.Profiles
                 .Where(profile => profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in bots)
             {
-                AddProfileRow(card, rows, profile);
+                AddProfileRow(card, rows, profile, isDefault: profile == card.Player.Profile);
             }
 
+            AddCancelRow(rows, RowPick.DONE);
+        }
+
+        private void AddCancelRow(List<ShownRow> rows, RowPick pick)
+        {
             rows.Add(ShownRow.SmallButton(
                 key: RowId.Cancel,
                 body: _game.Text("Menu.Common.Cancel"),
-                pick: RowPick.DONE));
+                pick: pick));
         }
 
-        private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile)
+        private void AddProfileRow(Card card, List<ShownRow> rows, YargProfile profile, bool isDefault)
         {
             bool isAsking = card.PendingProfileTake == profile;
-            string body = isAsking
-                ? _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name })
-                : profile.Name;
+            var text = ProfileRowTextFor(card, profile, isAsking);
             rows.Add(ShownRow.Profile(
                 profile: profile,
-                body: body,
+                body: text.Body,
                 bodyColor: isAsking ? Card.WARNING_COLOR : null,
-                isDefault: profile == card.Player.Profile));
+                isDefault: isDefault,
+                seatTag: text.SeatTag));
+        }
+
+        private ProfileRowText ProfileRowTextFor(Card card, YargProfile profile, bool isAsking)
+        {
+            if (isAsking)
+            {
+                return new ProfileRowText(
+                    _game.Text("Menu.DifficultySelect.Band.ConfirmTakeProfile", new object[] { profile.Name }),
+                    seatTag: null);
+            }
+
+            var holder = _band.FindHolder(card, profile);
+            int? seat = null;
+            if (holder != null && !holder.IsJoining)
+            {
+                seat = _band.Seating.SeatIndexOf(holder);
+            }
+
+            if (seat == null)
+            {
+                return new ProfileRowText(body: profile.Name, seatTag: null);
+            }
+
+            var seatTag = new SeatTagInfo(seatNumber: seat.Value + 1, ProfileBorderColors.ForProfile(profile.Id));
+            return new ProfileRowText(body: profile.Name, seatTag: seatTag);
+        }
+
+        private readonly struct ProfileRowText
+        {
+            public ProfileRowText(string body, SeatTagInfo? seatTag)
+            {
+                Body = body;
+                SeatTag = seatTag;
+            }
+
+            public string Body { get; }
+            public SeatTagInfo? SeatTag { get; }
         }
 
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
         {
             var profile = card.Player.Profile;
-            bool blockerBelongsOnTopLabel =
-                blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel;
-            if (blockerBelongsOnTopLabel)
-            {
-                rows.Add(ShownRow.Label(body: blocker.Value.Text, bodyColor: Card.WARNING_COLOR, wrapIfLong: true));
-            }
-
             if (blocker.HasValue)
             {
-                rows.Add(ShownRow.SitOutButton(_game.Text("Menu.DifficultySelect.Band.SitOut")));
+                bool showsReasonHere = blocker.Value.Place == ReadyBlockerPlace.SittingOutRow;
+                rows.Add(ShownRow.SittingOut(
+                    body: _game.Text("Menu.DifficultySelect.Band.SittingOutButton"),
+                    reason: showsReasonHere ? blocker.Value.Text : null));
             }
             else
             {
-                AddMissingMicrophonesWarning(card, rows);
                 string readyKey = card.IsReady ? "Unready" : "Ready";
                 rows.Add(ShownRow.ReadyButton(_game.Text($"Menu.DifficultySelect.Band.{readyKey}")));
             }
@@ -318,23 +373,6 @@ namespace YARG.Menu.Overshell
                 screen: ScreenId.Adjustments,
                 enabled: !card.IsReady,
                 height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
-        }
-
-        private void AddMissingMicrophonesWarning(Card card, List<ShownRow> rows)
-        {
-            var devices = card.Player.DeviceInfo;
-            if (!card.UsesMicrophones || devices.UnresolvedMicrophones.Count == 0)
-            {
-                return;
-            }
-
-            int boundCount = devices.Microphones.Count;
-            int totalCount = boundCount + devices.UnresolvedMicrophones.Count;
-            var missingList = string.Join(", ", devices.UnresolvedMicrophones.Select(mic => mic.Name));
-            string warning = _game.Text(
-                key: "Menu.DifficultySelect.WarningMissingBoundMicrophones",
-                args: new object[] { boundCount, totalCount, missingList });
-            rows.Add(ShownRow.Label(body: warning, bodyColor: Card.WARNING_COLOR));
         }
 
         private void AddBandRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
@@ -568,6 +606,7 @@ namespace YARG.Menu.Overshell
                 PartyVocalsChartPreference.Solo,
                 PartyVocalsChartPreference.Harmony,
             };
+            bool anyEnabled = false;
             foreach (var preference in preferences)
             {
                 bool isLeadersPreference = preference == leaderPreference;
@@ -577,6 +616,7 @@ namespace YARG.Menu.Overshell
                 }
 
                 bool available = _band.Rules.CanPlayChartEverySong(preference, _band.Songs);
+                anyEnabled |= available;
                 var requestedChart = _game.VocalChartForPreference(preference);
                 rows.Add(ShownRow.TwoLine(
                     key: new RowKey(RowId.Option, preference),
@@ -587,19 +627,24 @@ namespace YARG.Menu.Overshell
                     isDefault: isLeadersPreference &&
                         card.Player.Profile.CurrentInstrument == Instrument.PartyVocals && !isFirstScreen));
             }
+
+            if (!anyEnabled && !isFirstScreen)
+            {
+                AddDoneRow(rows);
+            }
         }
 
         private void BuildAdjustments(Card card, List<ShownRow> rows)
         {
             var profile = card.Player.Profile;
-            AddScreenRow(
+            AddSummaryRow(
                 rows: rows,
                 header: _game.Text("Menu.DifficultySelect.Modifiers"),
                 body: _game.ModifierSummary(profile, card.Options.Modifiers, card.Options.ExcusableModifiers),
                 screen: ScreenId.Modifiers);
             if (_game.HasCardAccessibilityOptions(profile, possible: card.Options.Modifiers))
             {
-                AddScreenRow(
+                AddSummaryRow(
                     rows: rows,
                     header: _game.Text("Menu.DifficultySelect.Accessibility"),
                     body: _game.AccessibilitySummary(profile, possible: card.Options.Modifiers),
@@ -607,6 +652,17 @@ namespace YARG.Menu.Overshell
             }
 
             AddDoneRow(rows);
+        }
+
+        private void AddSummaryRow(List<ShownRow> rows, string header, string body, ScreenId screen)
+        {
+            int extraLines = Mathf.Max(0, body.Split('\n').Length - 1);
+            AddScreenRow(
+                rows: rows,
+                header: header,
+                body: body,
+                screen: screen,
+                height: CardView.TWO_LINE_ROW_HEIGHT + extraLines * MODIFIER_LINE_HEIGHT);
         }
 
         private void BuildModifiers(Card card, List<ShownRow> rows)
@@ -704,6 +760,13 @@ namespace YARG.Menu.Overshell
                     body: GetSettingLabel(MENU_CONTROL_LABEL),
                     setting: ProfileSetting.MenuControl,
                     toggleOn: profile.CanControlMenus));
+            }
+
+            if (!card.Player.IsReplay)
+            {
+                rows.Add(ScreenLinkRow(
+                    body: _game.Text("Menu.DifficultySelect.Band.ChangeProfile"),
+                    screen: ScreenId.ProfilePicker));
             }
 
             rows.Add(ScreenLinkRow(body: _game.Text("Menu.DifficultySelect.Band.Position"), screen: ScreenId.Position));
@@ -844,7 +907,8 @@ namespace YARG.Menu.Overshell
 
         private string CurrentPresetName(PresetKind kind, Guid presetId)
         {
-            foreach (var preset in _game.Presets(kind))
+            var presets = _game.Presets(kind);
+            foreach (var preset in presets)
             {
                 if (preset.Id == presetId)
                 {
@@ -852,7 +916,7 @@ namespace YARG.Menu.Overshell
                 }
             }
 
-            return string.Empty;
+            return presets.Count > 0 ? presets[0].Name : string.Empty;
         }
 
         private static string LabelKeyOf(ScreenId setting) => setting switch

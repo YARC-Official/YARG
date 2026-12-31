@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using YARG.Input.Bindings;
 
 namespace YARG.Input.Serialization
 {
@@ -7,8 +8,8 @@ namespace YARG.Input.Serialization
      * When upgrading pre-BindingSerializationV4 binding sets to V4+, we don't want to create explicit binding sets for users who just
      * stuck with the defaults, even if those defaults are no longer equivalent to the current defaults. This class contains hardcoded
      * SerializedReusableBindingSets that represent the V0-3 default binding sets; when upgrading binding sets, we compare against all of
-     * these to make sure we discard any legacy sets that don't reflect any explicit user choice. The new defaults are supersets of the old
-     * ones, so users should never lose functionality from this discarding
+     * these to make sure we discard any legacy sets that don't reflect any explicit user choice. A set that also lists unbound actions
+     * is only discarded if the new default still has everything it bound
      */
     public static partial class LegacyBindingSetDeserialization
     {
@@ -29,7 +30,8 @@ namespace YARG.Input.Serialization
                 }
             }
 
-            return candidate.Bindings.Count is not 0 && !SerializedBindingSetIsOldDefault(candidate);
+            var bindsAnything = BoundActions(candidate).Count > 0;
+            return bindsAnything && !SerializedBindingSetIsOldDefault(candidate);
         }
 
         public static string IsolateControlName(string controlPath)
@@ -40,27 +42,72 @@ namespace YARG.Input.Serialization
 
         private static bool SerializedBindingSetIsOldDefault(SerializedReusableBindingSet candidate)
         {
-            foreach (var bindingSet in LegacyDefaults.All)
-            {
-                if (SerializedBindingSetsAreEquivalent(bindingSet, candidate))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool SerializedBindingSetsAreEquivalent(SerializedReusableBindingSet a, SerializedReusableBindingSet b)
-        {
-            if (a.Mode != b.Mode || a.Family != b.Family || a.Bindings.Count != b.Bindings.Count)
+            var matchesOldDefault = LegacyDefaults.All.Any(oldDefault =>
+                SerializedBindingSetsAreEquivalent(oldDefault, candidate));
+            if (!matchesOldDefault)
             {
                 return false;
             }
 
-            foreach (var (key, bindingA) in a.Bindings)
+            var hasUnboundActions = BoundActions(candidate).Count < candidate.Bindings.Count;
+            return !hasUnboundActions || CurrentDefaultKeepsEveryControl(candidate);
+        }
+
+        private static bool CurrentDefaultKeepsEveryControl(SerializedReusableBindingSet candidate)
+        {
+            var currentDefault = BindingsContainer.GetBindingSetsForControllerInMode(candidate.Family, candidate.Mode)
+                .FirstOrDefault(bindingSet => bindingSet.IsHardcoded);
+            if (currentDefault is null)
             {
-                if (!b.Bindings.TryGetValue(key, out var bindingB))
+                return false;
+            }
+
+            foreach (var (action, oldBinding) in BoundActions(candidate))
+            {
+                if (!currentDefault.Bindings.TryGetValue(action, out var currentBinding))
+                {
+                    return false;
+                }
+
+                var currentControlNames = currentBinding.Serialize().Controls.Select(control => control.ControlName);
+                var oldControlNames = oldBinding.Controls.Select(control => control.ControlName);
+                if (oldControlNames.Except(currentControlNames).Any())
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static Dictionary<string, SerializedReusableControlBinding> BoundActions(SerializedReusableBindingSet set)
+        {
+            return set.Bindings.Where(action => action.Value.Controls.Count > 0)
+                .ToDictionary(action => action.Key, action => action.Value);
+        }
+
+        private static SerializedReusableBindingSet WithoutActions(SerializedReusableBindingSet set, params string[] actions)
+        {
+            return new(set.Name, set.Family, set.Mode)
+            {
+                Bindings = set.Bindings.Where(binding => !actions.Contains(binding.Key))
+                    .ToDictionary(binding => binding.Key, binding => binding.Value)
+            };
+        }
+
+        private static bool SerializedBindingSetsAreEquivalent(SerializedReusableBindingSet a, SerializedReusableBindingSet b)
+        {
+            var boundActionsA = BoundActions(a);
+            var boundActionsB = BoundActions(b);
+
+            if (a.Mode != b.Mode || a.Family != b.Family || boundActionsA.Count != boundActionsB.Count)
+            {
+                return false;
+            }
+
+            foreach (var (key, bindingA) in boundActionsA)
+            {
+                if (!boundActionsB.TryGetValue(key, out var bindingB))
                 {
                     return false;
                 }
@@ -129,6 +176,7 @@ namespace YARG.Input.Serialization
                 LEGACY_5F_GUITAR,
                 LEGACY_RB_GUITAR,
                 LEGACY_GH_GUITAR,
+                LEGACY_GH_GUITAR_NO_TOUCH_STRIP,
                 LEGACY_RIFFMASTER,
                 LEGACY_5F_GUITAR_MENU,
                 LEGACY_RB_GUITAR_MENU,
@@ -154,6 +202,7 @@ namespace YARG.Input.Serialization
                 LEGACY_COMPUTER_KEYBOARD_KEYS,
                 LEGACY_COMPUTER_KEYBOARD_VOCALS,
                 LEGACY_COMPUTER_KEYBOARD_MENU,
+                LEGACY_COMPUTER_KEYBOARD_MENU_NO_SEARCH,
 
                 LEGACY_GAMEPAD_5F,
                 LEGACY_GAMEPAD_VOCALS,

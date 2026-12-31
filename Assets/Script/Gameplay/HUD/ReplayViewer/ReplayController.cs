@@ -254,7 +254,7 @@ namespace YARG.Gameplay.HUD
             // Reset replay time for user-driven speed changes to prevent inconsistencies
             if (reseek)
             {
-                SetReplayTime(GameManager.SongTime);
+                SetReplayTime(GameManager.InputTime);
             }
 
             _speedInput.text = $"{GameManager.SongSpeed * 100f:0}%";
@@ -274,8 +274,24 @@ namespace YARG.Gameplay.HUD
 
             foreach (var player in GameManager.Players)
             {
-                player.SetReplayTime(time);
+                player.ResetEngineForReplaySeek();
             }
+
+            GameManager.AwardUnisonBonuses(time);
+
+            bool isCodaActive = false;
+            foreach (var player in GameManager.Players)
+            {
+                player.SetReplayTime(time);
+                isCodaActive |= player.BaseEngine.IsCodaActive;
+            }
+
+            if (isCodaActive)
+            {
+                GameManager.ShowCodaBox();
+            }
+
+            GameManager.VocalTrack.SkipTo(time);
 
             // Reset pause index
             _pauseIndex = 0;

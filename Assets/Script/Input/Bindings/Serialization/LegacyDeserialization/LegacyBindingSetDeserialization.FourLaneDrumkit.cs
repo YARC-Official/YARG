@@ -57,7 +57,7 @@ namespace YARG.Input.Serialization
                     new(ControlStrings.DRUMKIT_YELLOW_PAD,      LayoutStrings.FOUR_LANE_DRUMKIT),
                 } } },
                 { ActionStrings.MENU_DOWN,      new() { Controls = new() {
-                    new(ControlStrings.GAMEPAD_DPAD_UP,         LayoutStrings.FOUR_LANE_DRUMKIT),
+                    new(ControlStrings.GAMEPAD_DPAD_DOWN,       LayoutStrings.FOUR_LANE_DRUMKIT),
                     new(ControlStrings.DRUMKIT_BLUE_PAD,        LayoutStrings.FOUR_LANE_DRUMKIT),
                 } } },
                 { ActionStrings.MENU_LEFT,      new() { Controls = new() { new(ControlStrings.GAMEPAD_DPAD_LEFT,    LayoutStrings.FOUR_LANE_DRUMKIT) } } },

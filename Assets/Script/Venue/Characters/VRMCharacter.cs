@@ -129,7 +129,7 @@ namespace YARG.Venue.Characters
         {
             if (_characterManager != null)
             {
-                ProcessLipsync(_characterManager.SongTime);
+                ProcessLipsync(_characterManager.VisualTime);
             }
 
             if (HasRng)

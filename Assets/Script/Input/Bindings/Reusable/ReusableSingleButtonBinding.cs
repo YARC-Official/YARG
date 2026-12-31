@@ -116,7 +116,7 @@ namespace YARG.Input.Bindings
 
             if (HasPressPointOverride)
             {
-                serialized[nameof(PressPoint)] = PressPoint.ToString();
+                serialized[nameof(PressPoint)] = ReusableControlBinding.FormatFloat(PressPoint);
             }
 
             if (Inverted != INVERTED_DEFAULT)
@@ -156,7 +156,7 @@ namespace YARG.Input.Bindings
                         break;
 
                     case nameof(PressPoint):
-                        if (float.TryParse(val, out var pressPoint))
+                        if (ReusableControlBinding.TryParseFloat(val, out var pressPoint))
                         {
                             PressPoint = pressPoint;
                         }

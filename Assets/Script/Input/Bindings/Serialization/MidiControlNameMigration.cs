@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using YARG.Helpers;
+using YARG.Menu.ProfileList;
 
 #nullable enable
 
@@ -34,15 +35,17 @@ namespace YARG.Input.Serialization
         {
             foreach (var controlBinding in bindingSet.Bindings.Values)
             {
-                MigrateControls(controlBinding.Controls);
+                MigrateControls(controlBinding.Controls, bindingSet.Family);
             }
         }
 
-        private static void MigrateControls(List<SerializedSingleBinding> controls)
+        private static void MigrateControls(List<SerializedSingleBinding> controls, ControllerFamily family)
         {
             foreach (var control in controls)
             {
-                if (control.SourceLayout != LayoutStrings.MIDI_DEVICE)
+                bool isMidiControl = family is ControllerFamily.MidiDevice ||
+                    control.SourceLayout == LayoutStrings.MIDI_DEVICE;
+                if (!isMidiControl || string.IsNullOrEmpty(control.ControlName))
                 {
                     continue;
                 }
