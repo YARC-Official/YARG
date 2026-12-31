@@ -11,6 +11,18 @@ namespace YARG.Helpers
     [DefaultExecutionOrder(-3000)]
     public static class PathHelper
     {
+        private const string SETTINGS_FILE = "settings.json";
+
+        private static readonly string[] USER_DATA_FILES =
+        {
+            SETTINGS_FILE, "ignoredDevices.json", "song_offsets.json", "songcache.bin",
+        };
+
+        private static readonly string[] USER_DATA_FOLDERS =
+        {
+            "custom", "importedReplays", "playlists", "profiles", "scores", "venue",
+        };
+
         private static readonly Regex _fileNameSanitize = new("([^a-zA-Z0-9])", RegexOptions.Compiled);
 
         /// <summary>
@@ -334,13 +346,74 @@ namespace YARG.Helpers
             }
 
             // Since we don't have testing path, that means this is fresh, so we should copy nightly or release
-            if (Directory.Exists(nightlyPath))
+            string source = Array.Find(new[] { nightlyPath, stablePath }, HasReadableSettings);
+            if (source == null)
             {
-                DirectoryCopy(nightlyPath, testingPath);
+                return;
             }
-            else if (Directory.Exists(stablePath))
+
+            string stagingPath = testingPath + ".tmp";
+            try
             {
-                DirectoryCopy(stablePath, testingPath);
+                if (Directory.Exists(stagingPath))
+                {
+                    Directory.Delete(stagingPath, true);
+                }
+                CopyUserData(source, stagingPath);
+                Directory.Move(stagingPath, testingPath);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+        }
+
+        private static bool HasReadableSettings(string folder)
+        {
+            string settingsPath = Path.Combine(folder, SETTINGS_FILE);
+            if (!File.Exists(settingsPath))
+            {
+                return false;
+            }
+            try
+            {
+                JObject.Parse(File.ReadAllText(settingsPath));
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Not copying settings from {folder}: {settingsPath} isn't readable: {e.Message}");
+                return false;
+            }
+        }
+
+        private static void CopyUserData(string source, string dest)
+        {
+            Directory.CreateDirectory(dest);
+            foreach (string name in USER_DATA_FILES)
+            {
+                var file = new FileInfo(Path.Combine(source, name));
+                if (file.Exists)
+                {
+                    TryCopyFile(file, Path.Combine(dest, name));
+                }
+            }
+            foreach (string name in USER_DATA_FOLDERS)
+            {
+                DirectoryCopy(Path.Combine(source, name), Path.Combine(dest, name));
+            }
+        }
+
+        private static void TryCopyFile(FileInfo file, string target)
+        {
+            try
+            {
+                file.CopyTo(target, true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Skipped copying {file.FullName}: {e.Message}");
+                File.Delete(target);
             }
         }
 
@@ -358,8 +431,7 @@ namespace YARG.Helpers
 
             foreach (var file in dir.GetFiles())
             {
-                var target = Path.Combine(dest, file.Name);
-                file.CopyTo(target, true);
+                TryCopyFile(file, Path.Combine(dest, file.Name));
             }
 
             foreach (var subDir in dirs)

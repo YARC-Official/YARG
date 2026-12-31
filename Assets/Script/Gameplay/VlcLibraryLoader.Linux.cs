@@ -39,8 +39,10 @@ public static partial class VlcLibraryLoader
 
     private static string ArchiveExtension => ".snap";
 
+    private static bool CanRetryActivation => false;
+
     // No standard install locations: a system libVLC 4 is already on the library search path, so
-    // AlreadyActive finds it mapped.
+    // LoadedLibDir finds it mapped.
     private static IEnumerable<string> StandardRoots() => Array.Empty<string>();
 
     private static IEnumerable<string> LibDirCandidates(string root) => new[]
@@ -101,26 +103,42 @@ public static partial class VlcLibraryLoader
             return false;
         }
 #endif
-        // Loaded some other way: the user's own LD_LIBRARY_PATH, or a system libVLC 4.
+        libDir = null;
+        return false;
+    }
+
+    // Loaded some other way: the user's own LD_LIBRARY_PATH, or a system libVLC 4.
+    private static string LoadedLibDir()
+    {
         string mapped = MappedFile(LIBVLC_SONAME);
         if (mapped != null)
         {
-            libDir = Path.GetDirectoryName(mapped);
-            return true;
+            return Path.GetDirectoryName(mapped);
         }
 #if UNITY_EDITOR
         // The Editor loads the plugin on first use, so libvlc can be reachable without being mapped yet.
-        libDir = (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") ?? string.Empty).Split(':')
+        return (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") ?? string.Empty).Split(':')
             .FirstOrDefault(dir => dir.Length > 0 && IsLibVlc4Dir(dir, out _));
-        return libDir != null;
 #else
-        libDir = null;
-        return false;
+        return null;
 #endif
+    }
+
+    private static bool IsLoadedLibDir(string libDir)
+    {
+        string loaded = LoadedLibDir();
+        return loaded != null &&
+            ResolveEntry(Path.Combine(loaded, LIBVLC_SONAME)) == ResolveEntry(Path.Combine(libDir, LIBVLC_SONAME));
     }
 
     private static bool Activate(string libDir, out string error)
     {
+        if (IsLoadedLibDir(libDir))
+        {
+            error = null;
+            return true;
+        }
+
         var dirs = new List<string> { libDir };
         // libVLC's plugin helpers (libvlc_xcb_events, libvlc_pulse, libvlc_vdpau). Plugins look for
         // them through a RUNPATH of /usr/lib/vlc, which is wrong once the snap is extracted.
@@ -203,7 +221,7 @@ public static partial class VlcLibraryLoader
     }
 
     // Extracts only the snap's usr/lib (about 630 MB).
-    private static bool ExtractArchive(string archive, string dest, out string error)
+    private static ExtractionResult ExtractArchive(string archive, string dest, out string error)
     {
         string unsquashfs = FindTool("unsquashfs");
         if (unsquashfs == null)
@@ -211,10 +229,18 @@ public static partial class VlcLibraryLoader
             error = "extracting it needs unsquashfs (the squashfs-tools package), which isn't installed. " +
                 "Install it, or extract the snap yourself with " +
                 $"`unsquashfs -d \"{Path.Combine(DropInRoot, Path.GetFileNameWithoutExtension(archive))}\" \"{archive}\" usr/lib`.";
-            return false;
+            return ExtractionResult.CouldNotExtract;
         }
-        return Run(unsquashfs, $"-q -f -d \"{dest}\" \"{archive}\" usr/lib", out error);
+        if (Run(unsquashfs, $"-q -f -d \"{dest}\" \"{archive}\" usr/lib", out error))
+        {
+            return ExtractionResult.Extracted;
+        }
+        string output = error;
+        return DESTINATION_ERRORS.Any(output.Contains) ? ExtractionResult.CouldNotExtract : ExtractionResult.BadArchive;
     }
+
+    private static readonly string[] DESTINATION_ERRORS =
+        { "No space left on device", "Disk quota exceeded", "Permission denied", "Read-only file system" };
 
     // rm never follows symlinks; the snap's tree is full of them.
     private static void RemoveTree(string path)
@@ -280,7 +306,7 @@ public static partial class VlcLibraryLoader
             {
                 continue;
             }
-            if (systemDirs.Any(dir => File.Exists(Path.Combine(dir, name))))
+            if (systemDirs.Any(dir => IsLoadableElf(Path.Combine(dir, name))))
             {
                 continue;
             }
@@ -292,9 +318,9 @@ public static partial class VlcLibraryLoader
 
         // The snap's FFmpeg links Ubuntu's libbz2.so.1.0; Fedora and others name the same ABI libbz2.so.1.
         string bz2Alias = Path.Combine(gapDir, "libbz2.so.1.0");
-        if (!File.Exists(bz2Alias) && !systemDirs.Any(dir => File.Exists(Path.Combine(dir, "libbz2.so.1.0"))))
+        if (!File.Exists(bz2Alias) && !systemDirs.Any(dir => IsLoadableElf(Path.Combine(dir, "libbz2.so.1.0"))))
         {
-            string systemBz2 = systemDirs.Select(dir => Path.Combine(dir, "libbz2.so.1")).FirstOrDefault(File.Exists);
+            string systemBz2 = systemDirs.Select(dir => Path.Combine(dir, "libbz2.so.1")).FirstOrDefault(IsLoadableElf);
             if (systemBz2 != null && Symlink(systemBz2, bz2Alias) == 0)
             {
                 linked++;
@@ -310,6 +336,43 @@ public static partial class VlcLibraryLoader
     // Shared with Unity's renderer, so never taken from the snap even if the system lacks one.
     private static readonly string[] GraphicsStackPrefixes =
         { "libGL", "libEGL", "libgbm", "libvulkan", "libdrm", "libX", "libxcb", "libwayland" };
+
+    private const int ELF_HEADER_LENGTH = 20;
+    private const int ELF_CLASS_OFFSET = 4;
+    private const int ELF_MACHINE_OFFSET = 18;
+    private const byte ELF_CLASS_64 = 2;
+    private const ushort ELF_MACHINE_X64 = 62;
+    private const ushort ELF_MACHINE_ARM64 = 183;
+
+    private static readonly byte[] ELF_MAGIC = { 0x7F, (byte) 'E', (byte) 'L', (byte) 'F' };
+
+    private static bool IsLoadableElf(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+        try
+        {
+            using var reader = new BinaryReader(File.OpenRead(path));
+            byte[] header = reader.ReadBytes(ELF_HEADER_LENGTH);
+            return header.Length == ELF_HEADER_LENGTH &&
+                header.Take(ELF_MAGIC.Length).SequenceEqual(ELF_MAGIC) &&
+                header[ELF_CLASS_OFFSET] == ELF_CLASS_64 &&
+                BitConverter.ToUInt16(header, ELF_MACHINE_OFFSET) == ElfMachine();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static ushort? ElfMachine() => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.X64 => ELF_MACHINE_X64,
+        Architecture.Arm64 => ELF_MACHINE_ARM64,
+        _ => null,
+    };
 
     // The bundle's folder must match the running process's CPU: other architectures' libraries don't load.
     private static string MultiarchTriplet() => RuntimeInformation.ProcessArchitecture switch
@@ -341,6 +404,7 @@ public static partial class VlcLibraryLoader
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        startInfo.EnvironmentVariables["LC_ALL"] = "C";
         using var process = Process.Start(startInfo);
         // Read both streams to the end, or a full pipe blocks the child.
         var stderr = process.StandardError.ReadToEndAsync();

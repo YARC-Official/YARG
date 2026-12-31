@@ -15,16 +15,26 @@ using Debug = UnityEngine.Debug;
 /// <c>VLC_PLUGIN_PATH</c> pointing at its plugins. Searched in order:
 /// <list type="bullet">
 /// <item>the drop-in folder, <c>&lt;PathHelper.PersistentDataPath&gt;/vlc/</c> (per build: <c>dev</c>,
-/// <c>nightly</c>, <c>release</c>…): extracted folders first, then the newest archive the platform
-/// takes, extracted once into <c>vlc/.cache/</c>. Symlinks and aliases/shortcuts to either work;</item>
+/// <c>nightly</c>, <c>release</c>…), which overrides everything else: extracted folders first, then
+/// archives the platform takes, newest first, each extracted once into <c>vlc/.cache/</c>. An archive
+/// that can't be used is skipped for the next one. Symlinks and aliases/shortcuts to either work;</item>
+/// <item>on Linux, a libVLC 4 already on the library search path;</item>
 /// <item>the platform's standard VLC install locations.</item>
 /// </list>
+/// On macOS and Windows, a libVLC that fails to load is skipped for the next in that order.
+/// <para>
+/// Known limitation: the loaded folder is recorded in an environment variable, to survive the Editor's
+/// domain reloads, and child processes inherit it. A player or Editor started by an Editor that has
+/// loaded libVLC (Build And Run, for one) therefore assumes it's loaded there too, and plays videos with
+/// Unity's player. Start it outside the Editor instead.
+/// </para>
 /// <para>
 /// The per-OS files supply the platform's half: <see cref="StandardRoots"/>, <see cref="LibDirCandidates"/>,
 /// <see cref="PluginDirCandidates"/>, <see cref="IsLibVlc4Dir"/>, <see cref="ArchiveExtension"/>,
 /// <see cref="ExtractArchive"/>, <see cref="RemoveTree"/>, <see cref="ResolveEntry"/>,
-/// <see cref="AlreadyActive"/>, <see cref="Activate"/>, <see cref="ExtraLibVlcArgs"/> and
-/// <see cref="NightlyUrl"/> and <see cref="InstallInstructions"/>. Activation is what differs: macOS and Windows preload the libraries by
+/// <see cref="AlreadyActive"/>, <see cref="LoadedLibDir"/>, <see cref="Activate"/>,
+/// <see cref="CanRetryActivation"/>, <see cref="ExtraLibVlcArgs"/>, <see cref="NightlyUrl"/> and
+/// <see cref="InstallInstructions"/>. Activation is what differs: macOS and Windows preload the libraries by
 /// absolute path; Linux re-executes the player with them on the library search path.
 /// </para>
 /// </summary>
@@ -35,6 +45,17 @@ public static partial class VlcLibraryLoader
     // Native libraries outlive the Editor's domain reloads, so which folder this process loaded is
     // kept where it survives them too.
     private const string LOADED_DIR_ENV = "YARG_VLC_LOADED_DIR";
+
+    private const string COMPLETE_MARKER = ".complete";
+    private const string FAILED_SUFFIX = ".failed";
+    private const string TEMP_SUFFIX = ".tmp";
+
+    private enum ExtractionResult
+    {
+        Extracted,
+        BadArchive,
+        CouldNotExtract,
+    }
 
     private static string DropInRoot => Path.Combine(PathHelper.PersistentDataPath, "vlc");
 
@@ -66,18 +87,9 @@ public static partial class VlcLibraryLoader
                     return;
                 }
 
-                var problems = new List<string>();
-                libDir = FindLibDir(problems, out var searched);
+                libDir = ActivateFirstUsable();
                 if (libDir == null)
                 {
-                    Fail($"no libVLC 4 found. Searched {string.Join(", ", searched)}." +
-                        string.Concat(problems.Select(p => "\n  - " + p)), needsInstall: true);
-                    return;
-                }
-
-                if (!Activate(libDir, out string error))
-                {
-                    Fail(error);
                     return;
                 }
             }
@@ -142,31 +154,67 @@ public static partial class VlcLibraryLoader
             .Invoke(null, new object[] { libVlc });
     }
 
-    // The drop-in folder's extracted folders win over its archive, so a user can override one; an
-    // archive is only extracted when no folder matched.
-    private static string FindLibDir(List<string> problems, out List<string> searched)
+    private static string ActivateFirstUsable()
     {
-        searched = new List<string> { DropInRoot };
+        var problems = new List<string>();
+        var searched = new List<string>();
+        bool activationFailed = false;
+        foreach (string libDir in UsableLibDirs(problems, searched))
+        {
+            if (problems.Count > 0)
+            {
+                Log($"Trying libVLC from {libDir} after:{Bulleted(problems)}");
+            }
+            if (Activate(libDir, out string error))
+            {
+                return libDir;
+            }
+
+            problems.Add(error);
+            activationFailed = true;
+            if (!CanRetryActivation)
+            {
+                break;
+            }
+        }
+
+        string reason = activationFailed
+            ? "no libVLC 4 could be loaded."
+            : $"no libVLC 4 found. Searched {string.Join(", ", searched)}.";
+        Fail(reason + Bulleted(problems), needsInstall: !activationFailed);
+        return null;
+    }
+
+    private static string Bulleted(IEnumerable<string> lines) => string.Concat(lines.Select(line => "\n  - " + line));
+
+    // The drop-in folder's extracted folders win over its archives, so a user can override one; an
+    // archive is only extracted when no folder before it was usable.
+    private static IEnumerable<string> UsableLibDirs(List<string> problems, List<string> searched)
+    {
+        searched.Add(DropInRoot);
         string root = ResolveEntry(DropInRoot);
         if (root != null && Directory.Exists(root))
         {
             var entries = DropInEntries(root, problems).ToList();
-            string found = FirstLibDir(entries.Where(Directory.Exists), problems);
-            if (found != null)
+            var extracted = ExtractedArchives(root, entries.Where(IsArchive), problems);
+            foreach (string libDir in LibDirsUnder(entries.Where(Directory.Exists).Concat(extracted), problems))
             {
-                return found;
+                yield return libDir;
             }
+        }
 
-            string extracted = ExtractNewestArchiveOnce(root, entries.Where(IsArchive), problems);
-            if (extracted != null && (found = FirstLibDir(new[] { extracted }, problems)) != null)
-            {
-                return found;
-            }
+        string loaded = LoadedLibDir();
+        if (loaded != null)
+        {
+            yield return loaded;
         }
 
         var standard = StandardRoots().ToList();
         searched.AddRange(standard);
-        return FirstLibDir(standard.Select(ResolveEntry).Where(r => r != null), problems);
+        foreach (string libDir in LibDirsUnder(standard.Select(ResolveEntry).Where(r => r != null), problems))
+        {
+            yield return libDir;
+        }
     }
 
     // Resolved (symlink, alias or shortcut targets), skipping hidden entries such as .cache.
@@ -190,8 +238,8 @@ public static partial class VlcLibraryLoader
         ArchiveExtension != null && File.Exists(path) &&
         Path.GetExtension(path).Equals(ArchiveExtension, StringComparison.OrdinalIgnoreCase);
 
-    // The first library folder under these roots holding a libVLC 4 with plugins.
-    private static string FirstLibDir(IEnumerable<string> roots, List<string> problems)
+    // The library folders under these roots holding a libVLC 4 with plugins.
+    private static IEnumerable<string> LibDirsUnder(IEnumerable<string> roots, List<string> problems)
     {
         foreach (string candidate in roots.SelectMany(LibDirCandidates))
         {
@@ -203,35 +251,75 @@ public static partial class VlcLibraryLoader
                 }
                 continue;
             }
-            if (!PluginDirCandidates(candidate).Any(Directory.Exists))
+            if (!HasPlugins(candidate))
             {
                 problems.Add($"libVLC 4 in {candidate} has no plugins folder beside it.");
                 continue;
             }
-            return candidate;
+            yield return candidate;
         }
-        return null;
     }
 
-    // Extracts the newest archive once, into root/.cache/<extension>/<archive name>/, and returns that
-    // folder. Only one is kept; older ones (and an interrupted <name>.tmp) are removed once the new
-    // one has extracted, so a broken new archive leaves the working old one in place.
-    private static string ExtractNewestArchiveOnce(string root, IEnumerable<string> archives, List<string> problems)
+    private static bool HasPlugins(string libDir) => PluginDirCandidates(libDir).Any(Directory.Exists);
+
+    // Extracts each archive once, newest first and only as the caller asks for it, into
+    // root/.cache/<extension>/<archive name>-<stamp>/, and returns those folders. Extractions whose
+    // archive is gone come last, and only while there's an archive: removing them all stops their use.
+    private static IEnumerable<string> ExtractedArchives(string root, IEnumerable<string> archives, List<string> problems)
     {
-        string archive = archives.OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-        if (archive == null)
+        if (ArchiveExtension == null)
         {
-            return null;
+            yield break;
         }
 
         string cacheRoot = Path.Combine(root, ".cache", ArchiveExtension.TrimStart('.'));
-        string cache = Path.Combine(cacheRoot, Path.GetFileNameWithoutExtension(archive));
-        if (File.Exists(Path.Combine(cache, ".complete")))
+        var tried = new HashSet<string>();
+        foreach (string archive in archives.OrderByDescending(File.GetLastWriteTimeUtc))
         {
-            return cache;
+            string cache = Path.Combine(cacheRoot, CacheName(archive));
+            tried.Add(cache);
+            if (IsComplete(cache) || TryExtract(archive, cache, tried, problems))
+            {
+                yield return cache;
+            }
         }
 
-        string tmp = cache + ".tmp";
+        if (tried.Count == 0 || !Directory.Exists(cacheRoot))
+        {
+            yield break;
+        }
+        foreach (string cache in Directory.GetDirectories(cacheRoot)
+            .Where(dir => !tried.Contains(dir) && !dir.EndsWith(TEMP_SUFFIX, StringComparison.Ordinal) && IsComplete(dir))
+            .OrderByDescending(dir => File.GetLastWriteTimeUtc(Path.Combine(dir, COMPLETE_MARKER))))
+        {
+            yield return cache;
+        }
+    }
+
+    private static bool IsComplete(string cache) => File.Exists(Path.Combine(cache, COMPLETE_MARKER));
+
+    private static string CacheName(string archive)
+    {
+        var info = new FileInfo(archive);
+        int stamp = (info.Length ^ info.LastWriteTimeUtc.Ticks).GetHashCode();
+        return $"{Path.GetFileNameWithoutExtension(archive)}-{stamp:x8}";
+    }
+
+    // Older extractions are removed once the new one has extracted, so a broken new archive leaves
+    // the working old one in place. Those already tried are newer, and stay, as does one another YARG
+    // has loaded on Windows: its libvlc.dll can't be deleted, so RemoveTree tries that before anything else.
+    private static bool TryExtract(string archive, string cache, ICollection<string> tried, List<string> problems)
+    {
+        string failedMarker = cache + FAILED_SUFFIX;
+        if (File.Exists(failedMarker))
+        {
+            problems.Add($"skipped {archive}, which failed before: {File.ReadAllText(failedMarker)} " +
+                $"Replace it, or delete {failedMarker} to try it again.");
+            return false;
+        }
+
+        string cacheRoot = Path.GetDirectoryName(cache);
+        string tmp = cache + TEMP_SUFFIX;
         try
         {
             RemoveTree(tmp);
@@ -240,32 +328,50 @@ public static partial class VlcLibraryLoader
         catch (Exception ex)
         {
             problems.Add($"couldn't create {cacheRoot} to extract {archive} into: {ex.Message}");
-            return null;
+            return false;
         }
 
         Log($"Extracting {archive}; this happens once per archive and can take a minute.");
         var timer = Stopwatch.StartNew();
-        if (!ExtractArchive(archive, tmp, out string error))
+        var result = ExtractArchive(archive, tmp, out string error);
+        if (result == ExtractionResult.Extracted &&
+            !LibDirCandidates(tmp).Any(dir => IsLibVlc4Dir(dir, out _) && HasPlugins(dir)))
+        {
+            result = ExtractionResult.BadArchive;
+            error = "it holds no libVLC 4 with plugins.";
+        }
+        if (result != ExtractionResult.Extracted)
         {
             problems.Add($"extracting {archive} failed: {error}");
             RemoveTree(tmp);
-            return null;
-        }
-        if (!LibDirCandidates(tmp).Any(dir => IsLibVlc4Dir(dir, out _)))
-        {
-            problems.Add($"{archive} holds no libVLC 4.");
-            RemoveTree(tmp);
-            return null;
+            if (result == ExtractionResult.BadArchive)
+            {
+                File.WriteAllText(failedMarker, error);
+            }
+            return false;
         }
 
-        foreach (string old in Directory.EnumerateDirectories(cacheRoot).Where(d => d != tmp))
-        {
-            RemoveTree(old);
-        }
+        RemoveTree(cache);
+        File.WriteAllText(Path.Combine(tmp, COMPLETE_MARKER), archive);
         Directory.Move(tmp, cache);
-        File.WriteAllText(Path.Combine(cache, ".complete"), archive);
         Log($"Extracted {archive} in {timer.Elapsed.TotalSeconds:F1}s.");
-        return cache;
+        RemoveOldExtractions(cacheRoot, tried);
+        return true;
+    }
+
+    private static void RemoveOldExtractions(string cacheRoot, ICollection<string> keep)
+    {
+        foreach (string old in Directory.GetDirectories(cacheRoot).Where(dir => !keep.Contains(dir)))
+        {
+            try
+            {
+                RemoveTree(old);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log($"Couldn't remove the old extraction {old}, which may be in use: {ex.Message}");
+            }
+        }
     }
 
     /// <summary>

@@ -21,27 +21,40 @@ public static partial class VlcLibraryLoader
 
     private static string ArchiveExtension => ".zip";
 
-    private static bool ExtractArchive(string archive, string dest, out string error)
+    private static bool CanRetryActivation => true;
+
+    private static ExtractionResult ExtractArchive(string archive, string dest, out string error)
     {
         try
         {
             ZipFile.ExtractToDirectory(archive, dest);
             error = null;
-            return true;
+            return ExtractionResult.Extracted;
+        }
+        catch (InvalidDataException ex)
+        {
+            error = ex.Message;
+            return ExtractionResult.BadArchive;
         }
         catch (Exception ex)
         {
             error = ex.Message;
-            return false;
+            return ExtractionResult.CouldNotExtract;
         }
     }
 
     private static void RemoveTree(string path)
     {
-        if (Directory.Exists(path))
+        if (!Directory.Exists(path))
         {
-            Directory.Delete(path, true);
+            return;
         }
+        foreach (string libDir in LibDirCandidates(path))
+        {
+            File.Delete(Path.Combine(libDir, "libvlc.dll"));
+        }
+        File.Delete(Path.Combine(path, COMPLETE_MARKER));
+        Directory.Delete(path, true);
     }
 
     private static IEnumerable<string> ExtraLibVlcArgs() => Array.Empty<string>();
@@ -52,6 +65,8 @@ public static partial class VlcLibraryLoader
         error = null;
         return false;
     }
+
+    private static string LoadedLibDir() => null;
 
     // Both the nightly .exe and .msi installers use this folder.
     private static IEnumerable<string> StandardRoots() => new[]
@@ -105,16 +120,24 @@ public static partial class VlcLibraryLoader
 
     // libvlc depends on libvlccore, so load that first. Windows binds the plugin's libvlc.dll import
     // and LibVLCSharp's bare-name imports to an already-loaded module with the same base name.
+    // So on failure, free what did load, or the next candidate's libvlc would bind to it.
     private static bool Activate(string libDir, out string error)
     {
+        var loaded = new Stack<IntPtr>();
         foreach (string library in new[] { "libvlccore.dll", "libvlc.dll" })
         {
             string path = Path.Combine(libDir, library);
-            if (LoadLibraryEx(path, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH) == IntPtr.Zero)
+            IntPtr module = LoadLibraryEx(path, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH);
+            if (module == IntPtr.Zero)
             {
                 error = DescribeLoadFailure(libDir, path, Marshal.GetLastWin32Error());
+                foreach (IntPtr dependency in loaded)
+                {
+                    FreeLibrary(dependency);
+                }
                 return false;
             }
+            loaded.Push(module);
         }
         error = null;
         return true;
@@ -211,5 +234,8 @@ public static partial class VlcLibraryLoader
 
     [DllImport("kernel32.dll", EntryPoint = "LoadLibraryExW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
+
+    [DllImport("kernel32.dll", EntryPoint = "FreeLibrary")]
+    private static extern int FreeLibrary(IntPtr module);
 }
 #endif

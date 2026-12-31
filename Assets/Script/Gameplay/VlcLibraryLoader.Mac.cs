@@ -20,7 +20,9 @@ public static partial class VlcLibraryLoader
 
     private static string ArchiveExtension => null;
 
-    private static bool ExtractArchive(string archive, string dest, out string error) =>
+    private static bool CanRetryActivation => true;
+
+    private static ExtractionResult ExtractArchive(string archive, string dest, out string error) =>
         throw new NotSupportedException();
 
     private static void RemoveTree(string path)
@@ -39,6 +41,8 @@ public static partial class VlcLibraryLoader
         error = null;
         return false;
     }
+
+    private static string LoadedLibDir() => null;
 
     private static IEnumerable<string> StandardRoots()
     {
@@ -82,16 +86,23 @@ public static partial class VlcLibraryLoader
     }
 
     // libvlc depends on libvlccore, so load that first. RTLD_GLOBAL lets the plugin's @rpath/libvlc.dylib
-    // and LibVLCSharp's bare-name imports bind to these images.
+    // and LibVLCSharp's bare-name imports bind to these images. So on failure, close what did load, or
+    // the next candidate's libvlc would bind to it.
     private static bool Activate(string libDir, out string error)
     {
+        var loaded = new Stack<IntPtr>();
         foreach (string library in new[] { "libvlccore.dylib", "libvlc.dylib" })
         {
-            if (!Dlopen(Path.Combine(libDir, library), out string dlerror))
+            if (!Dlopen(Path.Combine(libDir, library), out IntPtr handle, out string dlerror))
             {
                 error = DescribeLoadFailure(libDir, dlerror);
+                foreach (IntPtr dependency in loaded)
+                {
+                    Dlclose(dependency);
+                }
                 return false;
             }
+            loaded.Push(handle);
         }
         error = null;
         return true;
@@ -237,14 +248,18 @@ public static partial class VlcLibraryLoader
     [DllImport("libSystem.dylib", EntryPoint = "dlerror")]
     private static extern IntPtr Dlerror();
 
+    [DllImport("libSystem.dylib", EntryPoint = "dlclose")]
+    private static extern int Dlclose(IntPtr handle);
+
     private const int RTLD_NOW_GLOBAL = 0x2 | 0x8;
 
-    private static bool Dlopen(string path, out string error)
+    private static bool Dlopen(string path, out IntPtr handle, out string error)
     {
         // Binds the import (its first-call resolution runs dlopen/dlsym, clearing the error) and
         // clears any stale error, so the one read below is this dlopen's.
         Dlerror();
-        if (DlopenNative(path, RTLD_NOW_GLOBAL) != IntPtr.Zero)
+        handle = DlopenNative(path, RTLD_NOW_GLOBAL);
+        if (handle != IntPtr.Zero)
         {
             error = null;
             return true;

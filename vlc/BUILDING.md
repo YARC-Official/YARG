@@ -247,13 +247,19 @@ YARG uses the first libVLC 4 it finds, in this order:
    An already-extracted folder works too, and wins over an archive. Symlinks
    work on every platform, as do Finder aliases on macOS and shortcuts
    (`.lnk`) on Windows, so one VLC can serve several builds. Archives are
-   extracted once into `vlc/.cache/`, and only the newest one is used; the
-   previous extraction is removed only after a new one succeeds.
+   extracted once into `vlc/.cache/`, and again if the file is replaced. The
+   newest one is used; if it's broken or holds no libVLC 4, YARG skips it from
+   then on and uses the next newest, or the previous extraction, which is
+   removed only after a new one succeeds. This folder overrides everything
+   below, including a libVLC 4 on Linux's library search path.
 2. **A normal install of a VLC 4 nightly** (macOS and Windows):
    `/Applications/VLC.app` or `~/Applications/VLC.app`;
    `%ProgramFiles%\VideoLAN\VLC` (the nightly `.exe`/`.msi` installer). VLC 3
    installs are skipped. On Linux, a libVLC 4 already on the library search
    path is used as is.
+
+On macOS and Windows, a libVLC 4 that fails to load is skipped for the next one
+in that order.
 
 On Linux, extracting a snap needs `unsquashfs` (the `squashfs-tools`
 package), about 630 MB of space, and a glibc of at least 2.39 (the snap
@@ -285,6 +291,10 @@ which VLC it should use. The Linux Editor can't restart itself onto the
 library path: it extracts the snap, then logs the exact
 `LD_LIBRARY_PATH=… <editor> -projectPath …` command to start the Editor with.
 The Unity Hub Flatpak Editor can't load the snap at all.
+
+A player or Editor started from an Editor that has already loaded libVLC (Build
+And Run, for one) assumes it's loaded there too, and plays videos with Unity's
+player. Start it outside the Editor to use VLC.
 
 `Assets/Script/Gameplay/VlcLibraryLoader.cs` implements the shared search,
 extraction and `LibVLC` creation; `VlcLibraryLoader.Linux.cs`, `.Mac.cs` and
@@ -351,7 +361,8 @@ rm -rf "$GAP"; mkdir -p "$GAP"
 for lib in "$NIGHTLY"/x86_64-linux-gnu/*.so.*; do
     name=$(basename "$lib")
     case $name in libGL*|libEGL*|libgbm*|libvulkan*|libdrm*|libX*|libxcb*|libwayland*) continue ;; esac
-    ls /usr/lib64/"$name" /usr/lib/"$name" /usr/lib/x86_64-linux-gnu/"$name" >/dev/null 2>&1 && continue
+    # Matched by architecture: Fedora's /usr/lib holds 32-bit libraries.
+    /sbin/ldconfig -p | grep -qF "$name (libc6,x86-64" && continue
     ln -s "$lib" "$GAP/$name"
 done
 [ -e "$GAP/libbz2.so.1.0" ] || ln -s /usr/lib64/libbz2.so.1 "$GAP/libbz2.so.1.0"
