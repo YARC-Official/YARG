@@ -248,7 +248,7 @@ namespace YARG.Venue.Characters.Rigging
             if (leftHand.Target == rightHand.Target)
             {
                 YargLogger.LogWarning($"The hand IK targets of drummer '{character.name}' are both inside " +
-                    $"'{leftHand.Target.name}', so its hands only play the venue's own animations. They need to be " +
+                    $"'{leftHand.Target.name}', so its hands only play the animations as they are. They need to be " +
                     "in separate objects directly under the drummer's Animator");
                 return;
             }

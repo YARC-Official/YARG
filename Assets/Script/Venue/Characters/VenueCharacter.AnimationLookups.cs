@@ -812,11 +812,18 @@ namespace YARG.Venue.Characters
                         CurrentHandPosition = state;
                     }
 
-                    // The trigger would start a drum hit a second time when the crossfade ends. If the next hit then
-                    // interrupts that in its first frame, the whole body collapses until the hit has faded in.
-                    if (!IsDrumState(state))
+                    // Several drums can be hit in the same frame
+                    bool isDrumHit = IsDrumState(state);
+                    if (!isDrumHit)
                     {
                         ResetAllTriggers();
+                    }
+
+                    // The trigger would start a venue drummer's hit a second time when the crossfade ends. If the next
+                    // hit then interrupts that in its first frame, the whole body collapses until the hit has faded in.
+                    // A custom animator can use the trigger for more than the state of the same name, so it still gets it.
+                    if (!isDrumHit || this is VRMCharacter { UseCustomAnimations: true })
+                    {
                         _animator.SetTrigger(hash);
                     }
                 }

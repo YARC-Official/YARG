@@ -18,6 +18,9 @@ that slot, so a character needs no animations of its own unless you want to supp
 
 Don't add an instrument to your character unless it is restricted to a specific slot.
 
+YARG moves a drummer's hands, head and torso between hits, also when the character has its own drum animations. Uncheck
+**Smooth Drum Animations** on the character to play your animations exactly as you made them.
+
 ---
 
 ## 2. Exporting

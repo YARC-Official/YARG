@@ -95,6 +95,14 @@ namespace YARG.Venue.Characters
         public AnimationStateMap AnimationStates;
 
         [Space]
+        [Header("Drums")]
+        [Tooltip("Lets YARG move the hands, head and torso between drum hits.\n\nTurn it off to play the drum animations exactly as they were made.")]
+        [SerializeField]
+        private bool _smoothDrumAnimations = true;
+
+        public bool SmoothDrumAnimations => _smoothDrumAnimations;
+
+        [Space]
         [Header("Instrument Attach Points (Optional)")]
         [Tooltip("Optional per-instrument attach point overrides authored on this character prefab. " +
                  "Leave empty (or uncheck Enabled) to use YARG's default procedural placement heuristics.")]
@@ -248,6 +256,7 @@ namespace YARG.Venue.Characters
             _framesToFirstHit = other._framesToFirstHit;
             LayerStates = other.LayerStates;
             AnimationStates = other.AnimationStates;
+            _smoothDrumAnimations &= other._smoothDrumAnimations;
         }
 
         public IInstrumentIKDriver    IKDriver      { get; set; }
@@ -397,8 +406,7 @@ namespace YARG.Venue.Characters
         public void InitializeDrumIK(IReadOnlyList<YARG.Core.Chart.AnimationEvent> drumEvents,
             IReadOnlyList<CharacterState> characterStates)
         {
-            bool hasOwnAnimations = this is VRMCharacter { UseCustomAnimations: true };
-            if (!_hasAdvancedAnimations || hasOwnAnimations || IKDriver != null)
+            if (!_smoothDrumAnimations || !_hasAdvancedAnimations || IKDriver != null)
             {
                 return;
             }

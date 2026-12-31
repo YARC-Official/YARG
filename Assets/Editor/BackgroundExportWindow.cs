@@ -78,7 +78,8 @@ namespace YARG.Editor
 
         public static bool HasDrummerWithSharedHandTarget(GameObject venueRoot) =>
             venueRoot.GetComponentsInChildren<VenueCharacter>(true)
-                .Where(character => character.Type == VenueCharacter.CharacterType.Drums)
+                .Where(character => character.Type == VenueCharacter.CharacterType.Drums &&
+                    character.SmoothDrumAnimations)
                 .Any(drummer => DrumIKDriver.HasSharedHandTarget(drummer.GetComponent<Animator>()));
 
         protected override void DrawFormatOptions()
