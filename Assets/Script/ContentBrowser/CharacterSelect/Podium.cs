@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using DG.Tweening;
 using UnityEngine;
 using YARG.Helpers.Extensions;
@@ -42,7 +44,7 @@ namespace YARG.ContentBrowser.CharacterSelect
             }
         }
 
-        public void SetCharacter(CharacterInfo characterInfo)
+        public void SetCharacter(CharacterInfo characterInfo, Camera previewCamera)
         {
             if (_characterInstance != null)
             {
@@ -83,6 +85,7 @@ namespace YARG.ContentBrowser.CharacterSelect
                 SetLightColor(Color.white, 0f);
             }
 
+            CenterPreviewAsync(_characterInstance, previewCamera).Forget();
             _animator = _characterInstance.GetComponent<Animator>();
 
             if (_animator == null)
@@ -104,6 +107,76 @@ namespace YARG.ContentBrowser.CharacterSelect
                 _animator.SetTrigger("Idle");
                 return;
             }
+        }
+
+        private async UniTask CenterPreviewAsync(GameObject character, Camera camera)
+        {
+            await UniTask.Yield(PlayerLoopTiming.LastPreLateUpdate);
+            if (character == null || character != _characterInstance || !character.activeInHierarchy)
+            {
+                return;
+            }
+
+            var bounds = GetCharacterBounds(character);
+            if (!bounds.HasValue)
+            {
+                return;
+            }
+
+            var center = bounds.Value.center;
+            float depth = camera.WorldToViewportPoint(center).z;
+            var frameCenter = camera.ViewportToWorldPoint(new Vector3(0.5f, 0.5f, depth));
+            var up = camera.transform.up;
+            camera.transform.position += up * Vector3.Dot(center - frameCenter, up);
+        }
+
+        private static Bounds? GetCharacterBounds(GameObject character)
+        {
+            var mesh = new Mesh();
+            var vertices = new List<Vector3>();
+            var min = Vector3.positiveInfinity;
+            var max = Vector3.negativeInfinity;
+            try
+            {
+                foreach (var renderer in character.GetComponentsInChildren<Renderer>())
+                {
+                    if (!renderer.enabled)
+                    {
+                        continue;
+                    }
+
+                    if (renderer is SkinnedMeshRenderer skin && skin.sharedMesh != null)
+                    {
+                        skin.BakeMesh(mesh);
+                        mesh.GetVertices(vertices);
+                        var toWorld = skin.transform.localToWorldMatrix;
+                        foreach (var vertex in vertices)
+                        {
+                            var point = toWorld.MultiplyPoint3x4(vertex);
+                            min = Vector3.Min(min, point);
+                            max = Vector3.Max(max, point);
+                        }
+                    }
+                    else if (renderer is MeshRenderer)
+                    {
+                        min = Vector3.Min(min, renderer.bounds.min);
+                        max = Vector3.Max(max, renderer.bounds.max);
+                    }
+                }
+            }
+            finally
+            {
+                Destroy(mesh);
+            }
+
+            if (min.y >= max.y)
+            {
+                return null;
+            }
+
+            var bounds = new Bounds();
+            bounds.SetMinMax(min, max);
+            return bounds;
         }
 
         public void SetLightColor(Color color, float duration)

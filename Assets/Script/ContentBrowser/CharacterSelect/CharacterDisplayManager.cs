@@ -35,19 +35,12 @@ namespace YARG.ContentBrowser.CharacterSelect
         [SerializeField]
         private Light _spotlight;
 
-        [Header("Locations")]
+        [Header("Preview")]
         [SerializeField]
         private Transform _selectedLocation;
         [SerializeField]
-        private Transform _leftLocation;
-        [SerializeField]
-        private Transform _rightLocation;
-        [SerializeField]
-        private Transform _farLeftLocation;
-        [SerializeField]
-        private Transform _farRightLocation;
+        private Camera _previewCamera;
 
-        private readonly Dictionary<int, Podium> _neighborPodiums = new();
         private Podium _selectedPodium;
 
         private const float SPOTLIGHT_INTENSITY = 15.0f;
@@ -104,7 +97,7 @@ namespace YARG.ContentBrowser.CharacterSelect
                 cancellationToken: cancellationToken).Preserve();
             try
             {
-                await UniTask.WaitUntil(predicate: _loader.AreInitialSlotsReady, cancellationToken: cancellationToken);
+                await UniTask.WaitUntil(predicate: _loader.IsFirstCharacterReady, cancellationToken: cancellationToken);
             }
             finally
             {
@@ -112,7 +105,7 @@ namespace YARG.ContentBrowser.CharacterSelect
                 loading.Dispose();
             }
 
-            CreatePodiums();
+            _selectedPodium = Instantiate(_displayPrefab, _selectedLocation).GetComponent<Podium>();
             RefreshCharacterList();
             if (_loader.IsFinished)
             {
@@ -126,26 +119,15 @@ namespace YARG.ContentBrowser.CharacterSelect
             }
         }
 
-        private void CreatePodiums()
-        {
-            _selectedPodium = CreatePodium(_selectedLocation);
-            _neighborPodiums.Add(-1, CreatePodium(_leftLocation));
-            _neighborPodiums.Add(1, CreatePodium(_rightLocation));
-            _neighborPodiums.Add(-2, CreatePodium(_farLeftLocation));
-            _neighborPodiums.Add(2, CreatePodium(_farRightLocation));
-        }
-
-        private Podium CreatePodium(Transform location) => Instantiate(_displayPrefab, location).GetComponent<Podium>();
-
         private void RefreshCharacterList() => _selectionList.ShowCharacters(_loader.LoadedCharacters());
 
         private void ShowSelection()
         {
             var selected = PrimaryCharacter;
-            ShowPodium(podium: _selectedPodium, character: selected);
-            foreach (var (offset, podium) in _neighborPodiums)
+            _selectedPodium.gameObject.SetActive(selected != null);
+            if (_selectedPodium.CharacterInfo != selected)
             {
-                ShowPodium(podium: podium, character: _selectionList.GetNeighbor(offset));
+                _selectedPodium.SetCharacter(selected, _previewCamera);
             }
 
             _detailsName.text = selected?.Name ?? Localize.Key("Menu.Content.CharacterSelect.NoCharacters");
@@ -154,24 +136,24 @@ namespace YARG.ContentBrowser.CharacterSelect
             UpdateNavigationScheme();
         }
 
-        private static void ShowPodium(Podium podium, CharacterInfo character)
-        {
-            podium.gameObject.SetActive(character != null);
-            if (podium.CharacterInfo != character)
-            {
-                podium.SetCharacter(character);
-            }
-        }
-
         private void UpdateNavigationScheme()
         {
             PopNavigationScheme();
 
             var assignEntry = new NavigationScheme.Entry(MenuAction.Green,
                 "Menu.Content.CharacterSelect.Assign", OpenAssignPopup);
-            var unhideEntry = new NavigationScheme.Entry(MenuAction.Orange, "Menu.Content.CharacterSelect.Unhide", Unhide);
-            var hideEntry = new NavigationScheme.Entry(MenuAction.Orange, "Menu.Content.CharacterSelect.Hide", Hide);
-            var unsetEntry = new NavigationScheme.Entry(MenuAction.Orange, "Menu.Content.CharacterSelect.Unset", OpenUnsetPopup);
+            var unhideEntry = new NavigationScheme.Entry(
+                action: MenuAction.Yellow,
+                localizationKey: "Menu.Content.CharacterSelect.Unhide",
+                handler: Unhide);
+            var hideEntry = new NavigationScheme.Entry(
+                action: MenuAction.Yellow,
+                localizationKey: "Menu.Content.CharacterSelect.Hide",
+                handler: Hide);
+            var unsetEntry = new NavigationScheme.Entry(
+                action: MenuAction.Yellow,
+                localizationKey: "Menu.Content.CharacterSelect.Unset",
+                handler: OpenUnsetPopup);
 
             var navigationEntries = new List<NavigationScheme.Entry>
             {
@@ -262,21 +244,13 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         private void RefreshSelectionLights()
         {
-            RefreshPodiumLight(_selectedPodium);
-            foreach (var podium in _neighborPodiums.Values)
+            var color = GetSelectionLightColor(PrimaryCharacter);
+            if (_selectedPodium != null && _selectedPodium.CharacterInfo != null)
             {
-                RefreshPodiumLight(podium);
+                _selectedPodium.SetLightColor(color: color, duration: 0f);
             }
 
-            _spotlight.color = GetSelectionLightColor(PrimaryCharacter);
-        }
-
-        private static void RefreshPodiumLight(Podium podium)
-        {
-            if (podium != null && podium.CharacterInfo != null)
-            {
-                podium.SetLightColor(color: GetSelectionLightColor(podium.CharacterInfo), duration: 0f);
-            }
+            _spotlight.color = color;
         }
 
         public static bool CanSelectForSlot(CharacterInfo characterInfo, VenueCharacter.CharacterType slot)
@@ -420,19 +394,6 @@ namespace YARG.ContentBrowser.CharacterSelect
         {
             _spotlight.DOColor(Color.gold, ACTION_FEEDBACK_DURATION * 0.333f);
             _selectedPodium.SetLightColor(Color.gold, ACTION_FEEDBACK_DURATION * 0.333f);
-
-            foreach (var podium in _neighborPodiums.Values)
-            {
-                FadePreviousAssignment(podium);
-            }
-        }
-
-        private static void FadePreviousAssignment(Podium podium)
-        {
-            if (podium.Light.color == Color.gold)
-            {
-                podium.SetLightColor(color: Color.white, duration: ACTION_FEEDBACK_DURATION * 0.333f);
-            }
         }
 
         /// <summary>

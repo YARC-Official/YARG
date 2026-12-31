@@ -49,17 +49,6 @@ namespace YARG.ContentBrowser.CharacterSelect
             }
         }
 
-        public CharacterInfo GetNeighbor(int offset)
-        {
-            var count = ViewList.Count;
-            if (offset == 0 || offset < -(count / 2) || offset > (count - 1) / 2)
-            {
-                return null;
-            }
-
-            return ViewList[(SelectedIndex + offset + count) % count].Character;
-        }
-
         public void MoveSelection(int offset, bool allowWrap)
         {
             SetWrapAroundState(allowWrap);

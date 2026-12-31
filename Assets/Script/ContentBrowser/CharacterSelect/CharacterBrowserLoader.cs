@@ -65,25 +65,7 @@ namespace YARG.ContentBrowser.CharacterSelect
 
         public bool IsFinished { get; private set; }
 
-        public bool AreInitialSlotsReady()
-        {
-            if (IsFinished)
-            {
-                return true;
-            }
-
-            var count = _slots.Count;
-            if (count < 5)
-            {
-                return false;
-            }
-
-            return _slots[0].IsLoaded
-                && _slots[1].IsLoaded
-                && _slots[2].IsLoaded
-                && _slots[count - 2].IsLoaded
-                && _slots[count - 1].IsLoaded;
-        }
+        public bool IsFirstCharacterReady() => IsFinished || (_slots.Count > 0 && _slots[0].IsLoaded);
 
         public List<CharacterInfo> LoadedCharacters()
         {
@@ -193,37 +175,15 @@ namespace YARG.ContentBrowser.CharacterSelect
             CancellationToken cancellationToken)
         {
             var tasks = new List<UniTask>(slots.Length);
-            if (slots.Length > 0)
+            for (int index = 0; index < slots.Length; index++)
             {
                 tasks.Add(LoadSlotAsync(
-                    slot: slots[0],
-                    index: 0,
+                    slot: slots[index],
+                    index: index,
                     files: files,
                     locations: locations,
                     progress: progress,
                     cancellationToken: cancellationToken));
-            }
-
-            for (var left = 1; left <= slots.Length - left; left++)
-            {
-                var right = slots.Length - left;
-                tasks.Add(LoadSlotAsync(
-                    slot: slots[left],
-                    index: left,
-                    files: files,
-                    locations: locations,
-                    progress: progress,
-                    cancellationToken: cancellationToken));
-                if (right != left)
-                {
-                    tasks.Add(LoadSlotAsync(
-                        slot: slots[right],
-                        index: right,
-                        files: files,
-                        locations: locations,
-                        progress: progress,
-                        cancellationToken: cancellationToken));
-                }
             }
 
             return tasks;
