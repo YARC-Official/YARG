@@ -315,7 +315,8 @@ namespace YARG.Menu.MusicLibrary
 
             if (MenuState == MenuState.Library && _hasSavedSelectionSnapshot)
             {
-                RestoreSelectionSnapshot(_savedSelectionSnapshot);
+                bool returningFromSong = CurrentlyPlaying != null && !_forceGoToCurrentlyPlaying;
+                RestoreSelectionSnapshot(_savedSelectionSnapshot, returningFromSong);
                 _hasSavedSelectionSnapshot = false;
             }
 
@@ -520,9 +521,8 @@ namespace YARG.Menu.MusicLibrary
 
         private void ReplaceNavigationScheme(NavigationScheme scheme)
         {
-            Navigator.Instance.RemoveScheme(_navigationScheme);
+            Navigator.Instance.ReplaceScheme(_navigationScheme, scheme);
             _navigationScheme = scheme;
-            _ = Navigator.Instance.PushScheme(scheme);
         }
 
         private NavigationScheme.Entry CreateGreenEntry()
@@ -691,6 +691,10 @@ namespace YARG.Menu.MusicLibrary
                     }
                 }
 
+                var displayedSongs = section.Songs
+                    .Where(song => allowdupes || !song.IsDuplicate)
+                    .ToArray();
+
                 SortHeaderViewType sortHeader = null;
                 // When searching with the generic Search Bar, results come back under a single
                 // "Search Results" category sorted by relevance.  We're showing that text in the
@@ -732,9 +736,9 @@ namespace YARG.Menu.MusicLibrary
 
                     sortHeader = new SortHeaderViewType(
                         displayName,
-                        section.Songs.Length,
+                        displayedSongs.Length,
                         shortcutName,
-                        section.Songs,
+                        displayedSongs,
                         _collapsedHeaders[SettingsManager.Settings.LibrarySort].Contains(section),
                         onHeaderClicked);
                     list.Add(sortHeader);
@@ -745,10 +749,6 @@ namespace YARG.Menu.MusicLibrary
                 ViewType.ScoreInfo? sectionFullComboScoreInfo = null;
                 bool sectionHasNonFullComboSong = false;
                 bool includeSongs = _sortedSongs.Length <= 1 || !_collapsedHeaders[SettingsManager.Settings.LibrarySort].Contains(section);
-
-                var displayedSongs = section.Songs
-                    .Where(song => allowdupes || !song.IsDuplicate)
-                    .ToArray();
 
                 void AddSong(SongEntry song)
                 {
@@ -1532,7 +1532,7 @@ namespace YARG.Menu.MusicLibrary
                 ScoreContext.Capture());
         }
 
-        private void RestoreSelectionSnapshot(SelectionSnapshot snapshot)
+        private void RestoreSelectionSnapshot(SelectionSnapshot snapshot, bool returningFromSong = false)
         {
             if (snapshot.SelectionWasRecommended && _recommendedHeaderIndex >= 0)
             {
@@ -1541,12 +1541,10 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            bool dynamicSortContextChanged =
-                IsDynamicScoreSort(SettingsManager.Settings.LibrarySort) &&
-                !snapshot.ScoreContext.Equals(ScoreContext.Capture());
+            bool shouldKeepIndex = returningFromSong || snapshot.ScoreContext.Equals(ScoreContext.Capture());
 
             if (snapshot.PreserveIndexOnDynamicSort &&
-                !dynamicSortContextChanged &&
+                shouldKeepIndex &&
                 IsDynamicScoreSort(SettingsManager.Settings.LibrarySort))
             {
                 if (ViewList.Count == 0) return;

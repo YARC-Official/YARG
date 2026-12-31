@@ -1134,6 +1134,29 @@ namespace YARG.Tests.EditMode
             Assert.That(Get(band, "CanStart"), Is.False);
         }
 
+        [Test]
+        public void SittingOutASongEndsWhenTheMenusReopen()
+        {
+            var playersField = Production("YARG.Player.PlayerContainer")
+                .GetField("_players", BindingFlags.NonPublic | BindingFlags.Static);
+            var players = (IList) playersField.GetValue(null);
+            var player = NewPlayer(new YargProfile());
+            var sittingOut = PlayerType.GetField("SittingOut");
+            sittingOut.SetValue(player, true);
+            players.Add(player);
+            try
+            {
+                NewEverywhereBand();
+
+                Assert.That(sittingOut.GetValue(player), Is.False);
+            }
+            finally
+            {
+                players.Remove(player);
+                ForgetSeats();
+            }
+        }
+
         private static void OnChanged(object card, Action action)
         {
             var changed = CardType.GetEvent("Changed");

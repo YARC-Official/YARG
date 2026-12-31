@@ -216,6 +216,10 @@ namespace YARG.Menu.Overshell
             _songInstruments = Rules.SongInstruments(songs);
             _state = songs.CurrentSong == null ? StripMode.MenuStrip : StripMode.Song;
             RingTemplateAvailable = ringTemplateAvailable;
+            if (IsEverywhere)
+            {
+                EndSittingOut();
+            }
 
             var cards = Game.Players
                 .Select(player => new Card(band: this, player, joinDevice: null))
@@ -233,6 +237,14 @@ namespace YARG.Menu.Overshell
             }
 
             SyncSeating(change: SeatChange.Opened);
+        }
+
+        private void EndSittingOut()
+        {
+            foreach (var player in Game.Players)
+            {
+                player.SittingOut = false;
+            }
         }
 
         public void Close()

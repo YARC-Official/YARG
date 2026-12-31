@@ -116,10 +116,10 @@ namespace YARG.Menu.Overshell
 
     /// <summary>
     /// One seated player's card: its phase and readiness (only a playing card can be collapsed or
-    /// ready), the screens opened on top of its phase's home screen, the pending mic removal
-    /// question, its collected options, and every card action. It announces each change with how
-    /// its view should redraw; selection and stepper editing belong to the view. Band-wide
-    /// operations go through its band.
+    /// ready), the screens opened on top of its phase's home screen, the pending
+    /// confirmation questions, its collected options, and every card action. It announces each
+    /// change with how its view should redraw; selection and stepper editing belong to the view.
+    /// Band-wide operations go through its band.
     /// </summary>
     internal sealed class Card
     {
@@ -176,6 +176,8 @@ namespace YARG.Menu.Overshell
             _pendingProfileTake != null && Band.TakingDisruptsHolder(this, _pendingProfileTake)
                 ? _pendingProfileTake
                 : null;
+
+        public bool IsConfirmingIgnore { get; private set; }
 
         public CardPhase Phase => _stage switch
         {
@@ -240,6 +242,7 @@ namespace YARG.Menu.Overshell
 
             _pendingMicRemoval = null;
             _pendingProfileTake = null;
+            IsConfirmingIgnore = false;
             _opened.Clear();
         }
 
@@ -251,6 +254,7 @@ namespace YARG.Menu.Overshell
             Options = new CardOptions();
             _pendingMicRemoval = null;
             _pendingProfileTake = null;
+            IsConfirmingIgnore = false;
             _opened.Clear();
         }
 
@@ -352,6 +356,9 @@ namespace YARG.Menu.Overshell
                 case ScreenId.BotPicker when PendingProfileTake != null:
                     CancelProfileTake();
                     break;
+                case ScreenId.ProfilePicker when IsConfirmingIgnore:
+                    CancelIgnore();
+                    break;
                 case ScreenId.ProfilePicker when IsAtHome:
                     Band.DropOut(this);
                     break;
@@ -412,6 +419,7 @@ namespace YARG.Menu.Overshell
             _stage = Stage.PlayingCollapsed;
             _pendingMicRemoval = null;
             _pendingProfileTake = null;
+            IsConfirmingIgnore = false;
             _opened.Clear();
             Band.PublishCardsChanged();
             Publish(CardUpdate.SlideDownThenNewScreen());
@@ -450,6 +458,7 @@ namespace YARG.Menu.Overshell
         public void HoverRow(RowKey? row, bool fromMouse)
         {
             CancelProfileTakeUnlessOn(row);
+            CancelIgnoreUnlessOn(row);
             var pending = PendingMicRemoval;
             if (IsOnMicrophonesScreen && pending != null)
             {
@@ -593,8 +602,30 @@ namespace YARG.Menu.Overshell
             }
         }
 
+        private void CancelIgnore()
+        {
+            IsConfirmingIgnore = false;
+            Refresh();
+        }
+
+        private void CancelIgnoreUnlessOn(RowKey? row)
+        {
+            bool onIgnoreRow = row.HasValue && row.Value.Equals(RowId.IgnoreDevice);
+            if (IsConfirmingIgnore && !onIgnoreRow)
+            {
+                CancelIgnore();
+            }
+        }
+
         private void IgnoreDevice()
         {
+            if (!IsConfirmingIgnore)
+            {
+                IsConfirmingIgnore = true;
+                Refresh();
+                return;
+            }
+
             Band.IgnoreDevice(this);
             Band.Game.ShowToast(Band.Game.Text("Menu.DifficultySelect.Band.DeviceIgnored"));
         }

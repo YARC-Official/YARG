@@ -267,13 +267,12 @@ namespace YARG.Gameplay.Visuals
 
         public UniTask MakeVisibleAsync(bool enable = true, bool useMask = true)
         {
-            _visibilityToken?.Cancel();
-            _visibilityToken?.Dispose();
-            _visibilityToken = new CancellationTokenSource();
-
             MakeVisible(enable, useMask);
 
-            return UniTask.WaitUntil(() => _visibilityToken.IsCancellationRequested || !_visibilityInTransition,
+            var visibilityToken = new CancellationTokenSource();
+            _visibilityToken = visibilityToken;
+
+            return UniTask.WaitUntil(() => visibilityToken.IsCancellationRequested || !_visibilityInTransition,
                 cancellationToken: this.GetCancellationTokenOnDestroy());
         }
 

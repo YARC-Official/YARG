@@ -508,6 +508,7 @@ namespace YARG.Menu.MusicLibrary
                     _mainLibraryIndex = SelectedIndex;
                 }
 
+                GlobalVariables.State.IsPractice = false;
                 GlobalVariables.State.SetPlaybackSong(firstSong);
                 MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
             }

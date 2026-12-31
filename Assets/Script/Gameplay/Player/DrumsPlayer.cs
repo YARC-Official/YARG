@@ -744,7 +744,7 @@ namespace YARG.Gameplay.Player
 
         protected override void RescaleLanesForBRE()
         {
-            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, LaneCount, true);
+            LaneElement.DefineLaneScale(Player.Profile.CurrentInstrument, LaneCount);
         }
 
         protected override void OnNoteHit(int index, DrumNote note)

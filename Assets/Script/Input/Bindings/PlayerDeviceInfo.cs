@@ -32,6 +32,7 @@ namespace YARG.Input
         private int _releaseCount;
 
         public static event Action<PlayerDeviceInfo> MicrophonesAttached;
+        public static event Action AssignedDevicesChanged;
 
         /// <summary>
         ///     The first microphone, for gameplay that only supports one at a time.
@@ -421,6 +422,7 @@ namespace YARG.Input
 
             _unresolvedMics.Remove(opened.Request.Saved);
             ClaimMicrophone(opened.Device, opened.Candidate.Unique);
+            AssignedDevicesChanged?.Invoke();
             return true;
         }
 
@@ -951,6 +953,7 @@ namespace YARG.Input
             }
 
             ControllerAdded?.Invoke(controller);
+            AssignedDevicesChanged?.Invoke();
 
             GetPaneForThisProfile()?.RefreshControllers();
         }
@@ -973,6 +976,7 @@ namespace YARG.Input
             }
 
             ControllerRemoved?.Invoke(controller);
+            AssignedDevicesChanged?.Invoke();
 
             GetPaneForThisProfile()?.RefreshControllers();
         }
@@ -1169,6 +1173,7 @@ namespace YARG.Input
             if (saved < 0) saved = _unresolvedMics.FindIndex(m => MatchesMicrophoneBinding(m.Id, id));
             if (saved >= 0) _unresolvedMics.RemoveAt(saved);
             ClaimMicrophone(microphone, unique);
+            AssignedDevicesChanged?.Invoke();
         }
 
         private void ClaimMicrophone(MicDevice microphone, bool unique)
@@ -1215,6 +1220,7 @@ namespace YARG.Input
             _microphones.Remove(mic);
             _unresolvedMics.Add(mic.Serialize());
             mic.Dispose();
+            AssignedDevicesChanged?.Invoke();
 
             GetPaneForThisProfile()?.RefreshMicrophones();
         }
@@ -1233,6 +1239,7 @@ namespace YARG.Input
                 _microphones[index].Dispose();
                 _microphones.RemoveAt(index);
                 removed = true;
+                AssignedDevicesChanged?.Invoke();
             }
 
             return removed;
@@ -1240,7 +1247,13 @@ namespace YARG.Input
 
         public void RemoveMicrophone(MicDevice microphone)
         {
-            if (_microphones.Remove(microphone)) microphone.Dispose();
+            if (!_microphones.Remove(microphone))
+            {
+                return;
+            }
+
+            microphone.Dispose();
+            AssignedDevicesChanged?.Invoke();
         }
 
         public void RemoveMicrophone(SerializedMic microphone) => _unresolvedMics.Remove(microphone);

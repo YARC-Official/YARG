@@ -399,6 +399,15 @@ namespace YARG.Gameplay.Player
             base.ResetPracticeSection();
         }
 
+        public override void SetReplayTime(double time)
+        {
+            _phraseIndex = -1;
+            SetPercussionMode(show: false);
+            _percussionTrack.Initialize(NoteTrack.Notes);
+
+            base.SetReplayTime(time);
+        }
+
         public override void Rewind(double visualTime)
         {
             foreach (var needle in _needles) needle.View.Stop();

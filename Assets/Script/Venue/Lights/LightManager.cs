@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.Chart;
@@ -140,11 +141,24 @@ namespace YARG.Venue
 
             // 1/8th of a beat is a 32nd note
             GameManager.BeatEventHandler.Visual.Subscribe(UpdateLightAnimation, BeatEventType.QuarterNote, division: 1f / 8f);
+            GameManager.SongTimeSet += ResetTime;
         }
 
         protected override void GameplayDestroy()
         {
             GameManager.BeatEventHandler.Visual.Unsubscribe(UpdateLightAnimation);
+            GameManager.SongTimeSet -= ResetTime;
+        }
+
+        private void ResetTime(double time)
+        {
+            _lightingEventIndex = 0;
+            _performerEventIndex = 0;
+            _beatIndex = 0;
+
+            Animation = default;
+            AnimationFrame = 0;
+            Array.Clear(_spotlightStates, 0, _spotlightStates.Length);
         }
 
         private void Update()
@@ -217,7 +231,7 @@ namespace YARG.Venue
                     continue;
                 }
 
-                _spotlightStates[(int) location] = current.TimeLength;
+                _spotlightStates[(int) location] = current.TimeLength - (GameManager.VisualTime - current.Time);
 
                 _performerEventIndex++;
             }

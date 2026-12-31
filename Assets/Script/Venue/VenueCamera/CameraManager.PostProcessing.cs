@@ -1056,39 +1056,18 @@ namespace YARG.Venue.VenueCamera
 
         private void ResetPostProcessing(double time)
         {
-            ResetCameraEffect();
-
-            _currentEventIndex = 0;
-            while (_currentEventIndex < _postProcessingEvents.Count - 1  &&
-                _postProcessingEvents[_currentEventIndex + 1].Time < time)
+            if (!_volumeSet)
             {
-                _currentEventIndex++;
+                return;
             }
 
-            // Fix up CurrentEffect, PreviousEffect, and NextEffect
-            if (_currentEventIndex > 0)
-            {
-                PreviousEffect = _postProcessingEvents[_currentEventIndex - 1];
-            }
-            else
-            {
-                PreviousEffect = new PostProcessingEvent(PostProcessingType.Default, -2f, 0);
-            }
+            int activeEventIndex = _postProcessingEvents.FindLastIndex(effect => effect.Time <= time);
+            _currentEventIndex = activeEventIndex + 1;
 
-            if (_currentEventIndex + 1 < _postProcessingEvents.Count)
-            {
-                NextEffect = _postProcessingEvents[_currentEventIndex + 1];
-            }
-            else
-            {
-                NextEffect = null;
-            }
-
-            if (_currentEventIndex < _postProcessingEvents.Count)
-            {
-                CurrentEffect = _postProcessingEvents[_currentEventIndex];
-                SetCameraPostProcessing(CurrentEffect);
-            }
+            var activeEffect = activeEventIndex >= 0
+                ? _postProcessingEvents[activeEventIndex]
+                : new PostProcessingEvent(PostProcessingType.Default, -2f, 0);
+            ApplyEffect(activeEffect, CurrentEffect);
         }
 
         private void SetPostProcessingEnabled(bool value)

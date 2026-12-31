@@ -279,10 +279,19 @@ namespace YARG.Gameplay.HUD
 
             GameManager.AwardUnisonBonuses(time);
 
+            bool isCodaActive = false;
             foreach (var player in GameManager.Players)
             {
                 player.SetReplayTime(time);
+                isCodaActive |= player.BaseEngine.IsCodaActive;
             }
+
+            if (isCodaActive)
+            {
+                GameManager.ShowCodaBox();
+            }
+
+            GameManager.VocalTrack.SkipTo(time);
 
             // Reset pause index
             _pauseIndex = 0;
