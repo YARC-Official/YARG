@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using YARG.Audio.BASS;
 using YARG.Core.Audio;
@@ -33,7 +34,7 @@ namespace YARG.Menu.Overshell
         private const float DOUBLE_TAP_MAX_SECONDS = 1f;
 
         private float? _noiseFloor;
-        private float _secondsSinceLoudTap = float.PositiveInfinity;
+        private double _lastLoudTapTime = double.NegativeInfinity;
 
         private readonly struct MicSource
         {
@@ -83,12 +84,11 @@ namespace YARG.Menu.Overshell
 
         public void Update(float deltaTime, bool trackTaps)
         {
-            bool tapped = DrainTaps();
+            var loudTapTimes = DrainTapTimes();
             Decibels = Device.TakePeakDecibels();
             RecentPeak = Mathf.Max(Decibels, RecentPeak - RECENT_PEAK_FALL_PER_SECOND * deltaTime);
             UpdateLevel(deltaTime);
-            bool isLoudTap = tapped && IsLoud && trackTaps;
-            UpdateTaps(isLoudTap, deltaTime);
+            UpdateTaps(loudTapTimes, trackTaps);
             PendingTapAge += deltaTime;
         }
 
@@ -105,30 +105,52 @@ namespace YARG.Menu.Overshell
             Level = Mathf.Max(target, Level - METER_FALL_PER_SECOND * deltaTime);
         }
 
-        private void UpdateTaps(bool isLoudTap, float deltaTime)
+        private void UpdateTaps(List<double> loudTapTimes, bool trackTaps)
         {
-            _secondsSinceLoudTap += deltaTime;
-            if (!isLoudTap)
+            bool heardLoudTap = loudTapTimes != null && trackTaps && IsLoud;
+            if (!heardLoudTap)
             {
                 LastTap = MicTap.None;
                 return;
             }
 
-            bool inTapWindow = _secondsSinceLoudTap >= DOUBLE_TAP_MIN_SECONDS &&
-                _secondsSinceLoudTap <= DOUBLE_TAP_MAX_SECONDS;
-            LastTap = inTapWindow ? MicTap.DoubleTap : MicTap.Tap;
-            _secondsSinceLoudTap = 0f;
-        }
-
-        private bool DrainTaps()
-        {
-            bool tapped = false;
-            while (Device.DequeueOutputFrame(out var frame))
+            bool tappedTwiceInThisBatch = false;
+            for (int tapIndex = 1; tapIndex < loudTapTimes.Count; tapIndex++)
             {
-                tapped |= frame.IsHit;
+                double secondsBetweenTaps = loudTapTimes[tapIndex] - loudTapTimes[tapIndex - 1];
+                if (IsInDoubleTapWindow(secondsBetweenTaps))
+                {
+                    tappedTwiceInThisBatch = true;
+                }
             }
 
-            return tapped;
+            double lastTapTime = loudTapTimes[loudTapTimes.Count - 1];
+            double secondsSincePreviousTap = lastTapTime - _lastLoudTapTime;
+            bool followsPreviousTapInWindow = IsInDoubleTapWindow(secondsSincePreviousTap);
+            bool isDoubleTap = tappedTwiceInThisBatch || followsPreviousTapInWindow;
+            LastTap = isDoubleTap ? MicTap.DoubleTap : MicTap.Tap;
+            _lastLoudTapTime = lastTapTime;
+        }
+
+        private static bool IsInDoubleTapWindow(double secondsBetweenTaps) =>
+            secondsBetweenTaps >= DOUBLE_TAP_MIN_SECONDS &&
+            secondsBetweenTaps <= DOUBLE_TAP_MAX_SECONDS;
+
+        private List<double> DrainTapTimes()
+        {
+            List<double> loudTapTimes = null;
+            while (Device.DequeueOutputFrame(out var frame))
+            {
+                if (!frame.IsHit)
+                {
+                    continue;
+                }
+
+                loudTapTimes ??= new List<double>();
+                loudTapTimes.Add(frame.Time);
+            }
+
+            return loudTapTimes;
         }
 
         private float TrackNoiseFloor(float decibels, float deltaTime)

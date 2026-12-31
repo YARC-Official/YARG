@@ -168,7 +168,7 @@ namespace YARG.Gameplay.HUD
 
             if (trackBounds == null)
             {
-                _highwayEditContainer.position = _hiddenPosition;
+                HideHighwayEditContainer();
                 return;
             }
 
@@ -182,7 +182,7 @@ namespace YARG.Gameplay.HUD
             var localCenter = _highwayEditParentRect.ScreenPointToLocalPoint(trackCenterScreenSpace);
             if (localCenter == null)
             {
-                _highwayEditContainer.position = _hiddenPosition;
+                HideHighwayEditContainer();
                 return;
             }
 
@@ -190,6 +190,12 @@ namespace YARG.Gameplay.HUD
                 ? _highwayDraggable.CurrentPosition.x
                 : localCenter.Value.x;
             _highwayEditContainer.anchoredPosition = new Vector2(targetX, localCenter.Value.y);
+        }
+
+        private void HideHighwayEditContainer()
+        {
+            _highwayEditContainer.anchoredPosition =
+                _highwayEditContainer.anchoredPosition.WithY(_hiddenPosition.y);
         }
 
         private bool UpdatePlayerMenuPosition(int highwayIndex)
@@ -355,7 +361,10 @@ namespace YARG.Gameplay.HUD
 
         public void ForceReset()
         {
-            _textNotifications.SetActive(true);
+            _isSoloActive = false;
+            _isUnisonActive = false;
+            _isCodaActive = false;
+            UpdateTextNotificationStatus();
 
             _soloBox.ForceReset();
             _textNotifications.ForceReset();

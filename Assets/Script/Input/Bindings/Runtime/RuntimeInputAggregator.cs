@@ -64,6 +64,7 @@ namespace YARG.Input.Bindings
         {
             _sources.Remove(source);
 
+            var releasedActions = new List<int>();
             foreach (var binding in source)
             {
                 if (binding is RuntimeImpulseBinding impulse)
@@ -74,11 +75,20 @@ namespace YARG.Input.Bindings
                 {
                     button.InputProcessed -= _buttonHandlers[button];
                     _buttonHandlers.Remove(button);
-                    if (_pressedButtons.TryGetValue(button.Action, out var pressed))
+
+                    var pressed = GetPressedButtons(button.Action);
+                    bool wasPressed = pressed.Remove(button);
+                    if (wasPressed && pressed.Count == 0)
                     {
-                        pressed.Remove(button);
+                        releasedActions.Add(button.Action);
                     }
                 }
+            }
+
+            foreach (int action in releasedActions)
+            {
+                var input = new GameInput(InputManager.CurrentInputTime, action, false);
+                InputProcessed?.Invoke(ref input);
             }
         }
 

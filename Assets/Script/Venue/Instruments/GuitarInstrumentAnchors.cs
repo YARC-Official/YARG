@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using YARG.Venue.Characters;
 
 namespace YARG.Venue.Instruments
 {
@@ -18,12 +19,6 @@ namespace YARG.Venue.Instruments
         [Header("Pole Hints (authored in instrument space so they move with the guitar)")]
         public Transform LeftElbowHint;
         public Transform RightElbowHint;
-
-        [Header("Closeup Camera Anchors (optional)")]
-        [Tooltip("Anchor for the closeup camera to look at. If empty, a point will be computed above the headstock.")]
-        public Transform CloseupLookAt;
-        [Tooltip("Anchor for the closeup camera to follow. If empty, a point will be computed behind the bridge, based on the fretboard length.")]
-        public Transform CloseupFollow;
 
         [Header("Torso Scaling Reference")]
         [Tooltip("Hip-to-upper-chest height of the avatar these anchors were authored against, in meters. " +
@@ -201,26 +196,43 @@ namespace YARG.Venue.Instruments
             return (FretRatio(clamped) - f1) / (f20 - f1);
         }
 
-        public (Transform lookAtTarget, Transform followTarget) GetCloseupCamTargets()
+        /// <summary>
+        /// Gets the targets for the closeup camera based on the left hand IK target and character type.
+        /// </summary>
+        /// <param name="leftHandIKTarget">The left hand IK target. If null, the Look At target will be set to a point above the headstock, based on <see cref="Fret1"/></param>
+        /// <param name="characterType">The type of the character. Only does anything if set to <see cref="VenueCharacter.CharacterType.Bass">Bass</see>.</param>
+        /// <returns>A tuple containing the Look At target and Follow target for the closeup camera.</returns>
+        public (Transform lookAtTarget, Transform followTarget) GetCloseupCamTargets(Transform leftHandIKTarget, VenueCharacter.CharacterType characterType)
         {
             const float fretboardLengthScaleForCamera = 3f; // 3f was revealed to me in a dream
             var zChange = Fret20.localPosition.z - Fret1.localPosition.z;
 
-            if (CloseupLookAt == null)
+            Transform closeupLookAt;
+
+            if (leftHandIKTarget == null)
             {
-                CloseupLookAt = DuplicateWithoutRotation(Fret1);
-                CloseupLookAt.localPosition += new Vector3(0f, 0f, -0.4f);
-                CloseupLookAt.name = "Closeup Camera LookAt Target";
+                closeupLookAt = DuplicateWithoutRotation(Fret1);
+                closeupLookAt.localPosition += new Vector3(0f, 0f, -0.4f);
+                closeupLookAt.name = "Closeup Camera LookAt Target";
+            }
+            else
+            {
+                closeupLookAt = new GameObject("Closeup Camera LookAt Target").transform;
+                closeupLookAt.SetParent(leftHandIKTarget, worldPositionStays: false);
+                closeupLookAt.localPosition = new Vector3(0.3f, 0.05f, 0.05f);
             }
 
-            if (CloseupFollow == null)
+            var closeupFollow = DuplicateWithoutRotation(Fret20);
+            closeupFollow.localPosition += new Vector3(0.1f, 0.5f, zChange * fretboardLengthScaleForCamera);
+            closeupFollow.name = "Closeup Camera Follow Target";
+
+            if (characterType is VenueCharacter.CharacterType.Bass)
             {
-                CloseupFollow = DuplicateWithoutRotation(Fret20);
-                CloseupFollow.localPosition += new Vector3(0.1f, 0.5f, zChange * fretboardLengthScaleForCamera);
-                CloseupFollow.name = "Closeup Camera Follow Target";
+                // Bass needs the camera pushed down and out a bit more for reasons I do not understand
+                closeupFollow.localPosition += new Vector3(-0.3f, -0.1f, -0.1f);
             }
 
-            return (CloseupLookAt, CloseupFollow);
+            return (closeupLookAt, closeupFollow);
         }
 
         private static Transform DuplicateWithoutRotation(Transform original)

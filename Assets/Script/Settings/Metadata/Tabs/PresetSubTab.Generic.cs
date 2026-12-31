@@ -914,34 +914,6 @@ namespace YARG.Settings.Metadata
             // Re-add the label highlight: the CreateField subscription died
             // with the standard navigatable
             AddRowLabelHighlight(nav, colorVisual.SettingLabel);
-
-            // Outline the Color Picker button in yellow while the row has
-            // focus — it's what confirm activates
-            var pickerButton = visual.GetComponentInChildren<ColoredButton>(true);
-            if (pickerButton != null)
-            {
-                AddFocusOutline(nav, RuntimeNavigatable.GetButtonOutlineTarget(pickerButton),
-                    RuntimeNavigatable.SelectedTextColor);
-            }
-        }
-
-        /// <summary>
-        /// Adds a colored outline around <paramref name="target"/> that shows
-        /// while <paramref name="nav"/> is selected, on top of the navigatable's
-        /// existing selection visual.
-        /// </summary>
-        private static void AddFocusOutline(RuntimeNavigatable nav, Transform target, Color color)
-        {
-            var outline = RuntimeNavigatable.CreateSelectionOutline(target, color);
-            var baseVisual = nav.SelectionVisual;
-            nav.SelectionVisual = selected =>
-            {
-                baseVisual?.Invoke(selected);
-                if (outline != null)
-                {
-                    outline.SetActive(selected);
-                }
-            };
         }
 
         /// <summary>

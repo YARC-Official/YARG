@@ -322,6 +322,7 @@ namespace YARG.Venue
 
         protected override void GameplayDestroy()
         {
+            GameManager.SongTimeSet -= ResetTime;
             AnimatorExtensions.ClearParameterCache();
         }
 
@@ -406,23 +407,51 @@ namespace YARG.Venue
             }
 
             _queue.Sort();
+            GameManager.SongTimeSet += ResetTime;
         }
 
-        private void Update()
+        private void ResetTime(double time)
         {
-            if (GameManager.Paused) return;
+            // The song starts again from before this time, which must not count as going back
+            _latestVisualTime = double.MinValue;
 
-            double vt = GameManager.VisualTime;
+            TurnOffPendingBools();
+            ResetTempo(time);
+            _queue.Seek(time, _hashLib);
+            RewindChannels();
+        }
 
-            if (vt < _latestVisualTime - SHORTEST_REWIND)
+        private void TurnOffPendingBools()
+        {
+            foreach (var boolOff in _pendingBoolOffs)
             {
-                RewindTo(vt);
+                boolOff.Target.SafeSetBool(boolOff.ParamHash, false);
             }
 
-            _latestVisualTime = Math.Max(_latestVisualTime, vt);
+            _pendingBoolOffs.Clear();
+        }
 
+        private void ResetTempo(double visualTime)
+        {
+            _tempoIndex = 0;
+            UpdateTempo(visualTime);
+        }
+
+        private void RewindChannels()
+        {
+            foreach (var channel in _channels)
+            {
+                if (channel is IRewindableVenueChannel rewindable)
+                {
+                    rewindable.Rewind();
+                }
+            }
+        }
+
+        private void UpdateTempo(double visualTime)
+        {
             // Update BPM Adjust for all animators
-            while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= vt)
+            while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= visualTime)
             {
                 _BPMAdjust = (float) _tempoList[_tempoIndex].BeatsPerMinute / _animationBPM;
                 foreach (var animator in _animators)
@@ -431,6 +460,23 @@ namespace YARG.Venue
                 }
                 _tempoIndex++;
             }
+        }
+
+        private void Update()
+        {
+            if (GameManager.Paused) return;
+
+            double vt = GameManager.VisualTime;
+
+            // Resuming from the pause menu takes the song back without setting its time
+            if (vt < _latestVisualTime - SHORTEST_REWIND)
+            {
+                RewindTo(vt);
+            }
+
+            _latestVisualTime = Math.Max(_latestVisualTime, vt);
+
+            UpdateTempo(vt);
 
             // Flush any pending BoolOff commands from previous frames
             for (int i = _pendingBoolOffs.Count - 1; i >= 0; i--)
@@ -455,26 +501,11 @@ namespace YARG.Venue
         private void RewindTo(double visualTime)
         {
             _latestVisualTime = visualTime;
-            RewindTempoTo(visualTime);
+
+            TurnOffPendingBools();
+            ResetTempo(visualTime);
             _queue.RewindTo(visualTime);
-
-            foreach (var boolOff in _pendingBoolOffs)
-            {
-                boolOff.Target.SafeSetBool(boolOff.ParamHash, false);
-            }
-
-            _pendingBoolOffs.Clear();
-        }
-
-        private void RewindTempoTo(double visualTime)
-        {
-            while (_tempoIndex > 0 && _tempoList[_tempoIndex - 1].Time > visualTime)
-            {
-                _tempoIndex--;
-            }
-
-            // The next update has to apply the tempo that the song is back in
-            _tempoIndex = Math.Max(0, _tempoIndex - 1);
+            RewindChannels();
         }
 
         private void LateUpdate()

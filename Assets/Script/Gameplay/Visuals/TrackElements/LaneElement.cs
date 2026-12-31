@@ -28,23 +28,9 @@ namespace YARG.Gameplay.Visuals
 
         private static Dictionary<Instrument,float> _scaleByInstrument = new();
 
-        public static void DefineLaneScale(Instrument instrument, int subdivisions, bool rescaling = false)
+        public static void DefineLaneScale(Instrument instrument, int subdivisions)
         {
-            if (_scaleByInstrument.ContainsKey(instrument) && !rescaling)
-            {
-                return;
-            }
-
-            float laneScaleX = TrackPlayer.TRACK_WIDTH / subdivisions;
-
-            if (rescaling && _scaleByInstrument.ContainsKey(instrument))
-            {
-                _scaleByInstrument[instrument] = laneScaleX;
-            }
-            else
-            {
-                _scaleByInstrument.Add(instrument, laneScaleX);
-            }
+            _scaleByInstrument[instrument] = TrackPlayer.TRACK_WIDTH / subdivisions;
         }
 
         [SerializeField]

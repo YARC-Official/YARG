@@ -44,7 +44,7 @@ namespace YARG.Gameplay.HUD
                 return;
             }
 
-            double currentTime = GameManager.SongTime;
+            double currentTime = GameManager.VisualTime;
             double timeRemaining = endTime - currentTime;
             if (timeRemaining < 0)
             {

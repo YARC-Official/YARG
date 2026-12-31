@@ -56,8 +56,8 @@ namespace YARG.Gameplay.HUD
 
         private int _currentSectionIndex;
 
-        private bool _speedChanged = false;
         private int  _offsetNotesHit = 0;
+        private int  _offsetNotesPassed = 0;
 
         protected override void GameplayAwake()
         {
@@ -100,10 +100,8 @@ namespace YARG.Gameplay.HUD
                 totalNotes += player.TotalNotes;
             }
 
-            if (_speedChanged)
-            {
-                notesHit -= _offsetNotesHit;
-            }
+            notesHit -= _offsetNotesHit;
+            totalNotes -= _offsetNotesPassed;
 
             if (totalNotes == 0)
             {
@@ -130,15 +128,16 @@ namespace YARG.Gameplay.HUD
 
         public void ResetPractice()
         {
-            _speedChanged = false;
-
-            if (_percentHit > _bestPercentHit)
+            bool isWholeRun = _offsetNotesPassed == 0;
+            if (isWholeRun && _percentHit > _bestPercentHit)
             {
                 _bestPercentHit = _percentHit;
 
                 _bestPercentText.SetTextFormat("{0}%", Mathf.FloorToInt(_percentHit * 100));
             }
 
+            _offsetNotesHit = 0;
+            _offsetNotesPassed = 0;
             _currentSectionIndex = 0;
 
             if (_sections.Length > 0)
@@ -152,13 +151,14 @@ namespace YARG.Gameplay.HUD
             if (GameManager.Players != null)
             {
                 _offsetNotesHit = 0;
+                _offsetNotesPassed = 0;
                 foreach (var player in GameManager.Players)
                 {
                     _offsetNotesHit += player.NotesHit;
+                    _offsetNotesPassed += player.NotesPassed;
                 }
             }
 
-            _speedChanged = true;
             _percentHit = 0f;
             _bestPercentHit = 0f;
             _bestPercentText.text = "0%";
@@ -177,7 +177,7 @@ namespace YARG.Gameplay.HUD
             _percentHit = 0f;
             _bestPercentHit = 0f;
             _offsetNotesHit = 0;
-            _speedChanged = false;
+            _offsetNotesPassed = 0;
 
             _bestPercentText.text = "0%";
             _sectionText.text = _sectionNames[_currentSectionIndex];

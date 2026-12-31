@@ -21,7 +21,7 @@ namespace YARG.Menu.ProfileList
 
             foreach (var state in _states)
             {
-                if (Math.Abs(state) > maxMagnitude)
+                if (Math.Abs(state) > Math.Abs(maxMagnitude))
                 {
                     maxMagnitude = state;
                 }

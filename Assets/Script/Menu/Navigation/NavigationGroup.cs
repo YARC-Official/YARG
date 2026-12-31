@@ -87,10 +87,20 @@ namespace YARG.Menu.Navigation
 
         private void _AddNavigatable(NavigatableBehaviour navigatable)
         {
+            InsertNavigatable(_navigatables.Count, navigatable);
+        }
+
+        public void InsertNavigatable(int index, NavigatableBehaviour navigatable)
+        {
             if (_navigatables.Contains(navigatable))
                 throw new InvalidOperationException($"Navigation group {this} already contains navigatable {navigatable}!");
 
-            _navigatables.Add(navigatable);
+            _navigatables.Insert(index, navigatable);
+            if (SelectedIndex >= index)
+            {
+                SelectedIndex++;
+            }
+
             navigatable.NavigationGroup = this;
             navigatable.SelectionStateChanged += OnSelectionStateChanged;
         }
@@ -124,7 +134,16 @@ namespace YARG.Menu.Navigation
             }
 
             navigatable.SelectionStateChanged -= OnSelectionStateChanged;
-            _navigatables.Remove(navigatable);
+            int index = _navigatables.IndexOf(navigatable);
+            if (index >= 0)
+            {
+                _navigatables.RemoveAt(index);
+                if (SelectedIndex > index)
+                {
+                    SelectedIndex--;
+                }
+            }
+
             navigatable.NavigationGroup = null;
         }
 
@@ -324,6 +343,19 @@ namespace YARG.Menu.Navigation
             }
 
             _navGroupsStack.RemoveAt(_navGroupsStack.Count - 1);
+            ClearSelection();
+            CurrentChanged?.Invoke();
+        }
+
+        public void RemoveNavGroupFromStack()
+        {
+            bool wasCurrent = CurrentNavigationGroup == this;
+            _navGroupsStack.Remove(this);
+            if (!wasCurrent)
+            {
+                return;
+            }
+
             ClearSelection();
             CurrentChanged?.Invoke();
         }

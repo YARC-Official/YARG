@@ -97,6 +97,16 @@ namespace Editor
             exportButton.Add(new Label("Export Theme"));
             root.Add(exportButton);
 
+            var exportDebugButton = new Button(() =>
+            {
+                if (target is ThemeComponent comp)
+                {
+                    comp.ExportTheme(currentPlatformOnly: true);
+                }
+            });
+            exportDebugButton.Add(new Label("Export debug (Current platform only)"));
+            root.Add(exportDebugButton);
+
             return root;
         }
     }

@@ -18,9 +18,11 @@ namespace YARG.Menu.ProfileList
         protected ReusableBindingSet _bindingSet;
         public BindingSetsCenterPane CenterPane { get; protected set; }
         public event Action Unlocked;
+        protected bool _interactable;
 
-        protected void OnUnlocked()
+        protected virtual void OnUnlocked()
         {
+            _interactable = !_bindingSet.IsHardcoded;
             _header.SetInteractable(!_bindingSet.IsHardcoded);
             Unlocked?.Invoke();
         }
@@ -50,7 +52,6 @@ namespace YARG.Menu.ProfileList
         protected ProfilesMenu _profilesMenu;
         protected BindingsCenterPaneSettingsPanel _settingsPanel;
         protected DummyControllerRecordDialogMenu _quickBindDialog;
-        protected bool _interactable;
         protected bool _showLeftyNames;
 
         public virtual void Init(

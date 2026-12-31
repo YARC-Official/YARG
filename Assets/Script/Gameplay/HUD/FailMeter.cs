@@ -58,18 +58,7 @@ namespace YARG.Gameplay.HUD
 
         private Vector2[] _xPosVectors;
 
-        private const float OFFSCREEN_Y = -400f;
-
-        private void Awake()
-        {
-            if (SettingsManager.Settings.NoFail.Value == NoFailMode.NoMeter)
-            {
-                _meterContainer.transform.position = new Vector3(
-                    _meterContainer.transform.position.x,
-                    OFFSCREEN_Y,
-                    _meterContainer.transform.position.z);
-            }
-        }
+        private const float OFFSCREEN_OFFSET_Y = -1500f;
 
         // TODO: Should probably make a more specific class we can reference here
         private EngineManager _engineManager;
@@ -121,10 +110,15 @@ namespace YARG.Gameplay.HUD
                 SetLink(_fillImage.gameObject);
 
             // This is set up to move the container offscreen, but may later be used to move it back on
-            _meterPositionTweener = _meterContainer.transform.DOMoveY(OFFSCREEN_Y, 0.5f).
+            _meterPositionTweener = _meterContainer.transform.DOLocalMoveY(OFFSCREEN_OFFSET_Y, 0.5f).
                 SetAutoKill(false).
                 Pause().
                 SetLink(_meterContainer);
+
+            if (SettingsManager.Settings.NoFail.Value == NoFailMode.NoMeter)
+            {
+                _meterPositionTweener.Complete();
+            }
 
             // These values are unimportant, since they get changed in Update anyway
             _meterGlowFillTweener = _meterSpGlow.DOFillAmount(1f, 0.8f)

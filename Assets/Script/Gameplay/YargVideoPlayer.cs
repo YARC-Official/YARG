@@ -3,6 +3,7 @@
 #endif
 
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Video;
 using YARG.Core.Logging;
@@ -28,6 +29,9 @@ public class YargVideoPlayer : MonoBehaviour
     private bool _vlcStopRequested;
     // Pictures presented when a loop restart was issued; -1 when none is pending. See BlitToTargetTexture.
     private long _loopRestartPictures = -1;
+    // Realtime by which an opened video must reach prepareCompleted; -1 when not armed. See CheckVlcStarted.
+    private float _vlcFirstPictureDeadline = -1f;
+    private const float VLC_FIRST_PICTURE_TIMEOUT_SECONDS = 5f;
 
     // Per-media rather than on LibVLC, which is process-wide and built once.
     private static readonly string[] VLC_MEDIA_OPTIONS =
@@ -182,9 +186,10 @@ public class YargVideoPlayer : MonoBehaviour
     public const float SEEK_TIMEOUT_SECONDS = 0.35f;
 
     /// <summary>
-    /// Seeks, raising <see cref="seekCompleted"/> once it lands or, on VLC, once
-    /// <paramref name="completionTimeoutSeconds"/> passes. A caller holding the song on the seek
-    /// needs the short default; one that only acts on the landing can wait longer.
+    /// Seeks, raising <see cref="seekCompleted"/> once it lands or once
+    /// <paramref name="completionTimeoutSeconds"/> passes (on Unity, counted from its own
+    /// seekCompleted). A caller holding the song on the seek needs the short default; one that
+    /// only acts on the landing can wait longer.
     /// </summary>
     public void Seek(double target, float completionTimeoutSeconds = SEEK_TIMEOUT_SECONDS)
     {
@@ -207,6 +212,10 @@ public class YargVideoPlayer : MonoBehaviour
             return;
         }
 #endif
+        EndUnitySeek();
+        _unitySeekTarget = target;
+        _unitySeekTimeout = completionTimeoutSeconds;
+        _unitySeekPending = true;
         _unityVideoPlayer.time = target;
     }
 
@@ -367,10 +376,82 @@ public class YargVideoPlayer : MonoBehaviour
             _vlcPreparedFired = false;
             _vlcDisplayAspect = 0f;
             _vlcStopRequested = false;
-            _ = _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
+            _vlcFirstPictureDeadline = -1f;
+            PrepareVlc();
             return;
         }
 #endif
+        PrepareUnity();
+    }
+
+#if VLC_SUPPORTED
+    // OpenAsync throws inside its task when libvlc lacks a function LibVLCSharp needs (a libvlc
+    // from another API era), so observe it and fall back to Unity's player instead of never starting.
+    private async void PrepareVlc()
+    {
+        try
+        {
+            await _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
+        }
+        catch (Exception ex)
+        {
+            // Destroyed while the open was in flight (leaving the song): nothing to fall back for.
+            if (this == null)
+            {
+                return;
+            }
+
+            FallBackFromVlc(ex.ToString());
+            return;
+        }
+
+        // The open can also succeed while libVLC never presents a picture (a libvlc from another
+        // API era, or no demux/codec modules found). CheckVlcStarted watches for that.
+        if (!_vlcStopRequested)
+        {
+            _vlcFirstPictureDeadline = Time.realtimeSinceStartup + VLC_FIRST_PICTURE_TIMEOUT_SECONDS;
+        }
+    }
+
+    // Returns true when it fell back to Unity's player.
+    private bool CheckVlcStarted()
+    {
+        if (_vlcFirstPictureDeadline < 0f || _vlcPreparedFired)
+        {
+            _vlcFirstPictureDeadline = -1f;
+            return false;
+        }
+
+        var state = _vlcPlayer.MediaPlayer?.State;
+        if (state != LibVLCSharp.VLCState.Error && Time.realtimeSinceStartup <= _vlcFirstPictureDeadline)
+        {
+            return false;
+        }
+
+        FallBackFromVlc($"libVLC presented no picture (state {state})");
+        return true;
+    }
+
+    private void FallBackFromVlc(string reason)
+    {
+        YargLogger.LogFormatWarning("[YargVideoPlayer] VLC failed to open the video, falling back to Unity VideoPlayer: {0}", reason);
+        // Stop() also disarms the watchdog. It must not throw past here, or the fallback never runs.
+        try
+        {
+            Stop();
+        }
+        catch (Exception ex)
+        {
+            YargLogger.LogFormatWarning("[YargVideoPlayer] Stopping the failed VLC player threw: {0}", ex.Message);
+        }
+
+        SwitchToVideoPlayerFallback();
+        PrepareUnity();
+    }
+#endif
+
+    private void PrepareUnity()
+    {
         // Unity VideoPlayer path. Works identically on Windows (VLC compiled out) and
         // on the VLC fallback path, so it must fully configure the player itself:
         // SwitchToVideoPlayerFallback (which also set renderMode) is VLC-only.
@@ -428,6 +509,7 @@ public class YargVideoPlayer : MonoBehaviour
         if (usingVlc)
         {
             _vlcStopRequested = true;
+            _vlcFirstPictureDeadline = -1f;
             _vlcPlayer.Stop();
             return;
         }
@@ -451,6 +533,11 @@ public class YargVideoPlayer : MonoBehaviour
     private void Update()
     {
         if (!usingVlc)
+        {
+            return;
+        }
+
+        if (CheckVlcStarted())
         {
             return;
         }
@@ -812,7 +899,8 @@ public class YargVideoPlayer : MonoBehaviour
         // VLCMediaPlayer raises this with null when it tears its textures down. Throwing here
         // aborts its OnDestroy before it releases the native player, which then keeps its
         // renderer and video-output thread alive for the rest of the process.
-        if (texture == null || texture.height == 0)
+        // A late texture from a player already given up on must not raise prepareCompleted again.
+        if (texture == null || texture.height == 0 || !_usingVLC)
         {
             return;
         }
@@ -869,8 +957,76 @@ public class YargVideoPlayer : MonoBehaviour
         prepareCompleted?.Invoke(this);
     }
 
+    // Unity's seekCompleted can arrive before time reflects the seek (seen in the same frame the
+    // seek was issued, with time still at the pre-seek position). A park would then record that
+    // stale position as its frame, so a seek only completes once time is near the target.
+    // Loose because Unity can land a little off a mid-GOP target; a stale position is a whole
+    // rewind away.
+    private const double UNITY_SEEK_LANDED_WINDOW = 0.25;
+
+    private bool _unitySeekPending;
+    private double _unitySeekTarget;
+    private float _unitySeekTimeout;
+    private Coroutine _unitySeekDeadline;
+
+    private bool UnitySeekLanded(VideoPlayer player) =>
+        Math.Abs(player.time - _unitySeekTarget) < UNITY_SEEK_LANDED_WINDOW;
+
     private void OnUnitySeekCompleted(VideoPlayer vp)
     {
+        // Not one of ours (e.g. a loop): pass it straight on.
+        if (!_unitySeekPending || UnitySeekLanded(vp))
+        {
+            FinishUnitySeek();
+            return;
+        }
+
+        // Confirm on the first frame from the new position. frameReady costs a little per frame,
+        // so it is on only until then. Every caller plays across the seek, so frames do arrive;
+        // the deadline covers one that doesn't. Realtime: the song's pause sets timeScale to 0.
+        if (_unitySeekDeadline != null)
+            return;
+
+        vp.sendFrameReadyEvents = true;
+        vp.frameReady += OnUnityFrameReady;
+        _unitySeekDeadline = StartCoroutine(UnitySeekDeadline(_unitySeekTimeout));
+    }
+
+    private void OnUnityFrameReady(VideoPlayer vp, long frameIdx)
+    {
+        if (UnitySeekLanded(vp))
+            FinishUnitySeek();
+    }
+
+    private IEnumerator UnitySeekDeadline(float seconds)
+    {
+        yield return new WaitForSecondsRealtime(seconds);
+        _unitySeekDeadline = null;
+        YargLogger.LogFormatWarning("[YargVideoPlayer] Seek to {0:F4} unconfirmed {1:F2}s after seekCompleted (at {2:F4})",
+            _unitySeekTarget, seconds, _unityVideoPlayer.time);
+        FinishUnitySeek();
+    }
+
+    // Stops watching a pending Unity seek without completing it.
+    private void EndUnitySeek()
+    {
+        _unitySeekPending = false;
+        if (_unitySeekDeadline != null)
+        {
+            StopCoroutine(_unitySeekDeadline);
+            _unitySeekDeadline = null;
+        }
+
+        if (_unityVideoPlayer != null)
+        {
+            _unityVideoPlayer.frameReady -= OnUnityFrameReady;
+            _unityVideoPlayer.sendFrameReadyEvents = false;
+        }
+    }
+
+    private void FinishUnitySeek()
+    {
+        EndUnitySeek();
         seekCompleted?.Invoke(this);
     }
 

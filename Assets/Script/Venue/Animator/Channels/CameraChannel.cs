@@ -56,8 +56,10 @@ namespace YARG.Venue
                 .ToList();
             subjects.Remove(CameraCutEvent.CameraCutSubject.Random);
 
+            var cameraCuts = VenueFlashReducer.GetCameraCuts(chart.VenueTrack);
+
             // Handle case where chart has no camera cuts
-            if (chart.VenueTrack.CameraCuts.Count == 0)
+            if (cameraCuts.Count == 0)
             {
                 // Switch to a random subject every 3-6 seconds for the duration of the chart, starting at the first note
                 // At the last note, switch to the stage subject
@@ -68,7 +70,7 @@ namespace YARG.Venue
 
                 var subject = GetRandomSubject(CameraCutEvent.CameraCutConstraint.None, subjects);
                 queue.Add(AnimatorCommand.Randomize(firstNote, _animator));
-                queue.Add(AnimatorCommand.Trigger(firstNote, _animator, _hashes.CameraSubjectHashes[(int) subject]));
+                queue.Add(AnimatorCommand.Cue(firstNote, _animator, _hashes.CameraSubjectHashes[(int) subject]));
 
                 // Generate a list of times
                 var beatIndex = 0;
@@ -102,18 +104,18 @@ namespace YARG.Venue
                 {
                     subject = GetRandomSubject(CameraCutEvent.CameraCutConstraint.None, subjects);
                     queue.Add(AnimatorCommand.Randomize(t, _animator));
-                    queue.Add(AnimatorCommand.Trigger(t, _animator, callback, _hashes.CameraSubjectHashes[(int) subject]));
+                    queue.Add(AnimatorCommand.Cue(t, _animator, _hashes.CameraSubjectHashes[(int) subject], callback));
                 }
 
                 // Final switch
                 queue.Add(AnimatorCommand.Randomize(lastNote, _animator));
-                queue.Add(AnimatorCommand.Trigger(lastNote, _animator, callback,
-                    _hashes.CameraSubjectHashes[(int) CameraCutEvent.CameraCutSubject.Stage]));
+                queue.Add(AnimatorCommand.Cue(lastNote, _animator,
+                    _hashes.CameraSubjectHashes[(int) CameraCutEvent.CameraCutSubject.Stage], callback));
 
                 return;
             }
 
-            foreach (var cam in chart.VenueTrack.CameraCuts)
+            foreach (var cam in cameraCuts)
             {
                 double t = cam.Time - _leadingFrames / 60.0;
 
@@ -136,7 +138,7 @@ namespace YARG.Venue
 
                 queue.Add(AnimatorCommand.Randomize(t, _animator));
                 int hash = _hashes.CameraSubjectHashes[(int) subject];
-                queue.Add(AnimatorCommand.Trigger(t, _animator, callback, hash));
+                queue.Add(AnimatorCommand.Cue(t, _animator, hash, callback));
             }
         }
 

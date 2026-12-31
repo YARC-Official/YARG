@@ -69,6 +69,7 @@ namespace YARG.Input
         private static bool _gameFocused;
         private static bool _focusChanged;
         private static HashSet<InputDevice> _backgroundDisabledDevices = new();
+        private static readonly List<YargPlayer> _playersWithInputsEnabled = new();
         private static readonly List<YargPlayer> _playersToUpdate = new();
 
         public static bool SuppressDeviceToasts { get; set; } = false;
@@ -98,7 +99,7 @@ namespace YARG.Input
                     continue;
                 }
 
-                DeviceAdded?.Invoke(device);
+                AnnounceDeviceAdded(device);
             }
 
             // Register formatter for device descriptions, we want them to output as JSON in logs
@@ -146,11 +147,13 @@ namespace YARG.Input
         public static void RegisterMenuInput(YargPlayer player)
         {
             player.MenuInput += OnMenuInput;
+            _playersWithInputsEnabled.Add(player);
         }
 
         public static void UnregisterMenuInput(YargPlayer player)
         {
             player.MenuInput -= OnMenuInput;
+            _playersWithInputsEnabled.Remove(player);
         }
 
         internal static void RegisterDevices(IEnumerable<InputDevice> devices)
@@ -231,9 +234,10 @@ namespace YARG.Input
                     StatsManager.Instance.UpdateActivePlayers();
             }
 
-            // Update bindings using the input update time
+            // Update bindings using the input update time. This includes players still choosing a profile in the
+            // overshell, who are not in PlayerContainer.Players yet: a release held back by debounce only arrives here.
             _playersToUpdate.Clear();
-            _playersToUpdate.AddRange(PlayerContainer.Players);
+            _playersToUpdate.AddRange(_playersWithInputsEnabled);
             foreach (var player in _playersToUpdate)
             {
                 player.DeviceInfo?.UpdateBindingsForFrame(InputUpdateTime);
@@ -356,6 +360,12 @@ namespace YARG.Input
             _focusChanged = true;
         }
 
+        private static void AnnounceDeviceAdded(InputDevice device)
+        {
+            IgnoredDevices.OnDeviceConnected(device);
+            DeviceAdded?.Invoke(device);
+        }
+
         private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
             if (SuppressDeviceToasts)
@@ -376,7 +386,7 @@ namespace YARG.Input
                     if (device.enabled)
                     {
                         ToastManager.ToastMessage($"Device added: {DeviceIdentity.GetName(device)}");
-                        DeviceAdded?.Invoke(device);
+                        AnnounceDeviceAdded(device);
                     }
                     else
                     {
@@ -411,7 +421,12 @@ namespace YARG.Input
                         // Keep track of which devices were re-enabled, so any devices that actually get
                         // disabled can be removed after coming back into focus in OnAfterUpdate
                         _backgroundDisabledDevices.Remove(device);
-                        return;
+
+                        bool wasNeverAdded = _disabledDevices.Contains(device);
+                        if (!wasNeverAdded)
+                        {
+                            return;
+                        }
                     }
 
                     YargLogger.LogFormatDebug("Device enabled: {0}", device.displayName);
@@ -419,7 +434,7 @@ namespace YARG.Input
                     {
                         // Toast as a newly-added device, for simplicity to the user
                         ToastManager.ToastMessage($"Device added: {DeviceIdentity.GetName(device)}");
-                        DeviceAdded?.Invoke(device);
+                        AnnounceDeviceAdded(device);
                     }
 
                     _seenDevices.Add(device);

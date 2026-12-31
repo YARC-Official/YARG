@@ -59,18 +59,6 @@ namespace YARG.ContentBrowser.CharacterSelect
                 return;
             }
 
-            // With nobody connected (or the per-profile rows hidden) there is nothing to
-            // pick between, so keep the plain slot flow
-            if (!ProfileCustomization.EnablePerProfileContent ||
-                ProfileCustomization.GetAssignablePlayers().Count == 0)
-            {
-                BuildSlotItems();
-
-                // Same as above: the target phase was skipped on entry, so Back leaves
-                _stage = Stage.Target;
-                return;
-            }
-
             BuildAssignTargets();
         }
 

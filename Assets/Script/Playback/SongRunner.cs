@@ -287,7 +287,10 @@ namespace YARG.Playback
             _chartSongOffset = chartSongOffset;
             SongOffsetOverride = songOffsetOverride;
             SongOffset = -(_chartSongOffset + SongOffsetOverride);
-            InitializeSongTime(startTime + SongOffset, startDelay);
+
+            double audioStartTime = startTime + SongOffset;
+            double earliestStartTime = Math.Min(startTime, audioStartTime);
+            InitializeSongTime(earliestStartTime, startDelay);
             UpdateCalibration();
         }
 
@@ -713,8 +716,9 @@ namespace YARG.Playback
         {
             if (!PauseOverridden)
             {
+                bool wasPlaying = !Paused;
                 Pause();
-                _resumeAfterOverride = true;
+                _resumeAfterOverride = wasPlaying;
             }
 
             _pauseOverrides++;

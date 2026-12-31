@@ -490,7 +490,7 @@ namespace YARG.Venue.Characters
                 }
             }
 
-            IKDriver?.Tick(Time.deltaTime, _characterManager != null ? _characterManager.SongTime : 0.0);
+            IKDriver?.Tick(Time.deltaTime, _characterManager != null ? _characterManager.VisualTime : 0.0);
         }
 
         public virtual void OnTimeReset()
