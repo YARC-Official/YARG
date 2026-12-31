@@ -64,8 +64,9 @@ namespace YARG.Menu.Overshell
         public bool IsLoud =>
             Decibels > SILENT_DB &&
             Decibels >= SensitivityDb &&
-            _noiseFloor is float noiseFloor &&
-            Decibels - noiseFloor >= LOUD_ABOVE_NOISE_DB;
+            DecibelsAboveNoise >= LOUD_ABOVE_NOISE_DB;
+
+        public float DecibelsAboveNoise => _noiseFloor.HasValue ? Decibels - _noiseFloor.Value : 0f;
 
         public MicLevel(InputDeviceInfo? freeInput, BassMicDevice device)
         {

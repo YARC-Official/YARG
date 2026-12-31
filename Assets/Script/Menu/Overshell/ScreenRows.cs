@@ -340,7 +340,10 @@ namespace YARG.Menu.Overshell
             else
             {
                 string readyKey = card.IsReady ? "Unready" : "Ready";
-                rows.Add(ShownRow.ReadyButton(_game.Text($"Menu.DifficultySelect.Band.{readyKey}")));
+                bool showsMicHint = !card.IsReady && _band.CanToggleReadyWithMic(card);
+                rows.Add(ShownRow.ReadyButton(
+                    body: _game.Text($"Menu.DifficultySelect.Band.{readyKey}"),
+                    hint: showsMicHint ? _game.Text("Menu.DifficultySelect.Band.TapMicToReady") : null));
             }
 
             var instruments = _band.Rules.PickerOptions(card);

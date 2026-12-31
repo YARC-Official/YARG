@@ -372,6 +372,7 @@
         },
         "DifficultySelect": {
             "WarningMissingBoundMicrophones": "{0} of {1} bound microphones are available. Missing: {2}. Reconnect them or remove their bindings in profile setup.",
+            "ChartedBy": "Charted by {0}",
             "ChartFallback": "(fallback)",
             "ChartFollowing": "(following {0})",
             "PartyMicLimit": "Vocals supports up to seven microphones per profile.",
@@ -420,7 +421,9 @@
                 "NoVocalsPart": "No vocals part",
                 "Ready": "Ready",
                 "Unready": "Unready",
-                "HoldStartAll": "<align=left>Ready All<br><size=67%>(Hold)</size></align>",
+                "TapMicToReady": "Tap mic to ready",
+                "ConfirmHoldReadyAll": "<align=left>Confirm<br><size=67%>(Hold) Ready All</size></align>",
+                "SongOptions": "Song Options",
                 "SittingOutButton": "Sitting Out",
                 "SittingOut": "Skipping This Song",
                 "DropOut": "Drop Out",

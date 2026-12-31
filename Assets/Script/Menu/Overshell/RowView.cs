@@ -23,6 +23,7 @@ namespace YARG.Menu.Overshell
             Item = root.GetComponent<DifficultyItem>();
             Toggle = root.GetComponent<ModifierItem>();
             MeterFill = root.GetComponent<LevelFill>();
+            ReadyHint = root.GetComponent<MicReadyHint>();
             Relay = root.GetComponent<PointerClickRelay>();
             var dividerTransform = root.transform.Find("Divider");
             Divider = dividerTransform as RectTransform;
@@ -32,6 +33,7 @@ namespace YARG.Menu.Overshell
         public DifficultyItem Item { get; }
         public ModifierItem Toggle { get; }
         public LevelFill MeterFill { get; }
+        public MicReadyHint ReadyHint { get; }
         public PointerClickRelay Relay { get; }
         public RectTransform Divider { get; internal set; }
         public ShownRow Shown { get; private set; }

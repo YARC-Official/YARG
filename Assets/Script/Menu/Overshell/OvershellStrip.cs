@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using YARG.Core.Input;
 using YARG.Input;
+using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -29,9 +31,11 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private RectTransform _footerBackground;
 
-        [Header("Hold Start")]
+        [Header("Song Buttons")]
         [SerializeField]
-        private HelpBarButton _holdStartButton;
+        private HelpBarButton _confirmButton;
+        [SerializeField]
+        private HelpBarButton _songOptionsButton;
 
         private Canvas _canvas;
         private Band _band;
@@ -41,6 +45,7 @@ namespace YARG.Menu.Overshell
         private DeviceActivity _activity;
         private JoinQueue _joinQueue;
         private readonly List<StripKey> _pendingSongKeys = new();
+        private readonly SongOptions _songOptions = new();
         private OpenSongActions? _openSong;
         private IDisposable _songStartBlocker;
 
@@ -87,7 +92,8 @@ namespace YARG.Menu.Overshell
                 activity: _activity,
                 rows: rows,
                 footerBackground: _footerBackground);
-            UpdateHoldStartButton();
+            UpdateSongButtons();
+            _songOptions.OwnerChanged += OnSongOptionsOwnerChanged;
             _strip.JoinClicked += HandleJoinSlotClicked;
             _strip.SlideOutFinished += OnStripSlidOut;
             _metering.MicTaken += _band.SaveTakenMicrophone;
@@ -100,6 +106,7 @@ namespace YARG.Menu.Overshell
         {
             _game.SetHelpBarLift(0f);
             Unsubscribe();
+            _openSong = null;
             ClearSongStart();
             _input.Remove();
             _metering.MicTaken -= _band.SaveTakenMicrophone;
@@ -133,16 +140,22 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        public void OpenSong(SongChoice songs, DifficultyRing ringTemplate, Action startSong, Action exitMenu)
+        public void OpenSong(SongChoice songs, DifficultyRing ringTemplate, Action startSong, Action exitMenu,
+            IReadOnlyList<SongOptionRow> optionRows)
         {
             CloseStrip();
             _openSong = new OpenSongActions(startSong, exitMenu);
-            _input.InstallSongNavigation(HandleSongKey, HandleHoldStart);
+            _songOptions.SetRows(optionRows);
+            _input.InstallSongNavigation(
+                onKey: HandleSongKey,
+                onHoldStart: HandleHoldStart,
+                onSongOptions: ToggleSongOptions);
             _strip.Show(ringTemplate);
-            SetHelpBarOffset(stripVisible: true);
-            BindHoldStartButton();
+            SetHelpBarOffset(stripVisible: false);
             _band.Open(songs, ringTemplateAvailable: ringTemplate != null);
-            UpdateHoldStartButton();
+            BindConfirmButton();
+            BindSongOptionsButton();
+            UpdateSongButtons();
             _strip.RehearseCardBuild();
             Subscribe();
             SetActivityFeedback(true);
@@ -202,8 +215,9 @@ namespace YARG.Menu.Overshell
             _input.Remove();
             SetHelpBarOffset(stripVisible: false);
             SetActivityFeedback(false);
+            _songOptions.Release();
             _openSong = null;
-            UpdateHoldStartButton();
+            UpdateSongButtons();
         }
 
         internal void HandleSongKey(StripKey key)
@@ -225,8 +239,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            _input.SetConfirmEnabled(_band.CanStartAll);
-            if (_band.CanStart)
+            if (_band.CanStart && !_songOptions.IsTaken)
             {
                 StartSong();
             }
@@ -234,33 +247,44 @@ namespace YARG.Menu.Overshell
 
         public void CancelSongStart() => ClearSongStart();
 
-        private void BindHoldStartButton()
+        private void BindConfirmButton()
         {
-            _holdStartButton.SetInfoFromSchemeEntry(new NavigationScheme.Entry(
-                action: MenuAction.Green,
-                localizationKey: "Menu.DifficultySelect.Band.HoldStartAll",
-                handler: null,
-                onHoldHandler: context => HandleHoldStart(context.Player),
-                holdSeconds: StripInput.GREEN_HOLD_SECONDS));
-            _holdStartButton.SetDefaultButtonState(HelpBarButton.ButtonState.HOVER);
+            var entry = _band.CanStartAll
+                ? new NavigationScheme.Entry(
+                    action: MenuAction.Green,
+                    localizationKey: "Menu.DifficultySelect.Band.ConfirmHoldReadyAll",
+                    handler: _ => ClickConfirm(),
+                    onHoldHandler: context => HandleHoldStart(context.Player),
+                    holdSeconds: StripInput.GREEN_HOLD_SECONDS)
+                : new NavigationScheme.Entry(
+                    action: MenuAction.Green,
+                    localizationKey: "Menu.Common.Confirm",
+                    handler: _ => ClickConfirm());
+            _confirmButton.SetInfoFromSchemeEntry(entry);
         }
 
-        private void UpdateHoldStartButton()
+        private void BindSongOptionsButton() =>
+            _songOptionsButton.SetInfoFromSchemeEntry(new NavigationScheme.Entry(
+                action: MenuAction.Blue,
+                localizationKey: "Menu.DifficultySelect.Band.SongOptions",
+                handler: context => ToggleSongOptions(context.Player)));
+
+        private void ClickConfirm() =>
+            HandleSongKey(new StripKey(
+                kind: KeyAction.Confirm,
+                player: null,
+                isHeldRepeat: false));
+
+        private void UpdateSongButtons()
         {
             bool isSettingUpSong = _openSong.HasValue && !_band.IsSongStarting;
-            bool canHold = isSettingUpSong && _band.CanStartAll;
-            bool couldHold = !_holdStartButton.IsDisabledState;
-
-            if (canHold && !couldHold)
+            if (isSettingUpSong && _confirmButton.HasHoldAction != _band.CanStartAll)
             {
-                _holdStartButton.EnableButton();
-            }
-            else if (!canHold && couldHold)
-            {
-                _holdStartButton.DisableButton();
+                BindConfirmButton();
             }
 
-            _holdStartButton.gameObject.SetActive(isSettingUpSong);
+            _confirmButton.gameObject.SetActive(isSettingUpSong);
+            _songOptionsButton.gameObject.SetActive(isSettingUpSong);
         }
 
         private void HandleHoldStart(YargPlayer player)
@@ -274,8 +298,44 @@ namespace YARG.Menu.Overshell
         private void OnBandCardsChanged()
         {
             _metering.SyncListening();
-            UpdateHoldStartButton();
+            UpdateSongButtons();
+            LeaveSongOptionsIfOwnerLeft();
             CheckSongStart();
+        }
+
+        private void OnSongOptionsOwnerChanged(Card card, bool isOwner)
+        {
+            var view = _strip.CardViewOf(card);
+            if (view != null)
+            {
+                view.SetSelectionHidden(isOwner);
+            }
+        }
+
+        private void ToggleSongOptions(YargPlayer player)
+        {
+            if (!_band.IsOpen || _band.IsSongStarting)
+            {
+                return;
+            }
+
+            var card = _band.CardFor(player);
+            if (card == null || !CanControlMenus(card.Player))
+            {
+                return;
+            }
+
+            _songOptions.Toggle(card);
+            CheckSongStart();
+        }
+
+        private void LeaveSongOptionsIfOwnerLeft()
+        {
+            bool ownerIsSeated = _band.Seating.CardsInSeatOrder.Contains(_songOptions.Owner);
+            if (_songOptions.IsTaken && !ownerIsSeated)
+            {
+                _songOptions.Release();
+            }
         }
 
         private void SetHelpBarOffset(bool stripVisible)
@@ -333,10 +393,24 @@ namespace YARG.Menu.Overshell
             }
 
             var entryCard = _band.CardFor(key.Player);
+            bool isInSongOptions = _songOptions.IsTaken && entryCard == _songOptions.Owner;
+            if (isInSongOptions)
+            {
+                _songOptions.Press(key);
+                CheckSongStart();
+                return;
+            }
+
             bool canControl = key.Player == null ||
                 entryCard == null ||
                 entryCard.Player.Profile.CanControlOvershell;
             var card = canControl ? entryCard : null;
+            if (card != null && MovesOntoSongOptions(card, key))
+            {
+                _songOptions.Toggle(card);
+                return;
+            }
+
             bool isMenuExit = key.Kind == KeyAction.Back &&
                 (card == null || (entryCard != null && entryCard.IsAtTopLevel));
             if (isMenuExit || card == null)
@@ -346,6 +420,13 @@ namespace YARG.Menu.Overshell
             }
 
             _strip.Press(card, key: key);
+        }
+
+        private bool MovesOntoSongOptions(Card card, StripKey key)
+        {
+            bool isNewUpPress = key.Kind == KeyAction.Up && !key.IsHeldRepeat;
+            bool canTakeOptions = !_songOptions.IsTaken && CanControlMenus(card.Player);
+            return card.IsReady && isNewUpPress && canTakeOptions;
         }
 
         private void ExitMenuOnBack(StripKey key)
@@ -414,8 +495,9 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            _songOptions.Release();
             _band.BeginSongStart();
-            UpdateHoldStartButton();
+            UpdateSongButtons();
             _songStartBlocker = _input.BlockInput();
             _strip.BeginSongSlideOut();
         }
@@ -446,7 +528,7 @@ namespace YARG.Menu.Overshell
         private void ClearSongStart()
         {
             _band.CancelSongStart();
-            UpdateHoldStartButton();
+            UpdateSongButtons();
             _strip.CancelSongSlideOut();
             _songStartBlocker?.Dispose();
             _songStartBlocker = null;

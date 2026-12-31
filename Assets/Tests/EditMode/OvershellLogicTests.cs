@@ -9,6 +9,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using YARG.Core;
+using YARG.Core.Audio;
 using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Core.Song;
@@ -37,6 +38,15 @@ namespace YARG.Tests.EditMode
         private static readonly Type StripModeType = Production("YARG.Menu.Overshell.StripMode");
         private static readonly Type RowPickType = Production("YARG.Menu.Overshell.RowPick");
         private static readonly Type StripType = Production("YARG.Menu.Overshell.OvershellStrip");
+        private static readonly Type SongOptionsType = Production("YARG.Menu.Overshell.SongOptions");
+        private static readonly Type SongInfoChipType = Production("YARG.Menu.DifficultySelect.SongInfoChip");
+        private static readonly Type SongOptionRowType = Production("YARG.Menu.DifficultySelect.SongOptionRow");
+        private static readonly Type StripKeyType = Production("YARG.Menu.Overshell.StripKey");
+        private static readonly Type KeyActionType = Production("YARG.Menu.Overshell.KeyAction");
+        private static readonly Type MicDeviceType = Production("YARG.Audio.BASS.BassMicDevice");
+        private static readonly Type MicLevelType = Production("YARG.Menu.Overshell.MicLevel");
+        private static readonly Type MicTapType = Production("YARG.Menu.Overshell.MicTap");
+        private static readonly Type MicReadyTapsType = Production("YARG.Menu.Overshell.MicReadyTaps");
         private static readonly Type InputManagerType = Production("YARG.Input.InputManager");
         private static readonly FieldInfo GuitarLayout =
             Production("YARG.Input.Bindings.ReusableBindingSetDefaults").GetField("DefaultGamepadFiveFretGuitarGameplay");
@@ -371,6 +381,186 @@ namespace YARG.Tests.EditMode
             AddHuman(band);
 
             Assert.That(Get(band, "CanStartAll"), Is.True);
+        }
+
+        [Test]
+        public void BandWaitsOnlyForLastUnreadyHuman()
+        {
+            var band = NewEverywhereBand();
+            AddBot(band);
+            var first = AddHuman(band);
+            var last = AddHuman(band);
+
+            Assert.That(Call(band, "WaitsOnlyFor", last), Is.False);
+
+            Call(first, "TryToggleReady", true);
+
+            Assert.That(Call(band, "WaitsOnlyFor", last), Is.True);
+        }
+
+        [Test]
+        public void BandDoesNotWaitForLoneHuman()
+        {
+            var band = NewEverywhereBand();
+            var human = AddHuman(band);
+
+            Assert.That(Call(band, "WaitsOnlyFor", human), Is.False);
+
+            AddBot(band);
+
+            Assert.That(Call(band, "WaitsOnlyFor", human), Is.False);
+        }
+
+        [Test]
+        public void MicTapTogglesReadyButIgnoresAQuickSecondTap()
+        {
+            var band = NewBand();
+            OpenSong(band, SongWith(("LeadVocals", DifficultyMask.All)));
+            var (singer, mic) = AddSinger(band, new MicId("Mic", 0));
+            var readyTaps = Activator.CreateInstance(MicReadyTapsType, band);
+
+            Tap(mic, decibelsAboveNoise: 25f);
+            Listen(readyTaps, seconds: 0.1f, decibelsAfterTap: 0f, mic);
+            Assert.That(Get(singer, "IsReady"), Is.True);
+
+            Tap(mic, decibelsAboveNoise: 25f);
+            Listen(readyTaps, seconds: 0.5f, decibelsAfterTap: 0f, mic);
+            Assert.That(Get(singer, "IsReady"), Is.True);
+
+            Tap(mic, decibelsAboveNoise: 25f);
+            Listen(readyTaps, seconds: 0.1f, decibelsAfterTap: 0f, mic);
+            Assert.That(Get(singer, "IsReady"), Is.False);
+        }
+
+        [TestCase(19f, false)]
+        [TestCase(20f, true)]
+        public void MicTapMustBeWellAboveNoiseToReady(float decibelsAboveNoise, bool ready)
+        {
+            var band = NewBand();
+            OpenSong(band, SongWith(("LeadVocals", DifficultyMask.All)));
+            var (singer, mic) = AddSinger(band, new MicId("Mic", 0));
+            var readyTaps = Activator.CreateInstance(MicReadyTapsType, band);
+
+            Tap(mic, decibelsAboveNoise);
+            Listen(readyTaps, seconds: 0.1f, decibelsAfterTap: 0f, mic);
+
+            Assert.That(Get(singer, "IsReady"), Is.EqualTo(ready));
+        }
+
+        [Test]
+        public void LongSoundDoesNotReadyButATapAfterItDoes()
+        {
+            var band = NewBand();
+            OpenSong(band, SongWith(("LeadVocals", DifficultyMask.All)));
+            var (singer, mic) = AddSinger(band, new MicId("Mic", 0));
+            var readyTaps = Activator.CreateInstance(MicReadyTapsType, band);
+
+            Tap(mic, decibelsAboveNoise: 25f);
+            Listen(readyTaps, seconds: 0.2f, decibelsAfterTap: 25f, mic);
+            Listen(readyTaps, seconds: 0.1f, decibelsAfterTap: 0f, mic);
+            Assert.That(Get(singer, "IsReady"), Is.False);
+
+            Tap(mic, decibelsAboveNoise: 25f);
+            Listen(readyTaps, seconds: 0.1f, decibelsAfterTap: 0f, mic);
+            Assert.That(Get(singer, "IsReady"), Is.True);
+        }
+
+        [Test]
+        public void MicTapReadiesOnlyTheLoudestSingerOnASharedAdapter()
+        {
+            var band = NewBand();
+            OpenSong(band, SongWith(("LeadVocals", DifficultyMask.All)));
+            var (other, otherMic) = AddSinger(band, new MicId("Adapter", 0));
+            var (singer, mic) = AddSinger(band, new MicId("Adapter", 1));
+            var readyTaps = Activator.CreateInstance(MicReadyTapsType, band);
+
+            Tap(otherMic, decibelsAboveNoise: 25f);
+            Listen(readyTaps, seconds: 0.03f, decibelsAfterTap: 0f, otherMic, mic);
+            Tap(mic, decibelsAboveNoise: 35f);
+            Listen(readyTaps, seconds: 0.1f, decibelsAfterTap: 0f, otherMic, mic);
+
+            Assert.That(Get(singer, "IsReady"), Is.True);
+            Assert.That(Get(other, "IsReady"), Is.False);
+        }
+
+        [Test]
+        public void SongOptionsOpenOnFirstRowAfterLeavingFromALaterOne()
+        {
+            WithDifficultyMenu(menu =>
+            {
+                var rows = menu.GetComponentsInChildren(SongOptionRowType, includeInactive: true);
+                var card = AddHuman(NewEverywhereBand());
+                var options = Activator.CreateInstance(SongOptionsType);
+                Call(options, "SetRows", OptionRows(rows[0], rows[1]));
+                Call(options, "Toggle", card);
+                Call(options, "Press", Activator.CreateInstance(
+                    StripKeyType, ParseEnum(KeyActionType, "Down"), null, false));
+                Call(options, "Release");
+
+                Call(options, "SetRows", OptionRows(rows[0]));
+                Call(options, "Toggle", card);
+
+                Assert.That(Get(options, "SelectedRow"), Is.SameAs(rows[0]));
+            });
+        }
+
+        [Test]
+        public void SongOptionsStayWithTheirOwnerUntilTheOwnerLeaves()
+        {
+            WithDifficultyMenu(menu =>
+            {
+                var rows = menu.GetComponentsInChildren(SongOptionRowType, includeInactive: true);
+                var band = NewEverywhereBand();
+                var owner = AddHuman(band);
+                var other = AddHuman(band);
+                var options = Activator.CreateInstance(SongOptionsType);
+                Call(options, "SetRows", OptionRows(rows[0]));
+
+                Call(options, "Toggle", owner);
+                Call(options, "Toggle", other);
+                Assert.That(Get(options, "Owner"), Is.SameAs(owner));
+
+                Call(options, "Toggle", owner);
+                Assert.That(Get(options, "IsTaken"), Is.False);
+
+                Call(options, "Toggle", other);
+                Assert.That(Get(options, "Owner"), Is.SameAs(other));
+            });
+        }
+
+        [TestCase("1998", true)]
+        [TestCase("####", false)]
+        [TestCase("", false)]
+        public void SongInfoChipShowsOnlyKnownDetails(string text, bool visible)
+        {
+            WithDifficultyMenu(menu =>
+            {
+                var chip = menu.GetComponentInChildren(SongInfoChipType, includeInactive: true);
+                Call(chip, "Show", text, "####");
+
+                Assert.That(chip.gameObject.activeSelf, Is.EqualTo(visible));
+            });
+        }
+
+        private static void WithDifficultyMenu(Action<GameObject> test)
+        {
+            var menu = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/Menu/DifficultySelect/DifficultySelectMenu.prefab"));
+            try
+            {
+                test(menu);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(menu);
+            }
+        }
+
+        private static object OptionRows(params Component[] rows)
+        {
+            var optionRows = Array.CreateInstance(SongOptionRowType, rows.Length);
+            Array.Copy(rows, optionRows, rows.Length);
+            return optionRows;
         }
 
         [Test]
@@ -909,6 +1099,44 @@ namespace YARG.Tests.EditMode
             }
 
             return AddCard(band, player);
+        }
+
+        private static (object Card, object Mic) AddSinger(object band, MicId micId)
+        {
+            var device = FormatterServices.GetUninitializedObject(MicDeviceType);
+            GC.SuppressFinalize(device);
+            SetField(device, "<Id>k__BackingField", micId);
+            var player = NewPlayer(new YargProfile
+            {
+                GameMode = GameMode.Vocals,
+                CurrentInstrument = Instrument.Vocals,
+                PreferredInstrument = Instrument.Vocals,
+            });
+            ((IList) Get(Get(player, "DeviceInfo"), "Microphones")).Add(device);
+            var mic = MicLevelType.GetConstructors().Single().Invoke(new[] { null, device });
+            return (AddCard(band, player), mic);
+        }
+
+        private static void Tap(object mic, float decibelsAboveNoise)
+        {
+            SetField(mic, "_noiseFloor", 0f);
+            SetField(mic, "<Decibels>k__BackingField", decibelsAboveNoise);
+            SetField(mic, "<RecentPeak>k__BackingField", decibelsAboveNoise);
+            SetField(mic, "<LastTap>k__BackingField", ParseEnum(MicTapType, "Tap"));
+        }
+
+        private static void Listen(object readyTaps, float seconds, float decibelsAfterTap, params object[] mics)
+        {
+            var levels = Array.CreateInstance(MicLevelType, mics.Length);
+            Array.Copy(mics, levels, mics.Length);
+            Call(readyTaps, "Update", levels, 0f, 0f);
+            foreach (var mic in mics)
+            {
+                SetField(mic, "<LastTap>k__BackingField", ParseEnum(MicTapType, "None"));
+                SetField(mic, "<Decibels>k__BackingField", decibelsAfterTap);
+            }
+
+            Call(readyTaps, "Update", levels, 0f, seconds);
         }
 
         private static IList ControllersOf(object player) => (IList) Get(Get(player, "DeviceInfo"), "Controllers");

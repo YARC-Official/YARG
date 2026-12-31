@@ -460,6 +460,24 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
+        public bool CanToggleReadyWithMic(Card card) =>
+            !IsEverywhere &&
+            card.Screen == ScreenId.Main &&
+            card.UsesMicrophones &&
+            card.Player.Profile.CanControlOvershell &&
+            !BlockerFor(card).HasValue;
+
+        public bool WaitsOnlyFor(Card card)
+        {
+            var others = Seating.CardsInSeatOrder
+                .Where(other => other != card)
+                .Select(ClassificationOf)
+                .ToList();
+            bool anyOtherReady = others.Contains(CardClassification.Ready);
+            bool anyOtherUndecided = others.Contains(CardClassification.Undecided);
+            return anyOtherReady && !anyOtherUndecided;
+        }
+
         public bool PickInstrument(Card card, Instrument instrument, PartyVocalsChartPreference? chart)
         {
             bool pickable = Rules.IsPickable(card, instrument, playableOnly: false);

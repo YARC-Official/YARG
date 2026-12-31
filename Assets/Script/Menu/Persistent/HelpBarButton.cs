@@ -46,7 +46,6 @@ namespace YARG.Menu.Persistent
         private readonly Color _darkCoolGrey = new(123 / 255f, 127 / 255f, 154 / 255f, 0.05f);
 
         private bool _clickable = true;
-        private bool _disabledOutlined = true;
         private bool _isPointerOver;
         private ButtonState _defaultState = ButtonState.NONE;
 
@@ -56,7 +55,7 @@ namespace YARG.Menu.Persistent
         private Sprite _defaultButtonIcon;
         private bool _directionalIconVertical;
         private bool IsPointerHolding => _entry?.HasHoldHandler == true && _holdTracker?.IsHolding == true;
-        public bool IsDisabledState => _currentState == ButtonState.DISABLED;
+        private bool IsDisabledState => _currentState == ButtonState.DISABLED;
 
         public enum ButtonState
         {
@@ -68,6 +67,7 @@ namespace YARG.Menu.Persistent
         }
 
         public MenuAction? Action => _entry?.Action;
+        public bool HasHoldAction => _entry?.HasHoldHandler == true;
 
         public void SetInfoFromSchemeEntry(NavigationScheme.Entry entry, bool clickable = true)
         {
@@ -197,9 +197,8 @@ namespace YARG.Menu.Persistent
             _entry?.InvokeHoldOffHandler();
         }
 
-        public void DisableButton(bool outlined = true)
+        public void DisableButton()
         {
-            _disabledOutlined = outlined;
             _clickable = false;
             ClearHoldState();
             ApplyState(ButtonState.DISABLED);
@@ -302,9 +301,8 @@ namespace YARG.Menu.Persistent
                     _buttonText.color = Color.white;
                     break;
                 case ButtonState.DISABLED:
-                    var disabledBackground = _disabledOutlined ? _darkCoolGrey : _maskableClear;
-                    _buttonBackground.color = disabledBackground;
-                    _buttonOutline.color = disabledBackground;
+                    _buttonBackground.color = _darkCoolGrey;
+                    _buttonOutline.color = _darkCoolGrey;
                     _buttonImage.color = _coolGrey;
                     _buttonLabel.color = _coolGrey;
                     _buttonText.color = _coolGrey;

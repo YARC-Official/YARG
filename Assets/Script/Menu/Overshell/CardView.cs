@@ -80,6 +80,10 @@ namespace YARG.Menu.Overshell
         [SerializeField]
         private Image _avatar;
 
+        [Header("Ready")]
+        [SerializeField]
+        private GameObject _readyView;
+
         [Header("Rows")]
         [SerializeField]
         private ScrollRect _scroll;
@@ -140,6 +144,8 @@ namespace YARG.Menu.Overshell
         private Tween _holdTween;
 
         private RowView _defaultRow;
+        private bool _isSelectionHidden;
+        private RowKey? _hiddenSelection;
         private RowView _editing;
         private Tween _collapse;
         private Tween _fallTween;
@@ -278,6 +284,29 @@ namespace YARG.Menu.Overshell
                 ? ProfileBorderColors.DefaultColor
                 : ProfileBorderColors.ForProfile(model.Player.Profile.Id);
             SetBorderColors(playerColor, isFocused);
+        }
+
+        internal void SetSelectionHidden(bool hidden)
+        {
+            _isSelectionHidden = hidden;
+            if (hidden)
+            {
+                _hiddenSelection = SelectedRowKey;
+                _nav.ClearSelection();
+            }
+            else if (_nav.Count > 0)
+            {
+                SelectRowInternal(FindRow(_hiddenSelection) ?? _defaultRow);
+            }
+        }
+
+        internal void RefreshMicReadyHint()
+        {
+            var hintRow = _rows.Find(row => row.Shown.Hint != null);
+            if (hintRow != null)
+            {
+                hintRow.ReadyHint.Show(onlyHint: _cardModel.Band.WaitsOnlyFor(_cardModel));
+            }
         }
 
         internal void SetControlHeld(bool isHeld)
@@ -674,7 +703,7 @@ namespace YARG.Menu.Overshell
             var rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
             Debug.Assert(rootCanvas != null, "CardView needs an ancestor Canvas on the card prefab.");
             SizeDividers(_rows, canvasScale: rootCanvas.scaleFactor);
-            if (_nav.Count > 0)
+            if (_nav.Count > 0 && !_isSelectionHidden)
             {
                 SelectRowInternal(FindRow(restore.Selected) ?? _defaultRow);
             }
@@ -711,7 +740,8 @@ namespace YARG.Menu.Overshell
 
         public void Fit()
         {
-            _cardLayout.padding.bottom = _cardModel.IsCollapsed ? CollapsedBottomPadding : _expandedBottomPadding;
+            bool isHeaderOnly = _cardModel.IsCollapsed && !_cardModel.IsReady;
+            _cardLayout.padding.bottom = isHeaderOnly ? CollapsedBottomPadding : _expandedBottomPadding;
             WrapLongRows(_rows, _card);
             LayoutRebuilder.ForceRebuildLayoutImmediate(Rows);
             float contentHeight = LayoutUtility.GetPreferredHeight(Rows);
@@ -965,7 +995,7 @@ namespace YARG.Menu.Overshell
             {
                 RowKind.Label => RenderLabel(shown),
                 RowKind.Toggle => RenderToggle(shown),
-                RowKind.ReadyButton => RenderButton(_readyPrefab, shown),
+                RowKind.ReadyButton => RenderReadyButton(shown),
                 RowKind.SittingOut => RenderSittingOut(shown),
                 RowKind.SmallButton => RenderSmallButton(shown),
                 RowKind.Instrument => RenderButton(_instrumentPrefab, shown),
@@ -1046,6 +1076,18 @@ namespace YARG.Menu.Overshell
             toggle.CenterTitle();
             _nav.AddNavigatable(toggle);
             return Track(row, shown);
+        }
+
+        private RowView RenderReadyButton(ShownRow shown)
+        {
+            var row = RenderButton(_readyPrefab, shown);
+            if (shown.Hint != null)
+            {
+                row.ReadyHint.Initialize(readyText: shown.Body, hintText: shown.Hint);
+                RefreshMicReadyHint();
+            }
+
+            return row;
         }
 
         private RowView RenderSittingOut(ShownRow shown)
@@ -1210,6 +1252,7 @@ namespace YARG.Menu.Overshell
             _heading.gameObject.SetActive(!string.IsNullOrEmpty(text));
             _hasHeaderImageToShow = header.Profile != null && (_icon.sprite != null || _avatar.sprite != null);
             FitHeader(Width);
+            _readyView.SetActive(header.IsReady);
         }
 
         private void FitHeader(float width)
