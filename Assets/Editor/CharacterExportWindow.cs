@@ -82,10 +82,10 @@ namespace YARG.Editor
             _legacyRawBundle = EditorGUILayout.Toggle("Legacy raw bundle", _legacyRawBundle);
         }
 
-        protected override void Write(string path)
+        protected override void Write(string path, bool currentPlatformOnly)
         {
             BackgroundHelper.ExportCharacter(Root, path, ContentName, ContentAuthor, ContentDescription,
-                _legacyRawBundle);
+                _legacyRawBundle, currentPlatformOnly);
         }
     }
 }
