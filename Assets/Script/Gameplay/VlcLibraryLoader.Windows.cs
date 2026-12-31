@@ -14,14 +14,12 @@ public static partial class VlcLibraryLoader
 {
     private static string NightlyUrl => "https://artifacts.videolan.org/vlc/nightly-win64/";
 
-    private static string InstallInstructions(string dropIn) =>
+    private static string InstallInstructions =>
         $"download a recent build's vlc-4.0.0-dev-win64-*.zip from {NightlyUrl} and put the .zip (or a " +
-        $"folder extracted from it, or a shortcut to either) into {dropIn}\\ (create the folder if " +
+        $"folder extracted from it, or a shortcut to either) into {DropInRoot}\\ (create the folder if " +
         "needed), or install that build with its .exe or .msi installer.";
 
     private static string ArchiveExtension => ".zip";
-
-    private static bool CanRetryActivation => true;
 
     private static ExtractionResult ExtractArchive(string archive, string dest, out string error)
     {
@@ -51,22 +49,11 @@ public static partial class VlcLibraryLoader
         }
         foreach (string libDir in LibDirCandidates(path))
         {
-            File.Delete(Path.Combine(libDir, "libvlc.dll"));
+            File.Delete(Path.Combine(libDir, LIBVLC_FILE));
         }
         File.Delete(Path.Combine(path, COMPLETE_MARKER));
         Directory.Delete(path, true);
     }
-
-    private static IEnumerable<string> ExtraLibVlcArgs() => Array.Empty<string>();
-
-    private static bool AlreadyActive(out string libDir, out string error)
-    {
-        libDir = null;
-        error = null;
-        return false;
-    }
-
-    private static string LoadedLibDir() => null;
 
     // Both the nightly .exe and .msi installers use this folder.
     private static IEnumerable<string> StandardRoots() => new[]
@@ -95,53 +82,39 @@ public static partial class VlcLibraryLoader
 
     // Windows libraries carry no version in their name; read it from libvlc.dll's version resource.
     // ProductVersion is VLC's (3.0.21, 4.0.0); FileVersion is the ABI's (3.0.21, but 12.0.0 for 4).
-    private static bool IsLibVlc4Dir(string dir, out string skip)
+    private static LibVlcVersion ProbeLibDir(string dir)
     {
-        skip = null;
-        string libvlc = Path.Combine(dir, "libvlc.dll");
-        if (!File.Exists(libvlc) || !File.Exists(Path.Combine(dir, "libvlccore.dll")))
+        string libvlc = Path.Combine(dir, LIBVLC_FILE);
+        if (!File.Exists(libvlc) || !File.Exists(Path.Combine(dir, LIBVLCCORE_FILE)))
         {
-            return false;
+            return LibVlcVersion.None;
         }
         try
         {
             if (FileVersionInfo.GetVersionInfo(libvlc).ProductMajorPart < 4)
             {
-                skip = $"skipped VLC 3 in {dir}; YARG needs libVLC 4.";
-                return false;
+                return LibVlcVersion.TooOld;
             }
         }
         catch (Exception ex)
         {
             Debug.LogWarning($"{LOG_PREFIX}Couldn't read libvlc.dll's version in '{dir}', assuming 4.x: {ex.Message}");
         }
-        return true;
+        return LibVlcVersion.Usable;
     }
 
-    // libvlc depends on libvlccore, so load that first. Windows binds the plugin's libvlc.dll import
-    // and LibVLCSharp's bare-name imports to an already-loaded module with the same base name.
-    // So on failure, free what did load, or the next candidate's libvlc would bind to it.
-    private static bool Activate(string libDir, out string error)
+    private const string LIBVLCCORE_FILE = "libvlccore.dll";
+    private const string LIBVLC_FILE = "libvlc.dll";
+
+    private static IntPtr LoadNative(string libDir, string library, out string error)
     {
-        var loaded = new Stack<IntPtr>();
-        foreach (string library in new[] { "libvlccore.dll", "libvlc.dll" })
-        {
-            string path = Path.Combine(libDir, library);
-            IntPtr module = LoadLibraryEx(path, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH);
-            if (module == IntPtr.Zero)
-            {
-                error = DescribeLoadFailure(libDir, path, Marshal.GetLastWin32Error());
-                foreach (IntPtr dependency in loaded)
-                {
-                    FreeLibrary(dependency);
-                }
-                return false;
-            }
-            loaded.Push(module);
-        }
-        error = null;
-        return true;
+        string path = Path.Combine(libDir, library);
+        IntPtr module = LoadLibraryEx(path, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH);
+        error = module == IntPtr.Zero ? DescribeLoadFailure(libDir, path, Marshal.GetLastWin32Error()) : null;
+        return module;
     }
+
+    private static void UnloadNative(IntPtr module) => FreeLibrary(module);
 
     private static string DescribeLoadFailure(string libDir, string path, int code)
     {

@@ -18,9 +18,9 @@ public static partial class VlcLibraryLoader
 {
     private static string NightlyUrl => "https://artifacts.videolan.org/vlc/nightly-snap/";
 
-    private static string InstallInstructions(string dropIn) =>
+    private static string InstallInstructions =>
         $"download a recent build's vlc_4.0.0-dev-*_amd64.snap from {NightlyUrl} and put it (or a folder " +
-        $"extracted from it, or a symlink to either) into {dropIn}/ (create the folder if needed). " +
+        $"extracted from it, or a symlink to either) into {DropInRoot}/ (create the folder if needed). " +
         "Extracting it needs unsquashfs (the squashfs-tools package)." +
 #if UNITY_EDITOR
         " The Editor then logs the command to restart it with so it can load the snap.";
@@ -30,8 +30,6 @@ public static partial class VlcLibraryLoader
 
     // Set across the relaunch: the original LD_LIBRARY_PATH ("" if unset), which also stops a second one.
     private const string RELAUNCH_ENV = "YARG_VLC_RELAUNCH";
-    // Set across the relaunch: the library folder it was for.
-    private const string LIB_DIR_ENV = "YARG_VLC_LIB_DIR";
 
     private const string PLUGIN_FILE = "libVLCUnityPlugin.so";
     // libVLC 4's SONAME (3's is libvlc.so.5).
@@ -57,18 +55,13 @@ public static partial class VlcLibraryLoader
         Path.Combine(libDir, "vlc", "plugins"),
     };
 
-    private static bool IsLibVlc4Dir(string dir, out string skip)
+    private static LibVlcVersion ProbeLibDir(string dir)
     {
-        skip = null;
         if (File.Exists(Path.Combine(dir, LIBVLC_SONAME)))
         {
-            return true;
+            return LibVlcVersion.Usable;
         }
-        if (File.Exists(Path.Combine(dir, "libvlc.so.5")))
-        {
-            skip = $"skipped VLC 3 in {dir}; YARG needs libVLC 4.";
-        }
-        return false;
+        return File.Exists(Path.Combine(dir, "libvlc.so.5")) ? LibVlcVersion.TooOld : LibVlcVersion.None;
     }
 
     // VLC only supports the nvdec GL interop on its own GLX output, not on the external context
@@ -81,30 +74,27 @@ public static partial class VlcLibraryLoader
         }
     }
 
-    private static bool AlreadyActive(out string libDir, out string error)
+    private static string ActiveLibDir(out string error)
     {
         error = null;
 #if !UNITY_EDITOR
         string original = Environment.GetEnvironmentVariable(RELAUNCH_ENV);
         if (original != null)
         {
+            // Activate puts the library folder first.
+            string libDir = Environment.GetEnvironmentVariable("LD_LIBRARY_PATH")!.Split(':')[0];
             // Put LD_LIBRARY_PATH back so programs YARG starts don't inherit the nightly; this process's
             // own search list keeps it.
             Environment.SetEnvironmentVariable("LD_LIBRARY_PATH", original.Length > 0 ? original : null);
             Environment.SetEnvironmentVariable(RELAUNCH_ENV, null);
-            libDir = Environment.GetEnvironmentVariable(LIB_DIR_ENV);
-            Environment.SetEnvironmentVariable(LIB_DIR_ENV, null);
             if (MappedFile(PLUGIN_FILE) != null)
             {
-                return true;
+                return libDir;
             }
             error = DescribeRelaunchFailure(libDir);
-            libDir = null;
-            return false;
         }
 #endif
-        libDir = null;
-        return false;
+        return null;
     }
 
     // Loaded some other way: the user's own LD_LIBRARY_PATH, or a system libVLC 4.
@@ -118,7 +108,7 @@ public static partial class VlcLibraryLoader
 #if UNITY_EDITOR
         // The Editor loads the plugin on first use, so libvlc can be reachable without being mapped yet.
         return (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") ?? string.Empty).Split(':')
-            .FirstOrDefault(dir => dir.Length > 0 && IsLibVlc4Dir(dir, out _));
+            .FirstOrDefault(dir => dir.Length > 0 && ProbeLibDir(dir) == LibVlcVersion.Usable);
 #else
         return null;
 #endif
@@ -185,8 +175,7 @@ public static partial class VlcLibraryLoader
             .Where(e => (string) e.Key != "LD_LIBRARY_PATH")
             .Select(e => $"{e.Key}={e.Value}")
             .Append($"LD_LIBRARY_PATH={searchPath}")
-            .Append($"{RELAUNCH_ENV}={ldPath}")
-            .Append($"{LIB_DIR_ENV}={libDir}");
+            .Append($"{RELAUNCH_ENV}={ldPath}");
 
         Log($"Relaunching with libVLC from {libDir} (and {linked} bundled libraries the system lacks) " +
             "on LD_LIBRARY_PATH.");
@@ -235,8 +224,7 @@ public static partial class VlcLibraryLoader
         {
             return ExtractionResult.Extracted;
         }
-        string output = error;
-        return DESTINATION_ERRORS.Any(output.Contains) ? ExtractionResult.CouldNotExtract : ExtractionResult.BadArchive;
+        return DESTINATION_ERRORS.Any(error.Contains) ? ExtractionResult.CouldNotExtract : ExtractionResult.BadArchive;
     }
 
     private static readonly string[] DESTINATION_ERRORS =
@@ -299,14 +287,12 @@ public static partial class VlcLibraryLoader
         Directory.CreateDirectory(gapDir);
 
         string[] systemDirs = { "/usr/lib64", "/usr/lib", "/lib64", $"/usr/lib/{triplet}", "/usr/local/lib" };
+        bool SystemHas(string name) => systemDirs.Any(dir => IsLoadableElf(Path.Combine(dir, name)));
         foreach (string library in Directory.EnumerateFiles(bundleDir, "*.so.*"))
         {
             string name = Path.GetFileName(library);
-            if (!SonameFileName.IsMatch(name) || GraphicsStackPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
-            {
-                continue;
-            }
-            if (systemDirs.Any(dir => IsLoadableElf(Path.Combine(dir, name))))
+            if (!SonameFileName.IsMatch(name) || GraphicsStackPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)) ||
+                SystemHas(name))
             {
                 continue;
             }
@@ -318,7 +304,7 @@ public static partial class VlcLibraryLoader
 
         // The snap's FFmpeg links Ubuntu's libbz2.so.1.0; Fedora and others name the same ABI libbz2.so.1.
         string bz2Alias = Path.Combine(gapDir, "libbz2.so.1.0");
-        if (!File.Exists(bz2Alias) && !systemDirs.Any(dir => IsLoadableElf(Path.Combine(dir, "libbz2.so.1.0"))))
+        if (!File.Exists(bz2Alias) && !SystemHas("libbz2.so.1.0"))
         {
             string systemBz2 = systemDirs.Select(dir => Path.Combine(dir, "libbz2.so.1")).FirstOrDefault(IsLoadableElf);
             if (systemBz2 != null && Symlink(systemBz2, bz2Alias) == 0)

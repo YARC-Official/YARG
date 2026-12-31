@@ -299,7 +299,8 @@ player. Start it outside the Editor to use VLC.
 `Assets/Script/Gameplay/VlcLibraryLoader.cs` implements the shared search,
 extraction and `LibVLC` creation; `VlcLibraryLoader.Linux.cs`, `.Mac.cs` and
 `.Windows.cs` supply each platform's locations, file checks, link resolution
-and loading. It runs at `AfterAssembliesLoaded`, before vlc-unity's `OnLoad`
+and loading, and `VlcLibraryLoader.Preload.cs` the load order macOS and Windows
+share. It runs at `AfterAssembliesLoaded`, before vlc-unity's `OnLoad`
 first calls the plugin at `BeforeSceneLoad`: a `[DllImport]` whose library
 fails to load keeps failing for the rest of the process. It then creates the
 process-wide `LibVLC` itself with `VLC_PLUGIN_PATH` pointing at the nightly's
@@ -352,8 +353,6 @@ NIGHTLY=~/vlc_libs/vlc_2026_12_07/lib
 DATA=build/test_Data
 
 ls "$DATA"/Plugins/libvlc* 2>/dev/null  # must print nothing
-# vlc-unity's OnLoad points VLC_PLUGIN_PATH at <Data>/Plugins/vlc/plugins.
-ln -sfn "$NIGHTLY/vlc" "$DATA/Plugins/vlc"
 
 # A gap folder: the bundled libraries the system lacks, never the graphics stack.
 GAP=~/.cache/yarg-vlc-gap

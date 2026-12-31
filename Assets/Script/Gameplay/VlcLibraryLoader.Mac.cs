@@ -13,36 +13,17 @@ public static partial class VlcLibraryLoader
         "https://artifacts.videolan.org/vlc/nightly-macos-" +
         (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x86_64") + "/";
 
-    private static string InstallInstructions(string dropIn) =>
+    private static string InstallInstructions =>
         $"download a recent build's .dmg from {NightlyUrl} and copy its VLC.app (or a symlink or Finder " +
-        $"alias to one) into {dropIn}/ (create the folder if needed). A libVLC 4 SDK folder works there " +
+        $"alias to one) into {DropInRoot}/ (create the folder if needed). A libVLC 4 SDK folder works there " +
         "too, as does the nightly VLC.app installed in /Applications.";
 
     private static string ArchiveExtension => null;
 
-    private static bool CanRetryActivation => true;
-
     private static ExtractionResult ExtractArchive(string archive, string dest, out string error) =>
         throw new NotSupportedException();
 
-    private static void RemoveTree(string path)
-    {
-        if (Directory.Exists(path))
-        {
-            Directory.Delete(path, true);
-        }
-    }
-
-    private static IEnumerable<string> ExtraLibVlcArgs() => Array.Empty<string>();
-
-    private static bool AlreadyActive(out string libDir, out string error)
-    {
-        libDir = null;
-        error = null;
-        return false;
-    }
-
-    private static string LoadedLibDir() => null;
+    private static void RemoveTree(string path) => throw new NotSupportedException();
 
     private static IEnumerable<string> StandardRoots()
     {
@@ -70,43 +51,17 @@ public static partial class VlcLibraryLoader
     };
 
     // libVLC 3's library is libvlc.5.dylib; 4's is libvlc.12.dylib.
-    private static bool IsLibVlc4Dir(string dir, out string skip)
+    private static LibVlcVersion ProbeLibDir(string dir)
     {
-        skip = null;
-        if (!File.Exists(Path.Combine(dir, "libvlc.dylib")) || !File.Exists(Path.Combine(dir, "libvlccore.dylib")))
+        if (!File.Exists(Path.Combine(dir, LIBVLC_FILE)) || !File.Exists(Path.Combine(dir, LIBVLCCORE_FILE)))
         {
-            return false;
+            return LibVlcVersion.None;
         }
-        if (File.Exists(Path.Combine(dir, "libvlc.5.dylib")))
-        {
-            skip = $"skipped VLC 3 in {dir}; YARG needs libVLC 4.";
-            return false;
-        }
-        return true;
+        return File.Exists(Path.Combine(dir, "libvlc.5.dylib")) ? LibVlcVersion.TooOld : LibVlcVersion.Usable;
     }
 
-    // libvlc depends on libvlccore, so load that first. RTLD_GLOBAL lets the plugin's @rpath/libvlc.dylib
-    // and LibVLCSharp's bare-name imports bind to these images. So on failure, close what did load, or
-    // the next candidate's libvlc would bind to it.
-    private static bool Activate(string libDir, out string error)
-    {
-        var loaded = new Stack<IntPtr>();
-        foreach (string library in new[] { "libvlccore.dylib", "libvlc.dylib" })
-        {
-            if (!Dlopen(Path.Combine(libDir, library), out IntPtr handle, out string dlerror))
-            {
-                error = DescribeLoadFailure(libDir, dlerror);
-                foreach (IntPtr dependency in loaded)
-                {
-                    Dlclose(dependency);
-                }
-                return false;
-            }
-            loaded.Push(handle);
-        }
-        error = null;
-        return true;
-    }
+    private const string LIBVLCCORE_FILE = "libvlccore.dylib";
+    private const string LIBVLC_FILE = "libvlc.dylib";
 
     private static string DescribeLoadFailure(string libDir, string dlerror)
     {
@@ -125,8 +80,8 @@ public static partial class VlcLibraryLoader
                 "downloaded and never moved. Move VLC.app with Finder, open it once and allow it under " +
                 "System Settings > Privacy & Security (Open Anyway), then restart YARG.";
         }
-        if (IsQuarantined(bundle) || IsQuarantined(Path.Combine(libDir, "libvlccore.dylib")) ||
-            IsQuarantined(Path.Combine(libDir, "libvlc.dylib")))
+        if (IsQuarantined(bundle) || IsQuarantined(Path.Combine(libDir, LIBVLCCORE_FILE)) ||
+            IsQuarantined(Path.Combine(libDir, LIBVLC_FILE)))
         {
             return $"{cause}\nmacOS quarantined {bundle} when it was downloaded, and Gatekeeper is blocking " +
                 "its libraries. Open it once and allow it under System Settings > Privacy & Security " +
@@ -243,7 +198,7 @@ public static partial class VlcLibraryLoader
 
     // NativeLibrary isn't available at this project's API compatibility level, hence raw dlopen.
     [DllImport("libSystem.dylib", EntryPoint = "dlopen")]
-    private static extern IntPtr DlopenNative(string path, int mode);
+    private static extern IntPtr Dlopen(string path, int mode);
 
     [DllImport("libSystem.dylib", EntryPoint = "dlerror")]
     private static extern IntPtr Dlerror();
@@ -253,20 +208,21 @@ public static partial class VlcLibraryLoader
 
     private const int RTLD_NOW_GLOBAL = 0x2 | 0x8;
 
-    private static bool Dlopen(string path, out IntPtr handle, out string error)
+    // RTLD_GLOBAL lets the plugin's @rpath/libvlc.dylib and LibVLCSharp's bare-name imports bind to the image.
+    private static IntPtr LoadNative(string libDir, string library, out string error)
     {
+        string path = Path.Combine(libDir, library);
         // Binds the import (its first-call resolution runs dlopen/dlsym, clearing the error) and
         // clears any stale error, so the one read below is this dlopen's.
         Dlerror();
-        handle = DlopenNative(path, RTLD_NOW_GLOBAL);
-        if (handle != IntPtr.Zero)
-        {
-            error = null;
-            return true;
-        }
-        error = Marshal.PtrToStringAnsi(Dlerror()) ?? $"dlopen failed for '{path}'";
-        return false;
+        IntPtr handle = Dlopen(path, RTLD_NOW_GLOBAL);
+        error = handle == IntPtr.Zero
+            ? DescribeLoadFailure(libDir, Marshal.PtrToStringAnsi(Dlerror()) ?? $"dlopen failed for '{path}'")
+            : null;
+        return handle;
     }
+
+    private static void UnloadNative(IntPtr handle) => Dlclose(handle);
 
     [DllImport("libSystem.dylib", EntryPoint = "getxattr")]
     private static extern long GetXattr(string path, string name, IntPtr value, UIntPtr size, uint position, int options);

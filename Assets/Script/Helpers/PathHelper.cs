@@ -12,10 +12,11 @@ namespace YARG.Helpers
     public static class PathHelper
     {
         private const string SETTINGS_FILE = "settings.json";
+        private const string SONG_CACHE_FILE = "songcache.bin";
 
         private static readonly string[] USER_DATA_FILES =
         {
-            SETTINGS_FILE, "ignoredDevices.json", "song_offsets.json", "songcache.bin",
+            SETTINGS_FILE, "ignoredDevices.json", "song_offsets.json", SONG_CACHE_FILE,
         };
 
         private static readonly string[] USER_DATA_FOLDERS =
@@ -156,7 +157,7 @@ namespace YARG.Helpers
             StreamingAssetsPath = SanitizePath(Application.streamingAssetsPath);
 
             // Get song scanning paths
-            SongCachePath = Path.Combine(PersistentDataPath, "songcache.bin");
+            SongCachePath = Path.Combine(PersistentDataPath, SONG_CACHE_FILE);
             BadSongsPath = Path.Combine(PersistentDataPath, "badsongs.txt");
 
             // Get the launcher paths

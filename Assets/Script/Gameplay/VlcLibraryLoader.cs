@@ -1,4 +1,4 @@
-#if UNITY_EDITOR_LINUX || UNITY_EDITOR_OSX || UNITY_EDITOR_WIN || (!UNITY_EDITOR && (UNITY_STANDALONE_LINUX || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN))
+#if UNITY_EDITOR || UNITY_STANDALONE
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -30,9 +30,9 @@ using Debug = UnityEngine.Debug;
 /// </para>
 /// <para>
 /// The per-OS files supply the platform's half: <see cref="StandardRoots"/>, <see cref="LibDirCandidates"/>,
-/// <see cref="PluginDirCandidates"/>, <see cref="IsLibVlc4Dir"/>, <see cref="ArchiveExtension"/>,
+/// <see cref="PluginDirCandidates"/>, <see cref="ProbeLibDir"/>, <see cref="ArchiveExtension"/>,
 /// <see cref="ExtractArchive"/>, <see cref="RemoveTree"/>, <see cref="ResolveEntry"/>,
-/// <see cref="AlreadyActive"/>, <see cref="LoadedLibDir"/>, <see cref="Activate"/>,
+/// <see cref="ActiveLibDir"/>, <see cref="LoadedLibDir"/>, <see cref="Activate"/>,
 /// <see cref="CanRetryActivation"/>, <see cref="ExtraLibVlcArgs"/>, <see cref="NightlyUrl"/> and
 /// <see cref="InstallInstructions"/>. Activation is what differs: macOS and Windows preload the libraries by
 /// absolute path; Linux re-executes the player with them on the library search path.
@@ -57,11 +57,17 @@ public static partial class VlcLibraryLoader
         CouldNotExtract,
     }
 
+    private enum LibVlcVersion
+    {
+        None,
+        TooOld,
+        Usable,
+    }
+
     private static string DropInRoot => Path.Combine(PathHelper.PersistentDataPath, "vlc");
 
-    // Why Load didn't set up libVLC, and whether installing one is the fix (rather than the reason's own).
+    // Why Load didn't set up libVLC, and what to do about it.
     private static string _failure;
-    private static bool _failureNeedsInstall;
 
     // AfterAssembliesLoaded runs before BeforeSceneLoad, where vlc-unity's OnLoad first calls the plugin.
     // A [DllImport] whose library fails to load keeps failing for the rest of the process, so libvlc
@@ -79,15 +85,16 @@ public static partial class VlcLibraryLoader
             {
                 Log($"libVLC from {libDir} is already loaded in this process; restart the Editor to use another.");
             }
-            else if (!AlreadyActive(out libDir, out string activeError))
+            else
             {
+                libDir = ActiveLibDir(out string activeError);
                 if (activeError != null)
                 {
                     Fail(activeError);
                     return;
                 }
 
-                libDir = ActivateFirstUsable();
+                libDir ??= ActivateFirstUsable();
                 if (libDir == null)
                 {
                     return;
@@ -235,7 +242,7 @@ public static partial class VlcLibraryLoader
     }
 
     private static bool IsArchive(string path) =>
-        ArchiveExtension != null && File.Exists(path) &&
+        File.Exists(path) &&
         Path.GetExtension(path).Equals(ArchiveExtension, StringComparison.OrdinalIgnoreCase);
 
     // The library folders under these roots holding a libVLC 4 with plugins.
@@ -243,15 +250,16 @@ public static partial class VlcLibraryLoader
     {
         foreach (string candidate in roots.SelectMany(LibDirCandidates))
         {
-            if (!IsLibVlc4Dir(candidate, out string skip))
+            var version = ProbeLibDir(candidate);
+            if (version == LibVlcVersion.TooOld)
             {
-                if (skip != null)
-                {
-                    problems.Add(skip);
-                }
+                problems.Add($"skipped VLC 3 in {candidate}; YARG needs libVLC 4.");
+            }
+            if (version != LibVlcVersion.Usable)
+            {
                 continue;
             }
-            if (!HasPlugins(candidate))
+            if (!PluginDirCandidates(candidate).Any(Directory.Exists))
             {
                 problems.Add($"libVLC 4 in {candidate} has no plugins folder beside it.");
                 continue;
@@ -259,8 +267,6 @@ public static partial class VlcLibraryLoader
             yield return candidate;
         }
     }
-
-    private static bool HasPlugins(string libDir) => PluginDirCandidates(libDir).Any(Directory.Exists);
 
     // Extracts each archive once, newest first and only as the caller asks for it, into
     // root/.cache/<extension>/<archive name>-<stamp>/, and returns those folders. Extractions whose
@@ -334,8 +340,7 @@ public static partial class VlcLibraryLoader
         Log($"Extracting {archive}; this happens once per archive and can take a minute.");
         var timer = Stopwatch.StartNew();
         var result = ExtractArchive(archive, tmp, out string error);
-        if (result == ExtractionResult.Extracted &&
-            !LibDirCandidates(tmp).Any(dir => IsLibVlc4Dir(dir, out _) && HasPlugins(dir)))
+        if (result == ExtractionResult.Extracted && !LibDirsUnder(new[] { tmp }, new List<string>()).Any())
         {
             result = ExtractionResult.BadArchive;
             error = "it holds no libVLC 4 with plugins.";
@@ -387,23 +392,19 @@ public static partial class VlcLibraryLoader
                 "line above. If that names a missing function, this libVLC is from another API era than " +
                 $"YARG: get a build from closer to this YARG build's date from {NightlyUrl}";
         }
-        if (_failure == null)
-        {
-            return $"VLC isn't loaded. To play it, {InstallInstructions(DropInRoot)} Then restart YARG.";
-        }
-        return _failureNeedsInstall
-            ? $"VLC isn't loaded: {_failure}\nTo play it, {InstallInstructions(DropInRoot)} Then restart YARG."
+        return _failure == null
+            ? $"VLC isn't loaded. {InstallAdvice}"
             : $"VLC isn't loaded: {_failure}";
     }
+
+    private static string InstallAdvice => $"To use VLC, {InstallInstructions} Then restart YARG.";
 
     private static void Log(string message) => Debug.Log(LOG_PREFIX + message);
 
     private static void Fail(string reason, bool needsInstall = false)
     {
-        _failure = reason;
-        _failureNeedsInstall = needsInstall;
-        Debug.LogWarning($"{LOG_PREFIX}Using Unity's video player: {reason}" +
-            (needsInstall ? $"\nTo use VLC, {InstallInstructions(DropInRoot)}" : ""));
+        _failure = needsInstall ? $"{reason}\n{InstallAdvice}" : reason;
+        Debug.LogWarning($"{LOG_PREFIX}Using Unity's video player: {_failure}");
     }
 }
 #endif
