@@ -7,7 +7,7 @@ using YARG.Core.Engine;
 
 namespace YARG.Venue
 {
-    public sealed class VocalChannel : IVenueChannel
+    public sealed class VocalChannel : IRewindableVenueChannel
     {
         private readonly Animator         _animator;
         private readonly VenueHashLibrary _hashes;
@@ -73,6 +73,12 @@ namespace YARG.Venue
             }
         }
 
+        public void Rewind()
+        {
+            _currentNoteIndex = 0;
+            _prevPitchIndex = -1;
+        }
+
         public void Update(double visualTime)
         {
             while (_currentNoteIndex < _notes.Count && _notes[_currentNoteIndex].TotalTimeEnd < visualTime)
@@ -110,8 +116,7 @@ namespace YARG.Venue
         public void Initialize(EngineManager manager)
         {
             _engineManager = manager;
-            _currentNoteIndex = 0;
-            _prevPitchIndex = -1;
+            Rewind();
         }
     }
 }

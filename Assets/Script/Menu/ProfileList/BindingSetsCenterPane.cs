@@ -394,24 +394,13 @@ namespace YARG.Menu.ProfileList
 
         private void UpdateDummyControllerMenuSuppression()
         {
-            if (_dummyController is not null)
+            foreach (var player in PlayerContainer.Players)
             {
-                foreach (var player in PlayerContainer.Players)
-                {
-                    player.DeviceInfo.UnsuppressDummyControllerMenuInputs();
+                player.DeviceInfo.UnsuppressDummyControllerMenuInputs();
 
-                    if (player.DeviceInfo.ContainsController(_dummyController))
-                    {
-                        player.DeviceInfo.SuppressDummyControllerMenuInputs(_dummyController);
-                        return;
-                    }
-                }
-            }
-            else
-            {
-                foreach (var player in PlayerContainer.Players)
+                if (_dummyController is not null && player.DeviceInfo.ContainsController(_dummyController))
                 {
-                    player.DeviceInfo.UnsuppressDummyControllerMenuInputs();
+                    player.DeviceInfo.SuppressDummyControllerMenuInputs(_dummyController);
                 }
             }
         }

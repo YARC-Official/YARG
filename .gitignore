@@ -149,6 +149,11 @@ qodana.yaml
 /vlc/LibVLCSharp/
 /vlc/sdk/
 
+# Local libVLC module copies for Editor testing on dev
+/Assets/VLCUnity/Plugins/
+/Assets/VLCUnity/Plugins.meta
+/Assets/Plugins/vlc/Mac/libvlc*.dylib*
+
 # Python bytecode and caches (benchmark/experiment helpers)
 __pycache__/
 *.py[cod]

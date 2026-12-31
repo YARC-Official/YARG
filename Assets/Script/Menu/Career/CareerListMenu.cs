@@ -64,6 +64,13 @@ namespace YARG.Menu.Career
             Refresh();
         }
 
+        protected override void OnDisable()
+        {
+            base.OnDisable();
+
+            Navigator.Instance.PopScheme();
+        }
+
         protected override List<ViewType> CreateViewList()
         {
             var viewList = new List<ViewType>();

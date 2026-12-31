@@ -77,7 +77,12 @@ namespace YARG.Gameplay.Visuals
             _horizontalOffsetPx = 0f;
             _scaleMultiplier = 1f;
 
-            RecreateHighwayOutputTexture();
+            // The settings preview uses CameraPreviewTexture for its output.
+            if (_highwaysOutput != null)
+            {
+                RecreateHighwayOutputTexture();
+            }
+
             Shader.SetGlobalInteger(YargHighwaysNumberID, 0);
             RenderPipelineManager.beginCameraRendering += OnPreCameraRender;
             RenderPipelineManager.endCameraRendering += OnEndCameraRender;
@@ -106,10 +111,7 @@ namespace YARG.Gameplay.Visuals
             var descriptor = new RenderTextureDescriptor(Screen.width, Screen.height, RenderTextureFormat.DefaultHDR, 32, 0);
 
             HighwaysOutputTexture = new RenderTexture(descriptor);
-            if (_highwaysOutput != null)
-            {
-                _highwaysOutput.texture = HighwaysOutputTexture;
-            }
+            _highwaysOutput.texture = HighwaysOutputTexture;
 
             if (_renderCamera != null)
             {
@@ -383,7 +385,8 @@ namespace YARG.Gameplay.Visuals
         }
         private void LateUpdate()
         {
-            if (!_allowTextureRecreation)
+            // LateUpdate can run before FakeTrackPlayer.Start disables texture recreation.
+            if (_highwaysOutput == null || !_allowTextureRecreation)
             {
                 return;
             }

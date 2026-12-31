@@ -32,6 +32,7 @@ namespace YARG.Assets.Script.Helpers
         public const string CONFIGURE_PRO_DRUMS_HIGHWAY             = "Configure Pro Drums Highway";
         public const string CONFIGURE_FIVE_LANE_DRUMS_HIGHWAY       = "Configure 5-Lane Drums Highway";
         public const string USE_CYMBAL_MODELS                       = "Use Cymbal Models";
+        public const string PRO_KEYS_CHORD_NAMES                    = "Pro Keys Chord Names";
         public const string DRUM_STAR_POWER_ACTIVATION_TYPE         = "Star Power Activation Type";
     }
 }

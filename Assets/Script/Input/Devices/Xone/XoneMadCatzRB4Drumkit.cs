@@ -107,7 +107,7 @@ namespace YARG.Input.Devices
         {
             base.FinishSetup();
 
-            XoneSdlDescriptor.Verify(description.capabilities, "Mad Catz Rock Band 4 drum kit",
+            XoneSdlDescriptor.Verify(description, "Mad Catz Rock Band 4 drum kit",
                 buttonCount: 16,
                 (offset: 4, usage: XoneSdlDescriptor.Hat0XUsage, hat: true),
                 (offset: 8, usage: XoneSdlDescriptor.Hat0YUsage, hat: true));

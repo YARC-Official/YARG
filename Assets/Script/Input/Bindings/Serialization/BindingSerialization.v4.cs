@@ -242,7 +242,6 @@ namespace YARG.Input.Serialization
             public SerializedInputControlV4()
             {
                 ControlName = string.Empty;
-                SourceLayout = string.Empty;
             }
 
             public SerializedInputControlV4(SerializedSingleBinding serialized)

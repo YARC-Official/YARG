@@ -60,14 +60,14 @@ namespace YARG.Menu.DifficultySelect
 
             _songTitleText.text = song.Name;
             _artistText.text = song.Artist;
-            _loadingPhrase.text = RichTextUtils.StripRichTextTags(song.LoadingPhrase, RichTextTags.BadTags);
+            _loadingPhrase.text = RichTextUtils.StripRichTextTags(song.LoadingPhrase, RichTextTags.BadTags | RichTextTags.Subscript | RichTextTags.Superscript);
 
             _sourceIcon.sprite = SongSources.SourceToIcon(song.Source);
             bool hasSourceIcon = _sourceIcon.sprite != null;
             _sourceIcon.gameObject.SetActive(hasSourceIcon);
 
             var songs = Setlist.IsPlaying
-                ? Setlist.ResolveSongs()
+                ? Setlist.ResolveRemainingSongs()
                 : new List<SongEntry> { song };
             bool isCareer = state.CurrentCareer is not null;
             MenuManager.Instance.Overshell.OpenSong(
@@ -84,23 +84,23 @@ namespace YARG.Menu.DifficultySelect
 
         private void LoadGameplay()
         {
-            string typed = _speedInput.text.TrimEnd('%');
-            float percent = float.Parse(typed);
-            float clampedPercent = Mathf.Clamp(percent, MIN_SPEED_PERCENT, MAX_SPEED_PERCENT);
-
-            _songSpeed = clampedPercent / 100f;
+            _songSpeed = ParseSpeedPercent(_speedInput.text) / 100f;
             GlobalVariables.State.SongSpeed = _songSpeed;
 
             GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
         }
 
-        public void SongSpeedEndEdit(string text)
+        private static float ParseSpeedPercent(string text)
         {
             string typed = text.TrimEnd('%');
             bool parsed = float.TryParse(typed, NumberStyles.Number, null, out float typedPercent);
             float percent = parsed ? typedPercent : DEFAULT_SPEED_PERCENT;
-            float clampedPercent = Mathf.Clamp(percent, MIN_SPEED_PERCENT, MAX_SPEED_PERCENT);
-            int wholePercent = (int) clampedPercent;
+            return Mathf.Clamp(percent, MIN_SPEED_PERCENT, MAX_SPEED_PERCENT);
+        }
+
+        public void SongSpeedEndEdit(string text)
+        {
+            int wholePercent = (int) ParseSpeedPercent(text);
 
             _speedInput.SetTextWithoutNotify($"{wholePercent}%");
         }

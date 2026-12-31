@@ -88,6 +88,15 @@ namespace YARG.Input.Serialization
             }
         };
 
+        private static SerializedReusableBindingSet LEGACY_GH_GUITAR_NO_TOUCH_STRIP = WithoutActions(
+            LEGACY_GH_GUITAR,
+            ActionStrings.FIVE_FRET_SOLO_GREEN,
+            ActionStrings.FIVE_FRET_SOLO_RED,
+            ActionStrings.FIVE_FRET_SOLO_YELLOW,
+            ActionStrings.FIVE_FRET_SOLO_BLUE,
+            ActionStrings.FIVE_FRET_SOLO_ORANGE
+        );
+
         private static SerializedReusableBindingSet LEGACY_RIFFMASTER = new("Legacy Riffmaster", ControllerFamily.FiveFretGuitar, GameMode.FiveFretGuitar)
         {
             Bindings = new()

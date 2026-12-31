@@ -29,5 +29,6 @@ namespace YARG.Menu.Overshell
         Confirm,
         Back,
         Start,
+        Other,
     }
 }

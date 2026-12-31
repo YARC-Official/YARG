@@ -74,7 +74,7 @@ namespace YARG.Gameplay.Visuals
             _leftModel.localPosition = _leftModel.localPosition.WithX(minPos - _endOffsets);
             _rightModel.localPosition = _rightModel.localPosition.WithX(maxPos + _endOffsets);
 
-            if (SettingsManager.Settings.LearningGuides.Value) {
+            if (Player.Player.Profile.ProKeysChordNames) {
                 ShowChordName();
             }
             else

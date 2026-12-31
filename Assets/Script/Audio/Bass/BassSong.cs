@@ -230,8 +230,7 @@ namespace YARG.Audio.BASS
 
         private double TotalStreamDelay => AlignmentDelay + _playbackDelay;
 
-        public double PlaybackStartOffset =>
-            _outputLatency + (_connection?.PlaybackStartDelay ?? 0) + AlignmentDelay;
+        private double HeardStartDelay => _outputLatency + (_connection?.PlaybackStartDelay ?? 0);
 
         protected override double GetPosition_Internal() => GetSongPosition();
 
@@ -303,7 +302,7 @@ namespace YARG.Audio.BASS
             bool wasPlaying = IsOutputPlaying;
             Pause_Internal();
 
-            double playbackOffset = PlaybackStartOffset * _songSpeed;
+            double playbackOffset = (HeardStartDelay * _songSpeed) + AlignmentDelay;
             double preparedPosition = position + playbackOffset;
             double seekPosition = Math.Clamp(preparedPosition, 0, _length);
             double playbackDelay = Math.Max(0, -preparedPosition);

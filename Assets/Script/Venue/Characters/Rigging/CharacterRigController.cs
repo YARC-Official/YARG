@@ -44,6 +44,9 @@ namespace YARG.Venue.Characters.Rigging
         private LimbRigSlot _leftLeg;
         private LimbRigSlot _rightLeg;
 
+        public Transform LeftHandTarget => _leftArm.Target;
+        public Transform RightHandTarget => _rightArm.Target;
+
         private bool _initialized;
 
         public HandCalibration LeftHandCalibration  { get; private set; }

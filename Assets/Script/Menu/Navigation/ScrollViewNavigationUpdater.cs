@@ -32,6 +32,9 @@ namespace YARG.Menu.Navigation
             if (selectionOrigin != SelectionOrigin.Navigation || selected == null)
                 return;
 
+            if (!selected.transform.IsChildOf(_scrollRect.content))
+                return;
+
             Canvas.ForceUpdateCanvases();
 
             // Reveal a non-selectable heading above the first row when navigation wraps.

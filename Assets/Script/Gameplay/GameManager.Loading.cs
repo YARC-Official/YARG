@@ -10,6 +10,7 @@ using YARG.Core.Engine;
 using YARG.Core.Engine.Vocals;
 using YARG.Core.Logging;
 using YARG.Core.Replays;
+using YARG.Core.Utility;
 using YARG.Input.Bindings;
 using YARG.Gameplay.HUD;
 using YARG.Gameplay.Player;
@@ -103,6 +104,8 @@ namespace YARG.Gameplay
             }
             remove => _songStarted -= value;
         }
+
+        public event Action<double> SongTimeSet;
 
         private async void Start()
         {
@@ -304,6 +307,13 @@ namespace YARG.Gameplay
             // Log constant values
             YargLogger.LogFormatDebug("Audio calibration: {0}, video calibration: {1}, song offset: {2}",
                 _songRunner.AudioCalibration, _songRunner.VideoCalibration, _songRunner.SongOffset);
+
+            // Wait for venue load to complete
+            context.Queue(BackgroundManager.VenueReady.Timeout(TimeSpan.FromSeconds(10))
+                    .SuppressCancellationThrow(),
+                "Loading venue...",
+                RichTextUtils.StripRichTextTags(Song.LoadingPhrase, RichTextTags.BadTags | RichTextTags.Subscript | RichTextTags.Superscript));
+            await context.Wait();
 
             // Loaded, enable updates
             enabled = true;

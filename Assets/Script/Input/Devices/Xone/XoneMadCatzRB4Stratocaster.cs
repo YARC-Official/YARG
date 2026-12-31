@@ -56,7 +56,7 @@ namespace YARG.Input.Devices
         {
             base.FinishSetup();
 
-            XoneSdlDescriptor.Verify(description.capabilities, "Mad Catz Rock Band 4 Stratocaster",
+            XoneSdlDescriptor.Verify(description, "Mad Catz Rock Band 4 Stratocaster",
                 buttonCount: 13,
                 (offset: 4, usage: XoneSdlDescriptor.XUsage, hat: false),
                 (offset: 8, usage: XoneSdlDescriptor.YUsage, hat: false),

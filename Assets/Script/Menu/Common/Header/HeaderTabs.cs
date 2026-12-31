@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using YARG.Helpers.Extensions;
+using YARG.Localization;
 using YARG.Menu.Navigation;
 
 namespace YARG.Menu
@@ -15,8 +16,8 @@ namespace YARG.Menu
             public Sprite Icon;
             public string Id;
 
-            // TODO: Localize this
-            public string DisplayName;
+            public string LocalizationKey;
+            public string DisplayName => Localize.Key(LocalizationKey);
         }
 
         [SerializeField]

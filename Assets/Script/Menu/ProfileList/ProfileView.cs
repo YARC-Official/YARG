@@ -54,6 +54,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Sprite _profileBotSprite;
 
+        private Sprite _avatarSprite;
+
         public YargProfile Profile { get; private set; }
 
         /// <summary>The set-aside record this view represents, or null for a normal profile row.</summary>
@@ -98,8 +100,27 @@ namespace YARG.Menu.ProfileList
             _profilePicture.sprite = _profileGenericSprite;
         }
 
+        protected override void OnDestroy()
+        {
+            ReleaseAvatar();
+            base.OnDestroy();
+        }
+
+        private void ReleaseAvatar()
+        {
+            if (_avatarSprite == null)
+            {
+                return;
+            }
+
+            Destroy(_avatarSprite.texture);
+            Destroy(_avatarSprite);
+            _avatarSprite = null;
+        }
+
         public void UpdateDisplay(YargProfile profile)
         {
+            ReleaseAvatar();
             Profile = profile;
             _profileName.text = profile.Name;
 
@@ -140,10 +161,10 @@ namespace YARG.Menu.ProfileList
             if (profile.Avatar != null && profile.Avatar.IsValid)
             {
                 var texture = profile.Avatar.LoadTexture(false);
-                var sprite = Sprite.Create(texture,
+                _avatarSprite = Sprite.Create(texture,
                     new Rect(0f, 0f, texture.width, texture.height),
                     new Vector2(0.5f, 0.5f));
-                _profilePicture.sprite = sprite;
+                _profilePicture.sprite = _avatarSprite;
                 _profilePicture.rectTransform.localScale = new Vector3(1f, -1f);
             }
             else if (profile.IsBot)
@@ -257,13 +278,33 @@ namespace YARG.Menu.ProfileList
                 armDelaySeconds: 2f);
         }
 
-        public async UniTask<bool> PromptAddController()
+        public UniTask<bool> PromptAddController()
         {
-            var dialog = DialogManager.Instance.ShowList("Add Controller\n" +
+            var dialog = ShowControllerList("Add Controller");
+            return PickController(dialog, PlayerContainer.GetPlayerFromProfile(Profile));
+        }
+
+        private async UniTask<bool> PromptAddFirstDevice()
+        {
+            var dialog = ShowControllerList("Add Controller or Microphone");
+            var player = PlayerContainer.GetPlayerFromProfile(Profile);
+            var pickingController = PickController(dialog, player);
+
+            bool selectedMicrophone = false;
+            PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
+                selectedMicrophone = TryAssignMicrophone(player, mic, matchSavedBinding)).Forget();
+
+            bool selectedController = await pickingController;
+            return selectedController || selectedMicrophone;
+        }
+
+        private static ListDialog ShowControllerList(string title) =>
+            DialogManager.Instance.ShowList(title + "\n" +
                 "<alpha=#44><size=65%><line-height=50%>\nIf your controller does not show up, try hitting a button/pad on " +
                 "it first, and then retry.</size>");
-            var player = PlayerContainer.GetPlayerFromProfile(Profile);
 
+        private static async UniTask<bool> PickController(ListDialog dialog, YargPlayer player)
+        {
             bool selectedController = false;
             bool xinputDialogShowing = false;
             var listButtons = new List<(InputDevice controller, YARG.Menu.ColoredButton button, string text)>();
@@ -271,7 +312,7 @@ namespace YARG.Menu.ProfileList
             // Add InputSystem devices immediately — fast, no probe
             foreach (var controller in InputSystem.devices)
             {
-                if (!controller.enabled)
+                if (!controller.enabled || IgnoredDevices.IsIgnored(controller))
                 {
                     continue;
                 }
@@ -291,36 +332,19 @@ namespace YARG.Menu.ProfileList
                     DeviceIdentity.GetName(controller) :
                     Localize.KeyFormat("Menu.ProfileList.StealDevice", DeviceIdentity.GetName(controller), existingUser.Profile.Name);
 
-                // Only Windows awaits the XInput mode prompt. Non-Windows omits async to prevent CS1998 warning.
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                var listButton = dialog.AddListButton(text, async () =>
+                bool needsGamepadMode = controller is XInputController;
 #else
-                var listButton = dialog.AddListButton(text, () =>
+                bool needsGamepadMode = false;
 #endif
+                var listButton = dialog.AddListButton(text, async () =>
                 {
-                    if (existingUser is not null)
-                    {
-                        existingUser.DeviceInfo.RemoveController(controller);
-                    }
-
-                    player.DeviceInfo.AddController(controller);
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                    if (controller is XInputController xinput)
-                    {
-                        xinputDialogShowing = true;
-                        var mode = await PromptGamepadMode(xinput);
-                        if (!mode.HasValue || !xinput.added)
-                        {
-                            return;
-                        }
-
-                        var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, Profile.GameMode);
-                        player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
-                        player.DeviceInfo.SetMenuBindingsForController(controller, menu);
-                    }
-#endif
-
-                    selectedController = true;
+                    xinputDialogShowing = needsGamepadMode;
+                    selectedController = await TryAssignController(
+                        player,
+                        controller,
+                        needsGamepadMode,
+                        () => PromptGamepadMode((XInputController) controller));
                 });
                 listButtons.Add((controller, listButton, text));
             }
@@ -357,38 +381,70 @@ namespace YARG.Menu.ProfileList
             return selectedController;
         }
 
+        internal static async UniTask<bool> TryAssignController(
+            YargPlayer player,
+            InputDevice controller,
+            bool needsGamepadMode,
+            Func<UniTask<GamepadBindingMode?>> promptGamepadMode)
+        {
+            GamepadBindingMode? mode = null;
+            if (needsGamepadMode)
+            {
+                mode = await promptGamepadMode();
+                if (!mode.HasValue || !controller.added)
+                {
+                    return false;
+                }
+            }
+
+            var currentUser = PlayerContainer.GetControllerUser(controller);
+            if (currentUser is not null)
+            {
+                currentUser.DeviceInfo.RemoveController(controller);
+            }
+
+            player.DeviceInfo.AddController(controller);
+            if (mode.HasValue)
+            {
+                var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, player.Profile.GameMode);
+                player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
+                player.DeviceInfo.SetMenuBindingsForController(controller, menu);
+            }
+
+            return true;
+        }
+
         public async UniTask<bool> PromptAddMicrophone()
         {
             var dialog = DialogManager.Instance.ShowList("Add Microphone");
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
 
             bool selectedMicrophone = false;
-
-            bool TryAssignMicrophone(InputDeviceInfo device, bool matchSavedBinding)
-            {
-                switch (MicrophoneClaim.TryClaim(player, device, matchSavedBinding))
-                {
-                    case MicrophoneClaimResult.Claimed:
-                        return true;
-                    case MicrophoneClaimResult.LimitReached:
-                        ShowMicrophoneLimitMessage();
-                        return false;
-                    case MicrophoneClaimResult.Failed:
-                        ShowMicrophoneErrorMessage(device);
-                        return false;
-                    default:
-                        return false;
-                }
-            }
-
             PopulateMicsAsync(dialog, player, (mic, matchSavedBinding) =>
-                selectedMicrophone = TryAssignMicrophone(mic, matchSavedBinding)).Forget();
+                selectedMicrophone = TryAssignMicrophone(player, mic, matchSavedBinding)).Forget();
 
             await dialog.WaitUntilClosed();
 
             StatsManager.Instance.UpdateActivePlayers();
 
             return selectedMicrophone;
+        }
+
+        private static bool TryAssignMicrophone(YargPlayer player, InputDeviceInfo device, bool matchSavedBinding)
+        {
+            switch (MicrophoneClaim.TryClaim(player, device, matchSavedBinding))
+            {
+                case MicrophoneClaimResult.Claimed:
+                    return true;
+                case MicrophoneClaimResult.LimitReached:
+                    ShowMicrophoneLimitMessage();
+                    return false;
+                case MicrophoneClaimResult.Failed:
+                    ShowMicrophoneErrorMessage(device);
+                    return false;
+                default:
+                    return false;
+            }
         }
 
         private static void ShowMicrophoneLimitMessage()
@@ -462,7 +518,7 @@ namespace YARG.Menu.ProfileList
 
             if (addedCount == 0)
             {
-                var btn = dialog.AddListButton("No devices found", () => { }, closeOnClick: false);
+                var btn = dialog.AddListButton("No microphones found", () => { }, closeOnClick: false);
                 btn.DisableButton();
             }
         }
@@ -532,7 +588,7 @@ namespace YARG.Menu.ProfileList
             if (!Profile.IsBot && player.DeviceInfo.HasNoDevices)
             {
                 // Prompt the user to select a device
-                if (!await PromptAddController())
+                if (!await PromptAddFirstDevice())
                 {
                     // Don't leak player when cancelling
                     PlayerContainer.DisposePlayer(player);

@@ -58,7 +58,7 @@ namespace YARG.Gameplay.Player
 
         private void Update()
         {
-            while (CurrentNoteInBounds && CurrentNote.Time <= GameManager.SongTime + SpawnTimeOffset)
+            while (CurrentNoteInBounds && CurrentNote.Time <= GameManager.VisualTime + SpawnTimeOffset)
             {
                 var note = CurrentNote;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Assertions;
@@ -767,7 +768,9 @@ namespace YARG.Gameplay.Player
             return Mathf.Clamp(trackPosition, TRACK_BOTTOM, _currentTrackTop);
         }
 
-        public void ResetPracticeSection()
+        public void ResetPracticeSection() => SkipTo(double.MinValue);
+
+        public void SkipTo(double time)
         {
             // Skip if no vocals
             if (!gameObject.activeSelf) return;
@@ -775,12 +778,12 @@ namespace YARG.Gameplay.Player
             // Reset indices
             for (int i = 0; i < _scrollingNoteTrackers.Length; i++)
             {
-                _phraseMarkerIndices[i] = 0;
-                _scrollingNoteTrackers[i]?.Reset();
-                _scrollingLyricTrackers[i]?.Reset();
-                _staticPhraseTrackers[i]?.Reset();
+                _phraseMarkerIndices[i] = GetFirstPhraseLineIndex(i, time);
+                _scrollingNoteTrackers[i]?.SkipToNote(time);
+                _scrollingLyricTrackers[i]?.SkipToLyric(time);
+                int leftmostStaticPhraseIndex = _staticPhraseTrackers[i]?.SkipTo(time) ?? 0;
                 _staticPhraseQueues[i]?.Clear();
-                _highestEnqueuedPhrasePairIndices[i] = -1;
+                _highestEnqueuedPhrasePairIndices[i] = leftmostStaticPhraseIndex - 1;
                 _rightEdges[i] = DEFAULT_STATIC_LYRICS_RIGHT_EDGE;
                 _noMoreStaticPhrases[i] = false;
                 _staticLyricHoldText[i].Reset();
@@ -803,6 +806,18 @@ namespace YARG.Gameplay.Player
             SetRange(_vocalsTrack.RangeShifts[0]);
         }
 
+        private int GetFirstPhraseLineIndex(int harmonyIndex, double time)
+        {
+            if (harmonyIndex >= _vocalsTrack.Parts.Count)
+            {
+                return 0;
+            }
+
+            var phrases = _vocalsTrack.Parts[harmonyIndex].NotePhrases;
+            int index = phrases.FindIndex(phrase => phrase.TimeEnd >= time);
+            return index >= 0 ? index : phrases.Count;
+        }
+
         public void SetPracticeSection(uint start, uint end)
         {
             // Skip if no vocals
@@ -812,6 +827,12 @@ namespace YARG.Gameplay.Player
             }
 
             _vocalsTrack = _originalVocalsTrack.CloneInTickRange(start, end);
+            if (_vocalsTrack.RangeShifts.Count == 0)
+            {
+                var originalRanges = _originalVocalsTrack.RangeShifts;
+                _vocalsTrack.RangeShifts.Add(originalRanges.LastOrDefault(r => r.Tick <= start) ?? originalRanges[0]);
+            }
+
             var parts = _vocalsTrack.Parts;
             for (int i = 0; i < parts.Count; i++)
             {

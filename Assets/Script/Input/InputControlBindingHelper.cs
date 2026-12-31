@@ -78,11 +78,6 @@ namespace YARG.Input
 
                 return _possibleControls;
             }
-            catch (OperationCanceledException)
-            {
-                _state = State.Waiting;
-                return _possibleControls;
-            }
             finally
             {
                 _state = State.Done;

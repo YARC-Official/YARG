@@ -68,6 +68,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _useCymbalModelsToggle;
         [SerializeField]
+        private Toggle _proKeysChordNamesToggle;
+        [SerializeField]
         private TMP_Dropdown _starPowerActivationTypeDropdown;
         [SerializeField]
         private TMP_Dropdown _engineDropdown;
@@ -234,7 +236,7 @@ namespace YARG.Menu.ProfileList
 
             // Display the profile's options
             _profileName.text = Profile.Name;
-            _gameModeDropdown.value = _gameModesByIndex.IndexOf(profile.GameMode);
+            _gameModeDropdown.SetValueWithoutNotify(_gameModesByIndex.IndexOf(profile.GameMode));
             _starPowerActivationTypeDropdown.value = _starPowerActivationTypesByIndex
                 .IndexOf(profile.StarPowerActivationType);
             _noteSpeedField.text = profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
@@ -246,6 +248,7 @@ namespace YARG.Menu.ProfileList
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
+            _proKeysChordNamesToggle.isOn = profile.ProKeysChordNames;
             RefreshControllers();
             RefreshMicrophones();
 
@@ -536,6 +539,11 @@ namespace YARG.Menu.ProfileList
         public void ChangeUseCymbalModels()
         {
             Profile.UseCymbalModels = _useCymbalModelsToggle.isOn;
+        }
+
+        public void ChangeProKeysChordNames()
+        {
+            Profile.ProKeysChordNames = _proKeysChordNamesToggle.isOn;
         }
 
         public void ChangeEngine()

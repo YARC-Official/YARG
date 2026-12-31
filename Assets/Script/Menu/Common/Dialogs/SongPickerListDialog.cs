@@ -27,6 +27,8 @@ namespace YARG.Menu.Dialogs
         [SerializeField]
         private ShowPickerButton _selectButton;
         [SerializeField]
+        private GameObject _finishOutline;
+        [SerializeField]
         private Slider _countdownSlider;
         [Space]
         [SerializeField]
@@ -50,6 +52,8 @@ namespace YARG.Menu.Dialogs
         private Image[] _dotImages;
 
         private Sequence _timerSequence;
+
+        private NavigationContext? _finishFocus;
 
         public void Initialize(MusicLibraryMenu musicLibrary)
         {
@@ -91,6 +95,8 @@ namespace YARG.Menu.Dialogs
             return new NavigationScheme(new()
             {
                 new NavigationScheme.Entry(MenuAction.Select, "Menu.Dialog.ShowDialog.Select", OnSelectButton),
+                new NavigationScheme.Entry(MenuAction.Up, "", ToggleFinishFocus),
+                new NavigationScheme.Entry(MenuAction.Down, "", ToggleFinishFocus),
                 new NavigationScheme.Entry(MenuAction.Green, "", ChooseSongAction),
                 new NavigationScheme.Entry(MenuAction.Red, "", ChooseSongAction),
                 new NavigationScheme.Entry(MenuAction.Yellow, "", ChooseSongAction),
@@ -99,8 +105,38 @@ namespace YARG.Menu.Dialogs
             }, true, true);
         }
 
+        private bool IsFinishFocusedBy(YargPlayer player) =>
+            _finishFocus.HasValue && _finishFocus.Value.Player == player;
+
+        private void ToggleFinishFocus(NavigationContext ctx)
+        {
+            if (ctx.IsRepeat)
+            {
+                return;
+            }
+
+            SetFinishFocus(IsFinishFocusedBy(ctx.Player) ? null : ctx);
+        }
+
+        private void SetFinishFocus(NavigationContext? focus)
+        {
+            _finishFocus = focus;
+            _finishOutline.SetActive(focus.HasValue);
+        }
+
         private void ChooseSongAction(NavigationContext ctx)
         {
+            if (IsFinishFocusedBy(ctx.Player))
+            {
+                if (ctx.Action == MenuAction.Green)
+                {
+                    OnSelectButton();
+                    return;
+                }
+
+                SetFinishFocus(null);
+            }
+
             // Figure out which player and which button
             var player = ctx.Player;
             var button = ctx.Action;
@@ -129,7 +165,14 @@ namespace YARG.Menu.Dialogs
 
         private void AddVote(YargPlayer player, int vote)
         {
-            if (_votedPlayers.Contains(player))
+            if (_players.Count == 0)
+            {
+                PickSong(vote);
+                return;
+            }
+
+            bool canVote = _players.Contains(player) && !_votedPlayers.Contains(player);
+            if (!canVote)
             {
                 return;
             }
@@ -240,31 +283,32 @@ namespace YARG.Menu.Dialogs
         // with a player, we short circuit the vote logic and add the song directly.
         public void OnGreenButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[0].Song);
-            Refresh();
+            PickSong(index: 0);
         }
 
         public void OnRedButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[1].Song);
-            Refresh();
+            PickSong(index: 1);
         }
 
         public void OnYellowButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[2].Song);
-            Refresh();
+            PickSong(index: 2);
         }
 
         public void OnBlueButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[3].Song);
-            Refresh();
+            PickSong(index: 3);
         }
 
         public void OnOrangeButton()
         {
-            MusicLibrary.ShowPlaylist.AddSong(_categories[4].Song);
+            PickSong(index: 4);
+        }
+
+        private void PickSong(int index)
+        {
+            MusicLibrary.ShowPlaylist.AddSong(_categories[index].Song);
             Refresh();
         }
 

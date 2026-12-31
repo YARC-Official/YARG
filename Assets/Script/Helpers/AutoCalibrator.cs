@@ -176,8 +176,10 @@ namespace YARG.Helpers
                 return;
             }
 
-            double accuracy = (hitTime - noteTime) * 1000;
-            _accuracyList.Add(accuracy);
+            double songTimeError = hitTime - noteTime;
+            double realTimeError = songTimeError / _gameManager.SongSpeed;
+            double calibrationError = IsCalibratingOffset ? songTimeError : realTimeError;
+            _accuracyList.Add(calibrationError * 1000);
 
             if (_accuracyList.Count < SAMPLE_SIZE)
             {
