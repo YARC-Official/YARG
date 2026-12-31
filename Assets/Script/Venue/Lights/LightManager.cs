@@ -225,7 +225,7 @@ namespace YARG.Venue
                     _performerEventIndex++;
                     continue;
                 }
-                if (!_spotlightLocations.TryGetValue(current.Performers, out var location))
+                if (!_spotlightLocations.TryGetValue(current.Performer, out var location))
                 {
                     _performerEventIndex++;
                     continue;
