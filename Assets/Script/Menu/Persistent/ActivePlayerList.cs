@@ -21,8 +21,12 @@ namespace YARG.Menu.Persistent
         private void Start()
         {
             // Refresh player list to display "No controller" instrument icon correctly.
-            InputManager.DeviceAdded += (device) => UpdatePlayerList();
-            InputManager.DeviceRemoved += (device) => UpdatePlayerList();
+            PlayerDeviceInfo.AssignedDevicesChanged += UpdatePlayerList;
+        }
+
+        private void OnDestroy()
+        {
+            PlayerDeviceInfo.AssignedDevicesChanged -= UpdatePlayerList;
         }
 
         public void UpdatePlayerList()

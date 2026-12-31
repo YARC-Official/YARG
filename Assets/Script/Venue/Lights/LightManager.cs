@@ -1,10 +1,10 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Core.Extensions;
 using YARG.Gameplay;
 using YARG.Playback;
-using YARG.Settings;
 using Random = UnityEngine.Random;
 
 namespace YARG.Venue
@@ -78,29 +78,17 @@ namespace YARG.Venue
         private Gradient _dissonantGradient;
         private Gradient _harmoniousGradient;
 
-        private        int  _lightingEventIndex;
-        private        int  _performerEventIndex;
-        private        int  _beatIndex;
-        private static bool ReducedFlashing => SettingsManager.Settings.ReduceFlashingLights.Value;
-
-        // Minimum interval between lighting/performer events when reduce flashing is enabled
-        private const float REDUCED_FLASHING_LIGHT_INTERVAL = 1.0f;
+        private int _lightingEventIndex;
+        private int _performerEventIndex;
+        private int _beatIndex;
 
         protected override void OnChartLoaded(SongChart chart)
         {
             _lightStates = new LightState[EnumExtensions<VenueLightLocation>.Count];
             _spotlightStates = new double[EnumExtensions<VenueSpotLightLocation>.Count];
 
-            var lightingEvents = chart.VenueTrack.Lighting;
-            var performerEvents = chart.VenueTrack.Performer;
-
-            if (ReducedFlashing)
-            {
-                (lightingEvents, performerEvents) = ReduceFlashingEvents(lightingEvents, performerEvents);
-            }
-
-            _lightingEvents = lightingEvents;
-            _performerEvents = performerEvents;
+            _lightingEvents = VenueFlashReducer.GetLightingEvents(chart.VenueTrack);
+            _performerEvents = VenueFlashReducer.GetPerformerEvents(chart.VenueTrack);
 
             // If the color arrays are empty, add basic ones for safety
 
@@ -153,60 +141,25 @@ namespace YARG.Venue
 
             // 1/8th of a beat is a 32nd note
             GameManager.BeatEventHandler.Visual.Subscribe(UpdateLightAnimation, BeatEventType.QuarterNote, division: 1f / 8f);
+            GameManager.SongTimeSet += ResetTime;
         }
 
         protected override void GameplayDestroy()
         {
             GameManager.BeatEventHandler.Visual.Unsubscribe(UpdateLightAnimation);
+            GameManager.SongTimeSet -= ResetTime;
         }
 
-        private static (List<LightingEvent> LightingEvents, List<PerformerEvent> PerformerEvents) ReduceFlashingEvents(
-            List<LightingEvent> lightingEvents, List<PerformerEvent> performerEvents)
+        private void ResetTime(double time)
         {
-            var replacedLightingEvents = ReplaceFlashingLightingEvents(lightingEvents);
-            var filteredLightingEvents = ChartEvent.FilterByInterval(
-                replacedLightingEvents,
-                REDUCED_FLASHING_LIGHT_INTERVAL
-            );
-            var filteredPerformerEvents = ChartEvent.FilterByInterval(
-                performerEvents,
-                REDUCED_FLASHING_LIGHT_INTERVAL
-            );
+            _lightingEventIndex = 0;
+            _performerEventIndex = 0;
+            _beatIndex = 0;
 
-            return (filteredLightingEvents, filteredPerformerEvents);
+            Animation = default;
+            AnimationFrame = 0;
+            Array.Clear(_spotlightStates, 0, _spotlightStates.Length);
         }
-
-        /// <summary>
-        /// Replaces flashing lighting types with reduced equivalents.
-        /// </summary>
-        private static List<LightingEvent> ReplaceFlashingLightingEvents(List<LightingEvent> events)
-        {
-            var mapped = new List<LightingEvent>(events.Count);
-            foreach (var ev in events)
-            {
-                var replacement = GetReducedLightingType(ev.Type);
-                mapped.Add(replacement.HasValue
-                    ? new LightingEvent(replacement.Value, ev.Time, ev.Tick)
-                    : ev);
-            }
-
-            return mapped;
-        }
-
-        private static LightingType? GetReducedLightingType(LightingType type) => type switch
-        {
-            LightingType.StrobeFastest => LightingType.Harmony,
-            LightingType.StrobeFast => LightingType.Harmony,
-            LightingType.StrobeMedium => LightingType.Harmony,
-            LightingType.StrobeSlow => LightingType.Harmony,
-            LightingType.FlareFast => LightingType.FlareSlow,
-            LightingType.BlackoutFast => LightingType.Harmony,
-            LightingType.BlackoutSlow => LightingType.Harmony,
-            LightingType.BlackoutSpotlight => LightingType.Harmony,
-            LightingType.BigRockEnding => LightingType.Chorus,
-            LightingType.Frenzy => LightingType.Chorus,
-            _ => null,
-        };
 
         private void Update()
         {
@@ -278,7 +231,7 @@ namespace YARG.Venue
                     continue;
                 }
 
-                _spotlightStates[(int) location] = current.TimeLength;
+                _spotlightStates[(int) location] = current.TimeLength - (GameManager.VisualTime - current.Time);
 
                 _performerEventIndex++;
             }

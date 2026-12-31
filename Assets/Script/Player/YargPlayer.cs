@@ -1,8 +1,12 @@
 ﻿using System;
+using System.IO;
+using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Engine;
+using YARG.Core.Engine.Vocals;
 using YARG.Core.Game;
 using YARG.Core.Input;
+using YARG.Core.IO;
 using YARG.Core.Replays;
 using YARG.Input;
 using YARG.Settings.Customization;
@@ -23,7 +27,7 @@ namespace YARG.Player
         public bool SittingOut;
 
         public bool InputsEnabled { get; private set; }
-        public ProfileBindings Bindings { get; private set; }
+        public PlayerDeviceInfo DeviceInfo { get; private set; }
 
         public EnginePreset    EnginePreset    { get; private set; }
         public ThemePreset     ThemePreset     { get; private set; }
@@ -38,8 +42,15 @@ namespace YARG.Player
         /// <remarks>Could be invalidated due abusing pauses or no fail mode.</remarks>
         public bool IsScoreValid { get; set; } = true;
 
+        public bool IsActive { get; private set; } = true;
+
+        public void ResetParticipation() => IsActive = true;
+        public void DropOut() => IsActive = false;
+
         public bool IsReplay { get; private set; }
         public int ReplayIndex = -1;
+        public ReplayFrame RecordedFrame { get; }
+        public VocalSessionDefinition VocalSession { get; internal set; }
 
         /// <summary>
         /// Overrides the engine parameters in the gameplay player.
@@ -47,20 +58,22 @@ namespace YARG.Player
         /// </summary>
         public BaseEngineParameters EngineParameterOverride { get; set; }
 
-        public bool IsMissingMicrophone => !IsReplay && Profile.GameMode == GameMode.Vocals && Bindings.Microphone == null && !Profile.IsBot;
-        public bool IsMissingInputDevice => !IsReplay && Profile.GameMode != GameMode.Vocals && !Bindings.HasDeviceAssigned && !Profile.IsBot;
+        public bool IsMissingMicrophone => !IsReplay && Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals) && !DeviceInfo.HasMicrophoneAssigned && !Profile.IsBot;
+        public bool IsMissingController => !IsReplay && Profile.GameMode is not (GameMode.Vocals or GameMode.PartyVocals) && !DeviceInfo.HasControllerAssigned && !Profile.IsBot;
 
-        public YargPlayer(YargProfile profile, ProfileBindings bindings)
+        public YargPlayer(YargProfile profile, PlayerDeviceInfo bindings)
         {
             Profile = profile;
-            Bindings = bindings;
+            DeviceInfo = bindings;
             IsReplay = false;
+            RegisterDeviceInfo();
         }
 
         public YargPlayer(ReplayFrame frame, ReplayData replay)
         {
-            Profile = frame.Profile;
-            Bindings = null;
+            RecordedFrame = frame;
+            Profile = frame.Profile.CloneForPlayback();
+            DeviceInfo = null;
             EngineParameterOverride = frame.EngineParameters;
             IsReplay = true;
 
@@ -78,26 +91,30 @@ namespace YARG.Player
             HighwayPreset = CustomContentManager.HighwayPresets.GetPresetById(Profile.HighwayPreset)
                 ?? HighwayPreset.Default;
 
-            RockMeterPreset = CustomContentManager.RockMeterPresets.GetPresetById(Profile.RockMeterPreset) ??
-                YARG.Core.Game.RockMeterPreset.Normal;
+            RockMeterPreset = replay.GetRockMeterPreset(Profile.RockMeterPreset)
+                ?? CustomContentManager.RockMeterPresets.GetPresetById(Profile.RockMeterPreset)
+                ?? RockMeterPreset.Normal;
         }
 
-        public void SwapToProfile(YargProfile profile, ProfileBindings bindings, bool resolveDevices)
+        public void SwapToProfile(YargProfile profile, PlayerDeviceInfo bindings, bool resolveDevices)
         {
             // Force-disable inputs
             bool enabled = InputsEnabled;
             DisableInputs();
+            UnregisterDeviceInfo();
 
             // Swap to the new profile
-            Bindings?.Dispose();
+            DeviceInfo?.Dispose();
             Profile = profile;
-            Bindings = bindings;
+            DeviceInfo = bindings;
 
             // Resolve bindings
             if (resolveDevices)
             {
-                Bindings?.ResolveDevices();
+                DeviceInfo?.ResolveDevices();
             }
+
+            RegisterDeviceInfo();
 
             // Re-enable inputs
             if (enabled)
@@ -131,30 +148,66 @@ namespace YARG.Player
 
         public void EnableInputs()
         {
-            if (InputsEnabled || Bindings == null)
+            if (InputsEnabled || DeviceInfo == null)
             {
                 return;
             }
 
-            Bindings.EnableInputs();
-            Bindings.MenuInputProcessed += OnMenuInput;
-            InputManager.RegisterPlayer(this);
+            DeviceInfo.ActivateMenuBindings();
+
+            DeviceInfo.EnableInputs();
+            DeviceInfo.SubscribeToMenuInputs(OnMenuInput);
+            InputManager.RegisterMenuInput(this);
 
             InputsEnabled = true;
         }
 
         public void DisableInputs()
         {
-            if (!InputsEnabled || Bindings == null)
+            if (!InputsEnabled || DeviceInfo == null)
             {
                 return;
             }
 
-            Bindings.DisableInputs();
-            Bindings.MenuInputProcessed -= OnMenuInput;
-            InputManager.UnregisterPlayer(this);
+            DeviceInfo.DisableInputs();
+            DeviceInfo.UnsubscribeFromMenuInputs(OnMenuInput);
+            InputManager.UnregisterMenuInput(this);
 
             InputsEnabled = false;
+        }
+
+        private void RegisterDeviceInfo()
+        {
+            if (DeviceInfo == null)
+            {
+                return;
+            }
+
+            InputManager.RegisterDevices(DeviceInfo.Controllers);
+            DeviceInfo.ControllerAdded += OnControllerAdded;
+            DeviceInfo.ControllerRemoved += OnControllerRemoved;
+        }
+
+        private void UnregisterDeviceInfo()
+        {
+            if (DeviceInfo == null)
+            {
+                return;
+            }
+
+            DeviceInfo.ControllerAdded -= OnControllerAdded;
+            DeviceInfo.ControllerRemoved -= OnControllerRemoved;
+            InputManager.UnregisterDevices(DeviceInfo.Controllers);
+        }
+
+        private static void OnControllerAdded(InputDevice controller)
+        {
+            InputManager.RegisterDevice(controller);
+        }
+
+        private static void OnControllerRemoved(InputDevice controller)
+        {
+            InputManager.UnregisterDevice(controller);
         }
 
         private void OnMenuInput(ref GameInput input)
@@ -165,7 +218,8 @@ namespace YARG.Player
         public void Dispose()
         {
             DisableInputs();
-            Bindings?.Dispose();
+            UnregisterDeviceInfo();
+            DeviceInfo?.Dispose();
         }
     }
 }

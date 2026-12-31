@@ -16,6 +16,7 @@ namespace YARG.Gameplay.Visuals
         private static readonly int _scrollProperty         = Shader.PropertyToID("_Scroll");
         private static readonly int _starpowerStateProperty = Shader.PropertyToID("_Starpower_State");
         private static readonly int _starpowerTimeProperty  = Shader.PropertyToID("_Starpower_Start_Time");
+        private static readonly int _failStateProperty      = Shader.PropertyToID("_Fail_State");
         private static readonly int _wavinessProperty       = Shader.PropertyToID("_Waviness");
 
         private static readonly int _layer1ColorProperty = Shader.PropertyToID("_Layer_1_Color");
@@ -52,6 +53,18 @@ namespace YARG.Gameplay.Visuals
 
             public static Preset FromHighwayPreset(HighwayPreset preset, bool groove)
             {
+                var baseTexture = preset.BackgroundImage;
+                var sidePattern = preset.SideImage;
+                if (!preset.DefaultPreset && preset.GetExtraContentFolder() is { } extraContentFolder)
+                {
+                    baseTexture = baseTexture == null
+                        ? null
+                        : new FileInfo(Path.Combine(extraContentFolder, baseTexture.Name));
+                    sidePattern = sidePattern == null
+                        ? null
+                        : new FileInfo(Path.Combine(extraContentFolder, sidePattern.Name));
+                }
+
                 if (groove)
                 {
                     return new Preset
@@ -60,8 +73,8 @@ namespace YARG.Gameplay.Visuals
                         Layer2 = preset.BackgroundGrooveBaseColor2.ToUnityColor(),
                         Layer3 = preset.BackgroundGrooveBaseColor3.ToUnityColor(),
                         Layer4 = preset.BackgroundGroovePatternColor.ToUnityColor(),
-                        BaseTexture = preset.BackgroundImage,
-                        SidePattern = preset.SideImage,
+                        BaseTexture = baseTexture,
+                        SidePattern = sidePattern,
                         BaseWaviness = preset.BaseWaviness,
                         SideWaviness = preset.SideWaviness
                     };
@@ -73,8 +86,8 @@ namespace YARG.Gameplay.Visuals
                     Layer2 = preset.BackgroundBaseColor2.ToUnityColor(),
                     Layer3 = preset.BackgroundBaseColor3.ToUnityColor(),
                     Layer4 = preset.BackgroundPatternColor.ToUnityColor(),
-                    BaseTexture = preset.BackgroundImage,
-                    SidePattern = preset.SideImage,
+                    BaseTexture = baseTexture,
+                    SidePattern = sidePattern,
                     BaseWaviness = preset.BaseWaviness,
                     SideWaviness = preset.SideWaviness
                 };
@@ -129,6 +142,12 @@ namespace YARG.Gameplay.Visuals
         {
             get => _material.GetFloat(_starpowerStateProperty);
             set => _material.SetFloat(_starpowerStateProperty, value);
+        }
+
+        public float FailState
+        {
+            get => _material.GetFloat(_failStateProperty);
+            set => _material.SetFloat(_failStateProperty, value);
         }
 
         [SerializeField]
@@ -193,6 +212,8 @@ namespace YARG.Gameplay.Visuals
             _material.SetFloat(_baseWavinessProperty, _normalPreset.BaseWaviness);
             _material.SetFloat(_sideWavinessProperty, _normalPreset.SideWaviness);
 
+            _material.SetFloat(_failStateProperty, 0f);
+
             SetTextures();
         }
 
@@ -237,49 +258,32 @@ namespace YARG.Gameplay.Visuals
         // TODO: Integrate this with CustomContentManager so it can be managed in settings
         private void SetTextures()
         {
-            if (_normalPreset.BaseTexture == null || _normalPreset.SidePattern == null)
-            {
-                SetDefaultTextures();
-                return;
-            }
+            _baseTexture = LoadTexture(_normalPreset.BaseTexture);
+            bool hasBaseTexture = _baseTexture != null;
+            _material.SetTexture(_baseTextureProperty, hasBaseTexture ? _baseTexture : _originalBaseTexture);
+            _material.SetFloat(_baseParallaxProperty, hasBaseTexture ? 1f : _originalBaseParallax);
 
-            var baseTexturePath = _normalPreset.BaseTexture.FullName;
-            var sidePatternPath = _normalPreset.SidePattern.FullName;
-
-            if (!File.Exists(baseTexturePath) || !File.Exists(sidePatternPath))
-            {
-                // Use default textures
-                SetDefaultTextures();
-                return;
-            }
-
-            var bytes = File.ReadAllBytes(baseTexturePath);
-            _baseTexture = new Texture2D(2, 2);
-            var success = _baseTexture.LoadImage(bytes);
-
-            bytes = File.ReadAllBytes(sidePatternPath);
-            _sidePattern = new Texture2D(2, 2);
-            success = success && _sidePattern.LoadImage(bytes);
-
-            // If either didn't load, use defaults
-            if (!success)
-            {
-                SetDefaultTextures();
-                return;
-            }
-
-            _material.SetTexture(_baseTextureProperty, _baseTexture);
-            _material.SetFloat(_baseParallaxProperty, 1f);
-            _material.SetTexture(_sidePatternProperty, _sidePattern);
-            _material.SetFloat(_sideParallaxProperty, 1f);
+            _sidePattern = LoadTexture(_normalPreset.SidePattern);
+            bool hasSidePattern = _sidePattern != null;
+            _material.SetTexture(_sidePatternProperty, hasSidePattern ? _sidePattern : _originalSidePattern);
+            _material.SetFloat(_sideParallaxProperty, hasSidePattern ? 1f : _originalSideParallax);
         }
 
-        private void SetDefaultTextures()
+        private static Texture2D LoadTexture(FileInfo file)
         {
-            _material.SetTexture(_baseTextureProperty, _originalBaseTexture);
-            _material.SetFloat(_baseParallaxProperty, _originalBaseParallax);
-            _material.SetTexture(_sidePatternProperty, _originalSidePattern);
-            _material.SetFloat(_sideParallaxProperty, _originalSideParallax);
+            if (file == null || !File.Exists(file.FullName))
+            {
+                return null;
+            }
+
+            var texture = new Texture2D(2, 2);
+            if (texture.LoadImage(File.ReadAllBytes(file.FullName)))
+            {
+                return texture;
+            }
+
+            Destroy(texture);
+            return null;
         }
     }
 }

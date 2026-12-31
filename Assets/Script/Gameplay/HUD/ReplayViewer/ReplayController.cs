@@ -81,7 +81,10 @@ namespace YARG.Gameplay.HUD
 
         protected override void GameplayDestroy()
         {
-            Navigator.Instance.NavigationEvent -= OnNavigationEvent;
+            if (Navigator.Instance != null)
+            {
+                Navigator.Instance.NavigationEvent -= OnNavigationEvent;
+            }
         }
 
         protected override void OnSongLoaded()
@@ -251,7 +254,7 @@ namespace YARG.Gameplay.HUD
             // Reset replay time for user-driven speed changes to prevent inconsistencies
             if (reseek)
             {
-                SetReplayTime(GameManager.SongTime);
+                SetReplayTime(GameManager.InputTime);
             }
 
             _speedInput.text = $"{GameManager.SongSpeed * 100f:0}%";
@@ -267,12 +270,28 @@ namespace YARG.Gameplay.HUD
             GameManager.SetSongTime(time, 0);
 
             // EngineManager's state will get fixed when the players play up to time
-            GameManager.EngineManager.Reset();
+            GameManager.EngineManager.ResetState();
 
             foreach (var player in GameManager.Players)
             {
-                player.SetReplayTime(time);
+                player.ResetEngineForReplaySeek();
             }
+
+            GameManager.AwardUnisonBonuses(time);
+
+            bool isCodaActive = false;
+            foreach (var player in GameManager.Players)
+            {
+                player.SetReplayTime(time);
+                isCodaActive |= player.BaseEngine.IsCodaActive;
+            }
+
+            if (isCodaActive)
+            {
+                GameManager.ShowCodaBox();
+            }
+
+            GameManager.VocalTrack.SkipTo(time);
 
             // Reset pause index
             _pauseIndex = 0;
@@ -291,6 +310,10 @@ namespace YARG.Gameplay.HUD
             if (context.Action == MenuAction.Select)
             {
                 ToggleHUD();
+            }
+            else if (context.Action == MenuAction.Start)
+            {
+                GameManager.TogglePause();
             }
         }
 

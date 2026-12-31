@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.Chart;
-using YARG.Core.Engine;
 using YARG.Gameplay;
-using YARG.Helpers.Extensions;
 
 namespace YARG.Venue
 {
@@ -223,6 +221,11 @@ namespace YARG.Venue
         private int               _tempoIndex;
         private List<Animator>    _animators;
 
+        // TODO: This should probably use the pattern BeatEventHandler uses
+        //  so that we can have callbacks for all the channels rather than special-casing camera cuts
+        public delegate void CameraCutEvent();
+        public CameraCutEvent OnCameraCut;
+
         protected override void GameplayAwake()
         {
             string lightingLayerName = "Base Layer";
@@ -313,6 +316,7 @@ namespace YARG.Venue
 
         protected override void GameplayDestroy()
         {
+            GameManager.SongTimeSet -= ResetTime;
             AnimatorExtensions.ClearParameterCache();
         }
 
@@ -381,20 +385,46 @@ namespace YARG.Venue
             // Initialize all channels
             foreach (var channel in _channels)
             {
-                channel.BuildCommands(chart, _queue);
+                if (channel is CameraChannel)
+                {
+                    // TODO: There is probably a better way to do this that doesn't involve a closure
+                    channel.BuildCommands(chart, _queue, () => OnCameraCut?.Invoke());
+                }
+                else
+                {
+                    channel.BuildCommands(chart, _queue);
+                }
             }
 
             _queue.Sort();
+            GameManager.SongTimeSet += ResetTime;
         }
 
-        private void Update()
+        private void ResetTime(double time)
         {
-            if (GameManager.Paused) return;
+            foreach (var boolOff in _pendingBoolOffs)
+            {
+                boolOff.Target.SafeSetBool(boolOff.ParamHash, false);
+            }
+            _pendingBoolOffs.Clear();
 
-            double vt = GameManager.VisualTime;
+            _tempoIndex = 0;
+            UpdateTempo(time);
+            _queue.Seek(time, _hashLib);
 
+            foreach (var channel in _channels)
+            {
+                if (channel is IRewindableVenueChannel rewindable)
+                {
+                    rewindable.Rewind();
+                }
+            }
+        }
+
+        private void UpdateTempo(double visualTime)
+        {
             // Update BPM Adjust for all animators
-            while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= vt)
+            while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= visualTime)
             {
                 _BPMAdjust = (float) _tempoList[_tempoIndex].BeatsPerMinute / _animationBPM;
                 foreach (var animator in _animators)
@@ -403,6 +433,15 @@ namespace YARG.Venue
                 }
                 _tempoIndex++;
             }
+        }
+
+        private void Update()
+        {
+            if (GameManager.Paused) return;
+
+            double vt = GameManager.VisualTime;
+
+            UpdateTempo(vt);
 
             // Flush any pending BoolOff commands from previous frames
             for (int i = _pendingBoolOffs.Count - 1; i >= 0; i--)

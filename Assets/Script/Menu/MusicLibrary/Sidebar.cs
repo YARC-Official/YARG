@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -11,8 +11,10 @@ using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Core.Utility;
 using YARG.Helpers.Extensions;
+using YARG.Helpers.UI;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Settings;
 using YARG.Song;
 using static System.Globalization.CultureInfo;
 
@@ -20,6 +22,8 @@ namespace YARG.Menu.MusicLibrary
 {
     public class Sidebar : MonoBehaviour
     {
+        private const RichTextTags WRAP_BREAKING_TAGS = RichTextTags.Subscript | RichTextTags.Superscript;
+
         [SerializeField]
         private Transform _difficultyRingsTopContainer;
         [SerializeField]
@@ -46,6 +50,8 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private Image _sourceBackground;
         [SerializeField]
+        private Image _charterBackground;
+        [SerializeField]
         private HelpBarButton _playButton;
 
         [Space]
@@ -56,6 +62,8 @@ namespace YARG.Menu.MusicLibrary
 
         [SerializeField]
         private GameObject _sidebarContents;
+        [SerializeField]
+        private GameObject _difficultiesContainer;
         [SerializeField]
         private GameObject _difficultiesDisplay;
         [SerializeField]
@@ -71,6 +79,10 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private GameObject _genreSpacer;
         [SerializeField]
+        private GameObject _genreVerticalLayoutGroup;
+        [SerializeField]
+        private GameObject _genreHorizontalLayoutGroup;
+        [SerializeField]
         private Image _contentRatingImage;
         [SerializeField]
         private Sprite[] _contentRatingIcons;
@@ -83,7 +95,7 @@ namespace YARG.Menu.MusicLibrary
 
         public void SetDifficultiesVisible(bool visible)
         {
-            _difficultiesDisplay.SetActive(visible);
+            _difficultiesContainer.SetActive(visible);
         }
 
         private readonly List<DifficultyRing> _difficultyRings = new();
@@ -146,6 +158,9 @@ namespace YARG.Menu.MusicLibrary
         {
             if (_musicLibraryMenu.ViewList.Count <= 0)
             {
+                _currentView = null;
+                CancelAlbumLoad();
+                ClearSidebar();
                 return;
             }
 
@@ -203,6 +218,7 @@ namespace YARG.Menu.MusicLibrary
             _album.text = string.Empty;
 
             _sourceBackground.enabled = false;
+            _charterBackground.enabled = false;
 
             _difficultiesDisplay.SetActive(false);
             _playButton.DisableButton();
@@ -231,10 +247,7 @@ namespace YARG.Menu.MusicLibrary
             SetWrappedText(_sourceContainer, _source, SongSources.SourceToGameName(songEntry.Source), ref _sourceBaseFontSize);
             SetWrappedText(_charterContainer, _charter, songEntry.Charter, ref _charterBaseFontSize);
 
-            _genreContainer.SetActive(true); // Empty genres are rendered as "Unknown Genre", so this should always be active
-            _genreSpacer.SetActive(songEntry.Subgenre != string.Empty); // 10px space between genre and subgenre
-            _genre.text = CurrentCulture.TextInfo.ToTitleCase(songEntry.Genre) + (songEntry.Subgenre == string.Empty ? "" : ",");
-            _subgenre.text = songEntry.Subgenre;
+            SetWrappedGenreText(CurrentCulture.TextInfo.ToTitleCase(songEntry.Genre), songEntry.Subgenre);
 
             if (!string.IsNullOrEmpty(songEntry.YearSecondary))
             {
@@ -245,7 +258,7 @@ namespace YARG.Menu.MusicLibrary
                 _year.text = songEntry.ParsedYear;
             }
 
-            _contentRatingImage.sprite = songEntry.SongRating switch
+            _contentRatingImage.sprite = SongContainer.GetEffectiveSongRating(songEntry) switch
             {
                 SongRating.Unspecified             => _contentRatingIcons[0],
                 SongRating.Family_Friendly         => _contentRatingIcons[1],
@@ -276,6 +289,8 @@ namespace YARG.Menu.MusicLibrary
             {
                 _sourceBackground.enabled = true;
                 _sourceBackground.sprite = icon;
+                _charterBackground.enabled = true;
+                _charterBackground.sprite = icon;
             }
 
             _playButton.EnableButton();
@@ -311,22 +326,16 @@ namespace YARG.Menu.MusicLibrary
             }
 
             var measureText = RichTextUtils.StripRichTextTags(text);
-            var displayText = text;
+            var displayText = RichTextUtils.StripRichTextTags(text, WRAP_BREAKING_TAGS);
 
-            label.enableAutoSizing = false;
-            label.textWrappingMode = TextWrappingModes.Normal;
-            label.overflowMode = TextOverflowModes.Overflow;
-            label.verticalAlignment = VerticalAlignmentOptions.Middle;
-            label.fontSize = baseFontSize;
+            SetLabelSettings(label, baseFontSize);
 
             if (measureText.Length > maxCharsBeforeShrink)
                 label.fontSize = baseFontSize * shrinkFactor;
 
             if (measureText.Length > maxCharsBeforeWrap && !displayText.Contains('\n'))
             {
-                var wrapIndex = displayText.LastIndexOf(' ', maxCharsBeforeWrap);
-                if (wrapIndex <= 0 || wrapIndex >= displayText.Length - 1)
-                    wrapIndex = maxCharsBeforeWrap;
+                var wrapIndex = GetWrapIndex(displayText, maxCharsBeforeWrap);
 
                 displayText = displayText[..wrapIndex].TrimEnd() + "\n" + displayText[wrapIndex..].TrimStart();
             }
@@ -334,6 +343,99 @@ namespace YARG.Menu.MusicLibrary
             label.text = displayText;
         }
 
+        private static int GetWrapIndex(string text, int maxVisibleChars)
+        {
+            int visibleCount = 0;
+            int lastSpaceIndex = -1;
+            int fallbackIndex = -1;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '<')
+                {
+                    int closeIndex = text.IndexOf('>', i);
+                    if (closeIndex != -1)
+                    {
+                        i = closeIndex;
+                        continue;
+                    }
+                }
+
+                if (fallbackIndex < 0 && visibleCount == maxVisibleChars)
+                    fallbackIndex = i;
+
+                if (c == ' ' && visibleCount <= maxVisibleChars)
+                    lastSpaceIndex = i;
+
+                visibleCount++;
+            }
+
+            if (lastSpaceIndex <= 0 || lastSpaceIndex >= text.Length - 1)
+                return fallbackIndex >= 0 ? fallbackIndex : maxVisibleChars;
+
+            return lastSpaceIndex;
+        }
+
+        private void SetWrappedGenreText(string genreText, string subgenreText)
+        {
+            const int maxCharsBeforeShrink = 36; // number of characters before we shrink the text
+            const int maxCharsBeforeWrap = 45;   // number of characters before we wrap the text
+            const int baseFontSize = 24;         // base font size for genre/subgenre labels
+            const float shrinkFactor = 0.8f;     // percentage to shrink the font by after shrink threshold
+
+            _genreContainer.SetActive(true);
+
+            var text = genreText.Trim() + (string.IsNullOrEmpty(subgenreText) ? string.Empty : ", " + subgenreText.Trim());
+
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            var measureText = RichTextUtils.StripRichTextTags(text);
+
+            SetLabelSettings(_genre, baseFontSize);
+            SetLabelSettings(_subgenre, baseFontSize);
+
+            if (measureText.Length > maxCharsBeforeShrink)
+            {
+                _genre.fontSize = baseFontSize * shrinkFactor;
+                _subgenre.fontSize = baseFontSize * shrinkFactor;
+            }
+
+            _genreSpacer.SetActive(!string.IsNullOrEmpty(subgenreText));
+
+            if (measureText.Length > maxCharsBeforeWrap && !string.IsNullOrEmpty(subgenreText))
+            {
+                _genreVerticalLayoutGroup.SetActive(true);
+                _genreHorizontalLayoutGroup.SetActive(false);
+                _genre.transform.SetParent(_genreVerticalLayoutGroup.transform, false);
+                _subgenre.transform.SetParent(_genreVerticalLayoutGroup.transform, false);
+            }
+            else
+            {
+                _genreVerticalLayoutGroup.SetActive(false);
+                _genreHorizontalLayoutGroup.SetActive(true);
+                _genre.transform.SetParent(_genreHorizontalLayoutGroup.transform, false);
+                _subgenre.transform.SetParent(_genreHorizontalLayoutGroup.transform, false);
+            }
+            _genre.transform.SetAsFirstSibling();
+            _subgenre.transform.SetAsLastSibling();
+            _genre.text = RichTextUtils.StripRichTextTags(genreText.Trim(), WRAP_BREAKING_TAGS) + (string.IsNullOrEmpty(subgenreText) ? string.Empty : ", ");
+            _subgenre.text = subgenreText is null ? string.Empty : RichTextUtils.StripRichTextTags(subgenreText.Trim(), WRAP_BREAKING_TAGS);
+        }
+
+        private static void SetLabelSettings(TextMeshProUGUI label, float baseFontSize)
+        {
+            label.enableAutoSizing = false;
+            label.textWrappingMode = TextWrappingModes.Normal;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.verticalAlignment = VerticalAlignmentOptions.Middle;
+            label.fontSize = baseFontSize;
+        }
+
+        // TODO: This kinda sucks - make it more extensible
         private void UpdateDifficulties(SongEntry entry)
         {
             // Make sure the display is visible
@@ -410,8 +512,37 @@ namespace YARG.Menu.MusicLibrary
                 _difficultyRings[6].SetInfo("rhythm", Instrument.FiveFretRhythm, entry[Instrument.FiveFretRhythm]);
             }
 
-            _difficultyRings[7].SetInfo("eliteDrums", Instrument.EliteDrums, entry[Instrument.EliteDrums]);
-            _difficultyRings[8].SetInfo("realKeys", Instrument.ProKeys, entry[Instrument.ProKeys]);
+            // 6-fret guitar or 6-fret variants
+            if (entry.HasInstrument(Instrument.SixFretGuitar))
+            {
+                _difficultyRings[7].SetInfo("guitar6", Instrument.SixFretGuitar, entry[Instrument.SixFretGuitar]);
+            }
+            else if (entry.HasInstrument(Instrument.SixFretBass))
+            {
+                _difficultyRings[7].SetInfo("bass6", Instrument.SixFretBass, entry[Instrument.SixFretBass]);
+            }
+            else if (entry.HasInstrument(Instrument.SixFretRhythm))
+            {
+                _difficultyRings[7].SetInfo("rhythm6", Instrument.SixFretRhythm, entry[Instrument.SixFretRhythm]);
+            }
+            else if (entry.HasInstrument(Instrument.SixFretCoopGuitar))
+            {
+                _difficultyRings[7].SetInfo("coop6", Instrument.SixFretCoopGuitar, entry[Instrument.SixFretCoopGuitar]);
+            }
+            else
+            {
+                _difficultyRings[7].SetInfo("eliteDrums", Instrument.EliteDrums, entry[Instrument.EliteDrums]);
+            }
+
+            if (entry.HasInstrument(Instrument.SixLaneKeys) && !entry.HasInstrument(Instrument.ProKeys))
+            {
+                _difficultyRings[8].SetInfo("keys6", Instrument.SixLaneKeys, entry[Instrument.SixLaneKeys]);
+            }
+            else
+            {
+                _difficultyRings[8].SetInfo("realKeys", Instrument.ProKeys, entry[Instrument.ProKeys]);
+            }
+
             _difficultyRings[9].SetInfo("band", Instrument.Band, entry[Instrument.Band]);
             return;
 

@@ -2026,6 +2026,8 @@
             "NoTiers": "  (No tiers created. Click '+ Add Tier' above)",
             "ToastHistory": "Toast History",
             "IgnoredDevices": "Ignored Devices"
+            "OutputConfiguration": "出力設定",
+            "Accessibility": "アクセシビリティ"
         },
         "Text": {
             "NoIgnoredDevices": "No controllers are ignored. To ignore one, pick \"Ignore This Device\" on its Overshell."
@@ -2600,12 +2602,12 @@
                 "Name": "スコアボックスで再生時間を表示",
                 "Description": "Change the song time displayed above the score box. In the examples provided, the song is 5 minutes and 30 seconds long, and you are 1 minute and 10 seconds into the song.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Remaining and Total (4:20 / 5:30)",
-                    "CountDownOnly": "Remaining Only (4:20)",
-                    "CountUpAndTotal": "Time and Total (1:10 / 5:30)",
-                    "CountUpOnly": "Time Only (1:10)",
+                    "CountDownAndTotal": "残りと合計 (4:20 / 5:30)",
+                    "CountDownOnly": "残りのみ (4:20)",
+                    "CountUpAndTotal": "経過と合計 (1:10 / 5:30)",
+                    "CountUpOnly": "経過のみ (1:10)",
                     "None": "なし",
-                    "TotalOnly": "Total Only (5:30)"
+                    "TotalOnly": "合計のみ (5:30)"
                 }
             },
             "SongVolume": {

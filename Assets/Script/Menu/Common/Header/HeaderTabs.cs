@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using YARG.Core.Input;
 using YARG.Helpers.Extensions;
+using YARG.Localization;
 using YARG.Menu.Navigation;
 
 namespace YARG.Menu
@@ -16,8 +16,8 @@ namespace YARG.Menu
             public Sprite Icon;
             public string Id;
 
-            // TODO: Localize this
-            public string DisplayName;
+            public string LocalizationKey;
+            public string DisplayName => Localize.Key(LocalizationKey);
         }
 
         [SerializeField]
@@ -35,15 +35,6 @@ namespace YARG.Menu
         }
 
         public string SelectedTabId { get; private set; }
-
-        public NavigationScheme.Entry NavigateNextTab => new(MenuAction.Right, "Menu.Common.NextTab", () =>
-        {
-            _navigationGroup.SelectNext();
-        });
-        public NavigationScheme.Entry NavigatePreviousTab => new(MenuAction.Left, "Menu.Common.PreviousTab", () =>
-        {
-            _navigationGroup.SelectPrevious();
-        });
 
         public event Action<string> TabChanged;
 

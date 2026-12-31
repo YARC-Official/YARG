@@ -2600,12 +2600,12 @@
                 "Name": "Tiempo de Canción en Caja de Puntaje",
                 "Description": "Cambia la manera en que se muestra el tiempo sobre la caja de puntaje. En los ejemplos dados, la canción dura 5 minutos y 30 segundos, y llevas 1 minuto y 10 segundos jugando.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Remaining and Total (4:20 / 5:30)",
-                    "CountDownOnly": "Remaining Only (4:20)",
-                    "CountUpAndTotal": "Time and Total (1:10 / 5:30)",
-                    "CountUpOnly": "Time Only (1:10)",
+                    "CountDownAndTotal": "Restante y Total (4:20 / 5:30)",
+                    "CountDownOnly": "Solo Restante (4:20)",
+                    "CountUpAndTotal": "Tiempo y Total (1:10 / 5:30)",
+                    "CountUpOnly": "Solo Tiempo (1:10)",
                     "None": "Ninguno",
-                    "TotalOnly": "Total Only (5:30)"
+                    "TotalOnly": "Solo Total (5:30)"
                 }
             },
             "SongVolume": {

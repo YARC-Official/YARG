@@ -2304,6 +2304,16 @@
                     "ReleaseDate": "Date de Publication"
                 }
             },
+            "HighScoreHistory": {
+                "Name": "Historique de Scores",
+                "Description": "Modifie quel record de score ou pourcentage est utilisé sur l'affichage dans la bibliothèque de musiques.",
+                "Dropdown": {
+                    "HighestPercentageOverall": "Meilleur pourcentage parmi toutes les difficultés",
+                    "HighestPercentageDifficulty": "Meilleur pourcentage sur la difficulté la plus haute",
+                    "HighestScoreOverall": "Meilleur score parmi toutes les difficultés",
+                    "HighestScoreDifficulty": "Meilleur score sur la difficulté la plus haute"
+                }
+            },
             "HighwayTiltMultiplier": {
                 "Name": "Multiplicateur d'inclinaison",
                 "Description": "Définit le montant d'inclinaison intérieure des pistes en mode multijoueur."
@@ -2600,12 +2610,12 @@
                 "Name": "Affichage durée sur score",
                 "Description": "Modifie la durée de la musique affichée au-dessus de la zone de score. Sur les exemples fournis, le morceau dure 5 minutes et 30 secondes, et vous êtes 1 minute et 10 secondes dans le morceau.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Remaining and Total (4:20 / 5:30)",
-                    "CountDownOnly": "Remaining Only (4:20)",
-                    "CountUpAndTotal": "Time and Total (1:10 / 5:30)",
-                    "CountUpOnly": "Time Only (1:10)",
+                    "CountDownAndTotal": "Restant et Total (4:20 / 5:30)",
+                    "CountDownOnly": "Temps restant seulement (4:20)",
+                    "CountUpAndTotal": "Temps et Total (1:10 / 5:30)",
+                    "CountUpOnly": "Temps seulement (1:10)",
                     "None": "Aucun",
-                    "TotalOnly": "Total Only (5:30)"
+                    "TotalOnly": "Total seulement (5:30)"
                 }
             },
             "SongVolume": {
@@ -2722,6 +2732,19 @@
                 "Name": "Calibrage automatique de l'audio",
                 "PauseName": "Calibrage automatique de l'audio",
                 "Description": "Ajuste automatiquement la calibration pendant le jeu en fonction de votre timing d'input."
+            },
+            "ShowMeanSongOffsetCalibration": {
+                "Name": "Montrer le décalage moyen de la chanson",
+                "Description": "Ajoute un bouton sur l'écran de statistiques avancées pour enregistrer le décalage moyen détecté.",
+                "Dropdown": {
+                    "Off": "Désactivé",
+                    "OnlyOnePlayer": "Un seul joueur",
+                    "Always": "Toujours"
+                }
+            },
+            "UseSongOffsetCalibration": {
+                "Name": "Utiliser le décalage moyen de la chanson",
+                "Description": "Utilise la valeur enregistrée pour le décalage moyen d'une chanson pour ajuster le délai de l'audio."
             },
             "AutoCalibrateVideo": {
                 "Name": "Calibrage automatique de la vidéo",

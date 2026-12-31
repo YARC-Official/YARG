@@ -5,7 +5,6 @@ using DG.Tweening.Core;
 using DG.Tweening.Plugins.Options;
 using UnityEngine;
 using YARG.Core.Audio;
-using YARG.Playback;
 using YARG.Settings;
 
 namespace YARG.Gameplay
@@ -27,7 +26,7 @@ namespace YARG.Gameplay
                 _stem = stem;
             }
 
-            public double SetMute(bool muted)
+            public double SetMute(bool muted, bool keepAudibleUntilAllMiss)
             {
                 if (muted)
                 {
@@ -36,6 +35,11 @@ namespace YARG.Gameplay
                 else if (Audible < Total)
                 {
                     ++Audible;
+                }
+
+                if (keepAudibleUntilAllMiss)
+                {
+                    return Audible > 0 ? Volume : 0;
                 }
 
                 return Volume * Audible / Total;
@@ -70,7 +74,10 @@ namespace YARG.Gameplay
                     SongStem.Rhythm    => SettingsManager.Settings.RhythmVolume.Value,
                     SongStem.Bass      => SettingsManager.Settings.BassVolume.Value,
                     SongStem.Keys      => SettingsManager.Settings.KeysVolume.Value,
-                    SongStem.Drums     => SettingsManager.Settings.DrumsVolume.Value,
+                    SongStem.Drums1    => SettingsManager.Settings.DrumsVolume.Value,
+                    SongStem.Drums2    => SettingsManager.Settings.DrumsVolume.Value,
+                    SongStem.Drums3    => SettingsManager.Settings.DrumsVolume.Value,
+                    SongStem.Drums4    => SettingsManager.Settings.DrumsVolume.Value,
                     SongStem.Vocals    => SettingsManager.Settings.VocalsVolume.Value,
                     SongStem.Song      => SettingsManager.Settings.SongVolume.Value,
                     SongStem.Crowd     => SettingsManager.Settings.CrowdVolume.Value,
@@ -89,7 +96,7 @@ namespace YARG.Gameplay
         private void LoadAudio()
         {
             _stemStates.Clear();
-            _mixer = Song.LoadAudio(GlobalVariables.State.SongSpeed, DEFAULT_VOLUME);
+            _mixer = Song.LoadAudio(GlobalVariables.State.SongSpeed, DEFAULT_VOLUME, _censorshipEnabled);
             if (_mixer == null)
             {
                 _loadState = LoadFailureState.Error;
@@ -108,9 +115,6 @@ namespace YARG.Gameplay
 
         public void ChangeStarPowerStatus(bool active)
         {
-            if (SettingsManager.Settings.UseCrowdFx.Value == CrowdFxMode.Disabled)
-                return;
-
             StarPowerActivations += active ? 1 : -1;
             if (StarPowerActivations < 0)
                 StarPowerActivations = 0;
@@ -126,7 +130,12 @@ namespace YARG.Gameplay
                 return;
             }
 
-            double volume = state.SetMute(muted);
+            // The background stem keeps its own split: it stands in for players whose instrument
+            // has no stem of its own, so one of them missing should not silence the whole song.
+            bool keepAudibleUntilAllMiss = SettingsManager.Settings.MuteOnlyWhenAllPlayersMiss.Value
+                && stem != _backgroundStem;
+
+            double volume = state.SetMute(muted, keepAudibleUntilAllMiss);
 
             if (duration <= 0.0f)
             {

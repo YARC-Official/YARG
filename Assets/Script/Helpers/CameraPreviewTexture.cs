@@ -24,6 +24,33 @@ namespace YARG.Helpers
             GetComponent<Camera>().targetTexture = PreviewTexture;
         }
 
+        /// <summary>
+        /// Recreates the preview texture if the window was resized since it was created, so the
+        /// previews keep the screen's aspect ratio. Skipped while the screen has no size (minimized).
+        /// </summary>
+        public static void RecreateIfScreenResized()
+        {
+            bool screenHasSize = Screen.width > 0 && Screen.height > 0;
+            if (!screenHasSize || MatchesScreenSize())
+            {
+                return;
+            }
+
+            SetAllPreviews();
+        }
+
+        private static bool MatchesScreenSize()
+        {
+            if (PreviewTexture == null)
+            {
+                return false;
+            }
+
+            bool widthMatches = PreviewTexture.width == Screen.width;
+            bool heightMatches = PreviewTexture.height == Screen.height;
+            return widthMatches && heightMatches;
+        }
+
         public static void SetAllPreviews()
         {
             if (PreviewTexture != null)

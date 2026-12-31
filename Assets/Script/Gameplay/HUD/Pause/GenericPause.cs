@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using YARG.Core.Input;
 using YARG.Core.Logging;
 using YARG.Menu.Navigation;
@@ -9,6 +9,9 @@ namespace YARG.Gameplay.HUD
 {
     public class GenericPause : GameplayBehaviour
     {
+        protected bool HasNavigationScheme { get; set; }
+        protected override bool DisableUntilSongStarts => false;
+
         protected PauseMenuManager PauseMenuManager { get; private set; }
 
         protected override void GameplayAwake()
@@ -18,18 +21,44 @@ namespace YARG.Gameplay.HUD
 
         protected virtual void OnEnable()
         {
-            Navigator.Instance.PushScheme(new NavigationScheme(new()
+            if (Navigator.Instance == null)
+            {
+                return;
+            }
+
+            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
                 NavigationScheme.Entry.NavigateSelect,
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back),
+                new NavigationScheme.Entry(
+                    MenuAction.Red,
+                    "Menu.Common.Back",
+                    Back,
+                    allowsRestrictedPlayers: true
+                ),
+                new NavigationScheme.Entry(
+                    MenuAction.Start,
+                    "Menu.Pause.Generic.Resume",
+                    Back,
+                    hide: true,
+                    allowsRestrictedPlayers: true
+                ),
                 NavigationScheme.Entry.NavigateUp,
                 NavigationScheme.Entry.NavigateDown,
             }, false));
+            HasNavigationScheme = true;
         }
 
         protected virtual void OnDisable()
         {
-            Navigator.Instance.PopScheme();
+            if (HasNavigationScheme)
+            {
+                if (Navigator.Instance != null)
+                {
+                    Navigator.Instance.PopScheme();
+                }
+
+                HasNavigationScheme = false;
+            }
         }
 
         public virtual void Back()
@@ -45,7 +74,7 @@ namespace YARG.Gameplay.HUD
         public void TogglePractice()
         {
             GlobalVariables.State.IsPractice = !GlobalVariables.State.IsPractice;
-            GlobalVariables.State.SavedInputTime = GameManager.InputTime;
+            GlobalVariables.State.SavedInputTime = GlobalVariables.State.IsPractice ? GameManager.InputTime : null;
             PauseMenuManager.Restart();
         }
 

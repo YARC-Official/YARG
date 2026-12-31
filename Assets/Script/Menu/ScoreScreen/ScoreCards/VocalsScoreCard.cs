@@ -7,13 +7,11 @@ namespace YARG.Menu.ScoreScreen
 {
     public class VocalsScoreCard : ScoreCard<VocalsStats>
     {
-        public override void SetCardContents()
+        public override Sprite GetInstrumentSprite()
         {
-            base.SetCardContents();
-
-            // Set background icon
-            _instrumentIcon.sprite = Addressables
-                .LoadAssetAsync<Sprite>($"InstrumentIcons[{Player.Profile.CurrentInstrument.ToResourceName()}]")
+            var instrument = Player.VocalSession?.SourceInstrument ?? Player.Profile.CurrentInstrument;
+            return Addressables
+                .LoadAssetAsync<Sprite>($"InstrumentIcons[{instrument.ToResourceName()}]")
                 .WaitForCompletion();
         }
 

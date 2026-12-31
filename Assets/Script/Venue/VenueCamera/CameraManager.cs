@@ -96,9 +96,10 @@ namespace YARG.Venue.VenueCamera
         private GameObject _venue;
 
         public Camera CurrentCamera { get; private set; }
+        public CameraCutEvent.CameraCutSubject CurrentSubject { get; private set; }
 
-        // Minimum of 1 second between camera cuts when reduce flashing lights is enabled
-        private const float REDUCED_CAMERA_CUT_INTERVAL = 1.0f;
+        public delegate void CameraCutEventDelegate();
+        public event CameraCutEventDelegate OnCameraCut;
 
         private List<Camera>  _cameras;
 
@@ -120,7 +121,7 @@ namespace YARG.Venue.VenueCamera
         private bool  _volumeSet;
 
         private bool _isPostProcessingEnabled;
-        private bool ReducedFlashing => SettingsManager.Settings.ReduceFlashingLights.Value;
+        private bool ReducedFlashing => VenueFlashReducer.IsEnabled;
 
         protected override void OnChartLoaded(SongChart chart)
         {
@@ -168,7 +169,7 @@ namespace YARG.Venue.VenueCamera
                     // Check that the list for this subject has been initialized
                     if (!_subjectToCameraMap.ContainsKey(subject))
                     {
-                        _subjectToCameraMap.Add(subject, new List<Camera> {camera} );
+                        _subjectToCameraMap.Add(subject, new List<Camera>());
                     }
 
                     _subjectToCameraMap[subject].Add(camera);
@@ -201,16 +202,8 @@ namespace YARG.Venue.VenueCamera
                 cameraData.volumeLayerMask = layerMask;
             }
 
-            var postProcessingEvents = chart.VenueTrack.PostProcessing;
-            var cameraCuts = chart.VenueTrack.CameraCuts;
-
-            if (ReducedFlashing)
-            {
-                (postProcessingEvents, cameraCuts) = ReduceFlashingEvents(postProcessingEvents, cameraCuts);
-            }
-
-            _postProcessingEvents = postProcessingEvents;
-            _cameraCuts = cameraCuts;
+            _postProcessingEvents = VenueFlashReducer.GetPostProcessingEvents(chart.VenueTrack);
+            _cameraCuts = VenueFlashReducer.GetCameraCuts(chart.VenueTrack);
 
             // Make up a PostProcessingEvent of type default to start us off
             var firstEffect = new PostProcessingEvent(PostProcessingType.Default, -2f, 0);
@@ -227,28 +220,22 @@ namespace YARG.Venue.VenueCamera
 
             _useCameraTimer = _cameraCuts.Count < 1;
 
-            SwitchCamera(CurrentCamera, _useCameraTimer);
+            SwitchCamera(CurrentCamera, CameraCutEvent.CameraCutSubject.Stage, _useCameraTimer);
 
             if (_useCameraTimer)
             {
                 // Subscribe to beat handler for camera cut timing
-                GameManager.BeatEventHandler?.Audio.Subscribe(BeatHandler, BeatEventType.StrongBeat);
+                GameManager.BeatEventHandler?.Visual.Subscribe(BeatHandler, BeatEventType.StrongBeat);
             }
 
             GameManager.SetVenueCameraManager(this);
-        }
 
-        private static (List<PostProcessingEvent> PostProcessingEvents, List<CameraCutEvent> CameraCuts) ReduceFlashingEvents(
-            List<PostProcessingEvent> postProcessingEvents, List<CameraCutEvent> cameraCuts)
-        {
-            var reducedPostProcessingEvents = ReduceFlashingPostProcessingEvents(postProcessingEvents);
-            var reducedCameraCuts = ChartEvent.FilterByInterval(
-                cameraCuts,
-                REDUCED_CAMERA_CUT_INTERVAL,
-                isDuplicate: (curr, prev) => curr.Subject == prev.Subject && curr.Constraint == prev.Constraint
-            );
-
-            return (reducedPostProcessingEvents, reducedCameraCuts);
+            // If there is a VenueAnimator, pass through its camera cut events
+            var venueAnimator = FindFirstObjectByType<VenueAnimator>();
+            if (venueAnimator != null)
+            {
+                venueAnimator.OnCameraCut += () => OnCameraCut?.Invoke();
+            }
         }
 
         private void InitializeVolume()
@@ -299,7 +286,7 @@ namespace YARG.Venue.VenueCamera
                 if (GameManager.VisualTime >= cut.Time)
                 {
                     CurrentCut = cut;
-                    SwitchCamera(MapSubjectToValidCamera(cut));
+                    SwitchCamera(MapSubjectToValidCamera(cut), cut.Subject);
                 }
 
                 _currentCutIndex++;
@@ -324,28 +311,37 @@ namespace YARG.Venue.VenueCamera
             if (_cameraTimer <= 0f)
             {
                 YargLogger.LogDebug("Changing camera due to timer expiry");
-                SwitchCamera(GetRandomCamera(), true);
+                var subject = GetRandomSubject();
+                var validCameras = _subjectToCameraMap[subject];
+                var camera = validCameras[Random.Range(0, validCameras.Count)];
+                SwitchCamera(camera, subject, true);
             }
         }
 
         public void ResetTime(double time)
         {
-            // Reset camera cut index
-            _currentCutIndex = 0;
-            while (_currentCutIndex < _cameraCuts.Count && _cameraCuts[_currentCutIndex].Time < time)
-            {
-                _currentCutIndex++;
-            }
+            int activeCutIndex = _cameraCuts.FindLastIndex(cut => cut.Time <= time);
+            _currentCutIndex = activeCutIndex + 1;
 
-            if (_currentCutIndex < _cameraCuts.Count && _cameras.Count > 1)
+            if (_cameraCuts.Count > 0 && _cameras.Count > 1)
             {
-                SwitchCamera(MapSubjectToValidCamera(_cameraCuts[_currentCutIndex]));
+                bool isBeforeFirstCut = activeCutIndex < 0;
+                CurrentCut = isBeforeFirstCut ? _cameraCuts[0] : _cameraCuts[activeCutIndex];
+
+                if (!isBeforeFirstCut)
+                {
+                    SwitchCamera(MapSubjectToValidCamera(CurrentCut), CurrentCut.Subject);
+                }
+                else if (_cameraLocations.TryGetValue(CameraLocation.Stage, out var stageCamera))
+                {
+                    SwitchCamera(stageCamera, CameraCutEvent.CameraCutSubject.Stage);
+                }
             }
 
             ResetPostProcessing(time);
         }
 
-        private void SwitchCamera(Camera newCamera, bool random = false)
+        private void SwitchCamera(Camera newCamera, CameraCutEvent.CameraCutSubject newSubject, bool random = false)
         {
             if (random)
             {
@@ -354,17 +350,19 @@ namespace YARG.Venue.VenueCamera
             }
             else
             {
-                _cameraTimer = Mathf.Max(11f, (float) _cameraCuts[_currentCutIndex].TimeLength);
+                _cameraTimer = Mathf.Max(11f, (float) CurrentCut.TimeLength);
             }
 
             // If we are switching to the same camera, just leave it active
-            if (newCamera == CurrentCamera)
+            if (newCamera == CurrentCamera && newSubject == CurrentSubject)
             {
                 return;
             }
 
             CurrentCamera.gameObject.SetActive(false);
+            OnCameraCut?.Invoke();
             CurrentCamera = newCamera;
+            CurrentSubject = newSubject;
             CurrentCamera.gameObject.SetActive(true);
             _cameraIndex = _cameras.IndexOf(CurrentCamera);
         }
@@ -377,8 +375,14 @@ namespace YARG.Venue.VenueCamera
 
         private Camera GetRandomCamera()
         {
-            var index = Random.Range(0, _cameras.Count - 1);
+            var index = Random.Range(0, _cameras.Count);
             return _cameras[index];
+        }
+
+        private CameraCutEvent.CameraCutSubject GetRandomSubject()
+        {
+            var randomKey = _subjectToCameraMap.Keys.ElementAt(Random.Range(0, _subjectToCameraMap.Values.Count));
+            return randomKey;
         }
 
         private Camera MapSubjectToValidCamera(CameraCutEvent cut)
@@ -471,7 +475,7 @@ namespace YARG.Venue.VenueCamera
                     if (validCams.Count > 0)
                     {
                         YargLogger.LogDebug($"Filtering (random) cameras by constraint {cut.Constraint}");
-                        return validCams[Random.Range(0, validCams.Count - 1)];
+                        return validCams[Random.Range(0, validCams.Count)];
                     }
 
                     // fall through since the venue doesn't have near/far/front/behind set up
@@ -491,7 +495,7 @@ namespace YARG.Venue.VenueCamera
 
             if (filteredLocations.Count > 1)
             {
-                return filteredLocations[Random.Range(0, filteredLocations.Count - 1)];
+                return filteredLocations[Random.Range(0, filteredLocations.Count)];
             }
 
             return filteredLocations[0];
@@ -559,13 +563,13 @@ namespace YARG.Venue.VenueCamera
             CurrentCamera.enabled = true;
 
             SettingsManager.Settings.VenuePostProcessing.OnChange -= SetPostProcessingEnabled;
-            GameManager.BeatEventHandler?.Audio.Unsubscribe(BeatHandler);
+            GameManager.BeatEventHandler?.Visual.Unsubscribe(BeatHandler);
             base.GameplayDestroy();
         }
 
         private static CameraLocation PickOne(CameraLocation[] locations)
         {
-            return locations[Random.Range(0, locations.Length - 1)];
+            return locations[Random.Range(0, locations.Length)];
         }
     }
 }

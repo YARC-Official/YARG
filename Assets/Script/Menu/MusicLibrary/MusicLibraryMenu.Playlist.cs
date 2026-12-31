@@ -15,7 +15,7 @@ namespace YARG.Menu.MusicLibrary
 {
     public partial class MusicLibraryMenu
     {
-        public Playlist       ShowPlaylist   { get; set; }         = new(true);
+        public Playlist       ShowPlaylist => Setlist.Playlist;
         private Playlist      _lastPlaylistSelectPlaylist;
 
         private List<ViewType> CreatePlaylistSelectViewList()
@@ -65,8 +65,13 @@ namespace YARG.Menu.MusicLibrary
                 Localize.Key("Menu.MusicLibrary.Popup.Item.CreateNewPlaylist"),
                 "MusicLibraryIcons[Playlists]", () =>
             {
-                DialogManager.Instance.ShowRenameDialog("New Playlist Name", playlistName =>
+                DialogManager.Instance.ShowRenameDialog("New Playlist Name", input =>
                 {
+                    if (!TryGetPlaylistName(input, renamedPlaylist: null, out string playlistName))
+                    {
+                        return;
+                    }
+
                     var playlist = PlaylistContainer.CreatePlaylist(playlistName);
                     ToastManager.ToastSuccess($"Created '{playlistName}'");
                     RefreshAndSelectPlaylist(playlist);
@@ -97,27 +102,23 @@ namespace YARG.Menu.MusicLibrary
 
         private List<ViewType> CreatePlaylistViewList()
         {
-            SetNavigationScheme(true);
+            SetNavigationScheme();
             var list = new List<ViewType>{};
+            _allVisibleSongsGold = false;
+            _allVisibleSongsFullComboScoreInfo = null;
 
-            // Only allow rename if not Favorites or Current Setlist
-            if (SelectedPlaylist != PlaylistContainer.FavoritesPlaylist && !SelectedPlaylist.Ephemeral)
+            if (SelectedPlaylist.Ephemeral)
             {
                 list.Add(new ButtonViewType(
-                    Localize.Key("Menu.MusicLibrary.Popup.Item.RenamePlaylist"),
-                    "MusicLibraryIcons[Playlists]", RenamePlaylist)
+                    Localize.Key("Menu.MusicLibrary.StartSet"),
+                    "MusicLibraryIcons[Playlists]", StartSetlist)
                 );
             }
-
-            // Only allow delete if not Favorites
-            if (SelectedPlaylist != PlaylistContainer.FavoritesPlaylist)
+            else
             {
-                var deleteLabel = SelectedPlaylist == ShowPlaylist
-                    ? Localize.Key("Menu.MusicLibrary.Popup.Item.DeleteSetlist")
-                    : Localize.Key("Menu.MusicLibrary.Popup.Item.DeletePlaylist");
                 list.Add(new ButtonViewType(
-                    deleteLabel,
-                    "MusicLibraryIcons[Playlists]", DeletePlaylist)
+                    Localize.Key("Menu.MusicLibrary.Popup.Item.AddPlaylistToSetlist"),
+                    "MusicLibraryIcons[Playlists]", () => AddPlaylistToSetlist(SelectedPlaylist))
                 );
             }
 
@@ -125,12 +126,15 @@ namespace YARG.Menu.MusicLibrary
             // which means the song list hasn't been constructed yet.
             if (_sortedSongs is null || SongContainer.Count <= 0)
             {
+                AddPlaylistManagementButtons(list);
                 return list;
             }
 
             bool allowdupes = SettingsManager.Settings.AllowDuplicateSongs.Value;
             _totalSongCount = 0;
             _totalStarCount = 0;
+            bool hasNonGoldSong = false;
+            bool hasNonFullComboSong = false;
 
             // Add songs in the playlist
             foreach (var section in _sortedSongs)
@@ -145,11 +149,65 @@ namespace YARG.Menu.MusicLibrary
                         _totalSongCount++;
                         var starAmount = songView.GetStarAmount();
                         _totalStarCount += starAmount is null ? 0 : StarAmountHelper.GetStarCount(starAmount.Value);
+                        hasNonGoldSong |= starAmount != StarAmount.StarGold;
+                        var scoreInfo = songView.GetScoreInfo();
+                        hasNonFullComboSong |= scoreInfo is not { IsFc: true };
+                        _allVisibleSongsFullComboScoreInfo ??= scoreInfo;
                     }
                 }
             }
 
+            _allVisibleSongsGold = _totalSongCount > 0 && !hasNonGoldSong;
+            if (_totalSongCount == 0 || hasNonFullComboSong)
+            {
+                _allVisibleSongsFullComboScoreInfo = null;
+            }
+            AddPlaylistManagementButtons(list);
             return list;
+        }
+
+        private void AddPlaylistManagementButtons(List<ViewType> list)
+        {
+            if (SelectedPlaylist.Ephemeral)
+            {
+                AddSetlistManagementButtons(list, DeletePlaylist);
+                return;
+            }
+
+            // Only allow rename if not Favorites or Current Setlist
+            if (SelectedPlaylist != PlaylistContainer.FavoritesPlaylist)
+            {
+                list.Add(new ButtonViewType(
+                    Localize.Key("Menu.MusicLibrary.Popup.Item.RenamePlaylist"),
+                    "MusicLibraryIcons[Playlists]", RenamePlaylist)
+                );
+            }
+
+            // Only allow delete if not Favorites
+            if (SelectedPlaylist != PlaylistContainer.FavoritesPlaylist)
+            {
+                list.Add(new ButtonViewType(
+                    Localize.Key("Menu.MusicLibrary.Popup.Item.DeletePlaylist"),
+                    "MusicLibraryIcons[Playlists]", DeletePlaylist)
+                );
+            }
+        }
+
+        private void AddSetlistManagementButtons(List<ViewType> list, Action deleteAction)
+        {
+            list.Add(new ButtonViewType(
+                Localize.Key("Menu.MusicLibrary.Popup.Item.SaveSetlistToPlaylist"),
+                "MusicLibraryIcons[Playlists]", SaveSetlistToPlaylist)
+            );
+            list.Add(new ButtonViewType(
+                Localize.Key("Menu.MusicLibrary.Popup.Item.DeleteSetlist"),
+                "MusicLibraryIcons[Playlists]", deleteAction)
+            );
+        }
+
+        private void SaveSetlistToPlaylist()
+        {
+            _popupMenu.OpenAddToPlaylist(ShowPlaylist);
         }
 
         private void RenamePlaylist()
@@ -163,12 +221,41 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            DialogManager.Instance.ShowRenameDialog(SelectedPlaylist.Name, newName =>
+            DialogManager.Instance.ShowRenameDialog(SelectedPlaylist.Name, input =>
             {
+                if (!TryGetPlaylistName(input, SelectedPlaylist, out string newName))
+                {
+                    return;
+                }
+
                 PlaylistContainer.RenamePlaylist(SelectedPlaylist, newName);
                 ToastManager.ToastSuccess($"Renamed to '{newName}'");
                 RefreshAndReselect();
             });
+        }
+
+        public static bool TryGetPlaylistName(string input, Playlist renamedPlaylist, out string name)
+        {
+            name = input.Trim();
+            if (name.Length == 0)
+            {
+                ToastManager.ToastError("A playlist needs a name");
+                return false;
+            }
+
+            string candidate = name;
+            bool isTaken = IsSameName(PlaylistContainer.FavoritesPlaylist.Name) ||
+                IsSameName(Localize.Key("Menu.MusicLibrary.CurrentSetlist")) ||
+                PlaylistContainer.Playlists.Any(playlist => playlist != renamedPlaylist && IsSameName(playlist.Name));
+            if (isTaken)
+            {
+                ToastManager.ToastError("A playlist with that name already exists");
+                return false;
+            }
+
+            return true;
+
+            bool IsSameName(string other) => string.Equals(other, candidate, StringComparison.OrdinalIgnoreCase);
         }
 
         private void SortPlaylistAscending()
@@ -235,63 +322,83 @@ namespace YARG.Menu.MusicLibrary
 
         private List<ViewType> CreateShowViewList()
         {
+            _totalSongCount = 0;
+            _totalStarCount = 0;
+            _allVisibleSongsGold = false;
+            _allVisibleSongsFullComboScoreInfo = null;
+            bool hasNonGoldSong = false;
+            bool hasNonFullComboSong = false;
+
             var list = new List<ViewType>
             {
-                new ButtonViewType(Localize.Key("Menu.MusicLibrary.Back"),
-                    "MusicLibraryIcons[Back]", LeaveShowMode, BACK_ID),
-                new ButtonViewType("Show Setlist", "MusicLibraryIcons[Playlists]", () => { })
+                new ButtonViewType(
+                    Localize.Key("Menu.MusicLibrary.StartSet"),
+                    "MusicLibraryIcons[Playlists]", StartSetlist)
             };
 
             foreach (var song in ShowPlaylist.ToList())
             {
-                list.Add(new SongViewType(this, song));
+                var songView = new SongViewType(this, song);
+                list.Add(songView);
+
+                _totalSongCount++;
+                var starAmount = songView.GetStarAmount();
+                _totalStarCount += starAmount is null ? 0 : StarAmountHelper.GetStarCount(starAmount.Value);
+                hasNonGoldSong |= starAmount != StarAmount.StarGold;
+                var scoreInfo = songView.GetScoreInfo();
+                hasNonFullComboSong |= scoreInfo is not { IsFc: true };
+                _allVisibleSongsFullComboScoreInfo ??= scoreInfo;
             }
+
+            _allVisibleSongsGold = _totalSongCount > 0 && !hasNonGoldSong;
+            if (_totalSongCount == 0 || hasNonFullComboSong)
+            {
+                _allVisibleSongsFullComboScoreInfo = null;
+            }
+            AddSetlistManagementButtons(list, DeleteShowSetlist);
 
             return list;
         }
 
-        private void SetShowNavigationScheme(bool reset = false)
+        private void SetShowNavigationScheme()
         {
-            if (reset)
-            {
-                Navigator.Instance.PopScheme();
-            }
-
-            Navigator.Instance.PushScheme(new NavigationScheme(new()
+            ReplaceNavigationScheme(new NavigationScheme(new()
             {
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                     ctx =>
                     {
-                        if (IsButtonHeldByPlayer(ctx.Player, MenuAction.Orange))
-                        {
-                            GoToPreviousSection();
-                        }
-                        else
-                        {
-                            SetWrapAroundState(!ctx.IsRepeat);
-                            SelectedIndex--;
-                        }
+                        SetWrapAroundState(!ctx.IsRepeat);
+                        SelectedIndex--;
                     }),
                 new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down",
                     ctx =>
                     {
-                        if (IsButtonHeldByPlayer(ctx.Player, MenuAction.Orange))
-                        {
-                            GoToNextSection();
-                        }
-                        else
-                        {
-                            SetWrapAroundState(!ctx.IsRepeat);
-                            SelectedIndex++;
-                        }
+                        SetWrapAroundState(!ctx.IsRepeat);
+                        SelectedIndex++;
                     }),
-                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
-                    () => CurrentSelection?.PrimaryButtonClick()),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", LeaveShowMode),
-                new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.StartShow",
-                    OnPlayShowHit),
+                new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.MoveInPlaylist",
+                    MovePlaylistEntryUp),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.MoveInPlaylist",
+                    MovePlaylistEntryDown),
+                new NavigationScheme.Entry(
+                    MenuAction.Green,
+                    "Menu.MusicLibrary.AddHoldStartSet",
+                    OnGreenTap,
+                    holdSeconds: GREEN_HOLD_SECONDS,
+                    onHoldHandler: OnGreenHold,
+                    hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", LeaveShowMode, hide: true),
+                new NavigationScheme.Entry(
+                    MenuAction.Yellow,
+                    "Menu.MusicLibrary.HoldPlayShow",
+                    () => { },
+                    holdSeconds: GREEN_HOLD_SECONDS,
+                    onHoldHandler: OpenShowPicker),
+                new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.SortAndFilter",
+                    OpenSortSelect, holdSeconds: MENU_HOLD_SECONDS,
+                    onHoldHandler: OpenFilters),
                 new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
-                    OnOrangeHit, OnOrangeRelease),
+                    () => _popupMenu.gameObject.SetActive(true)),
             }, false));
         }
 
@@ -300,7 +407,7 @@ namespace YARG.Menu.MusicLibrary
             var lastPlaylist = _lastPlaylistSelectPlaylist;
             SelectedPlaylist = null;
             MenuState = MenuState.PlaylistSelect;
-            SetNavigationScheme(true);
+            SetNavigationScheme();
             ClearPreview();
             // Prevent an out-of-range song index from rendering an empty list while we rebuild.
             SelectedIndex = 0;
@@ -314,8 +421,24 @@ namespace YARG.Menu.MusicLibrary
             _sidebar.UpdateSidebar(true);
         }
 
-        private void EnterShowMode()
+        private static bool HasSongsForShow()
         {
+            if (SongContainer.Count > 0)
+            {
+                return true;
+            }
+
+            ToastManager.ToastError(Localize.Key("Menu.MusicLibrary.NoSongsMatchCriteria"));
+            return false;
+        }
+
+        public void EnterShowMode()
+        {
+            if (!HasSongsForShow())
+            {
+                return;
+            }
+
             // Save the current selected index if we're in the main library
             if (MenuState == MenuState.Library)
             {
@@ -329,21 +452,30 @@ namespace YARG.Menu.MusicLibrary
             MenuState = MenuState.Show;
             Refresh();
 
+            if (!SetIndexTo(i => i is SongViewType))
+                SelectedIndex = 0;
+
+            OpenShowPicker();
+        }
+
+        public void OpenShowPicker()
+        {
+            if (!HasSongsForShow())
+            {
+                return;
+            }
+
+            SelectedIndex = 0;
             DialogManager.Instance.ShowSongPickerDialog("Pick Your Poison", this);
         }
 
         private void LeaveShowMode()
         {
-            ShowPlaylist.Clear();
-
-            // Pop the navigation scheme
-            Navigator.Instance.PopScheme();
-            // We have to reset the navigation scheme so the help bar has the correct yellow button text
-            // in the case that we are leaving show mode with a playlist that has entries
-            SetNavigationScheme(true);
-
             // Back to library
             MenuState = MenuState.Library;
+            // Show mode can be entered from a saved playlist. Do not carry that playlist's
+            // filtering context back into the main library.
+            SelectedPlaylist = null;
             Refresh();
 
             // Restore the main library index if it is valid
@@ -357,9 +489,18 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
+        private void DeleteShowSetlist()
+        {
+            string setlistName = ShowPlaylist.Name;
+            ShowPlaylist.Clear();
+            LeaveShowMode();
+            ToastManager.ToastSuccess($"Deleted '{setlistName}'");
+        }
+
         private void StartSetlist()
         {
-            if (ShowPlaylist.Count > 0 && PlayerContainer.Players.Count > 0)
+            // TODO: Tell the player when none of the setlist's songs are playable, instead of doing nothing
+            if (Setlist.TryStart(out var firstSong))
             {
                 // If we are in the main library, save the current index
                 if (MenuState == MenuState.Library)
@@ -367,10 +508,8 @@ namespace YARG.Menu.MusicLibrary
                     _mainLibraryIndex = SelectedIndex;
                 }
 
-                GlobalVariables.State.PlayingAShow = true;
-                GlobalVariables.State.ShowSongs = ShowPlaylist.ToList();
-                GlobalVariables.State.CurrentSong = GlobalVariables.State.ShowSongs.First();
-                GlobalVariables.State.ShowIndex = 0;
+                GlobalVariables.State.IsPractice = false;
+                GlobalVariables.State.SetPlaybackSong(firstSong);
                 MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
             }
         }
@@ -379,86 +518,62 @@ namespace YARG.Menu.MusicLibrary
         {
             if (CurrentSelection is PlaylistViewType playlist)
             {
-                if (playlist.Playlist.SongHashes.Count == 0)
-                {
-                    ToastManager.ToastError(Localize.Key("Menu.MusicLibrary.EmptyPlaylist"));
-                    return;
-                }
-
-                if (playlist.Playlist.Ephemeral)
-                {
-                    // No, we won't add the setlist to itself, thanks
-                    ToastManager.ToastError(Localize.Key("Menu.MusicLibrary.CannotAddToSelf"));
-                    return;
-                }
-
-                var i = 0;
-
-                foreach (var song in playlist.Playlist.ToList())
-                {
-                    ShowPlaylist.AddSong(song);
-                    i++;
-                }
-
-                if (i > 0)
-                {
-                    ToastManager.ToastSuccess(Localize.KeyFormat("Menu.MusicLibrary.PlaylistAddedToSet", i));
-                }
-                else
-                {
-                    ToastManager.ToastWarning(Localize.Key("Menu.MusicLibrary.NoSongsInPlaylist"));
-                }
-
-                if (i > 0 && ShowPlaylist.Count == i)
-                {
-                    // We need to rebuild the navigation scheme the first time we add song(s)
-                    SetNavigationScheme(true);
-                }
-
-                // Refresh view if needed
-                RefreshAndReselect();
-
+                AddPlaylistToSetlist(playlist.Playlist);
                 return;
             }
 
             if (CurrentSelection is SongViewType selection)
             {
                 ShowPlaylist.AddSong(selection.SongEntry);
-                if (ShowPlaylist.Count == 1)
-                {
-                    // We need to rebuild the navigation scheme after adding the first song
-                    SetNavigationScheme(true);
-                }
-
                 ToastManager.ToastSuccess(Localize.Key("Menu.MusicLibrary.AddedToSet"));
             }
         }
 
-        private void OnPlayShowHit()
+        public void AddPlaylistToSetlist(Playlist playlist)
         {
-            if (ShowPlaylist.Count > 0 && PlayerContainer.Players.Count > 0)
+            if (playlist.SongHashes.Count == 0)
             {
-                GlobalVariables.State.PlayingAShow = true;
-                GlobalVariables.State.ShowSongs = ShowPlaylist.ToList();
-                GlobalVariables.State.CurrentSong = GlobalVariables.State.ShowSongs.First();
-                GlobalVariables.State.ShowIndex = 0;
-
-                // Make sure we don't come back to play a show after show has been played
-                LeaveShowMode();
-
-                MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
+                ToastManager.ToastError(Localize.Key("Menu.MusicLibrary.EmptyPlaylist"));
+                return;
             }
+
+            if (playlist.Ephemeral)
+            {
+                // No, we won't add the setlist to itself, thanks
+                ToastManager.ToastError(Localize.Key("Menu.MusicLibrary.CannotAddToSelf"));
+                return;
+            }
+
+            var count = 0;
+
+            foreach (var song in playlist.ToList())
+            {
+                ShowPlaylist.AddSong(song);
+                count++;
+            }
+
+            if (count > 0)
+            {
+                ToastManager.ToastSuccess(Localize.KeyFormat("Menu.MusicLibrary.PlaylistAddedToSet", count));
+            }
+            else
+            {
+                ToastManager.ToastWarning(Localize.Key("Menu.MusicLibrary.NoSongsInPlaylist"));
+            }
+
+            RefreshAndReselect();
         }
 
         private void MovePlaylistEntryUp()
         {
-            if (SelectedPlaylist == null) return;
+            var playlist = MenuState == MenuState.Show ? ShowPlaylist : SelectedPlaylist;
+            if (playlist == null) return;
 
             if (CurrentSelection is SongViewType selection)
             {
                 var song = selection.SongEntry;
                 int previousIndex = SelectedIndex;
-                SelectedPlaylist.MoveSongUp(song);
+                playlist.MoveSongUp(song);
                 Refresh();
                 if (!SetIndexTo(i => i is SongViewType view && view.SongEntry == song))
                 {
@@ -470,13 +585,14 @@ namespace YARG.Menu.MusicLibrary
 
         private void MovePlaylistEntryDown()
         {
-            if (SelectedPlaylist == null) return;
+            var playlist = MenuState == MenuState.Show ? ShowPlaylist : SelectedPlaylist;
+            if (playlist == null) return;
 
             if (CurrentSelection is SongViewType selection)
             {
                 var song = selection.SongEntry;
                 int previousIndex = SelectedIndex;
-                SelectedPlaylist.MoveSongDown(song);
+                playlist.MoveSongDown(song);
                 Refresh();
                 if (!SetIndexTo(i => i is SongViewType view && view.SongEntry == song))
                 {

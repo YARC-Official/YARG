@@ -218,6 +218,7 @@ namespace YARG.Gameplay.Visuals
 
             _normalSustainLine.gameObject.SetActive(false);
             _openSustainLine.gameObject.SetActive(false);
+            _wildcardSustainLine.gameObject.SetActive(false);
         }
     }
 }

@@ -2,6 +2,7 @@
 using SQLite;
 using YARG.Core;
 using YARG.Core.Game;
+using VocalSelection = YARG.Core.Chart.VocalChartSelection;
 
 namespace YARG.Scores
 {
@@ -24,6 +25,10 @@ namespace YARG.Scores
         public Instrument Instrument { get; set; }
         public Difficulty Difficulty { get; set; }
 
+        public Instrument? VocalChartSource { get; set; }
+
+        public VocalSelection? VocalChartSelection { get; set; }
+
         public Guid EnginePresetId { get; set; }
 
         public int        Score { get; set; }
@@ -39,6 +44,21 @@ namespace YARG.Scores
         /// Use <see cref="GetPercent"/> to get the actual percent value.
         /// </remarks>
         public float? Percent { get; set; }
+
+        public VocalSelection? GetEffectiveVocalChartSelection()
+        {
+            if (Instrument != Instrument.PartyVocals)
+            {
+                return null;
+            }
+
+            return VocalChartSelection is >= VocalSelection.Harmonies and <= VocalSelection.Harm3
+                ? VocalChartSelection
+                : null;
+        }
+
+        public Instrument GetDisplayInstrument() =>
+            GetEffectiveVocalChartSelection() == VocalSelection.Solo ? Instrument.Vocals : Instrument;
 
         public float GetPercent()
         {

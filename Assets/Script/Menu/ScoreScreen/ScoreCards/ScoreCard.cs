@@ -114,9 +114,9 @@ namespace YARG.Menu.ScoreScreen
         private TextMeshProUGUI _offsetHistogramRightAxisLabel;
         private readonly List<RectTransform> _offsetHistogramBarPool = new();
 
-        protected bool IsHighScore;
-        protected T Stats;
-        protected float AverageMultiplier;
+        protected bool  IsHighScore;
+        protected T     Stats;
+        protected bool  IsReplay;
 
         public YargPlayer Player { get; private set; }
 
@@ -125,26 +125,27 @@ namespace YARG.Menu.ScoreScreen
             _colorizer = GetComponent<ScoreCardColorizer>();
         }
 
-        public void Initialize(bool isHighScore, YargPlayer player, T stats, float averageMultiplier)
+        public void Initialize(bool isHighScore, YargPlayer player, T stats, bool isReplay)
         {
             IsHighScore = isHighScore;
             Player = player;
             Stats = stats;
-            AverageMultiplier = averageMultiplier;
+            IsReplay  = isReplay;
         }
 
         public virtual void SetCardContents()
         {
             _playerName.text = Player.Profile.Name;
 
-            _instrument.text = Player.Profile.CurrentInstrument.ToLocalizedName();
+            _instrument.text = Player.VocalSession?.EffectiveSelection.ToLocalizedName()
+                ?? Player.Profile.CurrentInstrument.ToLocalizedName();
             _difficulty.text = Player.Profile.CurrentDifficulty.ToDisplayName();
 
             if (_difficultyRing != null)
             {
-                _difficultyRing.SetInfo(Player.Profile.CurrentInstrument.ToResourceName(),
-                    Player.Profile.CurrentInstrument,
-                    GlobalVariables.State.CurrentSong[Player.Profile.CurrentInstrument]);
+                var chartInstrument = Player.VocalSession?.SourceInstrument ?? Player.Profile.CurrentInstrument;
+                _difficultyRing.SetInfo(chartInstrument.ToResourceName(), chartInstrument,
+                    GlobalVariables.State.CurrentSong[chartInstrument]);
             }
 
             // Set percent
@@ -164,7 +165,7 @@ namespace YARG.Menu.ScoreScreen
                 _colorizer.SetCardColor(ScoreCardColorizer.ScoreCardColor.Gray);
                 ShowTag("Bot");
             }
-            else if (Player.IsReplay)
+            else if (IsReplay)
             {
                 if (Stats.IsFullCombo)
                 {
@@ -187,10 +188,15 @@ namespace YARG.Menu.ScoreScreen
                 _colorizer.SetCardColor(ScoreCardColorizer.ScoreCardColor.Blue);
                 ShowTag("High Score");
             }
-            else
+            else if (!GlobalVariables.State.IsReplay)
             {
                 _colorizer.SetCardColor(ScoreCardColorizer.ScoreCardColor.Blue);
                 ShowTag(SettingsManager.Settings.NoFail.Value != NoFailMode.Off ? "Completed" : "Cleared");
+            }
+            else
+            {
+                _colorizer.SetCardColor(ScoreCardColorizer.ScoreCardColor.Blue);
+                _tagGameObject.SetActive(false);
             }
 
             _score.text = Stats.TotalScore.ToString("N0");
@@ -202,7 +208,7 @@ namespace YARG.Menu.ScoreScreen
             _notesMissedContainer.gameObject.SetActive(Stats.NotesMissed != 0);
             _starpowerPhrases.text = $"{ColorizePrimary(Stats.StarPowerPhrasesHit)} / " +
                 $"{ColorizeSecondary(Stats.TotalStarPowerPhrases)}";
-            _averageMultiplier.text = ColorizePrimary(AverageMultiplier.ToString("0.00"));
+            _averageMultiplier.text = ColorizePrimary(Stats.AverageMultiplier.ToString("0.00"));
             _bandBonusScore.text = ColorizePrimary(Stats.BandBonusScore.ToString("N0"));
             _averageOffset.text = $"{ColorizePrimary(Math.Round(Stats.GetAverageOffset() * 1000, MidpointRounding.AwayFromZero))} {ColorizeSecondary("ms")}";
             _starPowerActivations.text = ColorizePrimary(Stats.StarPowerActivationCount);
@@ -215,27 +221,27 @@ namespace YARG.Menu.ScoreScreen
             if (enginePresetId == EnginePreset.Default.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.DefaultEngine"),
-                    ColoredPillElement.ColoredPillPreset.Default);
+                    ColoredPillElement.ColoredPillPreset.White);
             }
             else if (enginePresetId == EnginePreset.Casual.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.CasualEngine"),
-                    ColoredPillElement.ColoredPillPreset.CasualEngine);
+                    ColoredPillElement.ColoredPillPreset.Purple);
             }
             else if (enginePresetId == EnginePreset.Precision.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.PrecisionEngine"),
-                    ColoredPillElement.ColoredPillPreset.PrecisionEngine);
+                    ColoredPillElement.ColoredPillPreset.Yellow);
             }
             else if (enginePresetId == EnginePreset.SoloTaps.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.SoloTapsEngine"),
-                    ColoredPillElement.ColoredPillPreset.Default);
+                    ColoredPillElement.ColoredPillPreset.White);
             }
             else
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.CustomEnginePreset"),
-                    ColoredPillElement.ColoredPillPreset.CustomEngine);
+                    ColoredPillElement.ColoredPillPreset.SoftRed);
             }
 
             // Set engine preset icons
@@ -254,6 +260,18 @@ namespace YARG.Menu.ScoreScreen
                 icon.InitializeForModifier(modifier);
 
                 nonEngineModifiersUsed = true;
+            }
+
+            // Set player/instrument sprite
+            if (Player.Profile.Avatar == null)
+            {
+                _instrumentIcon.sprite = GetInstrumentSprite();
+                _instrumentIcon.transform.localScale = Vector3.one;
+            }
+            else
+            {
+                _instrumentIcon.sprite = Player.Profile.Avatar.ToSprite();
+                _instrumentIcon.transform.localScale = new Vector3(1f, -1f);
             }
 
             bool anyModifiersUsed = _modifierIconContainer.childCount > 0;
@@ -615,6 +633,8 @@ namespace YARG.Menu.ScoreScreen
             _basicStatsRect.gameObject.SetActive(!showAdvanced);
             ScrollStatsToTop();
         }
+
+        public abstract Sprite GetInstrumentSprite();
     }
 
     public interface IScoreCard<out T> where T : BaseStats
@@ -623,5 +643,6 @@ namespace YARG.Menu.ScoreScreen
         void ScrollStats(float delta);
         void SetCardContents();
         void SetAdvancedStatsShown(bool showAdvanced);
+        Sprite GetInstrumentSprite();
     }
 }

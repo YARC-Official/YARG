@@ -3,17 +3,23 @@ using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Serialization;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
+using YARG.Core.Extensions;
+using YARG.Core.Input;
 using YARG.Core.Logging;
 using YARG.Gameplay.HUD;
 using YARG.Gameplay.Visuals;
 using YARG.Helpers;
+using YARG.Localization;
+using YARG.Menu.Persistent;
 using YARG.Playback;
 using YARG.Player;
+using YARG.Playlists;
 using YARG.Settings;
 using YARG.Themes;
 
@@ -21,6 +27,8 @@ namespace YARG.Gameplay.Player
 {
     public abstract class TrackPlayer : BasePlayer
     {
+        // Fading in shaders relies on this value so
+        // if ever changing need to keep in sync
         public const float STRIKE_LINE_POS       = -2f;
         public const float DEFAULT_ZERO_FADE_POS = 3f;
         public const float NOTE_SPAWN_OFFSET     = 5f;
@@ -29,9 +37,189 @@ namespace YARG.Gameplay.Player
 
         public static int HighwayCount = 1;
 
+        private const float START_HOLD_SECONDS = 0.5f;
+
         public double SpawnTimeOffset => (ZeroFadePosition + _spawnAheadDelay + -STRIKE_LINE_POS) / NoteSpeed;
 
         protected TrackView TrackView { get; private set; }
+
+        private readonly HoldTracker _startHold = new(
+            holdTime: START_HOLD_SECONDS,
+            cancelThreshold: START_HOLD_SECONDS);
+
+        public bool IsPlayerMenuOpen => TrackView.IsPlayerMenuOpen;
+
+        public void OpenPlayerMenu() => TrackView.OpenPlayerMenu(GetPlayerMenuItems());
+
+        public void ClosePlayerMenu()
+        {
+            _startHold.Cancel();
+            TrackView.ClosePlayerMenu();
+        }
+
+        public void RefreshPlayerMenu()
+        {
+            if (!CanOpenPlayerMenu)
+            {
+                ClosePlayerMenu();
+                return;
+            }
+
+            TrackView.RefreshPlayerMenu();
+        }
+
+        private void OnStartTapped() => GameManager.TogglePause();
+
+        protected void UpdateStartHold()
+        {
+            if (IsStartBlocked)
+            {
+                _startHold.Cancel();
+                return;
+            }
+
+            _startHold.Tick();
+        }
+
+        protected override void OnMenuInput(YargPlayer _, ref GameInput input)
+        {
+            if (input.Action != (int) MenuAction.Start)
+            {
+                return;
+            }
+
+            if (IsStartBlocked)
+            {
+                _startHold.Cancel();
+                return;
+            }
+
+            if (!CanOpenPlayerMenu)
+            {
+                if (input.Button)
+                {
+                    GameManager.TogglePause();
+                }
+
+                return;
+            }
+
+            if (input.Button)
+            {
+                _startHold.StartHolding();
+            }
+            else
+            {
+                _startHold.Tick();
+                _startHold.StopHolding();
+            }
+        }
+
+        private void OnStartHeld()
+        {
+            if (CanOpenPlayerMenu)
+            {
+                OpenPlayerMenu();
+                return;
+            }
+
+            GameManager.TogglePause();
+        }
+
+        private bool CanDropOut => GameManager.ActivePlayerCount > 1 &&
+            !GameManager.IsReplay &&
+            !GameManager.IsPractice &&
+            !GameManager.PlayingAShow;
+
+        private bool CanChangeDifficulty => !GameManager.IsReplay && !GameManager.IsPractice;
+
+        private bool CanOpenPlayerMenu => GetPlayerMenuItems().HasUsable();
+
+        private bool IsStartBlocked => !IsActive || IsPlayerMenuOpen || !GameManager.CanPause;
+
+        public void DropOut()
+        {
+            if (!CanDropOut)
+            {
+                return;
+            }
+
+            IsFc = false;
+
+            Player.IsScoreValid = false;
+            PlayerHasFailed = false;
+            EndStarPowerEffects();
+            Player.DropOut();
+            GameManager.EngineManager.Unregister(EngineContainer);
+
+            SetStemMuteState(muted: false);
+            ClosePlayerMenu();
+
+            GameManager.RefreshAllPlayerMenus();
+        }
+
+        public void ShowDifficulties()
+        {
+            var difficultyItems = new List<PlayerMenuItem>();
+            var currentDifficulty = Player.Profile.CurrentDifficulty;
+            foreach (var difficulty in EnumExtensions<Difficulty>.Values)
+            {
+                if (difficulty != currentDifficulty && CanSwitchTo(difficulty))
+                {
+                    difficultyItems.Add(new PlayerMenuItem(
+                        label: difficulty.ToString(),
+                        onConfirm: () => ChangeDifficulty(difficulty)));
+                }
+            }
+
+            TrackView.SetPlayerMenuItems(difficultyItems);
+        }
+
+        private bool CanSwitchTo(Difficulty difficulty)
+        {
+            var instrument = Player.Profile.CurrentInstrument;
+            if (!GameManager.Song.HasDifficultyForInstrument(instrument, difficulty))
+            {
+                return false;
+            }
+
+            if (!GameManager.PlayingAShow)
+            {
+                return true;
+            }
+
+            var currentDifficulty = Player.Profile.CurrentDifficulty;
+            var remainingPlayableSongs = Setlist.ResolveRemainingSongs()
+                .Where(song => song.HasDifficultyForInstrument(instrument, currentDifficulty));
+            return remainingPlayableSongs.All(song => song.HasDifficultyForInstrument(instrument, difficulty));
+        }
+
+        public abstract void ChangeDifficulty(Difficulty difficulty);
+
+        protected override bool IsMenuOpen => IsPlayerMenuOpen;
+
+        private IReadOnlyList<PlayerMenuItem> GetPlayerMenuItems()
+        {
+            var playerMenuItems = new List<PlayerMenuItem>();
+
+            if (CanDropOut)
+            {
+                playerMenuItems.Add(new PlayerMenuItem(
+                    label: Localize.Key("Menu.Pause.Generic.DropOut"),
+                    onConfirm: DropOut)
+                );
+            }
+
+            if (CanChangeDifficulty)
+            {
+                playerMenuItems.Add(new PlayerMenuItem(
+                    label: Localize.Key("Menu.Pause.Generic.ChangeDifficulty"),
+                    onConfirm: ShowDifficulties)
+                );
+            }
+
+            return playerMenuItems;
+        }
 
         [field: Header("Visuals")]
         [field: SerializeField]
@@ -43,6 +231,8 @@ namespace YARG.Gameplay.Player
         protected HighwayCameraRendering HighwayCameraRendering;
         [SerializeField]
         protected TrackMaterial TrackMaterial;
+        [SerializeField]
+        protected StrikelineAnimator StrikelineAnimator;
         [SerializeField]
         protected ComboMeter ComboMeter;
         [SerializeField]
@@ -132,6 +322,14 @@ namespace YARG.Gameplay.Player
                 or Instrument.ProBass_22Fret;
 
             TrackView.ShowPlayerName(player);
+
+            if (!player.IsReplay)
+            {
+                TrackView.CreatePlayerMenu(player, GameManager);
+            }
+
+            _startHold.OnClick += OnStartTapped;
+            _startHold.OnHoldComplete += OnStartHeld;
         }
 
         protected override void ResetVisuals()
@@ -180,6 +378,9 @@ namespace YARG.Gameplay.Player
         private bool _wasStarPowerActive;
         private bool _didLowerTrack;
 
+        private double _currentUnisonEndTime = double.NaN;
+        private bool _soloHiddenForUnison;
+
         private Queue<TrackEffect> _upcomingEffects = new();
         private List<TrackEffectElement> _currentEffects = new();
         protected List<TrackEffect> _trackEffects = new();
@@ -187,11 +388,15 @@ namespace YARG.Gameplay.Player
         private List<Phrase> _brePhrases = new();
         private int _breIndex;
 
-        protected SongChart Chart;
+        private List<EngineManager.UnisonPhrase> _unisonPhrases = new();
+        private int                              _unisonStartIndex;
+        private int                              _unisonEndIndex;
 
         private AutoCalibrator _autoCalibrator;
 
         protected CodaSection CurrentCoda;
+
+        private SoloSection _currentSolo;
 
         public override void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView,
             StemMixer mixer, int? currentHighScore)
@@ -218,8 +423,6 @@ namespace YARG.Gameplay.Player
             base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
 
             SetupTheme();
-
-            Chart = chart;
 
             OriginalNoteTrack = GetNotes(chart);
             player.Profile.ApplyModifiers(OriginalNoteTrack, chart.SyncTrack);
@@ -249,11 +452,10 @@ namespace YARG.Gameplay.Player
                 Engine.SetSpeed(GameManager.SongSpeed);
             }
 
-            GameManager.BeatEventHandler.Audio.Subscribe(MetronomeTick, BeatEventType.Measure);
-            GameManager.BeatEventHandler.Audio.Subscribe(MetronomeTock, BeatEventType.QuarterNote);
             GameManager.BeatEventHandler.Visual.Subscribe(SunburstEffects.PulseSunburst, BeatEventType.StrongBeat);
             InitializeTrackEffects();
             InitializeCodaEvents();
+            InitializeUnisonEvents();
 
             ResetNoteCounters();
 
@@ -266,8 +468,6 @@ namespace YARG.Gameplay.Player
 
         protected override void FinishDestruction()
         {
-            GameManager.BeatEventHandler.Audio.Unsubscribe(MetronomeTick);
-            GameManager.BeatEventHandler.Audio.Unsubscribe(MetronomeTock);
             GameManager.BeatEventHandler.Visual.Unsubscribe(SunburstEffects.PulseSunburst);
 
             _autoCalibrator?.Dispose();
@@ -284,6 +484,13 @@ namespace YARG.Gameplay.Player
                     _brePhrases.Add(phrase);
                 }
             }
+        }
+
+        private void InitializeUnisonEvents()
+        {
+            _unisonStartIndex = 0;
+            _unisonEndIndex = 0;
+            _unisonPhrases = EngineContainer.UnisonPhrases;
         }
 
         private void InitializeTrackEffects()
@@ -325,7 +532,7 @@ namespace YARG.Gameplay.Player
 
             phrases.AddRange(EngineContainer.UnisonPhrases);
 
-            var effects = TrackEffect.PhrasesToEffects(phrases);
+            var effects = TrackEffect.PhrasesToEffects(Notes, phrases);
             _trackEffects.AddRange(effects);
         }
 
@@ -356,6 +563,109 @@ namespace YARG.Gameplay.Player
             TrackMaterial.Initialize(Player.HighwayPreset);
             CameraPositioner.Initialize(Player.CameraPreset);
             FinalizeTrackEffects();
+
+            GameManager.EngineManager.OnPlayerFailed += OnPlayerFailed;
+            GameManager.EngineManager.OnPlayerRevived += OnPlayerRevived;
+        }
+
+        public override void ChangeDifficulty(Difficulty difficulty)
+        {
+            // Here we must reinitialize with a new InstrumentDifficulty, which means resetting OriginalNoteTrack,
+            // Notes, and the engine at the very least, then using Reset to get everything to the current time
+            // TODO: Calculate this properly rather than assuming a static window
+            var hitWindow = HitWindow.MaxWindow;
+            var spliceTime = GameManager.SongTime + hitWindow;
+            var spliceTick = SyncTrack.TimeToTick(spliceTime);
+            var oldNotes = Notes;
+
+            Player.Profile.CurrentDifficulty = difficulty;
+            var targetInstrumentDifficulty = GetNotes(Chart);
+            Player.Profile.ApplyModifiers(targetInstrumentDifficulty, SyncTrack);
+
+            var newInstrumentDifficulty = NoteTrack.Splice(targetInstrumentDifficulty, spliceTime);
+
+            // OriginalNoteTrack = newInstrumentDifficulty;
+            Player.Profile.ApplyModifiers(OriginalNoteTrack, SyncTrack);
+            NoteTrack = newInstrumentDifficulty;
+            Notes = NoteTrack.Notes;
+
+            Player.IsScoreValid = false;
+            GameManager.ReplaySaveInhibited = true;
+
+            EngineContainer.ResetHappiness();
+            EngineContainer.UnisonPhrases.UpdateNoteCount(oldNotes, Notes, newInstrumentDifficulty is InstrumentDifficulty<DrumNote>, spliceTick);
+
+            ResetDifficulty(GameManager.VisualTime);
+
+            if (PlayerHasFailed)
+            {
+                // Unfail and raise highway
+                PlayerHasFailed = false;
+                CameraPositioner.Raise(false);
+            }
+
+            TrackView.ClosePlayerMenu();
+        }
+
+        protected override void ResetDifficulty(double time)
+        {
+            base.ResetDifficulty(time);
+
+            // Calling ResetVisuals has unwanted side effects, so we do things manually
+            NotePool.ReturnAllObjects();
+            LanePool.ReturnAllObjects();
+            BeatlinePool.ReturnAllObjects();
+
+            HitWindowDisplay.SetHitWindowSize();
+
+            BeatlineIndex = 0;
+            _breIndex = 0;
+            ResetNoteCounters();
+
+            ResetTrackEffectOverlay(time);
+
+            UpdateVisuals(GameManager.VisualTime);
+
+            GameManager.DifficultyChanged(this);
+        }
+
+        public override int NotesPassed
+        {
+            get
+            {
+                int passedBeforeCurrentNote = Notes.Take(Engine.NoteIndex)
+                    .Where(note => !note.IsBigRockEnding)
+                    .Sum(note => Engine.GetNumberOfNotes(note));
+
+                return passedBeforeCurrentNote + CountNotesPassedInCurrentChord();
+            }
+        }
+
+        private int CountNotesPassedInCurrentChord()
+        {
+            bool isPastEveryNote = Engine.NoteIndex >= Notes.Count;
+            if (isPastEveryNote)
+            {
+                return 0;
+            }
+
+            var currentNote = Notes[Engine.NoteIndex];
+            bool isCountedPerNote = !currentNote.IsBigRockEnding && Engine.GetNumberOfNotes(currentNote) > 1;
+            if (!isCountedPerNote)
+            {
+                return 0;
+            }
+
+            int passed = 0;
+            foreach (var note in currentNote.AllNotes)
+            {
+                if (note.WasHit || note.WasMissed)
+                {
+                    passed++;
+                }
+            }
+
+            return passed;
         }
 
         protected void ResetNoteCounters()
@@ -377,8 +687,12 @@ namespace YARG.Gameplay.Player
             BeatlineIndex = 0;
             ResetNoteCounters();
 
+            ResetTrackEffectOverlay(0);
+
             CurrentCoda = null;
             _breIndex = 0;
+            _unisonStartIndex = 0;
+            _unisonEndIndex = 0;
 
             ResetLastHitTimes();
 
@@ -416,6 +730,7 @@ namespace YARG.Gameplay.Player
             UpdateBeatlines(visualTime);
             UpdateTrackEffects(visualTime);
             UpdateCodaEvents(visualTime);
+            UpdateUnisonEvents(visualTime);
 
             var stats = Engine.BaseStats;
 
@@ -484,11 +799,11 @@ namespace YARG.Gameplay.Player
             }
 
             bool isSongEnd = visualTime > SongLength;
-            bool shouldLowerTrack = isSongEnd || GameManager.PlayerHasFailed;
+            bool shouldLowerTrack = isSongEnd || GameManager.PlayerHasFailed || !IsActive;
             if (!_didLowerTrack && shouldLowerTrack)
             {
                 _didLowerTrack = true;
-                CameraPositioner.Lower(isSongEnd);
+                CameraPositioner.Lower(isSongEnd || !IsActive);
             }
             else if (_didLowerTrack && !shouldLowerTrack)
             {
@@ -537,12 +852,6 @@ namespace YARG.Gameplay.Player
         {
             while (BeatlineIndex < Beatlines.Count && Beatlines[BeatlineIndex].Time <= time + SpawnTimeOffset)
             {
-                if (BeatlineIndex + 1 < Beatlines.Count && Beatlines[BeatlineIndex + 1].Time <= time + SpawnTimeOffset)
-                {
-                    BeatlineIndex++;
-                    continue;
-                }
-
                 var beatline = Beatlines[BeatlineIndex];
 
                 if (Notes.Count > 0 && beatline.Time > Notes[^1].TimeEnd)
@@ -580,6 +889,71 @@ namespace YARG.Gameplay.Player
 
                 StartBRE(phrase.Time, phrase.TimeEnd);
             }
+        }
+
+        private void UpdateUnisonEvents(double time)
+        {
+            var unisonDisplay = GameManager.UnisonDisplay;
+
+            if (unisonDisplay != null && unisonDisplay.CurrentPhraseIndex >= unisonDisplay.Phrases.Count)
+            {
+                // We may still need to unhide the solo box
+                if (_soloHiddenForUnison)
+                {
+                    ShowSoloAfterUnison(time);
+                }
+
+                return;
+            }
+
+            HideSoloForUnison(time);
+
+            if (_unisonStartIndex < _unisonPhrases.Count && _unisonPhrases[_unisonStartIndex].Time <= time)
+            {
+                OnUnisonStart();
+                _unisonStartIndex++;
+            }
+
+            if (_unisonEndIndex < _unisonPhrases.Count && _unisonPhrases[_unisonEndIndex].TimeEnd <= time)
+            {
+
+                OnUnisonEnd();
+                _unisonEndIndex++;
+            }
+
+            ShowSoloAfterUnison(time);
+        }
+
+        private void HideSoloForUnison(double time)
+        {
+            var hideTime = GameManager.UnisonDisplay.Phrases[GameManager.UnisonDisplay.CurrentPhraseIndex].TransitionIn.Time;
+            if (Engine.IsSoloActive && !_soloHiddenForUnison && _unisonStartIndex < _unisonPhrases.Count && hideTime <= time)
+            {
+                var unisonAndSoloOverlap = UnisonAndSoloOverlap();
+
+                if (unisonAndSoloOverlap)
+                {
+                    _currentUnisonEndTime = GameManager.UnisonDisplay.Phrases[GameManager.UnisonDisplay.CurrentPhraseIndex].TransitionOut.Time;
+                    _soloHiddenForUnison = true;
+                    TrackView.HideSoloForUnison();
+                }
+            }
+        }
+
+        private void ShowSoloAfterUnison(double time)
+        {
+            if (_soloHiddenForUnison && Engine.IsSoloActive && !double.IsNaN(_currentUnisonEndTime) && _currentUnisonEndTime <= time)
+            {
+                _soloHiddenForUnison = false;
+                _currentUnisonEndTime = double.NaN;
+                TrackView.ShowSoloAfterUnison();
+            }
+        }
+
+        private bool UnisonAndSoloOverlap()
+        {
+            var unisonRect = GameManager.UnisonDisplay.gameObject.transform as RectTransform;
+            return TrackView.GetUnisonAndSoloOverlap(unisonRect);
         }
 
         private void UpdateTrackEffects(double time)
@@ -768,7 +1142,7 @@ namespace YARG.Gameplay.Player
                 }
 
                 newLane.SetTimeRange(timeStart, timeEnd);
-                InitializeSpawnedLane(newLane, i);
+                InitializeBRELane(newLane, i);
                 newLane.EnableFromPool();
 
                 newLane.SetEmissionColor(0);
@@ -782,9 +1156,9 @@ namespace YARG.Gameplay.Player
             SpawnLanesFromNote(parentNote);
         }
 
-        private void SpawnLanesFromNote(TNote parentNote)
+        protected virtual void SpawnLanesFromNote(TNote parentNote)
         {
-            if (!Engine.LanesExist || !Engine.BaseParameters.EnableLanes)
+            if (!Engine.BaseParameters.EnableLanes)
             {
                 return;
             }
@@ -928,6 +1302,9 @@ namespace YARG.Gameplay.Player
 
             BeatlineIndex = 0;
 
+            // Removed by EngineManager
+            EngineContainer = null;
+
             Engine = CreateEngine();
 
             if (GameManager.IsPractice)
@@ -945,23 +1322,30 @@ namespace YARG.Gameplay.Player
         public override void SetReplayTime(double time)
         {
             BeatlineIndex = 0;
+            _breIndex = 0;
             ResetNoteCounters();
 
             // Reset the track effect overlay
             ResetTrackEffectOverlay(time);
 
             base.SetReplayTime(time);
+
+            if (Engine.IsSoloActive)
+            {
+                TrackView.StartSolo(_currentSolo);
+            }
+
+            if (Engine.IsCodaActive)
+            {
+                TrackView.StartCoda();
+            }
         }
 
         private void ResetTrackEffectOverlay(double time)
         {
             // despawn any existing track effects, rebuild track effect structures, spawn any that are now in current
             _upcomingEffects.Clear();
-            for(var i = 0; i < EffectPool.AllSpawned.Count; i++)
-            {
-                var poolable = EffectPool.AllSpawned[i];
-                poolable.ParentPool.Return(poolable);
-            }
+            EffectPool.ReturnAllObjects();
 
             foreach (var effect in TrackEffect.SliceEffects(NoteSpeed, _trackEffects))
             {
@@ -991,7 +1375,7 @@ namespace YARG.Gameplay.Player
 
         protected abstract void InitializeSpawnedNote(IPoolable poolable, TNote note);
         protected abstract void InitializeSpawnedLane(LaneElement lane, TNote note);
-        protected abstract void InitializeSpawnedLane(LaneElement lane, int laneIndex);
+        protected abstract void InitializeBRELane(LaneElement lane, int laneIndex);
         protected virtual void ModifyLaneFromNote(LaneElement lane, TNote note) {}
 
         protected abstract void RescaleLanesForBRE();
@@ -1000,12 +1384,12 @@ namespace YARG.Gameplay.Player
         {
             if (!Player.Profile.IsBot)
             {
-                _autoCalibrator.RecordAccuracy(note.Time);
+                _autoCalibrator.RecordAccuracy(Engine.CurrentTime, note.Time);
             }
 
             if (!GameManager.IsSeekingReplay)
             {
-                SetStemMuteState(false);
+                UpdateMuteState(note, false);
                 if (_currentMultiplier != _previousMultiplier)
                 {
                     _previousMultiplier = _currentMultiplier;
@@ -1042,7 +1426,7 @@ namespace YARG.Gameplay.Player
 
             if (!GameManager.IsSeekingReplay)
             {
-                SetStemMuteState(true);
+                UpdateMuteState(note, true);
 
                 if (LastCombo >= 10)
                 {
@@ -1075,8 +1459,14 @@ namespace YARG.Gameplay.Player
             LastCombo = Combo;
         }
 
+        protected virtual void UpdateMuteState(TNote note, bool isMuted)
+        {
+            SetStemMuteState(isMuted);
+        }
+
         protected virtual void OnSoloStart(SoloSection solo)
         {
+            _currentSolo = solo;
             TrackView.StartSolo(solo);
 
             foreach (var haptic in SantrollerHaptics)
@@ -1099,11 +1489,22 @@ namespace YARG.Gameplay.Player
         {
             CurrentCoda = coda;
             SetStemMuteState(false);
+            TrackView.StartCoda();
         }
 
         protected virtual void OnCodaEnd(CodaSection coda)
         {
+            TrackView.EndCoda();
+        }
 
+        private void OnUnisonStart()
+        {
+            TrackView.StartUnison();
+        }
+
+        private void OnUnisonEnd()
+        {
+            TrackView.EndUnison();
         }
 
         protected virtual void OnCountdownChange(double countdownLength, double endTime)
@@ -1133,9 +1534,50 @@ namespace YARG.Gameplay.Player
             TrackView.ShowStarPowerReady();
         }
 
+        protected void OnHappinessOverFail()
+        {
+            TrackMaterial.FailState = 0f;
+        }
+
+        protected void OnHappinessNearFail()
+        {
+            if (SettingsManager.Settings.NoFail.Value == NoFailMode.Off && !GameManager.IsPractice)
+            {
+                TrackMaterial.FailState = 1f;
+            }
+        }
+
+        protected void OnPlayerFailed(int engineId)
+        {
+            if (SettingsManager.Settings.NoFail.Value != NoFailMode.Off
+                || engineId != EngineContainer.EngineId
+                || GameManager.IsPractice)
+            {
+                // Not for us
+                return;
+            }
+
+            // Mark as failed and lower highway
+            PlayerHasFailed = true;
+            CameraPositioner.Lower(false);
+        }
+
+        protected void OnPlayerRevived()
+        {
+            if (!PlayerHasFailed)
+            {
+                return;
+            }
+
+            // Unfail and raise highway
+            PlayerHasFailed = false;
+            CameraPositioner.Raise(false);
+        }
+
         public override void GameplayUpdate()
         {
             base.GameplayUpdate();
+            UpdateStartHold();
 
             if (LastHighScore != null && !_newHighScoreShown && Score > LastHighScore)
             {
@@ -1144,14 +1586,12 @@ namespace YARG.Gameplay.Player
             }
         }
 
-        public void MetronomeTick()
+        protected override void GameplayDestroy()
         {
-            GlobalAudioHandler.PlayMetronomeSoundEffect(SettingsManager.Settings.MetronomeSound.Value, MetronomePitch.Hi);
-        }
+            base.GameplayDestroy();
 
-        public void MetronomeTock()
-        {
-            GlobalAudioHandler.PlayMetronomeSoundEffect(SettingsManager.Settings.MetronomeSound.Value, MetronomePitch.Lo);
+            GameManager.EngineManager.OnPlayerFailed -= OnPlayerFailed;
+            GameManager.EngineManager.OnPlayerRevived -= OnPlayerRevived;
         }
     }
 }

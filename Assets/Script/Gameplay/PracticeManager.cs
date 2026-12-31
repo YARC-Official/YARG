@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Linq;
 using UnityEngine;
+using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Input;
 using YARG.Gameplay.HUD;
+using YARG.Gameplay.Player;
 using YARG.Menu.Navigation;
 using YARG.Settings;
 
@@ -23,6 +25,8 @@ namespace YARG.Gameplay
         private GameObject _scoreDisplayObject;
 
         private SongChart _chart;
+
+        private GuidePitchManager _guidePitchManager;
 
         public double TimeStart { get; private set; }
         public double TimeEnd   { get; private set; }
@@ -49,13 +53,43 @@ namespace YARG.Gameplay
             }
 
             Navigator.Instance.NavigationEvent += OnNavigationEvent;
+            _practiceHud.GuidePitchToggleRequested += OnGuidePitchToggleRequested;
             _practiceHud.gameObject.SetActive(true);
             _scoreDisplayObject.SetActive(false);
         }
 
+        protected override void OnSongStarted()
+        {
+            _guidePitchManager = GuidePitchManager.Create(GameManager.Mixer, GameManager.VocalTrack,
+                _practiceHud.SetGuidePitchPartText);
+        }
+
         protected override void GameplayDestroy()
         {
-            Navigator.Instance.NavigationEvent -= OnNavigationEvent;
+            if (Navigator.Instance != null)
+            {
+                Navigator.Instance.NavigationEvent -= OnNavigationEvent;
+            }
+
+            if (_practiceHud != null)
+            {
+                _practiceHud.GuidePitchToggleRequested -= OnGuidePitchToggleRequested;
+            }
+
+            _guidePitchManager?.Dispose();
+        }
+
+        // Mouse click on the guide pitch hint icon. Routed through the same toggle as the orange
+        // menu button so both inputs behave identically. The icon is only shown when the chart has
+        // vocals, which is exactly when the manager is non-null.
+        private void OnGuidePitchToggleRequested()
+        {
+            if (GameManager.Paused)
+            {
+                return;
+            }
+
+            _guidePitchManager?.ToggleGuidePitch();
         }
 
         private void Update()
@@ -87,20 +121,33 @@ namespace YARG.Gameplay
                 return;
             }
 
+            bool isGuidePitchToggle = ctx.Action == MenuAction.Orange;
+            if (ctx.IsFromRestrictedPlayer && !isGuidePitchToggle)
+            {
+                return;
+            }
+
             switch (ctx.Action)
             {
                 // Song speed
                 case MenuAction.Left:
-                    GameManager.AdjustSongSpeed(-0.05f);
+                    GameManager.AdjustSongSpeedInPlace(-0.05f);
                     _practiceHud.ResetStats();
                     break;
                 case MenuAction.Right:
-                    GameManager.AdjustSongSpeed(0.05f);
+                    GameManager.AdjustSongSpeedInPlace(0.05f);
                     _practiceHud.ResetStats();
                     break;
                 // Reset
                 case MenuAction.Select:
                     ResetPractice();
+                    break;
+                // Guide pitch toggle (Vocalist only)
+                case MenuAction.Orange:
+                    if (ctx.Player?.Profile.CurrentInstrument is Instrument.Vocals or Instrument.Harmony or Instrument.PartyVocals)
+                    {
+                        _guidePitchManager?.ToggleGuidePitch();
+                    }
                     break;
             }
         }
@@ -110,6 +157,7 @@ namespace YARG.Gameplay
             GameManager.Pause(showMenu: false);
 
             var savedInputTime = GlobalVariables.State.SavedInputTime;
+            GlobalVariables.State.SavedInputTime = null;
             if (savedInputTime.HasValue)
             {
                 double endTime = savedInputTime.Value;
@@ -135,12 +183,12 @@ namespace YARG.Gameplay
 
         public void SetPracticeSection(Section start, Section end)
         {
-            bool includesLastSection = _chart.Sections[^1] == end;
-
             if (start.Time > end.Time)
             {
                 (start, end) = (end, start);
             }
+
+            bool includesLastSection = _chart.Sections[^1] == end;
 
             _sectionStartTick = start.Tick;
             _sectionStartTime = start.Time;
@@ -170,6 +218,11 @@ namespace YARG.Gameplay
             TimeStart = timeStart;
             TimeEnd = timeEnd;
 
+            EndStarPowerEffects();
+
+            // Engines are all recreated, so reset everything here
+            GameManager.EngineManager.Reset();
+
             bool allowPracticeSP = SettingsManager.Settings.EnablePracticeSP.Value;
             foreach (var player in GameManager.Players)
             {
@@ -182,7 +235,7 @@ namespace YARG.Gameplay
 
             GameManager.SetSongTime(timeStart, SettingsManager.Settings.PracticeRestartDelay.Value);
 
-            _practiceHud.SetSections(GetSectionsInPractice(_sectionStartTick, _sectionEndTick));
+            _practiceHud.SetSections(GetSectionsInPractice(_tickStart, _tickEnd));
             HasSelectedSection = true;
         }
 
@@ -245,6 +298,9 @@ namespace YARG.Gameplay
                 return;
             }
 
+            EndStarPowerEffects();
+            GameManager.EngineManager.ResetState();
+
             foreach (var player in GameManager.Players)
             {
                 player.ResetPracticeSection();
@@ -255,9 +311,20 @@ namespace YARG.Gameplay
             GameManager.Resume();
         }
 
+        private void EndStarPowerEffects()
+        {
+            foreach (var player in GameManager.Players)
+            {
+                player.EndStarPowerEffects();
+            }
+        }
+
         private Section[] GetSectionsInPractice(uint start, uint end)
         {
-            return _chart.Sections.Where(s => s.Tick >= start && s.TickEnd <= end).ToArray();
+            var sections = _chart.Sections;
+            int firstIndex = Math.Max(0, sections.FindLastIndex(s => s.Tick <= start));
+            int lastIndex = Math.Max(firstIndex, sections.FindLastIndex(s => s.Tick < end));
+            return sections.GetRange(firstIndex, lastIndex - firstIndex + 1).ToArray();
         }
 
         private Section FindSectionAtTime(double time)

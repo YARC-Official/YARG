@@ -15,6 +15,7 @@ namespace YARG.Song
     public class SongSearching
     {
         private SortAttribute _sort;
+        private bool _showPercentDecimals;
         private SongCategory[] _baseList;
         private List<SearchNode> searches = new();
 
@@ -27,8 +28,10 @@ namespace YARG.Song
         {
             var filters = GetFilters(value.Split(';'));
             int filterIndex = 0;
+            bool showPercentDecimals = sort == SortAttribute.Percentage &&
+                SettingsManager.Settings.ShowPercentDecimals.Value;
 
-            if (_baseList != null && _sort == sort)
+            if (_baseList != null && _sort == sort && _showPercentDecimals == showPercentDecimals)
             {
                 int removeIndex = 0;
                 while (filterIndex < filters.Count && filterIndex < searches.Count)
@@ -77,6 +80,7 @@ namespace YARG.Song
             {
                 searches.Clear();
                 _sort = sort;
+                _showPercentDecimals = showPercentDecimals;
                 _baseList = SongContainer.GetSortedCategory(sort);
             }
 
@@ -264,7 +268,7 @@ namespace YARG.Song
             static unsafe (string Argument, SearchMode Mode) ParseArgument(string arg)
             {
                 int beginOffset = arg.Length > 0 && arg[0] == ' ' ? 1 : 0;
-                if (arg.Length >= 2 && arg[beginOffset] == '\"' && arg[^1] == '\"')
+                if (arg.Length - beginOffset >= 2 && arg[beginOffset] == '\"' && arg[^1] == '\"')
                 {
                     beginOffset += arg[beginOffset + 1] <= 32 ? 2 : 1;
                     int endOffset = beginOffset < arg.Length - 2 && arg[^2] <= 32 ? 2 : 1;
@@ -278,12 +282,18 @@ namespace YARG.Song
         {
             if (filter.Attribute == SortAttribute.Unspecified)
             {
-                List<SongEntry> entriesToSearch = new();
+                // A song can be listed under several categories (e.g. instrument sorts); search each once
+                var entriesToSearch = new HashSet<SongEntry>();
                 foreach (var entry in searchList)
                 {
-                    entriesToSearch.AddRange(entry.Songs);
+                    entriesToSearch.UnionWith(entry.Songs);
                 }
                 return new SongCategory[] { new("Search Results", UnspecifiedSearch(filter, entriesToSearch), null)};
+            }
+
+            if (filter.Attribute == SortAttribute.AggregateDrums)
+            {
+                return SearchAggregateDrums(filter, searchList);
             }
 
             if (filter.Attribute >= SortAttribute.FiveFretGuitar)
@@ -495,7 +505,7 @@ namespace YARG.Song
             }
         }
 
-        private static SongEntry[] UnspecifiedSearch(FilterNode filter, List<SongEntry> songs)
+        private static SongEntry[] UnspecifiedSearch(FilterNode filter, IReadOnlyCollection<SongEntry> songs)
         {
             var nodes = new List<UnspecifiedSortNode>(songs.Count);
             Parallel.ForEach(songs, song =>
@@ -505,7 +515,9 @@ namespace YARG.Song
                 {
                     lock (nodes)
                     {
-                        nodes.Insert(~nodes.BinarySearch(node), node);
+                        // Distinct songs can compare equal (identical metadata and location); BinarySearch then returns >= 0
+                        int index = nodes.BinarySearch(node);
+                        nodes.Insert(index < 0 ? ~index : index, node);
                     }
                 }
             });
@@ -520,17 +532,30 @@ namespace YARG.Song
 
         private static SongCategory[] SearchInstrument(FilterNode filter, SongCategory[] searchList)
         {
-            var songsToMatch = SongContainer.Instruments[filter.Attribute.ToInstrument()]
-                .Where(node =>
-                {
-                    string key = node.Key.ToString();
-                    if (!key.StartsWith(filter.Argument))
-                    {
-                        return false;
-                    }
-                    return key.Length == filter.Argument.Length || filter.Mode != SearchMode.Exact;
-                })
-                .SelectMany(node => node.Value);
+            // Free Harmony uses the harmony part when present, or lead vocals for solo-only songs.
+            // The Core instrument index only contains harmony parts, so it cannot supply this filter.
+            IEnumerable<SongEntry> songsToMatch = filter.Attribute == SortAttribute.FreeHarmony
+                ? searchList.SelectMany(node => node.Songs).Where(song => song.HasInstrument(Instrument.PartyVocals) &&
+                    MatchesIntensity(song[Instrument.Harmony].IsActive()
+                        ? song[Instrument.Harmony].Intensity
+                        : song[Instrument.Vocals].Intensity, filter))
+                : GetIntensities(filter.Attribute.ToInstrument())
+                    .Where(node => MatchesIntensity(node.Key, filter))
+                    .SelectMany(node => node.Value);
+
+            static IEnumerable<KeyValuePair<int, List<SongEntry>>> GetIntensities(Instrument instrument)
+            {
+                return SongContainer.Instruments.TryGetValue(instrument, out var intensities)
+                    ? intensities
+                    : Enumerable.Empty<KeyValuePair<int, List<SongEntry>>>();
+            }
+
+            static bool MatchesIntensity(int intensity, FilterNode filter)
+            {
+                string key = intensity.ToString();
+                return key.StartsWith(filter.Argument) &&
+                    (key.Length == filter.Argument.Length || filter.Mode != SearchMode.Exact);
+            }
 
             var result = new SongCategory[searchList.Length];
             int count = 0;
@@ -545,7 +570,32 @@ namespace YARG.Song
             return result[..count];
         }
 
+        private static SongCategory[] SearchAggregateDrums(FilterNode filter, SongCategory[] searchList)
+        {
+            var songsToMatch = SongContainer.AggregateDrums
+                .Where(node =>
+                {
+                    string key = node.Key.ToString();
+                    if (!key.StartsWith(filter.Argument))
+                        return false;
+                        
+                    return key.Length == filter.Argument.Length || filter.Mode != SearchMode.Exact;
+                })
+                .SelectMany(node => node.Value);
+
+            var result = new SongCategory[searchList.Length];
+            int count = 0;
+            foreach (var node in searchList)
+            {
+                var songs = node.Songs.Intersect(songsToMatch).ToArray();
+                if (songs.Length > 0)
+                    result[count++] = new SongCategory(node.Category, songs, node.CategoryGroup);
+            }
+            return result[..count];
+        }
+
         private const double RANK_THRESHOLD = 70;
+        private const double MAX_RANK = 100;
         private static bool IsAboveFuzzyThreshold(string songStr, string argument)
         {
             double threshold = RANK_THRESHOLD;
@@ -557,7 +607,7 @@ namespace YARG.Song
                 }
 
                 threshold *= (double) argument.Length / songStr.Length;
-                if (threshold > 1.0)
+                if (threshold > MAX_RANK)
                 {
                     return false;
                 }

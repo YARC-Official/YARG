@@ -1,22 +1,14 @@
-using System.Linq;
 using Cysharp.Text;
 using UnityEngine;
 using YARG.Core.Game;
 using YARG.Core.Song;
-using YARG.Player;
+using YARG.Helpers;
 using YARG.Playlists;
 using YARG.Scores;
 using YARG.Song;
 
 namespace YARG.Menu.MusicLibrary
 {
-    public enum HighScoreInfoMode
-    {
-        Stars,
-        Score,
-        Off
-    }
-
     public class SongViewType : ViewType
     {
         public override BackgroundType Background => BackgroundType.Normal;
@@ -34,6 +26,7 @@ namespace YARG.Menu.MusicLibrary
         private bool _fetchedScores;
         private PlayerScoreRecord _playerScoreRecord;
         private GameRecord _bandScoreRecord;
+        private ScoreContext _fetchedScoreContext;
 
         public SongViewType(MusicLibraryMenu musicLibrary, SongEntry songEntry, string context = "library")
         {
@@ -85,24 +78,16 @@ namespace YARG.Menu.MusicLibrary
             return builder.ToString();
         }
 
+        public int GetDisplayedScore()
+        {
+            FetchHighScores();
+            return _bandScoreRecord?.BandScore ?? _playerScoreRecord?.Score ?? 0;
+        }
+
         public override ScoreInfo? GetScoreInfo()
         {
             FetchHighScores();
-
-            // Never played!
-            if (_playerScoreRecord is null)
-            {
-                return null;
-            }
-
-            return new ScoreInfo
-            {
-                Score = _playerScoreRecord.Score,
-                Difficulty = _playerScoreRecord.Difficulty,
-                Percent = _playerScoreRecord.GetPercent(),
-                Instrument = _playerScoreRecord.Instrument,
-                IsFc = _playerScoreRecord.IsFc
-            };
+            return CreateScoreInfo(_playerScoreRecord);
         }
 
         public override StarAmount? GetStarAmount()
@@ -119,9 +104,17 @@ namespace YARG.Menu.MusicLibrary
             return GetStarAmount(playerScoreRecord, bandScoreRecord);
         }
 
+        public static ScoreInfo? GetScoreInfoForSong(SongEntry songEntry)
+        {
+            FetchHighScores(songEntry, out var playerScoreRecord, out _);
+            return CreateScoreInfo(playerScoreRecord);
+        }
+
+#nullable enable
         private static StarAmount? GetStarAmount(
             PlayerScoreRecord? playerScoreRecord,
             GameRecord? bandScoreRecord)
+#nullable disable
         {
             if (bandScoreRecord is not null)
             {
@@ -129,6 +122,23 @@ namespace YARG.Menu.MusicLibrary
             }
 
             return playerScoreRecord?.Stars;
+        }
+
+        private static ScoreInfo? CreateScoreInfo(PlayerScoreRecord playerScoreRecord)
+        {
+            if (playerScoreRecord is null)
+            {
+                return null;
+            }
+
+            return new ScoreInfo
+            {
+                Score = playerScoreRecord.Score,
+                Difficulty = playerScoreRecord.Difficulty,
+                Percent = playerScoreRecord.GetPercent(),
+                Instrument = playerScoreRecord.GetDisplayInstrument(),
+                IsFc = playerScoreRecord.IsFc,
+            };
         }
 
         public override FavoriteInfo GetFavoriteInfo()
@@ -150,20 +160,11 @@ namespace YARG.Menu.MusicLibrary
         {
             base.PrimaryButtonClick();
 
-            if (PlayerContainer.Players.Count <= 0)
-            {
-                return;
-            }
-
             // Reset library's main index so we don't return to the index set by play a show
             MusicLibraryMenu.ResetMainLibraryIndex();
             MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial);
 
-            GlobalVariables.State.CurrentSong = SongEntry;
-            // This just makes stuff in DifficultySelectMenu easier
-            GlobalVariables.State.ShowSongs.Clear();
-            GlobalVariables.State.ShowSongs.Add(SongEntry);
-            GlobalVariables.State.PlayingAShow = false;
+            GlobalVariables.State.SetPlaybackSong(SongEntry);
 
             MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
         }
@@ -209,31 +210,21 @@ namespace YARG.Menu.MusicLibrary
 
         private void FetchHighScores()
         {
-            if (_fetchedScores)
+            var context = ScoreContext.Capture();
+            if (_fetchedScores && _fetchedScoreContext.Equals(context))
             {
                 return;
             }
 
             FetchHighScores(SongEntry, out _playerScoreRecord, out _bandScoreRecord);
+            _fetchedScoreContext = context;
             _fetchedScores = true;
         }
 
         private static void FetchHighScores(SongEntry songEntry, out PlayerScoreRecord playerScoreRecord, out GameRecord bandScoreRecord)
         {
-            playerScoreRecord = null;
-            bandScoreRecord = null;
-
-            var humanCount = PlayerContainer.Players.Count(p => !p.Profile.IsBot);
-            if (humanCount == 1)
-            {
-                var player = PlayerContainer.Players.First(e => !e.Profile.IsBot);
-                playerScoreRecord = ScoreContainer.GetPreferredHighScore(
-                    songEntry.Hash, player.Profile.Id, player.Profile.CurrentInstrument);
-            }
-            else
-            {
-                bandScoreRecord = ScoreContainer.GetBandHighScore(songEntry.Hash);
-            }
+            ScoreContainer.GetPreferredHighScoresForCurrentPlayers(
+                songEntry.Hash, out playerScoreRecord, out bandScoreRecord);
         }
     }
 }

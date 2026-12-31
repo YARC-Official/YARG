@@ -83,21 +83,45 @@ namespace YARG.Settings.Customization
             }
 
             Directory.Move(tempExtraContentFolder, extraContentFolder);
+
+            // Rewrite background and side texture FileInfos to match new path
+            if (highwayPreset.BackgroundImage != null)
+            {
+                highwayPreset.BackgroundImage = new FileInfo(Path.Join(extraContentFolder, "background.png"));
+            }
+
+            if (highwayPreset.SideImage != null)
+            {
+                highwayPreset.SideImage = new FileInfo(Path.Join(extraContentFolder, "side.png"));
+            }
         }
 
         protected override void AddAdditionalFilesToExport(BasePreset preset, ZipArchive archive)
         {
             base.AddAdditionalFilesToExport(preset, archive);
             var highwayPreset = (HighwayPreset) preset;
-            var backgroundImage = highwayPreset.BackgroundImage;
-            var sideImage = highwayPreset.SideImage;
-            if (backgroundImage is { Exists: true })
+            var contentFolder = preset.GetExtraContentFolder();
+            if (contentFolder == null)
             {
-                archive.CreateEntryFromFile(backgroundImage.FullName, "background.png");
+                return;
             }
-            if (sideImage is { Exists: true })
+
+            if (highwayPreset.BackgroundImage != null)
             {
-                archive.CreateEntryFromFile(sideImage.FullName, "side.png");
+                var backgroundPath = Path.Combine(contentFolder, "background.png");
+                if (File.Exists(backgroundPath))
+                {
+                    archive.CreateEntryFromFile(backgroundPath, "background.png");
+                }
+            }
+
+            if (highwayPreset.SideImage != null)
+            {
+                var sidePath = Path.Combine(contentFolder, "side.png");
+                if (File.Exists(sidePath))
+                {
+                    archive.CreateEntryFromFile(sidePath, "side.png");
+                }
             }
         }
 
@@ -124,7 +148,7 @@ namespace YARG.Settings.Customization
                 }
             }
 
-            if (baseEntry == null || sideEntry == null)
+            if (baseEntry == null && sideEntry == null)
             {
                 return;
             }
@@ -137,33 +161,22 @@ namespace YARG.Settings.Customization
             var imagePath = Path.Join(FullContentDirectory, baseName);
             Directory.CreateDirectory(imagePath);
 
-            // Save the images
-            baseEntry.ExtractToFile(Path.Join(imagePath, "background.png"), true);
-            sideEntry.ExtractToFile(Path.Join(imagePath, "side.png"), true);
+            if (baseEntry != null && preset.BackgroundImage != null)
+            {
+                preset.BackgroundImage = ExtractImage(baseEntry, imagePath, "background.png");
+            }
 
-            // Rewrite paths to the images
-            preset.BackgroundImage = new FileInfo(Path.Join(imagePath, "background.png"));
-            preset.SideImage = new FileInfo(Path.Join(imagePath, "side.png"));
+            if (sideEntry != null && preset.SideImage != null)
+            {
+                preset.SideImage = ExtractImage(sideEntry, imagePath, "side.png");
+            }
         }
 
-        private static void CopyAdditionalFiles(string source, string destination)
+        private static FileInfo ExtractImage(ZipArchiveEntry entry, string imagePath, string fileName)
         {
-            if (source == null || destination == null)
-            {
-                return;
-            }
-
-            if (!Directory.Exists(source))
-            {
-                YargLogger.LogFormatError("Source directory does not exist: {0}", source);
-            }
-
-            Directory.CreateDirectory(destination);
-
-            foreach (var file in Directory.GetFiles(source))
-            {
-                File.Copy(file, Path.Join(destination, Path.GetFileName(file)));
-            }
+            var destination = Path.Join(imagePath, fileName);
+            entry.ExtractToFile(destination, true);
+            return new FileInfo(destination);
         }
     }
 }

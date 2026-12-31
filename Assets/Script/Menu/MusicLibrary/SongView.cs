@@ -12,10 +12,19 @@ namespace YARG.Menu.MusicLibrary
 {
     public class SongView : ViewObject<ViewType>
     {
+        private static readonly Type[] MarqueeScrollTypes = { typeof(SongViewType) };
+
+        protected override bool AllowMarqueeScroll => true;
+        protected override Type[] AllowedMarqueeScrollTypes => MarqueeScrollTypes;
+
         [SerializeField]
         private GameObject _songNameContainer;
         [SerializeField]
         private GameObject _instrumentDifficultyViewContainer;
+        [SerializeField]
+        private HorizontalLayoutGroup _instrumentDifficultyLayout;
+        [SerializeField]
+        private LayoutElement _instrumentDifficultyColumn;
         [SerializeField]
         private InstrumentDifficultyView _instrumentDifficultyView;
         [SerializeField]
@@ -40,6 +49,8 @@ namespace YARG.Menu.MusicLibrary
         private Sprite _favoriteUnfilled;
         [SerializeField]
         private Sprite _favouriteFilled;
+        [SerializeField]
+        private Sprite _secondaryHeaderIcon;
 
         [Space]
         [SerializeField]
@@ -51,6 +62,12 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private TextMeshProUGUI _starsObtainedText;
         [SerializeField]
+        private Image _starsObtainedIcon;
+        [SerializeField]
+        private GameObject _fullComboView;
+        [SerializeField]
+        private GameObject _headerSongCount;
+        [SerializeField]
         private TextMeshProUGUI _scoreText;
         [SerializeField]
         private TextMeshProUGUI _buttonHelpText;
@@ -60,6 +77,8 @@ namespace YARG.Menu.MusicLibrary
         private Image _trackGradient;
         [SerializeField]
         private Image _normalCategoryHeaderGradient;
+        [SerializeField]
+        private Image _secondaryHeaderBackground;
         [SerializeField]
         private GameObject _buttonHeaderBackground;
 
@@ -80,7 +99,14 @@ namespace YARG.Menu.MusicLibrary
         {
             base.Show(selected, viewType);
 
-            var scoreInfoMode = SettingsManager.Settings.HighScoreInfo.Value;
+            if (viewType is SecondaryHeaderViewType && viewType.GetIcon() == null)
+            {
+                SetIcon(_secondaryHeaderIcon);
+            }
+
+            bool showPercent = SettingsManager.Settings.ShowHighScorePercent.Value;
+            bool showScore = SettingsManager.Settings.ShowHighScore.Value;
+            bool showStars = SettingsManager.Settings.ShowHighScoreStars.Value;
 
             // use category header primary text (which supports wider text), when used as section header
             if (viewType.UseWiderPrimaryText)
@@ -98,15 +124,30 @@ namespace YARG.Menu.MusicLibrary
 
             // Set score and instrument display
             var scoreInfo = viewType.GetScoreInfo();
-            _instrumentDifficultyViewContainer.SetActive(scoreInfo is not null);
+            bool isSong = viewType is SongViewType;
+            bool isHeader = viewType is SortHeaderViewType or SecondaryHeaderViewType;
+            // The centered FC badge leaves room inside its column for the header text.
+            var categoryMargin = _categoryText.margin;
+            categoryMargin.z = isHeader ? -24 : 0;
+            _categoryText.margin = categoryMargin;
+
+            _instrumentDifficultyLayout.childAlignment = isHeader ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+            _instrumentDifficultyViewContainer.SetActive(isHeader || isSong || scoreInfo is not null);
+            _instrumentDifficultyView.gameObject.SetActive(scoreInfo is not null);
             if (scoreInfo is not null)
             {
                 _instrumentDifficultyView.SetInfo(scoreInfo.Value);
+                _instrumentDifficultyView.SetHeaderMode(isHeader, showPercent);
             }
+
+            float iconColumnWidth = isHeader ? 185f : InstrumentDifficultyView.GetDisplayWidth(showPercent);
+            _instrumentDifficultyColumn.minWidth = iconColumnWidth;
+            _instrumentDifficultyColumn.preferredWidth = iconColumnWidth;
 
             // Set star view
             var starAmount = viewType.GetStarAmount();
-            _starView.gameObject.SetActive(scoreInfoMode == HighScoreInfoMode.Stars && starAmount is not null);
+            _starView.gameObject.SetActive(showStars && (isSong || starAmount is not null));
+            _starView.SetStarsVisible(starAmount is not null);
             if (starAmount is not null)
             {
                 _starView.SetStars(starAmount.Value);
@@ -120,11 +161,21 @@ namespace YARG.Menu.MusicLibrary
             }
 
             // Set stars obtained view
-            _starsObtainedView.gameObject.SetActive(viewType is SortHeaderViewType);
-            if (viewType is SortHeaderViewType)
+            _starsObtainedView.gameObject.SetActive(viewType is SortHeaderViewType or SecondaryHeaderViewType);
+            if (viewType is SortHeaderViewType or SecondaryHeaderViewType)
             {
                 _starsObtainedText.text = viewType.GetSideText(selected);
+                bool hasGoldStars = viewType switch
+                {
+                    SortHeaderViewType sortHeader => sortHeader.HasGoldStars,
+                    SecondaryHeaderViewType secondaryHeader => secondaryHeader.HasGoldStars,
+                    _ => false,
+                };
+                _starsObtainedIcon.sprite = hasGoldStars ? _starGoldSprite : _starWhiteSprite;
             }
+
+            _fullComboView.SetActive(isHeader && scoreInfo is { IsFc: true });
+            _headerSongCount.SetActive(isHeader || viewType is PlaylistViewType);
 
             // Set help text for button views
             _buttonHelpText.gameObject.SetActive(viewType is ButtonViewType);
@@ -133,10 +184,20 @@ namespace YARG.Menu.MusicLibrary
                 _buttonHelpText.text = viewType.GetSideText(selected);
             }
 
-            _scoreText.gameObject.SetActive(scoreInfoMode == HighScoreInfoMode.Score && viewType is SongViewType);
-            if (scoreInfoMode == HighScoreInfoMode.Score)
+            _scoreText.gameObject.SetActive(showScore && isSong);
+            if (showScore && viewType is SongViewType songViewType && scoreInfo is not null)
             {
+                _scoreText.enableAutoSizing = songViewType.GetDisplayedScore() >= 10_000_000;
+                if (!_scoreText.enableAutoSizing)
+                {
+                    _scoreText.fontSize = _scoreText.fontSizeMax;
+                }
+
                 _scoreText.text = viewType.GetSideText(selected);
+            }
+            else
+            {
+                _scoreText.text = string.Empty;
             }
 
             // Show/hide favorite button
@@ -158,6 +219,10 @@ namespace YARG.Menu.MusicLibrary
             if (viewType is SortHeaderViewType)
             {
                 gameObject.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 60);
+            }
+            else if (viewType is SecondaryHeaderViewType)
+            {
+                gameObject.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 50);
             }
             else
             {
@@ -209,6 +274,9 @@ namespace YARG.Menu.MusicLibrary
         {
             _trackGradient.gameObject.SetActive(selected);
 
+            bool showSecondaryHeaderBackground = type == BaseViewType.BackgroundType.SecondaryHeader;
+            _secondaryHeaderBackground.gameObject.SetActive(showSecondaryHeaderBackground);
+
             NormalBackground.SetActive(false);
             SelectedBackground.SetActive(false);
             CategoryBackground.SetActive(false);
@@ -226,6 +294,8 @@ namespace YARG.Menu.MusicLibrary
                         NormalBackground.SetActive(true);
                     }
 
+                    break;
+                case BaseViewType.BackgroundType.SecondaryHeader:
                     break;
                 case BaseViewType.BackgroundType.Category:
                     if (selected)

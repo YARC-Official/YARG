@@ -2600,12 +2600,12 @@
                 "Name": "Exibir Tempo Restante",
                 "Description": "Altere o tempo da música exibida acima da caixa de pontuação. Nos exemplos fornecidos, a música tem 5 minutos e 30 segundos, e você tem 1 minuto e 10 segundos na música.",
                 "Dropdown": {
-                    "CountDownAndTotal": "Remaining and Total (4:20 / 5:30)",
-                    "CountDownOnly": "Remaining Only (4:20)",
-                    "CountUpAndTotal": "Time and Total (1:10 / 5:30)",
-                    "CountUpOnly": "Time Only (1:10)",
+                    "CountDownAndTotal": "Restante e Total (4:20 / 5:30)",
+                    "CountDownOnly": "Apenas Restante (4:20)",
+                    "CountUpAndTotal": "Tempo e Total (1:10 / 5:30)",
+                    "CountUpOnly": "Apenas Tempo (1:10)",
                     "None": "Nenhum",
-                    "TotalOnly": "Total Only (5:30)"
+                    "TotalOnly": "Apenas Total (5:30)"
                 }
             },
             "SongVolume": {

@@ -1,8 +1,10 @@
 using ManagedBass;
 using ManagedBass.Mix;
 using UnityEngine;
+using YARG.Audio.BASS.Effects;
 using YARG.Core.Audio;
 using YARG.Core.Logging;
+using YARG.Settings;
 
 namespace YARG.Audio.BASS
 {
@@ -11,19 +13,19 @@ namespace YARG.Audio.BASS
         private readonly int                        _sourceHandle;
         private          StreamHandle               _streamHandles;
         private          StreamHandle               _reverbHandles;
-        private          PitchShiftParametersStruct _pitchParams;
+        private          IBassReverbDsp              _reverbDsp;
+        private          float                      _pitchRatio = 1f;
 
         private          double _volume;
         private          bool   _isReverbing;
         private readonly long   _length;
 
-        internal BassStemChannel(AudioManager manager, SongStem stem, bool clampStemVolume, int sourceStream, in PitchShiftParametersStruct pitchParams, in StreamHandle streamHandles, in StreamHandle reverbHandles)
+        internal BassStemChannel(AudioManager manager, SongStem stem, bool clampStemVolume, int sourceStream, in StreamHandle streamHandles, in StreamHandle reverbHandles)
             : base(manager, stem, clampStemVolume)
         {
             _sourceHandle = sourceStream;
             _streamHandles = streamHandles;
             _reverbHandles = reverbHandles;
-            _pitchParams = pitchParams;
 
             _length = Bass.ChannelGetLength(_streamHandles.Stream);
             if (_length < 0)
@@ -41,34 +43,27 @@ namespace YARG.Audio.BASS
 
         protected override void SetWhammyPitch_Internal(float percent)
         {
-            // Calculate shift
-            float shift = Mathf.Pow(2, -(GlobalAudioHandler.WhammyPitchShiftAmount * percent) / 12);
-            _pitchParams.fPitchShift = shift;
-
             // If we have pitch effect, pitch
-            if (_streamHandles.PitchFX != 0)
+            if (_streamHandles.PitchShift == null)
             {
-                if (!BassHelpers.FXSetParameters(_streamHandles.PitchFX, _pitchParams))
-                {
-                    YargLogger.LogFormatError("Failed to set pitch on stream: {0}", Bass.LastError);
-                }
+                return;
             }
-            if (_reverbHandles.PitchFX != 0)
+
+            // Calculate shift
+            _pitchRatio = Mathf.Pow(2, -(GlobalAudioHandler.WhammyPitchShiftAmount * percent) / 12);
+            if (!_streamHandles.PitchShift.SetRatio(_pitchRatio))
             {
-                if (!BassHelpers.FXSetParameters(_reverbHandles.PitchFX, _pitchParams))
-                {
-                    YargLogger.LogFormatError("Failed to set pitch on reverb: {0}", Bass.LastError);
-                }
+                YargLogger.LogError("Failed to set pitch on stream!");
+            }
+            if (_reverbHandles.PitchShift != null && !_reverbHandles.PitchShift.SetRatio(_pitchRatio))
+            {
+                YargLogger.LogError("Failed to set pitch on reverb!");
             }
         }
 
         protected override float GetWhammyPitch_Internal()
         {
-            if (_streamHandles.PitchFX == 0)
-            {
-                return 0f;
-            }
-            return _pitchParams.fPitchShift;
+            return _streamHandles.PitchShift == null ? 0f : _pitchRatio;
         }
 
         protected override void SetPosition_Internal(double position)
@@ -97,6 +92,11 @@ namespace YARG.Audio.BASS
             {
                 YargLogger.LogFormatError("Failed to seek to position {0} (bytes {1}, length {2}: {3}!", position, bytes, _length, Bass.LastError);
             }
+
+            // Publish after the mixer seek so the next DSP callback cannot retain pre-seek tail.
+            _streamHandles.PitchShift?.RequestReset();
+            _reverbHandles.PitchShift?.RequestReset();
+            _reverbDsp?.RequestReset();
         }
 
         protected override void SetVolume_Internal(double volume)
@@ -123,51 +123,47 @@ namespace YARG.Audio.BASS
             _isReverbing = reverb;
             if (reverb)
             {
-                // Reverb already applied
-                if (_reverbHandles.ReverbFX != 0) return;
-
                 // Set reverb FX
-                _reverbHandles.LowEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.LowEqParams);
-                _reverbHandles.MidEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.MidEqParams);
-                _reverbHandles.HighEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.HighEqParams);
-                _reverbHandles.ReverbFX = BassHelpers.AddReverbToChannel(_reverbHandles.Stream);
+                if (_reverbDsp == null)
+                {
+                    _reverbHandles.LowEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.LowEqParams);
+                    _reverbHandles.MidEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.MidEqParams);
+                    _reverbHandles.HighEQ = BassHelpers.AddEqToChannel(_reverbHandles.Stream, BassHelpers.HighEqParams);
+                    if (_reverbHandles.LowEQ == 0 || _reverbHandles.MidEQ == 0 ||
+                        _reverbHandles.HighEQ == 0)
+                    {
+                        _isReverbing = false;
+                        RemoveReverbEq();
+                        return;
+                    }
+
+                    _reverbDsp = BassHelpers.CreateReverb(SettingsManager.Settings.CurrentReverbMode,
+                        _reverbHandles.Stream,
+                        dryMix: 0.0f,
+                        wetMix: 1.0f,
+                        roomSize: 0.8f,
+                        damp: 0.5f,
+                        width: 1.0f);
+                    if (_reverbDsp == null)
+                    {
+                        _isReverbing = false;
+                        RemoveReverbEq();
+                        return;
+                    }
+                }
 
                 float volume = (float) (_volume * BassHelpers.REVERB_VOLUME_MULTIPLIER);
                 if (!Bass.ChannelSlideAttribute(_reverbHandles.Stream, ChannelAttribute.Volume, volume, BassHelpers.REVERB_SLIDE_IN_MILLISECONDS))
                 {
                     YargLogger.LogFormatError("Failed to set reverb volume: {0}!", Bass.LastError);
                 }
-
-                if (!Bass.ChannelSlideAttribute(_streamHandles.Stream, ChannelAttribute.Volume, volume, BassHelpers.REVERB_SLIDE_IN_MILLISECONDS))
-                {
-                    YargLogger.LogFormatError("Failed to set reverb volume: {0}!", Bass.LastError);
-                }
             }
             else
             {
-                // No reverb is applied
-                if (_reverbHandles.ReverbFX == 0) return;
-
-                // Remove low-high
-                if (!Bass.ChannelRemoveFX(_reverbHandles.Stream, _reverbHandles.LowEQ) ||
-                    !Bass.ChannelRemoveFX(_reverbHandles.Stream, _reverbHandles.MidEQ) ||
-                    !Bass.ChannelRemoveFX(_reverbHandles.Stream, _reverbHandles.HighEQ) ||
-                    !Bass.ChannelRemoveFX(_reverbHandles.Stream, _reverbHandles.ReverbFX))
-                {
-                    YargLogger.LogFormatError("Failed to remove effects: {0}!", Bass.LastError);
-                }
-
-                _reverbHandles.LowEQ = 0;
-                _reverbHandles.MidEQ = 0;
-                _reverbHandles.HighEQ = 0;
-                _reverbHandles.ReverbFX = 0;
+                // No reverb is applied, but let the reverb stream slide out/fade out naturally
+                if (_reverbDsp == null) return;
 
                 if (!Bass.ChannelSlideAttribute(_reverbHandles.Stream, ChannelAttribute.Volume, 0, BassHelpers.REVERB_SLIDE_OUT_MILLISECONDS))
-                {
-                    YargLogger.LogFormatError("Failed to set reverb volume: {0}!", Bass.LastError);
-                }
-
-                if (!Bass.ChannelSlideAttribute(_streamHandles.Stream, ChannelAttribute.Volume, (float)_volume, BassHelpers.REVERB_SLIDE_OUT_MILLISECONDS))
                 {
                     YargLogger.LogFormatError("Failed to set reverb volume: {0}!", Bass.LastError);
                 }
@@ -176,8 +172,29 @@ namespace YARG.Audio.BASS
 
         protected override void DisposeUnmanagedResources()
         {
-            _streamHandles.Dispose();
-            _reverbHandles.Dispose();
+            _reverbDsp?.Dispose();
+            _reverbDsp = null;
+        }
+
+        private void RemoveReverbEq()
+        {
+            RemoveFx(ref _reverbHandles.LowEQ);
+            RemoveFx(ref _reverbHandles.MidEQ);
+            RemoveFx(ref _reverbHandles.HighEQ);
+        }
+
+        private void RemoveFx(ref int fxHandle)
+        {
+            if (fxHandle == 0)
+            {
+                return;
+            }
+
+            if (!Bass.ChannelRemoveFX(_reverbHandles.Stream, fxHandle))
+            {
+                YargLogger.LogFormatError("Failed to remove reverb EQ effect: {0}!", Bass.LastError);
+            }
+            fxHandle = 0;
         }
     }
 }

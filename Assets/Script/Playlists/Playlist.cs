@@ -28,8 +28,16 @@ namespace YARG.Playlists
         public List<HashWrapper> SongHashes;
         public readonly bool Ephemeral;
 
+        internal string FileName { get; set; }
+
         public int Count => SongHashes.Count;
 
+        /// <summary>
+        /// Raised after each editing call on this class, even one that changes nothing (such as removing a song
+        /// that isn't there); <see cref="Clear"/> raises it only when it removed something.
+        /// Writes straight to <see cref="SongHashes"/> don't raise it.
+        /// </summary>
+        public event Action Edited;
 
         public Playlist(bool ephemeral)
         {
@@ -47,20 +55,14 @@ namespace YARG.Playlists
             if (!ContainsSong(song))
             {
                 SongHashes.Add(song.Hash);
-                if (!Ephemeral)
-                {
-                    PlaylistContainer.SavePlaylist(this);
-                }
+                OnEdited();
             }
         }
 
         public void RemoveSong(SongEntry song)
         {
             SongHashes.Remove(song.Hash);
-            if (!Ephemeral)
-            {
-                PlaylistContainer.SavePlaylist(this);
-            }
+            OnEdited();
         }
 
         public bool ContainsSong(SongEntry song)
@@ -88,11 +90,16 @@ namespace YARG.Playlists
             // Get the index of the song
             var index = SongHashes.IndexOf(song.Hash);
 
-            // If the song is not at the top, swap it with the previous song
-            if (index > 0)
+            if (index <= 0)
             {
-                (SongHashes[index - 1], SongHashes[index]) = (SongHashes[index], SongHashes[index - 1]);
-                PlaylistContainer.SavePlaylist(this);
+                return;
+            }
+
+            // If the song is not at the top, swap it with the previous song
+            int previousIndex = SongHashes.FindLastIndex(index - 1, IsInLibrary);
+            if (previousIndex >= 0)
+            {
+                SwapSongs(previousIndex, index);
             }
         }
 
@@ -102,68 +109,108 @@ namespace YARG.Playlists
             var index = SongHashes.IndexOf(song.Hash);
 
             // If the song is not at the bottom, swap it with the next song
-            if (index < SongHashes.Count - 1)
+            int nextIndex = SongHashes.FindIndex(index + 1, IsInLibrary);
+            if (nextIndex >= 0)
             {
-                (SongHashes[index + 1], SongHashes[index]) = (SongHashes[index], SongHashes[index + 1]);
-                PlaylistContainer.SavePlaylist(this);
+                SwapSongs(nextIndex, index);
             }
         }
 
+        private void SwapSongs(int first, int second)
+        {
+            (SongHashes[first], SongHashes[second]) = (SongHashes[second], SongHashes[first]);
+            OnEdited();
+        }
+
+        private static bool IsInLibrary(HashWrapper hash) => SongContainer.SongsByHash.ContainsKey(hash);
+
         public void Clear()
         {
+            if (SongHashes.Count == 0)
+            {
+                return;
+            }
+
             SongHashes.Clear();
+            Edited?.Invoke();
         }
 
         public void SortByName(bool ascending = true)
         {
-            // Get all songs, sort by name, then rebuild hash list
-            var songs = ToList();
-
-            if (ascending)
-            {
-                songs.Sort((a, b) => string.Compare(a.Name, b.Name, System.StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                songs.Sort((a, b) => string.Compare(b.Name, a.Name, System.StringComparison.OrdinalIgnoreCase));
-            }
-
-            SongHashes.Clear();
-            foreach (var song in songs)
-            {
-                SongHashes.Add(song.Hash);
-            }
-
-            if (!Ephemeral)
-            {
-                PlaylistContainer.SavePlaylist(this);
-            }
+            SortSongs((a, b) => CompareSongsByName(a, b, ascending));
         }
 
         public void SortByArtist(bool ascending = true)
         {
-            // Get all songs, sort by artist, then rebuild hash list
-            var songs = ToList();
+            SortSongs((a, b) => CompareSongsByArtist(a, b, ascending));
+        }
 
-            if (ascending)
-            {
-                songs.Sort((a, b) => string.Compare(a.Artist, b.Artist, System.StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                songs.Sort((a, b) => string.Compare(b.Artist, a.Artist, System.StringComparison.OrdinalIgnoreCase));
-            }
+        private void SortSongs(Comparison<SongEntry> comparison)
+        {
+            var songs = ToList();
+            songs.Sort(comparison);
+            var hiddenHashes = SongHashes.FindAll(hash => !IsInLibrary(hash));
 
             SongHashes.Clear();
             foreach (var song in songs)
             {
                 SongHashes.Add(song.Hash);
             }
+            SongHashes.AddRange(hiddenHashes);
 
+            OnEdited();
+        }
+
+        private void OnEdited()
+        {
             if (!Ephemeral)
             {
+                PlaylistContainer.RemoveDeadHashes(this, SongContainer.UnfilteredSongsByHash);
                 PlaylistContainer.SavePlaylist(this);
             }
+
+            Edited?.Invoke();
+        }
+
+        private static int CompareSongsByName(SongEntry lhs, SongEntry rhs, bool ascending)
+        {
+            int result = CompareSortStrings(lhs.Name, rhs.Name);
+            if (result == 0)
+            {
+                result = CompareSortStrings(lhs.Artist, rhs.Artist);
+            }
+            if (result == 0)
+            {
+                result = lhs.SortBasedLocation.CompareTo(rhs.SortBasedLocation);
+            }
+
+            return ascending ? result : -result;
+        }
+
+        private static int CompareSongsByArtist(SongEntry lhs, SongEntry rhs, bool ascending)
+        {
+            int result = CompareSortStrings(lhs.Artist, rhs.Artist);
+            if (result == 0)
+            {
+                result = CompareSortStrings(lhs.Name, rhs.Name);
+            }
+            if (result == 0)
+            {
+                result = lhs.SortBasedLocation.CompareTo(rhs.SortBasedLocation);
+            }
+
+            return ascending ? result : -result;
+        }
+
+        private static int CompareSortStrings(SortString lhs, SortString rhs)
+        {
+            int result = lhs.CompareTo(rhs);
+            if (result == 0)
+            {
+                result = string.Compare(lhs.Original, rhs.Original, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return result;
         }
     }
 }

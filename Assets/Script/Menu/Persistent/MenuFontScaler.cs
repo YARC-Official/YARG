@@ -253,8 +253,8 @@ namespace YARG.Menu.Persistent
 
         public void SetFontScalePercent(float percent)
         {
-            enabled = _fontScaleFactor > 0f;
             _fontScaleFactor = Mathf.Clamp01(percent / 100f);
+            enabled = _fontScaleFactor > 0f;
             ApplyScaleToTexts();
         }
 
