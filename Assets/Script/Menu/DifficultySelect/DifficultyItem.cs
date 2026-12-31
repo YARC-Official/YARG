@@ -111,6 +111,28 @@ namespace YARG.Menu.DifficultySelect
             _body.color = color;
         }
 
+        public void InitializeAsStat(string label, string value, float margin)
+        {
+            InitializeAsTitle(label);
+            GetComponent<VerticalLayoutGroup>().enabled = false;
+            _body.gameObject.SetActive(true);
+            _body.text = value;
+            _body.color = Color.white;
+
+            SetColumn(_header, 0f, 0.62f, TextAlignmentOptions.Left);
+            SetColumn(_body, 0.62f, 1f, TextAlignmentOptions.Right);
+
+            void SetColumn(TextMeshProUGUI text, float left, float right, TextAlignmentOptions alignment)
+            {
+                text.alignment = alignment;
+                var rect = text.rectTransform;
+                rect.anchorMin = new Vector2(left, 0f);
+                rect.anchorMax = new Vector2(right, 1f);
+                rect.offsetMin = new Vector2(left == 0f ? margin : 4f, 0f);
+                rect.offsetMax = new Vector2(right == 1f ? -margin : -4f, 0f);
+            }
+        }
+
         public void UseCompactText(float fontSize)
         {
             UseCompactText(fontSize, fontSize);

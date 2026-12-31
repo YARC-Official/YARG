@@ -337,6 +337,10 @@ namespace YARG.Menu.Overshell
                 case RowPickKind.Preset:
                     PickPreset(pick.Screen, pick.Preset);
                     break;
+                case RowPickKind.ClearSessionHits:
+                    SessionTiming.For(Player.Profile.Id).Reset();
+                    Refresh();
+                    break;
                 case RowPickKind.Stepper:
                     StepStepper(pick.Stepper, stepDirection);
                     break;
@@ -771,6 +775,9 @@ namespace YARG.Menu.Overshell
             {
                 case StepperKind.BorderColor:
                     Band.Game.StepBorderColor(Player.Profile.Id, direction);
+                    break;
+                case StepperKind.InputCalibration:
+                    Band.EditProfile(this, profile => profile.InputCalibrationMilliseconds += direction);
                     break;
                 case StepperKind.NoteSpeed:
                     StepNoteSpeed(direction);

@@ -5,7 +5,6 @@ using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Game;
 using YARG.Core.Song;
-using YARG.Player;
 
 namespace YARG.Menu.Overshell
 {
@@ -23,6 +22,7 @@ namespace YARG.Menu.Overshell
         SittingOut,
         Position,
         Settings,
+        HitTiming,
         Highway,
         InputMode,
         EnginePreset,
@@ -48,6 +48,7 @@ namespace YARG.Menu.Overshell
         Toggle,
         Stepper,
         Microphone,
+        ClearSessionHits,
     }
 
     /// <summary>
@@ -92,6 +93,8 @@ namespace YARG.Menu.Overshell
         Meter,
         Toggle,
         Label,
+        Histogram,
+        Stat,
     }
 
     internal enum RowPickKind
@@ -115,6 +118,7 @@ namespace YARG.Menu.Overshell
         Preset,
         Stepper,
         Mic,
+        ClearSessionHits,
     }
 
     internal enum StepperKind
@@ -122,6 +126,7 @@ namespace YARG.Menu.Overshell
         BorderColor,
         NoteSpeed,
         TrackLength,
+        InputCalibration,
     }
 
     internal enum ProfileSetting
@@ -156,6 +161,7 @@ namespace YARG.Menu.Overshell
         public static readonly RowPick IGNORE_DEVICE = new(RowPickKind.IgnoreDevice);
         public static readonly RowPick DROP_OUT = new(RowPickKind.DropOut);
         public static readonly RowPick DONE = new(RowPickKind.Done);
+        public static readonly RowPick CLEAR_SESSION_HITS = new(RowPickKind.ClearSessionHits);
         public static readonly RowPick READY = new(RowPickKind.Ready);
 
         private RowPick(RowPickKind kind)
@@ -256,6 +262,25 @@ namespace YARG.Menu.Overshell
         public IReadOnlyList<Instrument> RingInstruments { get; private set; }
         public Instrument RingSelected { get; private set; }
         public SongEntry RingSong { get; private set; }
+
+        public IReadOnlyList<double> RawOffsets { get; private set; }
+        public double Calibration { get; private set; }
+
+        public static ShownRow Histogram(IReadOnlyList<double> rawOffsets, double calibration) =>
+            new(key: null, kind: RowKind.Histogram, pick: RowPick.NONE)
+            {
+                RawOffsets = rawOffsets,
+                Calibration = calibration,
+                IsEnabled = false,
+            };
+
+        public static ShownRow Stat(string label, string value) =>
+            new(key: null, kind: RowKind.Stat, pick: RowPick.NONE)
+            {
+                Header = label,
+                Body = value,
+                IsEnabled = false,
+            };
 
         public static ShownRow Label(string body, Color? bodyColor = null, bool wrapIfLong = false,
             float? baseHeight = null) =>
