@@ -45,7 +45,7 @@ namespace YARG
 
         public SceneIndex CurrentScene { get; private set; } = SceneIndex.Persistent;
 
-        public string CurrentVersion { get; private set; } = "v0.15";
+        public string CurrentVersion { get; private set; } = "v0.16";
 
         private float _nextLocalizationUpdate;
         private const float LOCALIZATION_UPDATE_INTERVAL = 1800f;
