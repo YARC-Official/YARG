@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Serialization;
 using UniVRM10;
 using YARG.Core.Chart;
+using YARG.Core.Chart.Events;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Venue.Characters.Rigging;
@@ -92,6 +93,14 @@ namespace YARG.Venue.Characters
         [FormerlySerializedAs("_animationStates")]
         [SerializeField]
         public AnimationStateMap AnimationStates;
+
+        [Space]
+        [Header("Drums")]
+        [Tooltip("Lets YARG move the hands, head and torso between drum hits.\n\nTurn it off to play the drum animations exactly as they were made.")]
+        [SerializeField]
+        private bool _smoothDrumAnimations = true;
+
+        public bool SmoothDrumAnimations => _smoothDrumAnimations;
 
         [Space]
         [Header("Instrument Attach Points (Optional)")]
@@ -238,6 +247,18 @@ namespace YARG.Venue.Characters
             set => _framesToFirstHit = value;
         }
 
+        public void CopyAnimationSetup(VenueCharacter other)
+        {
+            _actionsPerAnimationCycle = other._actionsPerAnimationCycle;
+            _enableAnimationStates = other._enableAnimationStates;
+            _idleAnimationName = other._idleAnimationName;
+            _playingAnimationName = other._playingAnimationName;
+            _framesToFirstHit = other._framesToFirstHit;
+            LayerStates = other.LayerStates;
+            AnimationStates = other.AnimationStates;
+            _smoothDrumAnimations &= other._smoothDrumAnimations;
+        }
+
         public IInstrumentIKDriver    IKDriver      { get; set; }
         public CharacterRigController RigController { get; set; }
 
@@ -380,6 +401,18 @@ namespace YARG.Venue.Characters
 
             GetPositionHashes();
             GetIKTargets();
+        }
+
+        public void InitializeDrumIK(IReadOnlyList<YARG.Core.Chart.AnimationEvent> drumEvents,
+            IReadOnlyList<CharacterState> characterStates)
+        {
+            if (!_smoothDrumAnimations || !_hasAdvancedAnimations || IKDriver != null)
+            {
+                return;
+            }
+
+            IKDriver = new DrumIKDriver(drumEvents, characterStates);
+            IKDriver.Initialize(this, RigController, null);
         }
 
         private void CheckAdvancedAnimations()
@@ -672,6 +705,7 @@ namespace YARG.Venue.Characters
 
         public void OnDrumAnimation(AnimationType animation)
         {
+            animation = ReplaceMissingSoftHitWithHardHit(animation);
             AnimationStateType? animState = animation switch
             {
                 AnimationType.Kick => AnimationStateType.Kick,

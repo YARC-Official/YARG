@@ -48,6 +48,7 @@ namespace YARG.Venue.Characters
         private List<AnimationEvent> _guitarAnimationEvents;
         private List<AnimationEvent> _bassAnimationEvents;
         private List<AnimationEvent> _drumAnimationEvents;
+        private List<CharacterState> _drumCharacterStates;
 
         #nullable enable
         private List<LipsyncEvent>?[] LipsyncEventsByPart { get; set; } = new List<LipsyncEvent>?[MiloLipsync.LIPSYNC_PART_COUNT];
@@ -157,6 +158,7 @@ namespace YARG.Venue.Characters
             _guitarAnimationEvents = guitarTrack.Animations.AnimationEvents;
             _bassAnimationEvents = bassTrack.Animations.AnimationEvents;
             _drumAnimationEvents = drumsTrack.Animations.AnimationEvents;
+            _drumCharacterStates = drumsTrack.Animations.CharacterStates;
 
             // We can generate passable drum animations, so do that if necessary
             if (_drumAnimationEvents.Count < 1)
@@ -232,6 +234,11 @@ namespace YARG.Venue.Characters
                 }
                 bool isCustom = customCharacterSlots != null && customCharacterSlots.Contains(character.Type);
                 character.Initialize(this, isCustom);
+                if (character.Type == CharacterType.Drums && _drumAnimationEvents != null)
+                {
+                    character.InitializeDrumIK(_drumAnimationEvents, _drumCharacterStates);
+                }
+
                 _characters.Add(character.Type, character);
             }
             InitializeLipsync();

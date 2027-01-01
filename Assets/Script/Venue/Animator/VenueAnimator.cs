@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Gameplay;
 
@@ -212,13 +213,18 @@ namespace YARG.Venue
             "CrowdIntense"
         };
 
+        // Smaller steps back are only corrections of the song's time, and would dispatch a command twice
+        private const double SHORTEST_REWIND = 0.05;
+
         private VenueHashLibrary      _hashLib;
         private AnimatorCommandQueue  _queue;
+        private CymbalSwing           _cymbalSwing;
         private List<AnimatorCommand> _pendingBoolOffs;
         private List<IVenueChannel>   _channels;
 
         private List<TempoChange> _tempoList;
         private int               _tempoIndex;
+        private double            _latestVisualTime;
         private List<Animator>    _animators;
 
         // TODO: This should probably use the pattern BeatEventHandler uses
@@ -365,7 +371,11 @@ namespace YARG.Venue
                 _channels.Add(new DrumChannel(_drumAnimator, _hashLib, _leadingFramesDrums));
 
             if (_drumAnimEnable && _drumAnimAnimator)
+            {
                 _channels.Add(new DrumAnimChannel(_drumAnimAnimator, _hashLib, _leadingFramesDrumAnim));
+                _cymbalSwing = new CymbalSwing(_drumAnimAnimator,
+                    chart.GetDrumsTrack(Instrument.ProDrums).Animations.CharacterStates);
+            }
 
             if (_keysNotesEnable && _keysAnimator)
                 _channels.Add(new KeysChannel(_keysAnimator, _hashLib, _leadingFramesKeys));
@@ -402,16 +412,33 @@ namespace YARG.Venue
 
         private void ResetTime(double time)
         {
+            // The song starts again from before this time, which must not count as going back
+            _latestVisualTime = double.MinValue;
+
+            TurnOffPendingBools();
+            ResetTempo(time);
+            _queue.Seek(time, _hashLib);
+            RewindChannels();
+        }
+
+        private void TurnOffPendingBools()
+        {
             foreach (var boolOff in _pendingBoolOffs)
             {
                 boolOff.Target.SafeSetBool(boolOff.ParamHash, false);
             }
+
             _pendingBoolOffs.Clear();
+        }
 
+        private void ResetTempo(double visualTime)
+        {
             _tempoIndex = 0;
-            UpdateTempo(time);
-            _queue.Seek(time, _hashLib);
+            UpdateTempo(visualTime);
+        }
 
+        private void RewindChannels()
+        {
             foreach (var channel in _channels)
             {
                 if (channel is IRewindableVenueChannel rewindable)
@@ -441,6 +468,14 @@ namespace YARG.Venue
 
             double vt = GameManager.VisualTime;
 
+            // Resuming from the pause menu takes the song back without setting its time
+            if (vt < _latestVisualTime - SHORTEST_REWIND)
+            {
+                RewindTo(vt);
+            }
+
+            _latestVisualTime = Math.Max(_latestVisualTime, vt);
+
             UpdateTempo(vt);
 
             // Flush any pending BoolOff commands from previous frames
@@ -461,6 +496,21 @@ namespace YARG.Venue
             {
                 channel.Update(vt);
             }
+        }
+
+        private void RewindTo(double visualTime)
+        {
+            _latestVisualTime = visualTime;
+
+            TurnOffPendingBools();
+            ResetTempo(visualTime);
+            _queue.RewindTo(visualTime);
+            RewindChannels();
+        }
+
+        private void LateUpdate()
+        {
+            _cymbalSwing?.MoveCymbals(GameManager.VisualTime, Time.deltaTime);
         }
     }
 }
