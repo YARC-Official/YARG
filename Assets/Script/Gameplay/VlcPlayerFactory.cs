@@ -2,6 +2,9 @@
 
 using LibVLCSharp;
 using UnityEngine;
+#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
+using YARG.Gameplay.VlcLoading;
+#endif
 
 /// <summary>
 /// Picks the <see cref="IVlcPlayer"/> for this machine from the scene's VLCMediaPlayer, which must not
@@ -19,7 +22,7 @@ public static class VlcPlayerFactory
             return null;
         }
 #if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
-        if (VlcLibraryLoader.NeedsCpuOutput)
+        if (VlcLinuxPlatform.NeedsCpuOutput)
         {
             return ReplaceWithCpuPlayer(scenePlayer);
         }

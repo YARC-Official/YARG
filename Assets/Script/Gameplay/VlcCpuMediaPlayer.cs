@@ -8,9 +8,10 @@ using AOT;
 using LibVLCSharp;
 using UnityEngine;
 using YARG.Core.Logging;
+using YARG.Gameplay.VlcLoading;
 
 /// <summary>
-/// The libVLC player for Linux + NVIDIA + Vulkan (<see cref="VlcLibraryLoader.NeedsCpuOutput"/>),
+/// The libVLC player for Linux + NVIDIA + Vulkan (<see cref="VlcLinuxPlatform.NeedsCpuOutput"/>),
 /// where vlc-unity has no working output. Takes pictures through libVLC's vmem callbacks as RGBA,
 /// uploads them to a Texture2D, and blits that into <see cref="OutputTexture"/>. libVLC does the
 /// YUV conversion, so each video's own matrix and range apply; only libVLC knows them.

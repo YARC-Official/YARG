@@ -296,11 +296,13 @@ A player or Editor started from an Editor that has already loaded libVLC (Build
 And Run, for one) assumes it's loaded there too, and plays videos with Unity's
 player. Start it outside the Editor to use VLC.
 
-`Assets/Script/Gameplay/VlcLibraryLoader.cs` implements the shared search,
-extraction and `LibVLC` creation; `VlcLibraryLoader.Linux.cs`, `.Mac.cs` and
-`.Windows.cs` supply each platform's locations, file checks, link resolution
-and loading, and `VlcLibraryLoader.Preload.cs` the load order macOS and Windows
-share. It runs at `AfterAssembliesLoaded`, before vlc-unity's `OnLoad`
+`Assets/Script/Gameplay/VlcLibraryLoader.cs` is the entry point: it picks a
+libVLC and creates `LibVLC`. The rest is in `Assets/Script/Gameplay/VlcLoading/`:
+`VlcInstallFinder` searches, `VlcArchiveCache` extracts archives, and one
+`IVlcPlatform` per OS (`VlcLinuxPlatform`, `VlcMacPlatform`,
+`VlcWindowsPlatform`) supplies its locations, file checks, link resolution and
+loading. macOS and Windows share their load order through `VlcPreloadPlatform`.
+The loader runs at `AfterAssembliesLoaded`, before vlc-unity's `OnLoad`
 first calls the plugin at `BeforeSceneLoad`: a `[DllImport]` whose library
 fails to load keeps failing for the rest of the process. It then creates the
 process-wide `LibVLC` itself with `VLC_PLUGIN_PATH` pointing at the nightly's
