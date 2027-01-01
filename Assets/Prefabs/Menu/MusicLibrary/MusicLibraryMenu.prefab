@@ -2979,6 +2979,12 @@ MonoBehaviour:
   - Quickplay: {fileID: 21300000, guid: b3de50b291f77bc42a9022ed57f06e82, type: 3}
     Practice: {fileID: 21300000, guid: 19325cbb415d45a45a0a3a4bca871300, type: 3}
     History: {fileID: 21300000, guid: b60cdada1e4a4d01a00369b3763ab779, type: 3}
+  - Quickplay: {fileID: 21300000, guid: 4e58ccb20b1b1fa43b7acc5341e83c13, type: 3}
+    Practice: {fileID: 21300000, guid: 0f6b688ccc7f9314688049b91bd0321b, type: 3}
+    History: {fileID: 21300000, guid: 7dbfac25a2e76c0408be0cb9ae099d82, type: 3}
+  - Quickplay: {fileID: 21300000, guid: a26b93cd0b16e2147b748312bb0f0a22, type: 3}
+    Practice: {fileID: 21300000, guid: 2e2cb0e02528c2d4fb6ae8b609756148, type: 3}
+    History: {fileID: 21300000, guid: 6677689088c210d4c804eca170469877, type: 3}
   _sortInfoHeaderPrimaryText: {fileID: 7173456613399233765}
   _sortInfoHeaderSongCountText: {fileID: 3509007690705291402}
   _sortInfoHeaderStarCountText: {fileID: 3962095324017665022}

@@ -4,33 +4,42 @@ namespace YARG.Menu.MusicLibrary
 {
     internal static class MusicLibraryTheme
     {
-        private const float HISTORY_TINT_OPACITY = 0.90f;
-        private const float PRACTICE_TINT_OPACITY = 0.60f;
+        private const float ADJUSTMENT_OPACITY = 0.75f;
+        private const float DEGREES_PER_TURN = 360f;
 
-        public static Color TextColor(Color original, MusicLibraryMode mode)
+        public static Color TextColor(Color original, MusicLibraryMode mode) => AdjustHue(
+            original: original,
+            hueShiftDegrees: GetHueShiftDegrees(mode));
+
+        internal static Color AdjustHue(Color original, float hueShiftDegrees)
         {
-            if (mode == MusicLibraryMode.QuickPlay)
+            var normalizedDegrees = hueShiftDegrees % DEGREES_PER_TURN;
+            if (normalizedDegrees == 0f)
             {
                 return original;
             }
 
-            var isHistory = mode == MusicLibraryMode.History;
-            var hueShift = isHistory ? -170f / 360f : -65f / 360f;
-            var chromaScale = isHistory ? 1.00f : 0.85f;
-            var opacity = isHistory ? HISTORY_TINT_OPACITY : PRACTICE_TINT_OPACITY;
-            Color.RGBToHSV(original, out var hue, out var saturation, out var value);
-            var chroma = value * saturation;
-            var lightness = value - chroma / 2f;
-            var adjustedChroma = chroma * chromaScale;
-            var adjustedHue = Mathf.Repeat(hue + hueShift, 1f);
-            var hueColor = Color.HSVToRGB(adjustedHue, 1f, 1f);
-            var minimum = lightness - adjustedChroma / 2f;
-            var adjusted = new Color(
-                r: minimum + hueColor.r * adjustedChroma,
-                g: minimum + hueColor.g * adjustedChroma,
-                b: minimum + hueColor.b * adjustedChroma,
-                a: original.a);
-            return Color.Lerp(original, adjusted, opacity);
+            Color.RGBToHSV(
+                rgbColor: original,
+                H: out var hue,
+                S: out var saturation,
+                V: out var value);
+            var hueShift = normalizedDegrees / DEGREES_PER_TURN;
+            var adjustedHue = Mathf.Repeat(t: hue + hueShift, length: 1f);
+            var adjusted = Color.HSVToRGB(
+                H: adjustedHue,
+                S: saturation,
+                V: value,
+                hdr: true);
+            adjusted.a = original.a;
+            return Color.Lerp(a: original, b: adjusted, t: ADJUSTMENT_OPACITY);
         }
+
+        private static float GetHueShiftDegrees(MusicLibraryMode mode) => mode switch
+        {
+            MusicLibraryMode.Practice => -65f,
+            MusicLibraryMode.History => -170f,
+            _ => 0f
+        };
     }
 }

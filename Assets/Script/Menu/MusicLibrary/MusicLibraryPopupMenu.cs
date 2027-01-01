@@ -52,6 +52,9 @@ namespace YARG.Menu.MusicLibrary
         protected override string ItemKeyRoot => "Menu.MusicLibrary.Popup.Item";
         protected override string HeaderKeyRoot => "Menu.MusicLibrary.Popup.Header";
 
+        protected override void OnItemCreated(PopupMenuItem item) =>
+            _musicLibrary.ApplyModeArtwork(item.gameObject);
+
         public void OpenAddToPlaylist(Playlist playlist)
         {
             _playlistToAdd = playlist;
