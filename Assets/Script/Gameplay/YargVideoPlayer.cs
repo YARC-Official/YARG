@@ -22,14 +22,12 @@ public class YargVideoPlayer : MonoBehaviour
     [SerializeField] private VideoPlayer _unityVideoPlayer;
 
 #if VLC_SUPPORTED
-    // The scene's player. Only Awake and TryInitializeVLC use it; everything else goes through _vlc.
+    // The scene's player. Only Awake uses it; everything else goes through _vlc.
     [SerializeField] private LibVLCSharp.VLCMediaPlayer _vlcPlayer;
     private IVlcPlayer _vlc;
     // Unity's null check, through the component: IVlcPlayer's own would miss a destroyed one.
     private bool VlcAlive => _vlc != null && _vlc.component != null;
     private bool _usingVLC = false;
-    // The 180-degree flip happens in BlitContained rather than in VLCMediaPlayer; see ConfigureVlcUnityPlayer.
-    private bool _flipInBlit;
     // Latches prepareCompleted to one fire per Prepare() -- see OnVLCTextureResized.
     private bool _vlcPreparedFired = false;
     private VlcTimeWatch _timeWatch;
@@ -115,11 +113,8 @@ public class YargVideoPlayer : MonoBehaviour
         set
         {
             _targetTexture = value;
-#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
-            if (_vlc is VlcCpuMediaPlayer cpuPlayer)
-            {
-                cpuPlayer.SetMaxOutputSize(value != null ? value.width : 0, value != null ? value.height : 0);
-            }
+#if VLC_SUPPORTED
+            _vlc?.SetMaxOutputSize(value != null ? value.width : 0, value != null ? value.height : 0);
 #endif
             ApplyUnityMode();
         }
@@ -528,26 +523,8 @@ public class YargVideoPlayer : MonoBehaviour
 
     private void Awake()
     {
-#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
-        // Replaced before it wakes, so it never creates a player that would open its own window.
-        // On the same GameObject, which VlcPlayerTeardownHook's ordering relies on.
-        if (_vlcPlayer != null && VlcLibraryLoader.NeedsCpuOutput)
-        {
-            var playerObject = _vlcPlayer.gameObject;
-            DestroyImmediate(_vlcPlayer);
-            _vlcPlayer = null;
-            if (LibVLCSharp.VLCMediaPlayer.LibVLC != null)
-            {
-                _vlc = playerObject.AddComponent<VlcCpuMediaPlayer>();
-            }
-            return;
-        }
-#endif
 #if VLC_SUPPORTED
-        if (_vlcPlayer != null)
-        {
-            _vlc = new VlcUnityPlayer(_vlcPlayer);
-        }
+        _vlc = VlcPlayerFactory.Create(_vlcPlayer);
 #endif
     }
 
@@ -664,7 +641,7 @@ public class YargVideoPlayer : MonoBehaviour
         }
 
         float displayAspect = RefreshVlcDisplayAspect(source);
-        BlitContained(source, _targetTexture, displayAspect, _flipInBlit);
+        BlitContained(source, _targetTexture, displayAspect, _vlc.FlipInBlit);
     }
 #endif
 
@@ -807,7 +784,7 @@ public class YargVideoPlayer : MonoBehaviour
     }
 
     // VlcCpuMediaPlayer scales a video larger than its target down at the coded aspect, give or take
-    // the rounding to even sizes.
+    // the rounding to whole pixels.
     private static bool IsSizeOrScaledDown(Texture texture, uint width, uint height)
     {
         if (texture.width == width && texture.height == height)
@@ -906,14 +883,7 @@ public class YargVideoPlayer : MonoBehaviour
             }
 
             _vlc.enabled = true;
-            if (_vlcPlayer != null)
-            {
-                ConfigureVlcUnityPlayer();
-            }
-            else
-            {
-                YargLogger.LogInfo("[YargVideoPlayer] VLC output: CPU (vlc-unity can't output on NVIDIA + Vulkan)");
-            }
+            _vlc.Configure();
             _vlc.OnTextureResized += OnVLCTextureResized;
 
             bool playerNotReady = !_vlc.enabled ||
@@ -937,25 +907,8 @@ public class YargVideoPlayer : MonoBehaviour
                 Destroy(_vlc.component);
             }
             _vlc = null;
-            _vlcPlayer = null;
             FallBackToUnity("VLC initialization failed: " + ex.Message);
         }
-    }
-
-    private void ConfigureVlcUnityPlayer()
-    {
-        _vlcPlayer.playOnAwake = false;
-        // On Linux Vulkan, any flip makes vlc-unity copy each frame into a Texture2D and
-        // Graphics.Blit it into a second texture. Without one, the plugin writes straight into
-        // OutputTexture, and the flip rides along in our own blit.
-        _flipInBlit = (Application.platform is RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor) &&
-            SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Vulkan;
-        _vlcPlayer.flipTextureX = !_flipInBlit;
-        _vlcPlayer.flipTextureY = !_flipInBlit;
-        YargLogger.LogInfo(_flipInBlit
-            ? "[YargVideoPlayer] VLC output: direct Vulkan, flip in blit"
-            : "[YargVideoPlayer] VLC output: vlc-unity flip");
-        _vlcPlayer.logPlayerActivity = false;
     }
 
     private void OnVLCTextureResized(RenderTexture texture)

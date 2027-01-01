@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
@@ -65,14 +64,17 @@ public static partial class VlcLibraryLoader
     }
 
     private const int NVIDIA_VENDOR_ID = 0x10DE;
+    private const string NVIDIA_VENDOR_NAME = "NVIDIA";
+
+    private static bool IsNvidia =>
+        SystemInfo.graphicsDeviceVendorID == NVIDIA_VENDOR_ID ||
+        SystemInfo.graphicsDeviceVendor.IndexOf(NVIDIA_VENDOR_NAME, StringComparison.OrdinalIgnoreCase) >= 0;
 
     /// <summary>
-    /// Whether videos must play through <see cref="VlcCpuMediaPlayer"/>. vlc-unity's Vulkan renderer
-    /// imports linear DMA-BUFs as GL_TEXTURE_2D, which NVIDIA's driver refuses. It then leaves the
-    /// player without an output, and libVLC opens a window of its own.
+    /// Whether videos must play through <see cref="VlcCpuMediaPlayer"/>, whose remarks say why.
     /// </summary>
     public static bool NeedsCpuOutput =>
-        SystemInfo.graphicsDeviceVendorID == NVIDIA_VENDOR_ID &&
+        IsNvidia &&
         SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Vulkan;
 
     // VLC only supports the nvdec GL interop on its own GLX output, not on the external context
@@ -80,7 +82,7 @@ public static partial class VlcLibraryLoader
     // also rules out dav1d, and AV1 then delivers no pictures. Matches VLCMediaPlayer.CreateLibVLC.
     private static IEnumerable<string> ExtraLibVlcArgs()
     {
-        if (SystemInfo.graphicsDeviceVendorID == NVIDIA_VENDOR_ID)
+        if (IsNvidia)
         {
             yield return "--no-hw-dec";
         }
@@ -153,7 +155,8 @@ public static partial class VlcLibraryLoader
         int linked = 0;
         try
         {
-            string gapDir = LinkBundledLibrariesMissingFromSystem(libDir, out linked);
+            string gapDir = VlcBundledLibraries.LinkMissingFromSystem(
+                libDir, Path.Combine(DropInRoot, ".cache", "bundle-libs"), out linked);
             if (gapDir != null)
             {
                 dirs.Add(gapDir);
@@ -269,117 +272,6 @@ public static partial class VlcLibraryLoader
         }
     }
 
-    // A snap bundles its third-party libraries in <libDir>/<triplet>, which libvlccore (libidn) and
-    // plugins (FFmpeg) need. Putting that folder on the library path would shadow the system's copies
-    // of the same SONAMEs, including Unity's own GL, Vulkan and X11, so link only the SONAMEs the
-    // system lacks into a folder of YARG's. Returns that folder, or null when nothing needed linking.
-    private static string LinkBundledLibrariesMissingFromSystem(string libDir, out int linked)
-    {
-        linked = 0;
-        string triplet = MultiarchTriplet();
-        if (triplet == null)
-        {
-            return null;
-        }
-
-        string bundleDir = Path.Combine(libDir, triplet);
-        string gapDir = Path.Combine(DropInRoot, ".cache", "bundle-libs");
-        if (Directory.Exists(gapDir))
-        {
-            // Unlinks symlinks without following them.
-            foreach (string entry in Directory.EnumerateFileSystemEntries(gapDir))
-            {
-                Unlink(entry);
-            }
-        }
-        if (!Directory.Exists(bundleDir))
-        {
-            return null;
-        }
-        Directory.CreateDirectory(gapDir);
-
-        string[] systemDirs = { "/usr/lib64", "/usr/lib", "/lib64", $"/usr/lib/{triplet}", "/usr/local/lib" };
-        bool SystemHas(string name) => systemDirs.Any(dir => IsLoadableElf(Path.Combine(dir, name)));
-        foreach (string library in Directory.EnumerateFiles(bundleDir, "*.so.*"))
-        {
-            string name = Path.GetFileName(library);
-            if (!SonameFileName.IsMatch(name) || GraphicsStackPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)) ||
-                SystemHas(name))
-            {
-                continue;
-            }
-            if (Symlink(library, Path.Combine(gapDir, name)) == 0)
-            {
-                linked++;
-            }
-        }
-
-        // The snap's FFmpeg links Ubuntu's libbz2.so.1.0; Fedora and others name the same ABI libbz2.so.1.
-        string bz2Alias = Path.Combine(gapDir, "libbz2.so.1.0");
-        if (!File.Exists(bz2Alias) && !SystemHas("libbz2.so.1.0"))
-        {
-            string systemBz2 = systemDirs.Select(dir => Path.Combine(dir, "libbz2.so.1")).FirstOrDefault(IsLoadableElf);
-            if (systemBz2 != null && Symlink(systemBz2, bz2Alias) == 0)
-            {
-                linked++;
-            }
-        }
-
-        return linked > 0 ? gapDir : null;
-    }
-
-    // SONAME-style names (libfoo.so.12, libbz2.so.1.0), not the fully versioned files they point at.
-    private static readonly Regex SonameFileName = new(@"\.so\.\d+(\.\d+)?$");
-
-    // Shared with Unity's renderer, so never taken from the snap even if the system lacks one.
-    private static readonly string[] GraphicsStackPrefixes =
-        { "libGL", "libEGL", "libgbm", "libvulkan", "libdrm", "libX", "libxcb", "libwayland" };
-
-    private const int ELF_HEADER_LENGTH = 20;
-    private const int ELF_CLASS_OFFSET = 4;
-    private const int ELF_MACHINE_OFFSET = 18;
-    private const byte ELF_CLASS_64 = 2;
-    private const ushort ELF_MACHINE_X64 = 62;
-    private const ushort ELF_MACHINE_ARM64 = 183;
-
-    private static readonly byte[] ELF_MAGIC = { 0x7F, (byte) 'E', (byte) 'L', (byte) 'F' };
-
-    private static bool IsLoadableElf(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-        try
-        {
-            using var reader = new BinaryReader(File.OpenRead(path));
-            byte[] header = reader.ReadBytes(ELF_HEADER_LENGTH);
-            return header.Length == ELF_HEADER_LENGTH &&
-                header.Take(ELF_MAGIC.Length).SequenceEqual(ELF_MAGIC) &&
-                header[ELF_CLASS_OFFSET] == ELF_CLASS_64 &&
-                BitConverter.ToUInt16(header, ELF_MACHINE_OFFSET) == ElfMachine();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    private static ushort? ElfMachine() => RuntimeInformation.ProcessArchitecture switch
-    {
-        Architecture.X64 => ELF_MACHINE_X64,
-        Architecture.Arm64 => ELF_MACHINE_ARM64,
-        _ => null,
-    };
-
-    // The bundle's folder must match the running process's CPU: other architectures' libraries don't load.
-    private static string MultiarchTriplet() => RuntimeInformation.ProcessArchitecture switch
-    {
-        Architecture.X64 => "x86_64-linux-gnu",
-        Architecture.Arm64 => "aarch64-linux-gnu",
-        _ => null,
-    };
-
     // The first mapped file whose name starts with fileNamePrefix.
     private static string MappedFile(string fileNamePrefix) =>
         File.ReadLines("/proc/self/maps")
@@ -411,12 +303,6 @@ public static partial class VlcLibraryLoader
         output = (stdout + stderr.Result).Trim();
         return process.ExitCode == 0;
     }
-
-    [DllImport("libc.so.6", EntryPoint = "symlink")]
-    private static extern int Symlink(string target, string linkPath);
-
-    [DllImport("libc.so.6", EntryPoint = "unlink")]
-    private static extern int Unlink(string path);
 
     [DllImport("libc.so.6", EntryPoint = "realpath")]
     private static extern IntPtr RealPath(string path, IntPtr resolved);

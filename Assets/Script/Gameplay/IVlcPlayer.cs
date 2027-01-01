@@ -4,6 +4,8 @@ using System;
 using System.Threading.Tasks;
 using LibVLCSharp;
 using UnityEngine;
+using UnityEngine.Rendering;
+using YARG.Core.Logging;
 
 /// <summary>
 /// The libVLC player <see cref="YargVideoPlayer"/> drives: vlc-unity's VLCMediaPlayer (through
@@ -19,6 +21,9 @@ public interface IVlcPlayer
     Task OpenAsync(string path, params string[] options);
     void Play();
     void Stop();
+    void Configure();
+    bool FlipInBlit { get; }
+    void SetMaxOutputSize(int width, int height);
 
     bool enabled { get; set; }
     bool didAwake { get; }
@@ -26,7 +31,12 @@ public interface IVlcPlayer
     MonoBehaviour component { get; }
 }
 
-/// <summary>Forwards <see cref="IVlcPlayer"/> to vlc-unity's own player.</summary>
+/// <summary>
+/// Forwards <see cref="IVlcPlayer"/> to vlc-unity's own player. On Linux Vulkan, any flip makes
+/// vlc-unity copy each frame into a Texture2D and Graphics.Blit it into a second texture. Without one,
+/// the plugin writes straight into OutputTexture, so the flip is left to YargVideoPlayer's own blit
+/// (<see cref="FlipInBlit"/>). vlc-unity has no output size limit.
+/// </summary>
 public sealed class VlcUnityPlayer : IVlcPlayer
 {
     private readonly VLCMediaPlayer _player;
@@ -49,6 +59,25 @@ public sealed class VlcUnityPlayer : IVlcPlayer
     public Task OpenAsync(string path, params string[] options) => _player.OpenAsync(path, options);
     public void Play() => _player.Play();
     public void Stop() => _player.Stop();
+
+    public bool FlipInBlit { get; } =
+        Application.platform is RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor &&
+        SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan;
+
+    public void Configure()
+    {
+        _player.playOnAwake = false;
+        _player.flipTextureX = !FlipInBlit;
+        _player.flipTextureY = !FlipInBlit;
+        _player.logPlayerActivity = false;
+        YargLogger.LogInfo(FlipInBlit
+            ? "[YargVideoPlayer] VLC output: direct Vulkan, flip in blit"
+            : "[YargVideoPlayer] VLC output: vlc-unity flip");
+    }
+
+    public void SetMaxOutputSize(int width, int height)
+    {
+    }
 
     public bool enabled
     {

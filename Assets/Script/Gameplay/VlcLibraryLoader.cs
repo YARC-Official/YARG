@@ -29,13 +29,9 @@ using Debug = UnityEngine.Debug;
 /// Unity's player. Start it outside the Editor instead.
 /// </para>
 /// <para>
-/// The per-OS files supply the platform's half: <see cref="StandardRoots"/>, <see cref="LibDirCandidates"/>,
-/// <see cref="PluginDirCandidates"/>, <see cref="ProbeLibDir"/>, <see cref="ArchiveExtension"/>,
-/// <see cref="ExtractArchive"/>, <see cref="RemoveTree"/>, <see cref="ResolveEntry"/>,
-/// <see cref="ActiveLibDir"/>, <see cref="LoadedLibDir"/>, <see cref="Activate"/>,
-/// <see cref="CanRetryActivation"/>, <see cref="ExtraLibVlcArgs"/>, <see cref="NightlyUrl"/> and
-/// <see cref="InstallInstructions"/>. Activation is what differs: macOS and Windows preload the libraries by
-/// absolute path; Linux re-executes the player with them on the library search path.
+/// The per-OS files supply the platform's half. Activation is what differs most: macOS and Windows
+/// preload the libraries by absolute path; Linux re-executes the player with them on the library
+/// search path.
 /// </para>
 /// </summary>
 public static partial class VlcLibraryLoader
@@ -83,7 +79,7 @@ public static partial class VlcLibraryLoader
             string libDir = Environment.GetEnvironmentVariable(LOADED_DIR_ENV);
             if (libDir != null)
             {
-                Log($"libVLC from {libDir} is already loaded in this process; restart the Editor to use another.");
+                Log(AlreadyLoadedMessage(libDir));
             }
             else
             {
@@ -161,6 +157,17 @@ public static partial class VlcLibraryLoader
             .Invoke(null, new object[] { libVlc });
     }
 
+    private static string AlreadyLoadedMessage(string libDir) =>
+#if UNITY_EDITOR
+        $"Not loading libVLC: {LOADED_DIR_ENV} says this Editor already loaded it from {libDir}. Restart the " +
+        "Editor to use another. If another Unity Editor started this one, the variable was inherited and libVLC may " +
+        "not be loaded here; videos then use Unity's player. To use VLC, start this Editor on its own.";
+#else
+        $"Not loading libVLC: this YARG inherited {LOADED_DIR_ENV}={libDir} from the program that started it, " +
+        "most likely a Unity Editor that had loaded libVLC (Build And Run does this). libVLC may not be loaded " +
+        "here; videos then use Unity's player. To use VLC, start YARG outside the Editor.";
+#endif
+
     private static string ActivateFirstUsable()
     {
         var problems = new List<string>();
@@ -199,8 +206,7 @@ public static partial class VlcLibraryLoader
     private static IEnumerable<string> UsableLibDirs(List<string> problems, List<string> searched)
     {
         searched.Add(DropInRoot);
-        string root = ResolveEntry(DropInRoot);
-        if (root != null && Directory.Exists(root))
+        if (TryResolveEntry(DropInRoot, problems, out string root) && root != null && Directory.Exists(root))
         {
             var entries = DropInEntries(root, problems).ToList();
             var extracted = ExtractedArchives(root, entries.Where(IsArchive), problems);
@@ -218,7 +224,10 @@ public static partial class VlcLibraryLoader
 
         var standard = StandardRoots().ToList();
         searched.AddRange(standard);
-        foreach (string libDir in LibDirsUnder(standard.Select(ResolveEntry).Where(r => r != null), problems))
+        var resolved = standard
+            .Select(path => TryResolveEntry(path, problems, out string target) ? target : null)
+            .Where(target => target != null);
+        foreach (string libDir in LibDirsUnder(resolved, problems))
         {
             yield return libDir;
         }
@@ -227,11 +236,14 @@ public static partial class VlcLibraryLoader
     // Resolved (symlink, alias or shortcut targets), skipping hidden entries such as .cache.
     private static IEnumerable<string> DropInEntries(string root, List<string> problems)
     {
-        foreach (string entry in Directory.EnumerateFileSystemEntries(root)
+        foreach (string entry in ListOrReport(root, Directory.EnumerateFileSystemEntries, problems)
             .Where(e => !Path.GetFileName(e).StartsWith(".", StringComparison.Ordinal))
             .OrderBy(e => e, StringComparer.Ordinal))
         {
-            string resolved = ResolveEntry(entry);
+            if (!TryResolveEntry(entry, problems, out string resolved))
+            {
+                continue;
+            }
             if (resolved == null)
             {
                 problems.Add($"{entry} is a link or alias whose target doesn't exist.");
@@ -241,6 +253,37 @@ public static partial class VlcLibraryLoader
         }
     }
 
+    private static bool TryResolveEntry(string path, List<string> problems, out string resolved)
+    {
+        try
+        {
+            resolved = ResolveEntry(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ReportUnreadable(path, ex, problems);
+            resolved = null;
+            return false;
+        }
+    }
+
+    private static List<string> ListOrReport(string path, Func<string, IEnumerable<string>> list, List<string> problems)
+    {
+        try
+        {
+            return list(path).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ReportUnreadable(path, ex, problems);
+            return new List<string>();
+        }
+    }
+
+    private static void ReportUnreadable(string path, Exception ex, List<string> problems) =>
+        problems.Add($"skipped {path}, which couldn't be read: {ex.Message}");
+
     private static bool IsArchive(string path) =>
         File.Exists(path) &&
         Path.GetExtension(path).Equals(ArchiveExtension, StringComparison.OrdinalIgnoreCase);
@@ -248,7 +291,7 @@ public static partial class VlcLibraryLoader
     // The library folders under these roots holding a libVLC 4 with plugins.
     private static IEnumerable<string> LibDirsUnder(IEnumerable<string> roots, List<string> problems)
     {
-        foreach (string candidate in roots.SelectMany(LibDirCandidates))
+        foreach (string candidate in roots.SelectMany(root => ListOrReport(root, LibDirCandidates, problems)))
         {
             var version = ProbeLibDir(candidate);
             if (version == LibVlcVersion.TooOld)
@@ -294,7 +337,7 @@ public static partial class VlcLibraryLoader
         {
             yield break;
         }
-        foreach (string cache in Directory.GetDirectories(cacheRoot)
+        foreach (string cache in ListOrReport(cacheRoot, Directory.EnumerateDirectories, problems)
             .Where(dir => !tried.Contains(dir) && !dir.EndsWith(TEMP_SUFFIX, StringComparison.Ordinal) && IsComplete(dir))
             .OrderByDescending(dir => File.GetLastWriteTimeUtc(Path.Combine(dir, COMPLETE_MARKER))))
         {
@@ -311,10 +354,20 @@ public static partial class VlcLibraryLoader
         return $"{Path.GetFileNameWithoutExtension(archive)}-{stamp:x8}";
     }
 
-    // Older extractions are removed once the new one has extracted, so a broken new archive leaves
-    // the working old one in place. Those already tried are newer, and stay, as does one another YARG
-    // has loaded on Windows: its libvlc.dll can't be deleted, so RemoveTree tries that before anything else.
     private static bool TryExtract(string archive, string cache, ICollection<string> tried, List<string> problems)
+    {
+        try
+        {
+            return Extract(archive, cache, tried, problems);
+        }
+        catch (Exception ex)
+        {
+            problems.Add($"extracting {archive} failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static bool Extract(string archive, string cache, ICollection<string> tried, List<string> problems)
     {
         string failedMarker = cache + FAILED_SUFFIX;
         if (File.Exists(failedMarker))
@@ -326,16 +379,8 @@ public static partial class VlcLibraryLoader
 
         string cacheRoot = Path.GetDirectoryName(cache);
         string tmp = cache + TEMP_SUFFIX;
-        try
-        {
-            RemoveTree(tmp);
-            Directory.CreateDirectory(cacheRoot);
-        }
-        catch (Exception ex)
-        {
-            problems.Add($"couldn't create {cacheRoot} to extract {archive} into: {ex.Message}");
-            return false;
-        }
+        RemoveTree(tmp);
+        Directory.CreateDirectory(cacheRoot);
 
         Log($"Extracting {archive}; this happens once per archive and can take a minute.");
         var timer = Stopwatch.StartNew();
@@ -364,6 +409,9 @@ public static partial class VlcLibraryLoader
         return true;
     }
 
+    // Older extractions are removed once the new one has extracted, so a broken new archive leaves
+    // the working old one in place. Those already tried are newer, and stay, as does one another YARG
+    // has loaded on Windows: its libvlc.dll can't be deleted, so RemoveTree tries that before anything else.
     private static void RemoveOldExtractions(string cacheRoot, ICollection<string> keep)
     {
         foreach (string old in Directory.GetDirectories(cacheRoot).Where(dir => !keep.Contains(dir)))

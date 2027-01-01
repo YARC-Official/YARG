@@ -11,9 +11,9 @@ using YARG.Core.Logging;
 
 /// <summary>
 /// The libVLC player for Linux + NVIDIA + Vulkan (<see cref="VlcLibraryLoader.NeedsCpuOutput"/>),
-/// where vlc-unity has no working output. Takes pictures through libVLC's vmem callbacks as I420
-/// planes, uploads them to three R8 textures, and converts them to RGB on the GPU into
-/// <see cref="OutputTexture"/>.
+/// where vlc-unity has no working output. Takes pictures through libVLC's vmem callbacks as RGBA,
+/// uploads them to a Texture2D, and blits that into <see cref="OutputTexture"/>. libVLC does the
+/// YUV conversion, so each video's own matrix and range apply; only libVLC knows them.
 /// </summary>
 /// <remarks>
 /// vlc-unity's Linux Vulkan output imports linear DMA-BUFs as GL_TEXTURE_2D, which NVIDIA's driver
@@ -25,9 +25,7 @@ using YARG.Core.Logging;
 /// </remarks>
 public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
 {
-    private const string SHADER_NAME = "Hidden/YARG/VlcI420ToRgb";
-    private static readonly int U_TEX = Shader.PropertyToID("_UTex");
-    private static readonly int V_TEX = Shader.PropertyToID("_VTex");
+    private const int BYTES_PER_PIXEL = 4;
 
     public MediaPlayer MediaPlayer { get; private set; }
 
@@ -71,25 +69,20 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
     private bool _fresh;
     private int _maxWidth, _maxHeight;
 
-    private Material _material;
-    private Texture2D _yTexture, _uTexture, _vTexture;
+    private Texture2D _frameTexture;
     private GCHandle _handle;
 
     private sealed class FrameSession
     {
-        public readonly int Width, Height, ChromaWidth, ChromaHeight;
-        public readonly int LumaSize, ChromaSize, Size;
+        public readonly int Width, Height, Pitch, Size;
         public readonly IntPtr[] Buffers = new IntPtr[3];
 
         public FrameSession(int width, int height)
         {
             Width = width;
             Height = height;
-            ChromaWidth = (width + 1) / 2;
-            ChromaHeight = (height + 1) / 2;
-            LumaSize = width * height;
-            ChromaSize = ChromaWidth * ChromaHeight;
-            Size = LumaSize + 2 * ChromaSize;
+            Pitch = width * BYTES_PER_PIXEL;
+            Size = Pitch * height;
             for (int i = 0; i < Buffers.Length; i++)
                 Buffers[i] = Marshal.AllocHGlobal(Size);
         }
@@ -108,11 +101,6 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
     {
         try
         {
-            var shader = Shader.Find(SHADER_NAME);
-            if (shader == null)
-                throw new InvalidOperationException($"shader '{SHADER_NAME}' is missing");
-            _material = new Material(shader);
-
             MediaPlayer = new MediaPlayer(VLCMediaPlayer.LibVLC);
 
             // Before any media: the next video output libVLC opens reads these.
@@ -159,6 +147,11 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
 
     public void Stop() => MediaPlayer?.Stop();
 
+    public bool FlipInBlit => false;
+
+    public void Configure() =>
+        YargLogger.LogInfo("[YargVideoPlayer] VLC output: CPU (vlc-unity can't output on NVIDIA + Vulkan)");
+
     MonoBehaviour IVlcPlayer.component => this;
 
     private void Update()
@@ -178,23 +171,14 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
                 DestroyTextures();
                 OutputTexture = new RenderTexture(_session.Width, _session.Height, 0, RenderTextureFormat.ARGB32);
                 OutputTexture.Create();
-                _yTexture = CreatePlane(_session.Width, _session.Height);
-                _uTexture = CreatePlane(_session.ChromaWidth, _session.ChromaHeight);
-                _vTexture = CreatePlane(_session.ChromaWidth, _session.ChromaHeight);
-                _material.SetTexture(U_TEX, _uTexture);
-                _material.SetTexture(V_TEX, _vTexture);
+                _frameTexture = CreateFrameTexture(_session.Width, _session.Height);
                 resized = true;
             }
 
-            IntPtr frame = _session.Buffers[_read];
-            _yTexture.LoadRawTextureData(frame, _session.LumaSize);
-            _uTexture.LoadRawTextureData(frame + _session.LumaSize, _session.ChromaSize);
-            _vTexture.LoadRawTextureData(frame + _session.LumaSize + _session.ChromaSize, _session.ChromaSize);
+            _frameTexture.LoadRawTextureData(_session.Buffers[_read], _session.Size);
         }
 
-        _yTexture.Apply(updateMipmaps: false);
-        _uTexture.Apply(updateMipmaps: false);
-        _vTexture.Apply(updateMipmaps: false);
+        _frameTexture.Apply(updateMipmaps: false);
         DrawToOutput();
 
         // Outside the lock: handlers call back into libVLC.
@@ -202,23 +186,19 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
             OnTextureResized?.Invoke(OutputTexture);
     }
 
-    // The planes hold the picture top row first. Graphics.DrawTexture maps v=0 to the rect's top
-    // edge under a y-down matrix, so drawing them with v flipped leaves OutputTexture upright.
+    // The picture's rows come top first and LoadRawTextureData puts row 0 at v=0, so blitting with v
+    // flipped leaves OutputTexture upright.
     private void DrawToOutput()
     {
         var previous = RenderTexture.active;
-        Graphics.SetRenderTarget(OutputTexture);
-        GL.PushMatrix();
-        GL.LoadPixelMatrix(0, OutputTexture.width, OutputTexture.height, 0);
-        Graphics.DrawTexture(new Rect(0, 0, OutputTexture.width, OutputTexture.height), _yTexture,
-            new Rect(0f, 1f, 1f, -1f), 0, 0, 0, 0, _material);
-        GL.PopMatrix();
+        Graphics.Blit(_frameTexture, OutputTexture, new Vector2(1f, -1f), new Vector2(0f, 1f));
         RenderTexture.active = previous;
     }
 
-    // Linear: the shader reads the raw 8-bit samples and does its own conversion.
-    private static Texture2D CreatePlane(int width, int height) =>
-        new(width, height, TextureFormat.R8, mipChain: false, linear: true)
+    // Linear: libVLC's RGB is display-encoded already, and vlc-unity's own output textures hold it
+    // the same way.
+    private static Texture2D CreateFrameTexture(int width, int height) =>
+        new(width, height, TextureFormat.RGBA32, mipChain: false, linear: true)
         {
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp,
@@ -245,8 +225,6 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
         }
 
         DestroyTextures();
-        if (_material != null)
-            Destroy(_material);
     }
 
     private void DestroyTextures()
@@ -258,11 +236,9 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
         if (RenderTexture.active == OutputTexture)
             RenderTexture.active = null;
         Destroy(OutputTexture);
-        Destroy(_yTexture);
-        Destroy(_uTexture);
-        Destroy(_vTexture);
+        Destroy(_frameTexture);
         OutputTexture = null;
-        _yTexture = _uTexture = _vTexture = null;
+        _frameTexture = null;
     }
 
     // ─── libVLC's vmem callbacks: libVLC threads, no Unity API calls ───
@@ -301,8 +277,8 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
         (VlcCpuMediaPlayer) GCHandle.FromIntPtr(opaque).Target;
 
     // widths[0]/heights[0] are the decoded size, which can include alignment padding;
-    // widths[1]/heights[1] are the visible size, the picture actually shown. I420 is what libVLC's
-    // software decoders produce, so libVLC copies their planes without converting them.
+    // widths[1]/heights[1] are the visible size, the picture actually shown. "RGBA" is R, G, B, A
+    // in memory, matching TextureFormat.RGBA32.
     [MonoPInvokeCallback(typeof(FormatCb))]
     private static unsafe uint OnFormat(IntPtr* opaque, byte* chroma, uint* widths, uint* heights,
         uint* pitches, uint* lines)
@@ -317,10 +293,10 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
         {
             (width, height) = FitInside(width, height, self._maxWidth, self._maxHeight);
 
-            chroma[0] = (byte) 'I';
-            chroma[1] = (byte) '4';
-            chroma[2] = (byte) '2';
-            chroma[3] = (byte) '0';
+            chroma[0] = (byte) 'R';
+            chroma[1] = (byte) 'G';
+            chroma[2] = (byte) 'B';
+            chroma[3] = (byte) 'A';
             widths[0] = (uint) width;
             heights[0] = (uint) height;
 
@@ -328,25 +304,22 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
             var session = self._session = new FrameSession(width, height);
             self._fresh = false;
 
-            pitches[0] = (uint) session.Width;
+            pitches[0] = (uint) session.Pitch;
             lines[0] = (uint) session.Height;
-            pitches[1] = pitches[2] = (uint) session.ChromaWidth;
-            lines[1] = lines[2] = (uint) session.ChromaHeight;
         }
 
         // The picture count; 0 would fail the output.
         return 1;
     }
 
-    // Scaled down to fit inside the limit at the same aspect; even, so the chroma planes divide it
-    // exactly.
+    // Scaled down to fit inside the limit at the same aspect.
     private static (int, int) FitInside(int width, int height, int maxWidth, int maxHeight)
     {
         if (maxWidth <= 0 || maxHeight <= 0 || (width <= maxWidth && height <= maxHeight))
             return (width, height);
 
         float scale = Mathf.Min((float) maxWidth / width, (float) maxHeight / height);
-        return (Mathf.Max(2, Mathf.RoundToInt(width * scale) & ~1), Mathf.Max(2, Mathf.RoundToInt(height * scale) & ~1));
+        return (Mathf.Max(1, Mathf.RoundToInt(width * scale)), Mathf.Max(1, Mathf.RoundToInt(height * scale)));
     }
 
     [MonoPInvokeCallback(typeof(CleanupCb))]
@@ -368,11 +341,7 @@ public sealed class VlcCpuMediaPlayer : MonoBehaviour, IVlcPlayer
         lock (self._frameLock)
         {
             // libVLC only locks between OnFormat and OnCleanup, so there is always a session.
-            var session = self._session;
-            IntPtr frame = session.Buffers[self._write];
-            planes[0] = frame;
-            planes[1] = frame + session.LumaSize;
-            planes[2] = frame + session.LumaSize + session.ChromaSize;
+            planes[0] = self._session.Buffers[self._write];
         }
         return IntPtr.Zero;
     }
