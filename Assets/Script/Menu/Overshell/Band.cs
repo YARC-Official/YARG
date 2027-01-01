@@ -853,7 +853,7 @@ namespace YARG.Menu.Overshell
 
         private void RestartWithChosenProfile(Card card)
         {
-            SyncModeToController(card.Player);
+            SyncModeToController(card);
             if (!card.IsControllerlessClickJoin)
             {
                 Initialize(card);
@@ -932,21 +932,36 @@ namespace YARG.Menu.Overshell
             return true;
         }
 
-        private void SyncModeToController(YargPlayer player)
+        private void SyncModeToController(Card card)
         {
-            if (!NeedsControllerMode(player))
-            {
-                return;
-            }
-
-            var controllerMode = FirstControllerMode(player);
+            var player = card.Player;
+            var controllerMode = ControllerModeFor(player, card.LastPlayedMode);
             if (!controllerMode.HasValue)
             {
                 return;
             }
 
-            SwitchMode(player, mode: controllerMode.Value);
-            Game.AnnouncePartChanged(player.Profile);
+            bool switched = SwitchMode(player, mode: controllerMode.Value);
+            if (switched)
+            {
+                Game.AnnouncePartChanged(player.Profile);
+            }
+        }
+
+        private static GameMode? ControllerModeFor(YargPlayer player, GameMode? lastPlayedMode)
+        {
+            if (!PlaysOnController(player))
+            {
+                return null;
+            }
+
+            if (lastPlayedMode.HasValue && player.DeviceInfo.HasGameplayBindingsForMode(lastPlayedMode.Value))
+            {
+                return lastPlayedMode;
+            }
+
+            var ownMode = player.Profile.GameMode;
+            return player.DeviceInfo.HasGameplayBindingsForMode(ownMode) ? ownMode : FirstControllerMode(player);
         }
 
         private static GameMode? FirstControllerMode(YargPlayer player)
@@ -962,22 +977,12 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        private static bool NeedsControllerMode(YargPlayer player)
+        private static bool PlaysOnController(YargPlayer player)
         {
             var profile = player.Profile;
             var deviceInfo = player.DeviceInfo;
-            if (profile.IsBot || !deviceInfo.HasControllerAssigned)
-            {
-                return false;
-            }
-
-            if (deviceInfo.HasGameplayBindingsForMode(profile.GameMode))
-            {
-                return false;
-            }
-
             bool vocalistWithMic = profile.GameMode == GameMode.Vocals && deviceInfo.HasMicrophoneAssigned;
-            return !vocalistWithMic;
+            return !profile.IsBot && deviceInfo.HasControllerAssigned && !vocalistWithMic;
         }
 
         private ProfilePickResult ProfilePickOutcomeFor(Card picker, YargProfile target)
@@ -1123,6 +1128,7 @@ namespace YARG.Menu.Overshell
 
         private void ReleasePlayer(Card card)
         {
+            card.RememberPlayedMode();
             Game.ReturnTappedMics(card.Player);
             SeatMemory.Forget(card.Player);
             Game.DisposePlayer(card.Player);
