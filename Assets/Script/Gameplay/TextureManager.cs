@@ -38,7 +38,7 @@ namespace YARG.Gameplay
         private float[] _rawWave = new float[FFT_SIZE];
         private readonly ushort[] _gameStateData = new ushort[GAME_STATE_TEX_WIDTH];
 
-        private int   _playersInStarPower;
+        private int   _previousPlayersInStarPower;
         private float _starPowerActivatedAt = -LONGEST_TIME_SINCE_STAR_POWER;
         private float _starPowerEndedAt = -LONGEST_TIME_SINCE_STAR_POWER;
 
@@ -395,16 +395,16 @@ namespace YARG.Gameplay
             _gameStateData[12] = ToF16(GetCrowdIntensity());
             _gameStateData[15] = ToF16(math.clamp(engineManager.Stars, 0f, 6f));
 
-            if (playersInStarPower > _playersInStarPower)
+            if (playersInStarPower > _previousPlayersInStarPower)
             {
                 _starPowerActivatedAt = Time.time;
             }
-            else if (playersInStarPower == 0 && _playersInStarPower > 0)
+            else if (playersInStarPower == 0 && _previousPlayersInStarPower > 0)
             {
                 _starPowerEndedAt = Time.time;
             }
 
-            _playersInStarPower = playersInStarPower;
+            _previousPlayersInStarPower = playersInStarPower;
             _gameStateData[16] = ToF16(math.min(Time.time - _starPowerActivatedAt, LONGEST_TIME_SINCE_STAR_POWER));
             _gameStateData[17] = ToF16(math.min(Time.time - _starPowerEndedAt, LONGEST_TIME_SINCE_STAR_POWER));
         }
