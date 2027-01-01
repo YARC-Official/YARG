@@ -7,6 +7,9 @@ using System.IO;
 // library names and the native load and unload calls.
 public static partial class VlcLibraryLoader
 {
+    /// <summary>Only Linux + NVIDIA + Vulkan needs <c>VlcCpuMediaPlayer</c>.</summary>
+    public static bool NeedsCpuOutput => false;
+
     private static bool CanRetryActivation => true;
 
     private static IEnumerable<string> ExtraLibVlcArgs() => Array.Empty<string>();

@@ -64,13 +64,25 @@ public static partial class VlcLibraryLoader
         return File.Exists(Path.Combine(dir, "libvlc.so.5")) ? LibVlcVersion.TooOld : LibVlcVersion.None;
     }
 
+    private const int NVIDIA_VENDOR_ID = 0x10DE;
+
+    /// <summary>
+    /// Whether videos must play through <see cref="VlcCpuMediaPlayer"/>. vlc-unity's Vulkan renderer
+    /// imports linear DMA-BUFs as GL_TEXTURE_2D, which NVIDIA's driver refuses. It then leaves the
+    /// player without an output, and libVLC opens a window of its own.
+    /// </summary>
+    public static bool NeedsCpuOutput =>
+        SystemInfo.graphicsDeviceVendorID == NVIDIA_VENDOR_ID &&
+        SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Vulkan;
+
     // VLC only supports the nvdec GL interop on its own GLX output, not on the external context
-    // vlc-unity renders into, so the video would freeze on its first frame. Matches VLCMediaPlayer.CreateLibVLC.
+    // vlc-unity renders into, so the video would freeze on its first frame. Not --codec=avcodec: it
+    // also rules out dav1d, and AV1 then delivers no pictures. Matches VLCMediaPlayer.CreateLibVLC.
     private static IEnumerable<string> ExtraLibVlcArgs()
     {
-        if (SystemInfo.graphicsDeviceVendor.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0)
+        if (SystemInfo.graphicsDeviceVendorID == NVIDIA_VENDOR_ID)
         {
-            yield return "--codec=avcodec";
+            yield return "--no-hw-dec";
         }
     }
 

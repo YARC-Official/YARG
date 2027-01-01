@@ -6,9 +6,8 @@ using UnityEngine;
 /// </summary>
 /// <remarks>
 /// Added at runtime by <see cref="YargVideoPlayer"/> to the GameObject that carries
-/// the VLC player (VLCMediaPlayer). Destroying a GameObject disables all of its components before
-/// any of their OnDestroy runs, so this fires
-/// before the player's OnDestroy disposes the native player -- whatever order a scene unload
+/// the VLC player (VLCMediaPlayer or VlcCpuMediaPlayer). Destroying a GameObject disables all of
+/// its components before any of their OnDestroy runs, so this fires before the player's OnDestroy disposes the native player -- whatever order a scene unload
 /// destroys objects in. YargVideoPlayer's own OnDisable cannot promise that: it lives on a
 /// different GameObject, and scene unload tears objects down one at a time.
 /// </remarks>
