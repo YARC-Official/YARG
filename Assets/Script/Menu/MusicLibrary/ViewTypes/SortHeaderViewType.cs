@@ -15,6 +15,8 @@ namespace YARG.Menu.MusicLibrary
 
         public override bool UseWiderPrimaryText => true;
 
+        public bool UseStarHeader { get; }
+
         public override string StableId => _stableId;
 
         public readonly  string HeaderText;
@@ -38,13 +40,14 @@ namespace YARG.Menu.MusicLibrary
         private readonly string _stableId;
 
         public SortHeaderViewType(string headerText, int songCount, string shortcutName, SongEntry[] songsUnderCategory,
-            bool collapsed = false, Action onClicked = null)
+            bool collapsed = false, Action onClicked = null, bool useStarHeader = false)
         {
             HeaderText = headerText;
             _songCount = songCount;
             ShortcutName = shortcutName;
             Collapsed = collapsed;
             _onClicked = onClicked;
+            UseStarHeader = useStarHeader;
 
             _stableId = $"SortHeader:{headerText}:{shortcutName}";
 

@@ -809,6 +809,11 @@ namespace YARG.Menu.Filters
                     }
                     else
                     {
+                        if (sort == SortAttribute.LastPlayed)
+                        {
+                            return;
+                        }
+
                         if (sort != SortAttribute.Playcount && sort != SortAttribute.Stars &&
                             sort != SortAttribute.Percentage && sort != SortAttribute.Score)
                             SettingsManager.Settings.PreviousLibrarySort = sort;
@@ -820,7 +825,9 @@ namespace YARG.Menu.Filters
 
             _sortDropdownSetting.UpdateValues();
 
-            int index = FindSortIndex(_sortDropdownSetting.PossibleValues, SettingsManager.Settings.LibrarySort);
+            var activeLibrary = FindFirstObjectByType<MusicLibrary.MusicLibraryMenu>();
+            var currentSort = activeLibrary != null ? activeLibrary.CurrentSort : SettingsManager.Settings.LibrarySort;
+            int index = FindSortIndex(_sortDropdownSetting.PossibleValues, currentSort);
             if (index >= 0)
                 _sortDropdownSetting.SetValueWithoutNotify(_sortDropdownSetting.PossibleValues[index]);
 

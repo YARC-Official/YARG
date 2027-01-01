@@ -1,8 +1,10 @@
 ﻿using System.Collections.Generic;
+using System;
 using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Core;
 using YARG.Core.Replays;
@@ -10,10 +12,11 @@ using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Menu.ListMenu;
 using YARG.Scores;
+using YARG.Settings;
 
 namespace YARG.Menu.History
 {
-    public class HistoryView : ViewObject<ViewType>
+    public class HistoryView : ViewObject<ViewType>, IPointerClickHandler
     {
         [Space]
         [SerializeField]
@@ -27,6 +30,8 @@ namespace YARG.Menu.History
         [SerializeField]
         private TextMeshProUGUI _bandScore;
         [SerializeField]
+        private TextMeshProUGUI _bandPercent;
+        [SerializeField]
         private StarView _starView;
         [SerializeField]
         private GameObject _instrumentsContainer;
@@ -37,10 +42,31 @@ namespace YARG.Menu.History
         [SerializeField]
         private ColoredPillElement _replayVersionPill;
 
+        internal event Action<HistoryView> Clicked;
+
+        internal ReplayViewType Replay => ViewType as ReplayViewType;
+
         public void OnClick()
         {
+            if (Clicked != null)
+            {
+                Clicked.Invoke(this);
+                return;
+            }
+
             ViewType.ViewClick();
         }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData.button == PointerEventData.InputButton.Left)
+            {
+                Clicked?.Invoke(this);
+            }
+        }
+
+        internal void SetCompactSelected(bool selected) =>
+            SetBackground(selected: selected, type: ViewType.Background);
 
         public override void Show(bool selected, ViewType viewType) =>
             ShowRow(selected: selected, viewType: viewType, compact: false);
@@ -63,7 +89,7 @@ namespace YARG.Menu.History
                 ((RectTransform) transform).SetSizeWithCurrentAnchors(axis: RectTransform.Axis.Vertical, size: rowHeight);
             }
 
-            var replay = compact ? null : viewType as ReplayViewType;
+            var replay = viewType as ReplayViewType;
             ShowReplayVersion(replay);
             ShowGameStats(viewType);
         }
@@ -116,6 +142,7 @@ namespace YARG.Menu.History
         private void ShowGameStats(ViewType viewType)
         {
             var gameInfo = viewType.GetGameInfo();
+            ShowBandPercent(gameInfo?.PlayerScoreRecords);
 
             // Show the stats
             if (gameInfo is not null)
@@ -142,6 +169,66 @@ namespace YARG.Menu.History
                 _scoreContainer.SetActive(false);
                 _instrumentsContainer.SetActive(false);
             }
+        }
+
+        private void ShowBandPercent(List<PlayerScoreRecord> playerScoreRecords)
+        {
+            if (_bandPercent == null)
+            {
+                return;
+            }
+
+            var percent = GetCombinedPercent(playerScoreRecords);
+            _bandPercent.gameObject.SetActive(percent.HasValue);
+            if (!percent.HasValue)
+            {
+                return;
+            }
+
+            _bandPercent.color = GetPercentColor(playerScoreRecords);
+
+            if (SettingsManager.Settings.ShowPercentDecimals.Value)
+            {
+                var scaledPercent = percent.Value * 1000f;
+                var displayedPercent = Mathf.Floor(scaledPercent) / 10f;
+                _bandPercent.text = $"{displayedPercent:0.0}%";
+            }
+            else
+            {
+                var displayedPercent = Mathf.FloorToInt(percent.Value * 100f);
+                _bandPercent.text = $"{displayedPercent}%";
+            }
+        }
+
+        private static Color GetPercentColor(List<PlayerScoreRecord> playerScoreRecords)
+        {
+            foreach (var player in playerScoreRecords)
+            {
+                if (!player.IsFc)
+                {
+                    return Color.white;
+                }
+            }
+
+            return new Color(r: 1f, g: 208 / 255f, b: 41 / 255f);
+        }
+
+        private static float? GetCombinedPercent(List<PlayerScoreRecord> playerScoreRecords)
+        {
+            if (playerScoreRecords == null)
+            {
+                return null;
+            }
+
+            long notesHit = 0;
+            long totalNotes = 0;
+            foreach (var player in playerScoreRecords)
+            {
+                notesHit += player.NotesHit;
+                totalNotes += (long) player.NotesHit + player.NotesMissed;
+            }
+
+            return totalNotes > 0 ? (float) notesHit / totalNotes : null;
         }
 
         private void PopulatePlayerInstrumentIcons(List<PlayerScoreRecord> playerScoreRecords)

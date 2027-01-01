@@ -4,7 +4,8 @@ namespace YARG.Menu.MusicLibrary
 {
     internal static class MusicLibraryTheme
     {
-        private const float TINT_OPACITY = 0.60f;
+        private const float HISTORY_TINT_OPACITY = 0.90f;
+        private const float PRACTICE_TINT_OPACITY = 0.60f;
 
         public static Color TextColor(Color original, MusicLibraryMode mode)
         {
@@ -14,8 +15,9 @@ namespace YARG.Menu.MusicLibrary
             }
 
             var isHistory = mode == MusicLibraryMode.History;
-            var hueShift = isHistory ? -175f / 360f : -65f / 360f;
-            var chromaScale = isHistory ? 0.65f : 0.85f;
+            var hueShift = isHistory ? -170f / 360f : -65f / 360f;
+            var chromaScale = isHistory ? 1.00f : 0.85f;
+            var opacity = isHistory ? HISTORY_TINT_OPACITY : PRACTICE_TINT_OPACITY;
             Color.RGBToHSV(original, out var hue, out var saturation, out var value);
             var chroma = value * saturation;
             var lightness = value - chroma / 2f;
@@ -28,7 +30,7 @@ namespace YARG.Menu.MusicLibrary
                 g: minimum + hueColor.g * adjustedChroma,
                 b: minimum + hueColor.b * adjustedChroma,
                 a: original.a);
-            return Color.Lerp(original, adjusted, TINT_OPACITY);
+            return Color.Lerp(original, adjusted, opacity);
         }
     }
 }

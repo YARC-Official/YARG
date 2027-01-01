@@ -150,6 +150,13 @@ namespace YARG.Menu.MusicLibrary
             SetHeader(null);
             _pendingMainMenuItems = new();
 
+            if (MusicLibraryMenu.LibraryMode == MusicLibraryMode.History)
+            {
+                CreateHistoryMenu();
+                FlushMainMenuItems();
+                return;
+            }
+
             if (_musicLibrary.MenuState != MenuState.PlaylistSelect)
             {
                 CreateItem("RandomSong", () =>
@@ -393,6 +400,79 @@ namespace YARG.Menu.MusicLibrary
             FlushMainMenuItems();
         }
 
+        private void CreateHistoryMenu()
+        {
+            CreateItem(
+                localizeKey: "RandomSong",
+                action: () =>
+                {
+                    _musicLibrary.SelectRandomSong();
+                    Close();
+                });
+            CreateItem(
+                localizeKey: "BackToTop",
+                action: () =>
+                {
+                    _musicLibrary.SelectedIndex = 0;
+                    Close();
+                });
+            CreateItem(
+                localizeKey: "ScanSongs",
+                action: () =>
+                {
+                    _musicLibrary.RefreshSongs();
+                    Close();
+                });
+            CreateItem(
+                localizeKey: "GoToSection",
+                action: () =>
+                {
+                    _menuState = State.GoToSection;
+                    UpdateForState();
+                });
+            CreateItem(
+                localizeKey: "Filters",
+                action: () =>
+                {
+                    Close();
+                    _musicLibrary.OpenFilters();
+                });
+            _musicLibrary.GetSortHeaderCollapseState(out bool hasCollapsed, out bool hasExpanded);
+            if (hasExpanded)
+            {
+                CreateItem(
+                    localizeKey: "CollapseAll",
+                    action: CollapseHistorySections);
+            }
+
+            if (hasCollapsed)
+            {
+                CreateItem(
+                    localizeKey: "ExpandAll",
+                    action: ExpandHistorySections);
+            }
+        }
+
+        private void CollapseHistorySections()
+        {
+            if (_musicLibrary.HasSortHeaders)
+            {
+                _musicLibrary.CollapseAll();
+            }
+
+            Close();
+        }
+
+        private void ExpandHistorySections()
+        {
+            if (_musicLibrary.HasSortHeaders)
+            {
+                _musicLibrary.ExpandAll();
+            }
+
+            Close();
+        }
+
         private void CreateHoldActionItems()
         {
             CreateItem("Filters", () =>
@@ -448,6 +528,18 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
+            if (LibrarySortSelection.IsAvailable(mode: MusicLibraryMenu.LibraryMode, sort: SortAttribute.LastPlayed))
+            {
+                RecordCurrentSortIndex(SortAttribute.LastPlayed);
+                CreateItemUnlocalized(
+                    body: SortAttribute.LastPlayed.ToLocalizedName(),
+                    action: () =>
+                    {
+                        _musicLibrary.ApplySortFromPopup(SortAttribute.LastPlayed);
+                        Close();
+                    });
+            }
+
             foreach (var sort in EnumExtensions<SortAttribute>.Values)
             {
                 // Skip theses because they don't make sense
@@ -499,7 +591,7 @@ namespace YARG.Menu.MusicLibrary
 
         private void RecordCurrentSortIndex(SortAttribute sort)
         {
-            if (sort == SettingsManager.Settings.LibrarySort)
+            if (sort == _musicLibrary.CurrentSort)
                 _preferredSelectionIndex = NavGroup.Count;
         }
 

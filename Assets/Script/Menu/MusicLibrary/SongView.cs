@@ -247,7 +247,7 @@ namespace YARG.Menu.MusicLibrary
                 }
             }
 
-            if (starHeaderAmount != StarAmount.None && SettingsManager.Settings.LibrarySort == SortAttribute.Stars)
+            if (starHeaderAmount != StarAmount.None && viewType is SortHeaderViewType header && header.UseStarHeader)
             {
                 int starCount = starHeaderAmount.GetStarCount();
                 Sprite starSprite = starHeaderAmount == StarAmount.StarGold ? _starGoldSprite : _starWhiteSprite;

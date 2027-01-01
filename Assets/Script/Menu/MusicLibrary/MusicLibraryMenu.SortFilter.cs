@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Text;
@@ -58,7 +58,7 @@ namespace YARG.Menu.MusicLibrary
 
             if (!HasSortHeaders) return;
 
-            var collapsedHeaders = _collapsedHeaders[SettingsManager.Settings.LibrarySort];
+            var collapsedHeaders = _collapsedHeaders[CurrentSort];
             foreach (var section in _sortedSongs)
             {
                 if (collapsedHeaders.Contains(section))
@@ -143,7 +143,7 @@ namespace YARG.Menu.MusicLibrary
             int previousSelectedIndex = SelectedIndex;
             if (!PlaylistMode)
             {
-                _sortedSongs = _searchField.Search(SettingsManager.Settings.LibrarySort);
+                _sortedSongs = _searchField.Search(CurrentSort);
                 // _sortedSongs = ApplyCollapsedSectionsForCurrentSort(_sortedSongs);
                 _searchField.gameObject.SetActive(MenuState == MenuState.Library);
             }
@@ -186,12 +186,12 @@ namespace YARG.Menu.MusicLibrary
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
 
-            if (LibraryMode == MusicLibraryMode.History)
+            if (LibraryMode == MusicLibraryMode.History && CurrentSort != SortAttribute.LastPlayed)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, HasHistoryForSong);
 
             if (shouldShowFilteredCounts)
             {
-                var baseList = SongContainer.GetSortedCategory(SettingsManager.Settings.LibrarySort);
+                var baseList = SongContainer.GetSortedCategory(CurrentSort);
                 _totalSongCountUnfiltered = CountSongs(baseList);
             }
             else
@@ -327,19 +327,7 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            SortAttribute nextSort;
-            if (SettingsManager.Settings.LibrarySort >= SortAttribute.Random)
-            {
-                nextSort = SortAttribute.Name;
-            }
-            else
-            {
-                nextSort = (SortAttribute) ((int) SettingsManager.Settings.LibrarySort + 1);
-                if (nextSort == SortAttribute.Playable)
-                    nextSort = SortAttribute.Random;
-            }
-
-            ChangeSort(nextSort);
+            ChangeSort(_sortSelection.GetNext(LibraryMode));
         }
 
         private bool SetIndexToFirstRecommendedSong()
@@ -353,15 +341,19 @@ namespace YARG.Menu.MusicLibrary
 
         public void ChangeSort(SortAttribute sort)
         {
+            if (!LibrarySortSelection.IsAvailable(mode: LibraryMode, sort: sort))
+            {
+                return;
+            }
+
             var snapshot = CaptureSelectionSnapshot();
 
-            // Keep the previous sort attribute, too, so it can be used to
-            // sort the list of unplayed songs and possibly for other things
-            if (!IsDynamicScoreSort(sort))
+            _sortSelection.Select(mode: LibraryMode, sort: sort);
+            if (sort == SortAttribute.LastPlayed)
             {
-                SettingsManager.Settings.PreviousLibrarySort = sort;
+                _searchField.Reset();
             }
-            SettingsManager.Settings.LibrarySort = sort;
+
             UpdateSearch(true);
             RestoreSelectionSnapshot(snapshot);
         }
@@ -421,7 +413,7 @@ namespace YARG.Menu.MusicLibrary
                         MenuData.Colors.HeaderTertiary,
                         600);
 
-                    var sortKey = StyleText(SettingsManager.Settings.LibrarySort.ToLocalizedName(),
+                    var sortKey = StyleText(CurrentSort.ToLocalizedName(),
                         MenuData.Colors.HeaderSecondary,
                         700);
 

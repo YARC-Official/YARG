@@ -162,6 +162,7 @@ namespace YARG.Menu.MusicLibrary
 
             if (MusicLibraryMenu.LibraryMode == MusicLibraryMode.History)
             {
+                _musicLibrary.FocusSongHistory(SongEntry);
                 return;
             }
 

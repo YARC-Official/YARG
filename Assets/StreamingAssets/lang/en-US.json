@@ -106,6 +106,7 @@
             "Unspecified": "None",
             "Year": "Year",
             "DateAdded": "Date Added",
+            "LastPlayed": "Last Played",
             "Playable": "Playable Songs",
             "FiveFretGuitar": "Guitar (5-Fret)",
             "FiveFretBass": "Bass (5-Fret)",
@@ -444,6 +445,7 @@
         },
         "History": {
             "Name": "History",
+            "WatchReplay": "Watch Replay",
             "HistoryTab": "History",
             "ImportTab": "Imported Replays",
             "ReplayVersions": {
@@ -530,6 +532,9 @@
             "RandomSong": "RANDOM SONG",
             "Sort": {
                 "Intensity": "Intensity: {0}",
+                "LastPlayed": {
+                    "NeverPlayed": "Never Played"
+                },
                 "Unplayed": "Unplayed Songs",
                 "PlayCount": {
                     "Singular": "1 Play",

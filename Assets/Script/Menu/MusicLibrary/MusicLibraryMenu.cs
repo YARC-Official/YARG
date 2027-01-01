@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -168,7 +168,7 @@ namespace YARG.Menu.MusicLibrary
         private ModeSprites[] _modeSprites = Array.Empty<ModeSprites>();
 
         protected override int ExtraListViewPadding => 15;
-        protected override bool CanScroll => !_popupMenu.gameObject.activeSelf;
+        protected override bool CanScroll => !_popupMenu.gameObject.activeSelf && !_historySidebar.IsFocused;
 
         public bool ShouldDisplaySoloHighScores { get; private set; }
 
@@ -209,6 +209,9 @@ namespace YARG.Menu.MusicLibrary
         protected      bool _needsNavigationSchemeRefresh = false;
         private        bool _setlistHadSongs;
         private NavigationScheme _navigationScheme;
+        private readonly LibrarySortSelection _sortSelection = new();
+
+        internal SortAttribute CurrentSort => _sortSelection.GetCurrent(LibraryMode);
 
         protected virtual bool SearchAllowed => true;
 
@@ -265,6 +268,8 @@ namespace YARG.Menu.MusicLibrary
 
         protected override void OnEnable()
         {
+            _sortSelection.Open(LibraryMode);
+            _historySidebar.FocusChanged += SetNavigationScheme;
             var showHistory = LibraryMode == MusicLibraryMode.History;
             var leavingHistory = _previousLibraryMode == MusicLibraryMode.History && !showHistory;
             _previousLibraryMode = LibraryMode;
@@ -272,6 +277,7 @@ namespace YARG.Menu.MusicLibrary
             {
                 MenuState = MenuState.Library;
                 SelectedPlaylist = null;
+                _collapsedHeaders[SortAttribute.LastPlayed].Clear();
             }
 
             _sidebar.SetContentsVisible(!showHistory);
@@ -285,7 +291,7 @@ namespace YARG.Menu.MusicLibrary
 
             // Playable Songs used to be a sort that also filtered the library. Preserve that
             // preference while migrating it to the independent filter.
-            if (SettingsManager.Settings.LibrarySort == SortAttribute.Playable)
+            if (CurrentSort == SortAttribute.Playable)
             {
                 SettingsManager.Settings.OnlyShowPlayableSongs.SetValueWithoutNotify(true);
                 var previousSort = SettingsManager.Settings.PreviousLibrarySort;
@@ -333,6 +339,11 @@ namespace YARG.Menu.MusicLibrary
             if (showHistory)
             {
                 _historySidebar.RefreshRecords();
+            }
+
+            if (CurrentSort == SortAttribute.LastPlayed)
+            {
+                _searchField.Reset();
             }
 
             StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
@@ -394,18 +405,26 @@ namespace YARG.Menu.MusicLibrary
                 UpdateSearch(true);
             }
 
-            if (MenuState == MenuState.Library && _hasSavedSelectionSnapshot)
+            if (!showHistory && MenuState == MenuState.Library && _hasSavedSelectionSnapshot)
             {
                 bool returningFromSong = CurrentlyPlaying != null && !_forceGoToCurrentlyPlaying;
                 RestoreSelectionSnapshot(_savedSelectionSnapshot, returningFromSong);
                 _hasSavedSelectionSnapshot = false;
             }
 
-            if (_forceGoToCurrentlyPlaying && MenuState == MenuState.Library && !PlaylistMode)
+            if (!showHistory && _forceGoToCurrentlyPlaying && MenuState == MenuState.Library && !PlaylistMode)
             {
                 TrySelectCurrentSongPreferNaturalLocation(_forceGoToSong ?? _currentSong);
                 _forceGoToCurrentlyPlaying = false;
                 _forceGoToSong = null;
+            }
+
+            if (showHistory)
+            {
+                _hasSavedSelectionSnapshot = false;
+                _forceGoToCurrentlyPlaying = false;
+                _forceGoToSong = null;
+                SetIndexTo(view => view is SongViewType);
             }
 
             CurrentlyPlaying = null;
@@ -427,8 +446,9 @@ namespace YARG.Menu.MusicLibrary
             GlobalVariables.State.PlayingWithReplay = false;
 
             // Make sure sort is not by play count if there are only bots
-            if (PlayerContainer.OnlyHasBotsActive() &&
-                IsDynamicScoreSort(SettingsManager.Settings.LibrarySort))
+            var sortNeedsPlayer = CurrentSort != SortAttribute.LastPlayed &&
+                LibrarySortSelection.IsDynamic(CurrentSort);
+            if (PlayerContainer.OnlyHasBotsActive() && sortNeedsPlayer)
             {
                 // Name makes a good fallback?
                 ChangeSort(SortAttribute.Name);
@@ -480,7 +500,7 @@ namespace YARG.Menu.MusicLibrary
                 _lastScoreContext = scoreContext;
                 _needsReload = false;
 
-                if (scoreSortContextChanged && IsDynamicScoreSort(SettingsManager.Settings.LibrarySort))
+                if (scoreSortContextChanged && LibrarySortSelection.IsDynamic(CurrentSort))
                 {
                     _searchField.Reset();
                 }
@@ -498,6 +518,12 @@ namespace YARG.Menu.MusicLibrary
             // Show mode sets its own navigation, don't overwrite
             if (MenuState == MenuState.Show)
             {
+                return;
+            }
+
+            if (LibraryMode == MusicLibraryMode.History && _historySidebar.IsFocused)
+            {
+                ReplaceNavigationScheme(_historySidebar.CreateNavigationScheme());
                 return;
             }
 
@@ -616,16 +642,6 @@ namespace YARG.Menu.MusicLibrary
 
         private NavigationScheme.Entry CreateOrangeEntry()
         {
-            if (LibraryMode == MusicLibraryMode.History)
-            {
-                return new NavigationScheme.Entry(
-                    action: MenuAction.Orange,
-                    localizationKey: "Menu.MusicLibrary.HoldGoToSection",
-                    handler: () => { },
-                    holdSeconds: MENU_HOLD_SECONDS,
-                    onHoldHandler: OpenGoToSection);
-            }
-
             if (MenuState == MenuState.Library)
             {
                 return new NavigationScheme.Entry(
@@ -655,8 +671,7 @@ namespace YARG.Menu.MusicLibrary
                 return new NavigationScheme.Entry(
                     action: MenuAction.Green,
                     localizationKey: "Menu.Common.Confirm",
-                    handler: () => CurrentSelection?.PrimaryButtonClick(),
-                    hide: true);
+                    handler: () => CurrentSelection?.PrimaryButtonClick());
             }
 
             string key = ShowPlaylist.Count > 0
@@ -814,7 +829,7 @@ namespace YARG.Menu.MusicLibrary
             foreach (var (section, index) in _sortedSongs.Select((s, i) => (s, i)))
             {
                 var displayName = section.Category;
-                if (SettingsManager.Settings.LibrarySort == SortAttribute.Source)
+                if (CurrentSort == SortAttribute.Source)
                 {
                     if (SongSources.TryGetSource(section.Category, out var parsedSource))
                     {
@@ -848,13 +863,13 @@ namespace YARG.Menu.MusicLibrary
                         onHeaderClicked = () =>
                         {
                             var category = _sortedSongs[index];
-                            if (_collapsedHeaders[SettingsManager.Settings.LibrarySort].Contains(category))
+                            if (_collapsedHeaders[CurrentSort].Contains(category))
                             {
-                                _collapsedHeaders[SettingsManager.Settings.LibrarySort].Remove(category);
+                                _collapsedHeaders[CurrentSort].Remove(category);
                             }
                             else
                             {
-                                _collapsedHeaders[SettingsManager.Settings.LibrarySort].Add(category);
+                                _collapsedHeaders[CurrentSort].Add(category);
                             }
 
                             var (headerIndex, offset) = GetClosestHeaderIndexAndOffset();
@@ -869,17 +884,18 @@ namespace YARG.Menu.MusicLibrary
                         };
                     }
 
-                    string shortcutName = SettingsManager.Settings.LibrarySort == SortAttribute.Source
+                    string shortcutName = CurrentSort == SortAttribute.Source
                         ? displayName
                         : section.CategoryGroup;
 
                     sortHeader = new SortHeaderViewType(
-                        displayName,
-                        displayedSongs.Length,
-                        shortcutName,
-                        displayedSongs,
-                        _collapsedHeaders[SettingsManager.Settings.LibrarySort].Contains(section),
-                        onHeaderClicked);
+                        headerText: displayName,
+                        songCount: displayedSongs.Length,
+                        shortcutName: shortcutName,
+                        songsUnderCategory: displayedSongs,
+                        collapsed: _collapsedHeaders[CurrentSort].Contains(section),
+                        onClicked: onHeaderClicked,
+                        useStarHeader: CurrentSort == SortAttribute.Stars);
                     list.Add(sortHeader);
                 }
 
@@ -887,7 +903,7 @@ namespace YARG.Menu.MusicLibrary
                 bool sectionHasNonGoldSong = false;
                 ViewType.ScoreInfo? sectionFullComboScoreInfo = null;
                 bool sectionHasNonFullComboSong = false;
-                bool includeSongs = _sortedSongs.Length <= 1 || !_collapsedHeaders[SettingsManager.Settings.LibrarySort].Contains(section);
+                bool includeSongs = _sortedSongs.Length <= 1 || !_collapsedHeaders[CurrentSort].Contains(section);
 
                 void AddSong(SongEntry song)
                 {
@@ -925,7 +941,8 @@ namespace YARG.Menu.MusicLibrary
                 // headers do. Unrestricted text searches flatten results by relevance instead.
                 bool includeSecondaryGroups = includeSongs &&
                     (!_searchField.IsSearching || !_searchField.IsUnspecified);
-                if (includeSecondaryGroups && SettingsManager.Settings.LibrarySort == SortAttribute.Source &&
+                var isInstrumentSort = CurrentSort >= SortAttribute.Instrument && CurrentSort != SortAttribute.LastPlayed;
+                if (includeSecondaryGroups && CurrentSort == SortAttribute.Source &&
                     SettingsManager.Settings.SecondarySourceSort.Value == SecondarySourceSortMode.Intensity)
                 {
                     var players = PlayerContainer.Players
@@ -981,7 +998,7 @@ namespace YARG.Menu.MusicLibrary
                             : intensityFullComboScoreInfo;
                     }
                 }
-                else if (includeSecondaryGroups && SettingsManager.Settings.LibrarySort >= SortAttribute.Instrument &&
+                else if (includeSecondaryGroups && isInstrumentSort &&
                     SettingsManager.Settings.SecondaryIntensitySort.Value == SecondaryIntensitySortMode.Source)
                 {
                     var sourceGroups = displayedSongs
@@ -1031,7 +1048,7 @@ namespace YARG.Menu.MusicLibrary
                     }
                 }
                 else if (includeSecondaryGroups &&
-                    SettingsManager.Settings.LibrarySort == SortAttribute.Artist &&
+                    CurrentSort == SortAttribute.Artist &&
                     secondaryAlbumSort != SecondaryAlbumSortMode.Off)
                 {
                     IEnumerable<IGrouping<SortString, SongEntry>> albumGroups = displayedSongs
@@ -1287,6 +1304,8 @@ namespace YARG.Menu.MusicLibrary
 
         protected override void OnDisable()
         {
+            _historySidebar.FocusChanged -= SetNavigationScheme;
+            _historySidebar.Unfocus();
             base.OnDisable();
             SetSidebarDifficultiesVisible(false);
             Setlist.Changed -= OnSetlistChanged;
@@ -1304,7 +1323,7 @@ namespace YARG.Menu.MusicLibrary
             _savedPlaylist = SelectedPlaylist;
             if (MenuState == MenuState.Library && !PlaylistMode)
             {
-                bool preserveIndexOnDynamicSort = IsDynamicScoreSort(SettingsManager.Settings.LibrarySort);
+                bool preserveIndexOnDynamicSort = LibrarySortSelection.IsDynamic(CurrentSort);
                 _savedSelectionSnapshot = CaptureSelectionSnapshot(preserveIndexOnDynamicSort);
                 _hasSavedSelectionSnapshot = true;
             }
@@ -1339,6 +1358,12 @@ namespace YARG.Menu.MusicLibrary
 
         public void Back()
         {
+            if (_historySidebar.IsFocused)
+            {
+                _historySidebar.Unfocus();
+                return;
+            }
+
             if (_searchField.IsSearching)
             {
                 _searchField.ClearFilterQueries();
@@ -1360,6 +1385,12 @@ namespace YARG.Menu.MusicLibrary
                     ExitLibrary();
                     break;
             }
+        }
+
+        internal void FocusSongHistory(SongEntry song)
+        {
+            SetIndexTo(view => view is SongViewType entry && entry.SongEntry == song);
+            _historySidebar.Focus();
         }
 
         private bool IsButtonHeldByPlayer(YargPlayer player, MenuAction button)
@@ -1483,7 +1514,7 @@ namespace YARG.Menu.MusicLibrary
         public void ExpandAll()
         {
             var (headerIndex, offset) = GetClosestHeaderIndexAndOffset();
-            _collapsedHeaders[SettingsManager.Settings.LibrarySort].Clear();
+            _collapsedHeaders[CurrentSort].Clear();
             RequestViewListUpdate();
             SelectedIndex = _sectionHeaderIndices[headerIndex] + offset;
         }
@@ -1493,7 +1524,7 @@ namespace YARG.Menu.MusicLibrary
             var (headerIndex, offset) = GetClosestHeaderIndexAndOffset();
             foreach (var cat in _sortedSongs)
             {
-                _collapsedHeaders[SettingsManager.Settings.LibrarySort].Add(cat);
+                _collapsedHeaders[CurrentSort].Add(cat);
             }
 
             RequestViewListUpdate();
@@ -1684,7 +1715,7 @@ namespace YARG.Menu.MusicLibrary
 
             if (snapshot.PreserveIndexOnDynamicSort &&
                 shouldKeepIndex &&
-                IsDynamicScoreSort(SettingsManager.Settings.LibrarySort))
+                LibrarySortSelection.IsDynamic(CurrentSort))
             {
                 if (ViewList.Count == 0) return;
 
@@ -1729,12 +1760,6 @@ namespace YARG.Menu.MusicLibrary
             }
 
             SelectedIndex = snapshot.SelectedIndex;
-        }
-
-        private static bool IsDynamicScoreSort(SortAttribute sort)
-        {
-            return sort is SortAttribute.Playcount or SortAttribute.Stars or
-                SortAttribute.Percentage or SortAttribute.Score;
         }
 
         private bool SetIndexToStableId(string stableId, int searchStartIndex = 0)

@@ -5,6 +5,7 @@ using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
 using YARG.Player;
+using YARG.Menu.MusicLibrary;
 using YARG.Settings.Types;
 using YARG.Song;
 
@@ -20,6 +21,10 @@ namespace YARG.Menu.Filters
         public override void UpdateValues()
         {
             _possibleValues.Clear();
+            if (LibrarySortSelection.IsAvailable(mode: MusicLibraryMenu.LibraryMode, sort: SortAttribute.LastPlayed))
+            {
+                _possibleValues.Add(SortAttribute.LastPlayed);
+            }
 
             foreach (var sort in EnumExtensions<SortAttribute>.Values)
             {
