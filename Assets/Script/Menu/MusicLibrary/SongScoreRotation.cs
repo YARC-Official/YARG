@@ -90,7 +90,7 @@ namespace YARG.Menu.MusicLibrary
             var nextIndex = (index + 1) % count;
             _overlay.Show(slot: _records[nextIndex], index: nextIndex);
             _overlay.SetProgress(progress);
-            SetScoreDisplayRoll(scale: 1f - progress, pivot: 0f);
+            SetScoreDisplayRoll(scale: 1f - progress, pivot: 1f);
         }
 
         private static void ApplyScoreRecord(
@@ -226,10 +226,10 @@ namespace YARG.Menu.MusicLibrary
             {
                 Overlay.anchorMin = _source.anchorMin;
                 Overlay.anchorMax = _source.anchorMax;
-                Overlay.pivot = new Vector2(x: _source.pivot.x, y: 1f);
+                Overlay.pivot = new Vector2(x: _source.pivot.x, y: 0f);
                 Overlay.sizeDelta = _source.sizeDelta;
-                var topOffset = _source.rect.height * (1f - _source.pivot.y);
-                Overlay.localPosition = _source.localPosition + Vector3.up * topOffset;
+                var bottomOffset = _source.rect.height * _source.pivot.y;
+                Overlay.localPosition = _source.localPosition + Vector3.down * bottomOffset;
                 Overlay.localScale = new Vector3(
                     x: _source.localScale.x,
                     y: progress,

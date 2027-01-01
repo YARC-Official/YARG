@@ -471,6 +471,32 @@ namespace YARG.Scores
                 ? IsBetterScore(candidate, current)
                 : IsBetterPercentage(candidate, current);
 
+        internal static List<InstrumentScoreSlot> GetPreferredHighScoresForLibraryInstruments(HashWrapper songChecksum)
+        {
+            try
+            {
+                SongEntry song = null;
+                if (SongContainer.SongsByHash.TryGetValue(songChecksum, out var songs) && songs.Count > 0)
+                {
+                    song = songs[0];
+                }
+
+                return _db.GetLibraryInstrumentScores(
+                    songChecksum: songChecksum,
+                    currentLibrarySongHashes: SongContainer.SongsByHash.Keys,
+                    libraryRevision: SongContainer.LibraryRevision,
+                    historyMode: SettingsManager.Settings.HighScoreHistory,
+                    highestDifficultyOnly: HighestDifficultyOnly,
+                    useHighestScore: UseHighestScore,
+                    song: song);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to load library instrument scores.");
+                return new List<InstrumentScoreSlot>();
+            }
+        }
+
         private static Difficulty CurrentDifficultyOf(Guid playerId) =>
             PlayerContainer.GetProfileById(playerId)?.CurrentDifficulty ?? Difficulty.Expert;
 

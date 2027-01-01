@@ -69,6 +69,7 @@ namespace YARG.Scores
     {
         public SQLiteConnection _db;
         private int _currentLibraryHashRevision = -1;
+        private LibraryInstrumentScores _libraryInstrumentScores;
         internal int ScoreRevision { get; private set; }
         public CareerDatabase   Careers { get; }
 
@@ -435,6 +436,55 @@ namespace YARG.Scores
                     AND ps.IsReplay = 0",
                 playerId
             );
+        }
+
+        internal List<InstrumentScoreSlot> GetLibraryInstrumentScores(
+            HashWrapper songChecksum,
+            IEnumerable<HashWrapper> currentLibrarySongHashes,
+            int libraryRevision,
+            HighScoreHistoryMode historyMode,
+            bool highestDifficultyOnly,
+            bool useHighestScore,
+            SongEntry song)
+        {
+            var isCurrent = _libraryInstrumentScores != null && _libraryInstrumentScores.Matches(
+                scoreRevision: ScoreRevision,
+                libraryRevision: libraryRevision,
+                historyMode: historyMode);
+            if (!isCurrent)
+            {
+                SetCurrentLibrarySongHashes(
+                    songHashes: currentLibrarySongHashes,
+                    libraryRevision: libraryRevision);
+                var performanceOrder = useHighestScore
+                    ? "ps.Score DESC"
+                    : "ps.Percent DESC, ps.Score DESC, ps.IsFc DESC";
+                var orderBy = highestDifficultyOnly
+                    ? $"ps.Difficulty DESC, {performanceOrder}"
+                    : performanceOrder;
+                var records = Query<PlayerScoreWithChecksum>($@"
+                    WITH RankedScores AS (
+                        SELECT ps.*, gr.SongChecksum,
+                            ROW_NUMBER() OVER (
+                                PARTITION BY gr.SongChecksum,
+                                    CASE WHEN ps.Instrument = {(int) Instrument.ProDrums}
+                                        THEN {(int) Instrument.FourLaneDrums} ELSE ps.Instrument END
+                                ORDER BY {orderBy}, ps.Id DESC
+                            ) AS ScoreRank
+                        FROM CurrentLibrarySongHashes library
+                        INNER JOIN GameRecords gr ON gr.SongChecksum = library.SongChecksum
+                        INNER JOIN PlayerScores ps ON ps.GameRecordId = gr.Id
+                        WHERE ps.IsReplay = 0
+                    )
+                    SELECT * FROM RankedScores WHERE ScoreRank = 1");
+                _libraryInstrumentScores = new LibraryInstrumentScores(
+                    records: records,
+                    scoreRevision: ScoreRevision,
+                    libraryRevision: libraryRevision,
+                    historyMode: historyMode);
+            }
+
+            return _libraryInstrumentScores.Collect(songChecksum: songChecksum, song: song);
         }
 
         public List<PlayerScoreRecord> QueryPlayerHighScores(

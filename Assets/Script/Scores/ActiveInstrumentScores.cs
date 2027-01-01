@@ -23,7 +23,13 @@ namespace YARG.Scores
         public static List<InstrumentScoreSlot> Collect(HashWrapper songChecksum)
         {
             List<InstrumentScoreSlot> records = new();
-            foreach (var instruments in GetInstrumentGroups())
+            var groups = GetInstrumentGroups();
+            if (groups.Count == 0)
+            {
+                return ScoreContainer.GetPreferredHighScoresForLibraryInstruments(songChecksum);
+            }
+
+            foreach (var instruments in groups)
             {
                 var record = FindPreferredRecord(songChecksum: songChecksum, instruments: instruments);
                 records.Add(new InstrumentScoreSlot(instrument: instruments[0], record: record));
