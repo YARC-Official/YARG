@@ -370,7 +370,7 @@ namespace YARG.Integration.Sacn
                     break;
             }
 
-            switch (newEvent.Performers)
+            switch (newEvent.Performer)
             {
                 case Performer.Guitar:
                     perf += (int) PerformerEnum.Guitar;

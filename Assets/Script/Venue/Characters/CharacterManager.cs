@@ -293,7 +293,7 @@ namespace YARG.Venue.Characters
             {
                 return GameManager.Chart.VenueTrack.Performer.Where(x =>
                     x.Type is PerformerEventType.Singalong &&
-                    x.Performers.HasFlag(VenueCharacter.PerformerFromCharacterType(characterType))).ToList();
+                    x.Performer == VenueCharacter.PerformerFromCharacterType(characterType)).ToList();
             }
             int prefIndex = GameManager.Chart.SingerPreference.ToList().IndexOf(VenueCharacter.PerformerFromCharacterType(characterType));
             var performerToFetch = prefIndex switch
@@ -309,7 +309,7 @@ namespace YARG.Venue.Characters
             }
             return GameManager.Chart.VenueTrack.Performer.Where(x =>
                 x.Type is PerformerEventType.Singalong &&
-                x.Performers.HasFlag(performerToFetch)).ToList();
+                x.Performer == performerToFetch).ToList();
         }
         /// <summary>
         /// <p> Assigns lipsync and singalong events to a given character based on their type and the available lipsync data. </p>

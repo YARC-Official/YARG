@@ -466,6 +466,8 @@
                 "19-6": "Nightly b4135-b4396",
                 "19-7": "Nightly b4409-b4429",
                 "21-9": "Nightly b4435-b4522",
+                "21-10": "Nightly b4553-b4557",
+                "21-11": "v0.16.0",
                 "Unknown": "Unknown version",
                 "Current": "Current version"
             },

@@ -64,8 +64,8 @@ namespace YARG.Integration
         private static readonly Queue<LightingType>      _keyframeQueue           = new(_defaultSize);
         private static readonly Queue<bool>              _bonusEffectQueue        = new(_defaultSize);
         private static readonly Queue<bool>              _autoGenVenueTrackQueue  = new(_defaultSize);
-        private static readonly Queue<Performer>         _spotlightQueue          = new(_defaultSize);
-        private static readonly Queue<Performer>         _singalongQueue          = new(_defaultSize);
+        private static readonly Queue<PerformerMask>     _spotlightQueue          = new(_defaultSize);
+        private static readonly Queue<PerformerMask>     _singalongQueue          = new(_defaultSize);
         private static readonly Queue<CameraCutState>    _cameraCutQueue          = new(_defaultSize);
 
         private static readonly object _playerStarPowerLock = new();
@@ -103,8 +103,8 @@ namespace YARG.Integration
             public LightingType                       Keyframe;
             public bool                               BonusEffect;
             public bool                               AutoGenVenueTrack;
-            public Performer                          Spotlight;
-            public Performer                          Singalong;
+            public PerformerMask                      Spotlight;
+            public PerformerMask                      Singalong;
             public CameraCutEvent.CameraCutConstraint CameraCutConstraint;
             public CameraCutEvent.CameraCutPriority   CameraCutPriority;
             public CameraCutEvent.CameraCutSubject    CameraCutSubject;
@@ -141,6 +141,31 @@ namespace YARG.Integration
             AtMenu,
             Unpaused,
             Paused,
+        }
+
+        // Used only for the data stream, the game no longer uses flags
+        [Flags]
+        public enum PerformerMask : byte
+        {
+            None     = 0,
+            Guitar   = 1 << 0,
+            Bass     = 1 << 1,
+            Drums    = 1 << 2,
+            Vocals   = 1 << 3,
+            Keyboard = 1 << 4,
+        }
+
+        public static PerformerMask ToPerformerMask(Performer performer)
+        {
+            return performer switch
+            {
+                Performer.Guitar   => PerformerMask.Guitar,
+                Performer.Bass     => PerformerMask.Bass,
+                Performer.Drums    => PerformerMask.Drums,
+                Performer.Vocals   => PerformerMask.Vocals,
+                Performer.Keyboard => PerformerMask.Keyboard,
+                _                  => PerformerMask.None,
+            };
         }
 
 
@@ -183,8 +208,8 @@ namespace YARG.Integration
         public static LightingType       MLCCurrentLightingCue;
         public static PostProcessingType MLCPostProcessing;
         public static bool               MLCAutoGenVenueTrack;
-        public static Performer          MLCSpotlight;
-        public static Performer          MLCSingalong;
+        public static PerformerMask      MLCSpotlight;
+        public static PerformerMask      MLCSingalong;
         public static CameraCutEvent.CameraCutConstraint MLCCameraCutConstraint;
         public static CameraCutEvent.CameraCutPriority MLCCameraCutPriority;
         public static CameraCutEvent.CameraCutSubject MLCCameraCutSubject;
@@ -346,7 +371,7 @@ namespace YARG.Integration
             MLCAutoGenVenueTrack = autoGenVenueTrack;
         }
 
-        public static void EnqueueSpotlight(Performer spotlight)
+        public static void EnqueueSpotlight(PerformerMask spotlight)
         {
             lock (_byteQueueLock)
             {
@@ -355,7 +380,7 @@ namespace YARG.Integration
             MLCSpotlight = spotlight;
         }
 
-        public static void EnqueueSingalong(Performer singalong)
+        public static void EnqueueSingalong(PerformerMask singalong)
         {
             lock (_byteQueueLock)
             {
@@ -633,8 +658,8 @@ namespace YARG.Integration
             MLCKeyframe = 0;
             MLCBonusFX = false;
             MLCAutoGenVenueTrack = false;
-            MLCSpotlight = Performer.None;
-            MLCSingalong = Performer.None;
+            MLCSpotlight = PerformerMask.None;
+            MLCSingalong = PerformerMask.None;
             MLCCameraCutPriority = CameraCutEvent.CameraCutPriority.Normal;
             MLCCameraCutConstraint = CameraCutEvent.CameraCutConstraint.None;
             MLCCameraCutSubject = CameraCutEvent.CameraCutSubject.AllFar;

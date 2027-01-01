@@ -27,6 +27,9 @@ namespace YARG.Venue.Characters
 
         private readonly Dictionary<string, ExpressionKey> _customExpressions = new();
 
+        // Custom expressions and default clips
+        private readonly List<ExpressionKey> _allExpressions = new();
+
 
 
         [Header("Lipsync Settings")]
@@ -50,8 +53,8 @@ namespace YARG.Venue.Characters
         private bool                _hasVrmInstance;
         private BlittableModelLevel _modelLevels;
 
-        private Vector3 _initialPosition;
-        private Quaternion _initialRotation;
+        private Vector3    _initialLocalPosition;
+        private Quaternion _initialLocalRotation;
 
         // For checking visibility
         private MeshRenderer _visibilityRenderer;
@@ -72,8 +75,8 @@ namespace YARG.Venue.Characters
 
         public override void Initialize(CharacterManager characterManager = null, bool isCustom = false)
         {
-            _initialPosition = transform.position;
-            _initialRotation = transform.rotation;
+            _initialLocalPosition = transform.localPosition;
+            _initialLocalRotation = transform.localRotation;
 
             // Find camera manager
             _cameraManager = FindFirstObjectByType<CameraManager>();
@@ -101,7 +104,14 @@ namespace YARG.Venue.Characters
 
                 foreach (var clip in clips)
                 {
-                    _customExpressions[clip.name] = VrmInstance.Vrm.Expression.CreateKey(clip);
+                    var key = VrmInstance.Vrm.Expression.CreateKey(clip);
+                    _allExpressions.Add(key);
+                    _customExpressions[clip.name] = key;
+                }
+
+                foreach (var clip in VrmInstance.Vrm.Expression.Clips)
+                {
+                    _allExpressions.Add(VrmInstance.Vrm.Expression.CreateKey(clip.Clip));
                 }
             }
 
@@ -197,12 +207,10 @@ namespace YARG.Venue.Characters
             {
                 return;
             }
-
-            foreach (var key in _customExpressions.Values)
+            foreach (var expressionKey in _allExpressions)
             {
-                _expression.SetWeight(key, 0f);
+                _expression.SetWeight(expressionKey, 0f);
             }
-            _expression.SetWeight(_lipsyncKey, 0f);
         }
 
         public void SetWind(Vector3 wind)
@@ -242,9 +250,8 @@ namespace YARG.Venue.Characters
             // Trigger default animation from controller (so we don't end up with the character floating or something)
             ResetGenericTriggers();
 
-            // Reset x and z pos to initial
-            transform.position = _initialPosition;
-            transform.rotation = _initialRotation;
+            // Reset local position and rotation to initial
+            transform.SetLocalPositionAndRotation(_initialLocalPosition, _initialLocalRotation);
 
             // Retrigger current animation state
             if (_retriggerAnimationOnCameraCut)

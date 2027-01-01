@@ -57,8 +57,7 @@ namespace YARG.Integration
         private int _guitarIndex;
         private int _bassIndex;
         private int _stageIndex;
-        private int _performerStartIndex;
-        private int _performerEndIndex;
+        private int _performerIndex;
         private int _postProcessingIndex;
         private int _cameraCutIndex;
         private double _fogEndTime;
@@ -67,6 +66,8 @@ namespace YARG.Integration
         private List<VocalNoteEvent> _harmony0Notes;
         private List<VocalNoteEvent> _harmony1Notes;
         private List<VocalNoteEvent> _harmony2Notes;
+
+        private readonly List<PerformerEvent> _activePerformerEvents = new();
 
         protected override void OnChartLoaded(SongChart chart)
         {
@@ -106,8 +107,8 @@ namespace YARG.Integration
             _guitarIndex = 0;
             _bassIndex = 0;
             _drumIndex = 0;
-            _performerStartIndex = 0;
-            _performerEndIndex = 0;
+            _performerIndex = 0;
+            _activePerformerEvents.Clear();
             _postProcessingIndex = 0;
             _keysIndex = 0;
             _cameraCutIndex = 0;
@@ -208,31 +209,69 @@ namespace YARG.Integration
         }
 
 
-        private void PerformerEventChecker(PerformerEventType type, ref Performer MLCvar)
+        private void PerformerEventChecker()
         {
+            double time = GameManager.SongTime;
 
-            // Add all starting performers at or before SongTime
-            while (_performerStartIndex < Venue.Performer.Count &&
-                Venue.Performer[_performerStartIndex].Time <= GameManager.SongTime &&
-                Venue.Performer[_performerStartIndex].Type == type)
+            while (_performerIndex < Venue.Performer.Count && Venue.Performer[_performerIndex].Time <= time)
             {
-                MLCvar |= Venue.Performer[_performerStartIndex].Performers; // use bitwise OR to combine
-                QueuePerformerState(type, MLCvar);
-                _performerStartIndex++;
+                var performerEvent = Venue.Performer[_performerIndex];
+                _activePerformerEvents.Add(performerEvent);
+
+                var current = performerEvent.Type == PerformerEventType.Singalong
+                    ? DataStreamController.MLCSingalong
+                    : DataStreamController.MLCSpotlight;
+                var updated = current | DataStreamController.ToPerformerMask(performerEvent.Performer);
+                if (updated != current)
+                {
+                    QueuePerformerState(performerEvent.Type, updated);
+                }
+
+                _performerIndex++;
             }
 
-            // Remove all ending performers at or before SongTime
-            while (_performerEndIndex < Venue.Performer.Count &&
-                Venue.Performer[_performerEndIndex].TimeEnd <= GameManager.SongTime &&
-                Venue.Performer[_performerEndIndex].Type == type)
+            // Events can end in a different order than they started so we need to check all active events
+            bool anyEnded = false;
+            for (int i = _activePerformerEvents.Count - 1; i >= 0; i--)
             {
-                MLCvar &= ~Venue.Performer[_performerEndIndex].Performers; // bitwise remove
-                QueuePerformerState(type, MLCvar);
-                _performerEndIndex++;
+                if (_activePerformerEvents[i].TimeEnd <= time)
+                {
+                    _activePerformerEvents.RemoveAt(i);
+                    anyEnded = true;
+                }
+            }
+
+            if (!anyEnded)
+            {
+                return;
+            }
+
+            var singalong = DataStreamController.PerformerMask.None;
+            var spotlight = DataStreamController.PerformerMask.None;
+            foreach (var performerEvent in _activePerformerEvents)
+            {
+                if (performerEvent.Type == PerformerEventType.Singalong)
+                {
+                    singalong |= DataStreamController.ToPerformerMask(performerEvent.Performer);
+                }
+                else if (performerEvent.Type == PerformerEventType.Spotlight)
+                {
+                    spotlight |= DataStreamController.ToPerformerMask(performerEvent.Performer);
+                }
+            }
+
+            if (singalong != DataStreamController.MLCSingalong)
+            {
+                QueuePerformerState(PerformerEventType.Singalong, singalong);
+            }
+
+            if (spotlight != DataStreamController.MLCSpotlight)
+            {
+                QueuePerformerState(PerformerEventType.Spotlight, spotlight);
             }
         }
 
-        private static void QueuePerformerState(PerformerEventType type, Performer performers)
+        private static void QueuePerformerState(PerformerEventType type, DataStreamController.PerformerMask performers)
         {
             if (type == PerformerEventType.Singalong)
             {
@@ -315,8 +354,7 @@ namespace YARG.Integration
 
 
             //Performer events broken down into two types. Spotlight and Singalong
-            PerformerEventChecker(PerformerEventType.Singalong, ref DataStreamController.MLCSingalong);
-            PerformerEventChecker(PerformerEventType.Spotlight, ref DataStreamController.MLCSpotlight);
+            PerformerEventChecker();
 
 
             // Post-processing events
