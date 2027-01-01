@@ -27,6 +27,9 @@ namespace YARG.Venue.Characters
 
         private readonly Dictionary<string, ExpressionKey> _customExpressions = new();
 
+        // Custom expressions and default clips
+        private readonly List<ExpressionKey> _allExpressions = new();
+
 
 
         [Header("Lipsync Settings")]
@@ -101,7 +104,14 @@ namespace YARG.Venue.Characters
 
                 foreach (var clip in clips)
                 {
-                    _customExpressions[clip.name] = VrmInstance.Vrm.Expression.CreateKey(clip);
+                    var key = VrmInstance.Vrm.Expression.CreateKey(clip);
+                    _allExpressions.Add(key);
+                    _customExpressions[clip.name] = key;
+                }
+
+                foreach (var clip in VrmInstance.Vrm.Expression.Clips)
+                {
+                    _allExpressions.Add(VrmInstance.Vrm.Expression.CreateKey(clip.Clip));
                 }
             }
 
@@ -197,12 +207,10 @@ namespace YARG.Venue.Characters
             {
                 return;
             }
-
-            foreach (var key in _customExpressions.Values)
+            foreach (var expressionKey in _allExpressions)
             {
-                _expression.SetWeight(key, 0f);
+                _expression.SetWeight(expressionKey, 0f);
             }
-            _expression.SetWeight(_lipsyncKey, 0f);
         }
 
         public void SetWind(Vector3 wind)
