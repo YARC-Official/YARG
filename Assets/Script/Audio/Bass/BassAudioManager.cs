@@ -32,6 +32,7 @@ namespace YARG.Audio.BASS
         private readonly BassOutputFactory _outputFactory;
         private readonly BassRuntime       _runtime;
         private readonly BassSampleLoader  _sampleLoader;
+        private readonly BassStreamConverter _streamConverter = new();
         private          BassOutput?       _output;
 
         public BassAudioManager()
@@ -96,7 +97,7 @@ namespace YARG.Audio.BASS
                 YargLogger.LogDebug("Loading song");
             }
 
-            var song = BassSong.Create(name, this, speed, mixerVolume, clampStemVolume, normalize,
+            var song = BassSong.Create(name, this, _streamConverter, speed, mixerVolume, clampStemVolume, normalize,
                 CreateOutputChannel(SettingsManager.Settings?.OutputChannelDefault.Value ?? 0));
             if (song == null)
             {
@@ -205,6 +206,7 @@ namespace YARG.Audio.BASS
         protected override void DisposeUnmanagedResources()
         {
             _router.Dispose();
+            _streamConverter.Dispose();
             _output?.Dispose();
             _output = null;
             _outputFactory.Dispose();

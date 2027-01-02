@@ -59,11 +59,11 @@ namespace YARG.Audio.BASS
 
         private bool IsOutputPlaying => _connection?.IsPlaying == true;
 
-        internal static BassSong? Create(string name, BassAudioManager manager, float speed, double volume,
-            bool clampStemVolume, bool normalize, OutputChannel? outputChannel)
+        internal static BassSong? Create(string name, BassAudioManager manager, BassStreamConverter streamConverter,
+            float speed, double volume, bool clampStemVolume, bool normalize, OutputChannel? outputChannel)
         {
             bool enableNormalization = normalize && SettingsManager.Settings.EnableNormalization.Value;
-            var stemPipeline = BassStemPipeline.Create(44100, 2, BassFlags.Float | BassFlags.Decode,
+            var stemPipeline = BassStemPipeline.Create(streamConverter, 44100, 2, BassFlags.Float | BassFlags.Decode,
                 withWhammyFx: GlobalAudioHandler.UseWhammyFx, withCompressor: true, withNormalization: enableNormalization);
             if (stemPipeline == null)
             {

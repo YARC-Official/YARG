@@ -122,7 +122,7 @@ namespace YARG.Audio.BASS
             try
             {
                 original.Position = 0;
-                clonedStream = new MemoryStream();
+                clonedStream = new MemoryStream(checked((int) original.Length));
                 original.CopyTo(clonedStream);
                 clonedStream.Position = originalPosition;
                 return clonedStream;
