@@ -4,6 +4,7 @@ using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using YARG.Core;
 using YARG.Core.Game;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
@@ -18,7 +19,11 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private GameObject _uneditableMessageGroup;
         [SerializeField]
-        private RectTransform _dummyControllerDropdownRect;
+        private GameObject _quickBindRow;
+        [SerializeField]
+        private GameObject _inputCalibrationRow;
+        [SerializeField]
+        private TMP_InputField _inputCalibrationField;
         [SerializeField]
         private Button _quickBindButton;
         [SerializeField]
@@ -74,6 +79,42 @@ namespace YARG.Menu.ProfileList
             // The Quick Bind button depends on Locked, so refresh it after the lock state is updated
             RefreshBindingSetInfo();
             RefreshQuickBindButton();
+            RefreshCalibration();
+            _centerPane.RequestRowBackgroundRefresh();
+        }
+
+        internal Action<int> GetNumericAdjustment(TMP_InputField input) =>
+            input == _inputCalibrationField ? AdjustCalibration : null;
+
+        private bool CanEditCalibration => _centerPane.BindingSet is { IsHardcoded: false } bindingSet &&
+            bindingSet.Mode != GameMode.Menu && !Locked;
+
+        private void RefreshCalibration()
+        {
+            var bindingSet = _centerPane.BindingSet;
+            _inputCalibrationRow.SetActive(bindingSet != null && bindingSet.Mode != GameMode.Menu);
+            _inputCalibrationField.interactable = CanEditCalibration;
+            _inputCalibrationField.SetTextWithoutNotify((bindingSet?.InputCalibrationMilliseconds ?? 0).ToString());
+        }
+
+        public void ChangeInputCalibration(string text)
+        {
+            if (CanEditCalibration && long.TryParse(text, out long calibration))
+                _centerPane.BindingSet.InputCalibrationMilliseconds = calibration;
+
+            _inputCalibrationField.SetTextWithoutNotify((_centerPane.BindingSet?.InputCalibrationMilliseconds ?? 0).ToString());
+        }
+
+        private void AdjustCalibration(int direction)
+        {
+            if (!CanEditCalibration)
+                return;
+
+            long value = _centerPane.BindingSet.InputCalibrationMilliseconds;
+            if ((direction > 0 && value < long.MaxValue) || (direction < 0 && value > long.MinValue))
+                _centerPane.BindingSet.InputCalibrationMilliseconds = value + direction;
+
+            _inputCalibrationField.SetTextWithoutNotify(_centerPane.BindingSet.InputCalibrationMilliseconds.ToString());
         }
 
         private void RefreshBindingSetInfo()
@@ -123,20 +164,18 @@ namespace YARG.Menu.ProfileList
 
         private void RefreshQuickBindButton()
         {
-            if (_centerPane.BindingSet is not null && _centerPane.BindingSet.Mode.IsQuickBindable())
+            var bindingSet = _centerPane.BindingSet;
+            bool showQuickBind = bindingSet != null && bindingSet.Mode.IsQuickBindable();
+            _quickBindRow.SetActive(showQuickBind);
+            if (!showQuickBind)
             {
-                _quickBindButton.transform.parent.gameObject.SetActive(true);
-                _dummyControllerDropdownRect.offsetMax = _dummyControllerDropdownRect.offsetMax.WithX(-45);
-
-                // Same rules as manual binding: built-in and locked shared sets can't be edited
-                bool isEditable = !_centerPane.BindingSet.IsHardcoded && !Locked;
-                bool hasDummyController = _centerPane.DummyController is not null;
-                _quickBindButton.interactable = isEditable && hasDummyController;
-            } else
-            {
-                _quickBindButton.transform.parent.gameObject.SetActive(false);
-                _dummyControllerDropdownRect.offsetMax = _dummyControllerDropdownRect.offsetMax.WithX(20);
+                return;
             }
+
+            // Same rules as manual binding: built-in and locked shared sets can't be edited
+            bool isEditable = !bindingSet.IsHardcoded && !Locked;
+            bool hasDummyController = _centerPane.DummyController is not null;
+            _quickBindButton.interactable = isEditable && hasDummyController;
         }
     }
 }

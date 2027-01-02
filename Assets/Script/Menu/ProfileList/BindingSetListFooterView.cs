@@ -1,9 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using YARG.Core;
 using YARG.Input.Bindings;
 using YARG.Localization;
@@ -18,9 +16,7 @@ namespace YARG.Menu.ProfileList
         private static Color RECOMMENDED_BUTTON_COLOR = new(9f/255f, 222f/255f, 123f/255f);
 
         [SerializeField]
-        private Button _button;
-        [SerializeField]
-        private TextMeshProUGUI _buttonText;
+        private ColoredButton _addOtherButton;
         private ControllerFamily _family { get; set; }
         private List<GameMode> _remainingGameModes { get; set; }
         public ProfilesMenu ProfilesMenu { get; private set; }
@@ -30,18 +26,21 @@ namespace YARG.Menu.ProfileList
             _family = family;
             _remainingGameModes = remainingGameModes;
             ProfilesMenu = profilesMenu;
+            _addOtherButton.gameObject.SetActive(remainingGameModes.Exists(mode => mode != GameMode.ProGuitar));
 
             if (ControllerFamilyIsFlexible)
             {
-                _buttonText.text = Localize.Key(someExist ? "Menu.ProfileList.AddOtherBindingSet" : "Menu.ProfileList.AddBindingSet");
-                _button.GetComponent<Image>().color = RECOMMENDED_BUTTON_COLOR;
+                _addOtherButton.Text.text = Localize.Key(someExist ? "Menu.ProfileList.AddOtherBindingSet" : "Menu.ProfileList.AddBindingSet");
+                _addOtherButton.SetBackgroundAndTextColor(RECOMMENDED_BUTTON_COLOR);
             }
             else
             {
-                _buttonText.text = Localize.Key("Menu.ProfileList.AddOtherBindingSetNotRecommended");
-                _button.GetComponent<Image>().color = NOT_RECOMMENDED_BUTTON_COLOR;
+                _addOtherButton.Text.text = Localize.Key("Menu.ProfileList.AddOtherBindingSetNotRecommended");
+                _addOtherButton.SetBackgroundAndTextColor(NOT_RECOMMENDED_BUTTON_COLOR);
             }
         }
+
+        public void ImportBindingSet() => ProfilesMenu.ImportBindingSet();
 
         public void AddOther()
         {

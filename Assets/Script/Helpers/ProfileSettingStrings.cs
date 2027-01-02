@@ -11,13 +11,14 @@ namespace YARG.Assets.Script.Helpers
         // Universal
         public const string INSTRUMENT_SELECT = "Instrument Select";
         public const string CONTROLLERS = "Controllers";
+        public const string PRESETS_HEADER = "Presets Header";
+        public const string OVERSHELL_HEADER = "Overshell Header";
         public const string ENGINE_PRESET = "Engine Preset";
         public const string THEME_SELECT = "Theme Select";
         public const string COLOR_PROFILE_SELECT = "Color Profile Select";
         public const string CAMERA_PRESET = "Camera Preset";
         public const string HIGHWAY_PRESET = "Highway Preset";
         public const string ROCK_METER_PRESET = "Rock Meter Preset";
-        public const string INPUT_CALIBRATION = "Input Calibration";
         public const string NOTE_SPEED_AND_HIGHWAY_LENGTH = "Note Speed and Highway Length";
         public const string MENU_CONTROL = "Menu Control";
         public const string OVERSHELL_CONTROL = "Overshell Control";

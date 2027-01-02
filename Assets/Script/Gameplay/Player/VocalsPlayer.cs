@@ -249,7 +249,7 @@ namespace YARG.Gameplay.Player
                 harmonyIndex: construction.RegistrationIndex,
                 chart: _chart,
                 rockMeterPreset: Player.RockMeterPreset,
-                engineTimeOffset: InputCalibration);
+                engineTimeOffset: InputTimeOffset);
 
             if (engine is PartyVocalsCoordinatorEngine coordinator)
                 coordinator.OnPartyVocalsPhrase += OnPartyVocalsPhrase;
@@ -428,7 +428,7 @@ namespace YARG.Gameplay.Player
                 foreach (var input in _inputContext.GetInputsFromMic())
                 {
                     var i = input;
-                    OnGameInput(ref i);
+                    OnGameInput(ref i, Player.Profile.InputCalibrationSeconds);
                 }
             }
 

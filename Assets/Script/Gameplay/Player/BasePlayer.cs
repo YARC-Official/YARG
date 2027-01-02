@@ -46,14 +46,25 @@ namespace YARG.Gameplay.Player
             }
         }
 
-        /// <summary>
-        /// The player's input calibration, in seconds.
-        /// </summary>
-        /// <remarks>
-        /// Be aware that this value is negated!
-        /// Positive calibration settings will result in a negative number here.
-        /// </remarks>
-        public double InputCalibration => -Player.Profile.InputCalibrationSeconds;
+        public double InputTimeOffset
+        {
+            get
+            {
+                if (Player.IsReplay || IsBot || Player.DeviceInfo == null)
+                    return 0;
+
+                double? calibration = Player.DeviceInfo.MaximumGameplayCalibration;
+                if (Player.DeviceInfo.HasMicrophoneAssigned)
+                {
+                    double microphoneCalibration = Player.Profile.InputCalibrationSeconds;
+                    calibration = calibration.HasValue
+                        ? System.Math.Max(calibration.Value, microphoneCalibration)
+                        : microphoneCalibration;
+                }
+
+                return -(calibration ?? 0) * GameManager.SongSpeed;
+            }
+        }
 
         public abstract BaseEngine BaseEngine { get; }
 
@@ -100,7 +111,20 @@ namespace YARG.Gameplay.Player
         public IReadOnlyList<GameInput> ReplayInputs => _replayInputs.AsReadOnly();
 
         private Dictionary<int, GameInput> LastInputs { get; } = new();
-        private Dictionary<int, GameInput> InputsToSendOnResume { get; } = new();
+        private readonly struct CalibratedInput
+        {
+            public readonly GameInput Input;
+            public readonly double CalibrationSeconds;
+
+            public CalibratedInput(GameInput input, double calibrationSeconds)
+            {
+                Input = input;
+                CalibrationSeconds = calibrationSeconds;
+            }
+        }
+
+        private Dictionary<int, CalibratedInput> InputsToSendOnResume { get; } = new();
+        private readonly List<GameInput> _pendingInputs = new();
 
         protected SongChart Chart { get; private set; }
 
@@ -226,6 +250,7 @@ namespace YARG.Gameplay.Player
 
         public virtual void ResetPracticeSection()
         {
+            _pendingInputs.Clear();
             LastCombo = 0;
 
             IsFc = true;
@@ -284,7 +309,9 @@ namespace YARG.Gameplay.Player
         {
             // Apply input offset
             // Video offset is already accounted for
-            double time = inputTime + InputCalibration;
+            double time = inputTime + InputTimeOffset;
+            if (!Player.IsReplay && time < BaseEngine.CurrentTime)
+                return;
 
             if (Player.IsReplay && GameManager.ReplayInfo != null)
             {
@@ -307,6 +334,10 @@ namespace YARG.Gameplay.Player
                     _replayInputIndex++;
                 }
             }
+            else
+            {
+                ProcessPendingInputs(time);
+            }
 
             BaseEngine.Update(time);
         }
@@ -315,6 +346,29 @@ namespace YARG.Gameplay.Player
         {
             BaseEngine.Reset();
             _replayInputIndex = 0;
+            _pendingInputs.Clear();
+        }
+
+        private void ProcessPendingInputs(double time)
+        {
+            int processed = 0;
+            foreach (var pending in _pendingInputs)
+            {
+                if (pending.Time > time)
+                    break;
+
+                var input = pending;
+                if (!InterceptInput(ref input))
+                {
+                    BaseEngine.QueueInput(ref input);
+                    OnInputQueued(input);
+                    _replayInputs.Add(input);
+                }
+
+                processed++;
+            }
+
+            _pendingInputs.RemoveRange(0, processed);
         }
 
         private void SubscribeToInputEvents()
@@ -358,8 +412,8 @@ namespace YARG.Gameplay.Player
         {
             foreach (var originalInput in InputsToSendOnResume.Values)
             {
-                var input = new GameInput(InputManager.CurrentInputTime, originalInput.Action, originalInput.Integer);
-                OnGameInput(ref input);
+                var input = new GameInput(InputManager.CurrentInputTime, originalInput.Input.Action, originalInput.Input.Integer);
+                OnGameInput(ref input, originalInput.CalibrationSeconds);
             }
 
             InputsToSendOnResume.Clear();
@@ -371,7 +425,7 @@ namespace YARG.Gameplay.Player
         {
         }
 
-        protected void OnGameInput(ref GameInput input)
+        protected void OnGameInput(ref GameInput input, double calibrationSeconds)
         {
             // Ignore completely if the song hasn't started yet or player failed
             if (!GameManager.Started || PlayerHasFailed || !IsActive)
@@ -397,7 +451,7 @@ namespace YARG.Gameplay.Player
                 {
                     if (lastInput.Button != input.Button)
                     {
-                        InputsToSendOnResume[input.Action] = input;
+                        InputsToSendOnResume[input.Action] = new(input, calibrationSeconds);
                     }
                     else
                     {
@@ -410,17 +464,12 @@ namespace YARG.Gameplay.Player
 
             LastInputs[input.Action] = input;
 
-            double adjustedTime = GameManager.GetInputTime(input.Time);
-            // Apply input offset
-            adjustedTime += InputCalibration;
+            double adjustedTime = GameManager.GetInputTime(input.Time - calibrationSeconds);
             input = new(adjustedTime, input.Action, input.Integer);
-
-            // Allow the input to be explicitly ignored before processing it
-            if (InterceptInput(ref input)) return;
-
-            BaseEngine.QueueInput(ref input);
-            OnInputQueued(input);
-            _replayInputs.Add(input);
+            int index = _pendingInputs.Count;
+            while (index > 0 && _pendingInputs[index - 1].Time > adjustedTime)
+                index--;
+            _pendingInputs.Insert(index, input);
         }
 
         protected virtual void OnStarPowerPhraseHit()

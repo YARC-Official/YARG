@@ -5,12 +5,15 @@ using System.Threading;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 using YARG.Assets.Script.Menu.ProfileList;
+using YARG.Core.Input;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Input;
 using YARG.Input.Bindings;
 using YARG.Localization;
+using YARG.Menu.Navigation;
 
 namespace YARG.Menu.ProfileInfo
 {
@@ -22,6 +25,8 @@ namespace YARG.Menu.ProfileInfo
 
         private CancellationTokenSource _cancellationToken;
         private CancellationTokenSource _bindingTokenSource;
+        private NavigationGroup _navigation;
+        private NavigationScheme _selectionScheme;
 
         [SerializeField]
         private Transform _controlContainer;
@@ -63,7 +68,11 @@ namespace YARG.Menu.ProfileInfo
 
             try
             {
-                var possibleControls = await InputControlBindingHelper.Instance.GetControl(controller, bindingToken, bindingType);
+                List<InputControl> possibleControls;
+                using (Navigator.Instance.PushInputBlocker())
+                {
+                    possibleControls = await InputControlBindingHelper.Instance.GetControl(controller, bindingToken, bindingType);
+                }
                 _waitingContainer.SetActive(false);
                 _controlChooseContainer.SetActive(true);
 
@@ -73,6 +82,8 @@ namespace YARG.Menu.ProfileInfo
 
                     // Multiple controls actuated, let the user choose
                     RefreshList();
+                    _navigation.Focus();
+                    PushControlSelectionScheme();
 
                     // Wait until the dialog is closed
                     await UniTask.WaitUntil(() => !gameObject.activeSelf, cancellationToken: token);
@@ -105,12 +116,48 @@ namespace YARG.Menu.ProfileInfo
 
         private void RefreshList()
         {
+            if (_navigation == null)
+            {
+                _navigation = _controlContainer.gameObject.AddComponent<NavigationGroup>();
+            }
+            _navigation.ClearNavigatables();
             _controlContainer.DestroyChildren();
 
             foreach (var bind in _possibleControls)
             {
                 var button = Instantiate(_controlEntryPrefab, _controlContainer);
                 button.GetComponent<ControlEntry>().Init(bind, SelectControl);
+                var selectable = button.GetComponentInChildren<Button>();
+                if (selectable != null)
+                {
+                    _navigation.AddNavigatable(ControlNavigation.ForButton(selectable, interactableOnly: false));
+                }
+            }
+        }
+
+        private void PushControlSelectionScheme()
+        {
+            _selectionScheme = new NavigationScheme(
+                entries: new()
+                {
+                    NavigationScheme.Entry.NavigateUp,
+                    NavigationScheme.Entry.NavigateDown,
+                    NavigationScheme.Entry.NavigateSelect,
+                    new NavigationScheme.Entry(
+                        action: MenuAction.Red,
+                        localizationKey: "Menu.Common.Back",
+                        handler: CancelAndClose),
+                },
+                allowsMusicPlayer: null,
+                popCallback: () => _selectionScheme = null);
+            Navigator.Instance.PushSchemeImmediate(_selectionScheme);
+        }
+
+        private void OnDisable()
+        {
+            if (_selectionScheme != null)
+            {
+                Navigator.Instance?.RemoveScheme(_selectionScheme);
             }
         }
 

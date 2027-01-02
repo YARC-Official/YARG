@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using YARG.Career;
@@ -230,12 +229,8 @@ namespace YARG.Settings.Metadata
             // it (see RuntimeNavigatable.OpenDropdownList); the action buttons
             // confirm as clicks. All registered before the sub-tab's fields so
             // the nav order matches the visual order.
-            navGroup.AddNavigatable(RuntimeNavigatable.Attach(typeDropdown,
-                () => RuntimeNavigatable.OpenDropdownList(
-                    typeDropdown.GetComponentInChildren<TMP_Dropdown>())));
-            navGroup.AddNavigatable(RuntimeNavigatable.Attach(dropdown,
-                () => RuntimeNavigatable.OpenDropdownList(
-                    dropdown.GetComponentInChildren<TMP_Dropdown>())));
+            navGroup.AddNavigatable(ControlNavigation.ForDropdownRow(typeDropdown));
+            navGroup.AddNavigatable(ControlNavigation.ForDropdownRow(dropdown));
             foreach (var actionButton in actions.GetComponentsInChildren<ColoredButton>())
             {
                 var button = actionButton;

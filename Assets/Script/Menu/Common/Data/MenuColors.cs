@@ -26,6 +26,17 @@ namespace YARG.Menu.Data
         public Color NavigationBlue;
         public Color NavigationOrange;
 
+        [Header("Menu Panes and Rows")]
+        public Sprite ListBackground;
+        public Color ListBackgroundTint;
+        public Color DetailBackground;
+        public Color HelpBackground;
+        public Color RowSelected;
+        public Color RowHovered;
+        public Color RowInactiveText;
+        public Color SettingRowEven;
+        public Color SettingRowOdd;
+
         [Header("MusicLibrary")]
         public Color TrackDefaultPrimary;
         public Color TrackDefaultSecondary;

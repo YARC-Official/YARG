@@ -44,7 +44,7 @@ namespace YARG.Gameplay.Visuals
 
             double videoCalibration = SettingsManager.Settings.VideoCalibration.Value / 1000.0;
             double videoCalibrationInSongTime = videoCalibration * _gameManager.SongSpeed;
-            double calibratedCenter = windowCenter + _player.InputCalibration - videoCalibrationInSongTime;
+            double calibratedCenter = windowCenter + _player.InputTimeOffset - videoCalibrationInSongTime;
 
             float length = (float) totalWindow * _player.NoteSpeed;
             float position = (float) calibratedCenter * _player.NoteSpeed;

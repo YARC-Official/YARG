@@ -782,6 +782,16 @@
             "Name": "Profiles\n& Devices",
             "ProfilesTab": "Profiles",
             "BindingsTab": "Binding Sets",
+            "OpenControls": "Open Controls",
+            "StatisticsTab": "Statistics",
+            "ChangeProfilePicture": "Change Profile Picture",
+            "RemoveProfilePicture": "Remove Profile Picture",
+            "RenameProfile": "Rename Profile",
+            "ControllersHeading": "Controllers",
+            "OvershellHeading": "Overshell",
+            "AddNewController": "Add Controller",
+            "DisconnectProfile": "Disconnect",
+            "ConnectProfile": "Connect",
             "ActiveProfiles": "Active Profiles",
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",
@@ -797,7 +807,10 @@
                 "Mint": "Mint"
             },
             "ImportBindingSet": "Import Binding Set",
+            "ShowBindingSetsFor": "Show Binding Sets For:",
             "ExportBindingSet": "Export",
+            "RenameBindingSet": "Rename",
+            "DuplicateBindingSet": "Duplicate",
             "Bots": "Bots",
             "Players": "Players",
             "CouldNotLoad": "Couldn't Load",
@@ -1037,7 +1050,7 @@
                             "Text": "Allow this profile's controllers to navigate the main menus. When off, they can only use their own overshell."
                         },
                         "BorderColor": {
-                            "Title": "Color",
+                            "Title": "Overshell Color",
                             "Text": "The color of this profile's card in the overshell."
                         },
                         "OvershellControl": {
@@ -1070,7 +1083,7 @@
                         },
                         "InputCalibration": {
                             "Title": "Input Calibration",
-                            "Text": "Apply a global timing offset to all of your gameplay inputs. Higher values mean your inputs are treated as if they occurred earlier."
+                            "Text": "Set the input timing offset in milliseconds for this gameplay binding set. Higher values mean inputs from controllers using this binding set are treated as if they occurred earlier. Duplicate built-in binding sets to change their calibration."
                         },
                         "ConfigureFourLaneDrumsHighway": {
                             "Title": "4-Lane Drums Highway Configuration",

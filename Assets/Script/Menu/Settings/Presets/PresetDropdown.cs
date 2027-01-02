@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using YARG.Core.Game;
 using YARG.Settings.Metadata;
@@ -11,28 +10,19 @@ namespace YARG.Menu.Settings
         [SerializeField]
         private TMP_Dropdown _dropdown;
 
-        private List<BasePreset> _presetsByIndex;
-
         private PresetsTab _tab;
 
         public void Initialize(PresetsTab tab)
         {
             _tab = tab;
 
-            _dropdown.options.Clear();
-
-            // Add the defaults
-            _presetsByIndex = _tab.SelectedContent.AddOptionsToDropdown(_dropdown);
-
-            // Set index
-            _dropdown.SetValueWithoutNotify(_presetsByIndex.IndexOf(_tab.SelectedPreset));
+            PresetDropdownOptions.Populate(_dropdown, tab.SelectedContent);
+            DropdownOption<BasePreset>.SelectWithoutNotify(_dropdown, tab.SelectedPreset);
         }
 
         public void OnDropdownChange()
         {
-            var preset = _presetsByIndex[_dropdown.value];
-
-            _tab.SelectedPreset = preset;
+            _tab.SelectedPreset = PresetDropdownOptions.Selected(_dropdown);
 
             SettingsMenu.Instance.Refresh();
         }

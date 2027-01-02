@@ -406,8 +406,10 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 8749337959401676956}
   - {fileID: 5753369685925887170}
   - {fileID: 8258377985945826337}
+  - {fileID: 5518935635822060061}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -486,3 +488,47 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.ProfileList.MicrophoneEntryView
   _name: {fileID: 5753369685925887171}
+--- !u!1001 &1004981533666175129
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 5753369685943773596}
+    m_Modifications:
+    - target: {fileID: 8401902598650955781, guid: df1dcef088844f4409a60e4a43c1b62e, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 50
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: df1dcef088844f4409a60e4a43c1b62e, type: 3}
+--- !u!224 &8749337959401676956 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 8401902598650955781, guid: df1dcef088844f4409a60e4a43c1b62e, type: 3}
+  m_PrefabInstance: {fileID: 1004981533666175129}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &7564184041316092096
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 5753369685943773596}
+    m_Modifications:
+    - target: {fileID: 2625127954488240861, guid: 747913c61633f7b438bc633947e97c2c, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 50
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 747913c61633f7b438bc633947e97c2c, type: 3}
+--- !u!224 &5518935635822060061 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 2625127954488240861, guid: 747913c61633f7b438bc633947e97c2c, type: 3}
+  m_PrefabInstance: {fileID: 7564184041316092096}
+  m_PrefabAsset: {fileID: 0}

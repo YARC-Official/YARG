@@ -8,17 +8,18 @@ namespace YARG.Input.Serialization
     // needed when profiles and bindings are recovered independently.
     internal sealed class SerializedBindingsV5 : SerializedBindingsV4
     {
+        public new const int VERSION = 5;
         public Dictionary<Guid, VocalBindingMigrationState> VocalProfiles = new();
         public VocalBindingSetMigration VocalSets = new();
 
         public SerializedBindingsV5()
         {
-            Version = BindingSerialization.CURRENT_VERSION;
+            Version = VERSION;
         }
 
         public SerializedBindingsV5(SerializedBindings bindings) : base(bindings)
         {
-            Version = BindingSerialization.CURRENT_VERSION;
+            Version = VERSION;
             VocalSets = bindings.VocalSets;
             foreach (var (id, device) in bindings.Profiles)
             {
@@ -49,7 +50,7 @@ namespace YARG.Input.Serialization
         private static SerializedBindings DeserializeBindingsV5(JObject obj)
         {
             var serialized = obj.ToObject<SerializedBindingsV5>();
-            return serialized?.Version == CURRENT_VERSION ? serialized.ToRuntimeData() : null;
+            return serialized?.Version == SerializedBindingsV5.VERSION ? serialized.ToRuntimeData() : null;
         }
     }
 }

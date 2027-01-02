@@ -20,6 +20,12 @@ namespace YARG.Menu
 
         public TextMeshProUGUI Text => _text;
 
+        public bool Interactable
+        {
+            get => _button.interactable;
+            set => _button.interactable = value;
+        }
+
         private Color _originalBackgroundColor;
         private Color _backgroundColor;
         public Color BackgroundColor

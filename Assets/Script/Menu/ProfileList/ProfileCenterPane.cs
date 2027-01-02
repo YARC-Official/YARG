@@ -1,6 +1,5 @@
 ﻿using Cysharp.Threading.Tasks;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using TMPro;
@@ -14,7 +13,6 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Filters;
 using YARG.Menu.Persistent;
-using YARG.Menu.ProfileInfo;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Customization;
@@ -26,15 +24,27 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private GameObject _contents;
         [SerializeField]
-        private TextMeshProUGUI _profileName;
+        private RectTransform _profileActionsRow;
         [SerializeField]
-        private TMP_InputField _nameInput;
+        private MenuColors _colors;
         [SerializeField]
-        private Image _profilePicture;
+        private RectTransform _controllersHeaderSlot;
+
+        [Space]
         [SerializeField]
-        private RawImage _customProfilePicture;
+        private ColoredButton _moveUpButton;
         [SerializeField]
-        private GameObject _overviewButton;
+        private ColoredButton _moveDownButton;
+        [SerializeField]
+        private ColoredButton _disconnectButton;
+        [SerializeField]
+        private ColoredButton _changePictureButton;
+        [SerializeField]
+        private ColoredButton _removePictureButton;
+        [SerializeField]
+        private ColoredButton _renameButton;
+        [SerializeField]
+        private ColoredButton _addControllerButton;
 
         [Space]
         [SerializeField]
@@ -53,8 +63,6 @@ namespace YARG.Menu.ProfileList
         private TMP_InputField _noteSpeedField;
         [SerializeField]
         private TMP_InputField _highwayLengthField;
-        [SerializeField]
-        private TMP_InputField _inputCalibrationField;
         [SerializeField]
         private Toggle _leftyFlipToggle;
         [SerializeField]
@@ -90,12 +98,6 @@ namespace YARG.Menu.ProfileList
 
         [Space]
         [SerializeField]
-        private GameObject _nameContainer;
-        [SerializeField]
-        private GameObject _editNameContainer;
-
-        [Space]
-        [SerializeField]
         private ProfilesMenu _profileListMenu;
         public ProfilesMenu ProfileMenu => _profileListMenu;
 
@@ -107,49 +109,45 @@ namespace YARG.Menu.ProfileList
 
         [Space]
         [SerializeField]
-        private Sprite _profileGenericSprite;
+        private GameObject _connectGroup;
         [SerializeField]
-        private Sprite _profileBotSprite;
-
-        [Space]
+        private ColoredButton _connectButton;
         [SerializeField]
-        private GameObject _deleteButton;
-        [SerializeField]
-        private GameObject _editButton;
-
-        [Space]
-        [SerializeField]
-        private TextMeshProUGUI _tooltipTitleText;
-        [SerializeField]
-        private TextMeshProUGUI _tooltipText;
+        private GameObject _disconnectGroup;
 
         private ProfileView _profileView;
         public YargProfile Profile { get; private set; }
-
-        private readonly List<GameMode> _gameModesByIndex = new();
-        private readonly List<OpenLaneDisplayType> _openLaneDisplayTypesByIndex = new();
-        private readonly List<StarPowerActivationType> _starPowerActivationTypesByIndex = new();
-
-        private List<Guid> _enginePresetsByIndex;
-        private List<Guid> _colorProfilesByIndex;
-        private List<Guid> _cameraPresetsByIndex;
-        private List<Guid> _themesByIndex;
-        private List<Guid> _highwayPresetsByIndex;
-        private List<Guid> _rockmeterPresetsByIndex;
+        internal GameObject ConnectActions => _connectGroup;
+        internal GameObject DisconnectActions => _disconnectGroup;
 
         private void Awake()
         {
+            _moveUpButton.OnClick.AddListener(MoveUp);
+            _moveDownButton.OnClick.AddListener(MoveDown);
+            _disconnectButton.OnClick.AddListener(Disconnect);
+            _changePictureButton.OnClick.AddListener(EditProfilePicture);
+            _removePictureButton.OnClick.AddListener(DeleteProfilePicture);
+            _renameButton.OnClick.AddListener(RenameProfile);
+            _addControllerButton.OnClick.AddListener(AddController);
+
+            ApplyActionColors();
+
             // Setup dropdown items
-            _gameModeDropdown.options.Clear();
-            foreach (var gameMode in ProfileSettingsCatalog.GAME_MODES)
-            {
-                _gameModesByIndex.Add(gameMode);
+            DropdownOption<GameMode>.Populate(
+                dropdown: _gameModeDropdown,
+                values: ProfileSettingsCatalog.GAME_MODES,
+                label: value => value.ToLocalizedName());
+        }
 
-                // Create the dropdown option
-                _gameModeDropdown.options.Add(new(gameMode.ToLocalizedName()));
-            }
-
-
+        private void OnDestroy()
+        {
+            _moveUpButton.OnClick.RemoveListener(MoveUp);
+            _moveDownButton.OnClick.RemoveListener(MoveDown);
+            _disconnectButton.OnClick.RemoveListener(Disconnect);
+            _changePictureButton.OnClick.RemoveListener(EditProfilePicture);
+            _removePictureButton.OnClick.RemoveListener(DeleteProfilePicture);
+            _renameButton.OnClick.RemoveListener(RenameProfile);
+            _addControllerButton.OnClick.RemoveListener(AddController);
         }
 
         private void OnEnable()
@@ -159,42 +157,28 @@ namespace YARG.Menu.ProfileList
             PopulateDropdownOptions();
         }
 
-        private void PopulateDropdownOptions()
+        private void PopulateDropdownOptions(Predicate<Guid> allowedEngine = null)
         {
-            // Setup preset dropdowns
-            _enginePresetsByIndex =
-                CustomContentManager.EnginePresets.AddOptionsToDropdown(_engineDropdown)
-                    .Select(i => i.Id).ToList();
-            _themesByIndex =
-                CustomContentManager.ThemePresets.AddOptionsToDropdown(_themeDropdown)
-                    .Select(i => i.Id).ToList();
-            _colorProfilesByIndex =
-                CustomContentManager.ColorProfiles.AddOptionsToDropdown(_colorProfileDropdown)
-                    .Select(i => i.Id).ToList();
-            _cameraPresetsByIndex =
-                CustomContentManager.CameraSettings.AddOptionsToDropdown(_cameraPresetDropdown)
-                    .Select(i => i.Id).ToList();
-            _highwayPresetsByIndex =
-                CustomContentManager.HighwayPresets.AddOptionsToDropdown(_highwayPresetDropdown)
-                    .Select(i => i.Id).ToList();
-            _rockmeterPresetsByIndex =
-                CustomContentManager.RockMeterPresets.AddOptionsToDropdown(_rockMeterPresetDropdown)
-                    .Select(i => i.Id).ToList();
+            PresetDropdownOptions.Populate(
+                dropdown: _engineDropdown,
+                content: CustomContentManager.EnginePresets,
+                allowed: allowedEngine);
+            PresetDropdownOptions.Populate(_themeDropdown, CustomContentManager.ThemePresets);
+            PresetDropdownOptions.Populate(_colorProfileDropdown, CustomContentManager.ColorProfiles);
+            PresetDropdownOptions.Populate(_cameraPresetDropdown, CustomContentManager.CameraSettings);
+            PresetDropdownOptions.Populate(_highwayPresetDropdown, CustomContentManager.HighwayPresets);
+            PresetDropdownOptions.Populate(_rockMeterPresetDropdown, CustomContentManager.RockMeterPresets);
 
             // Set drum star power activation type
-            _starPowerActivationTypeDropdown.options.Clear();
-            foreach (var starPowerActivationType in ProfileSettingsCatalog.STAR_POWER_ACTIVATION_TYPES)
-            {
-                _starPowerActivationTypesByIndex.Add(starPowerActivationType);
-                _starPowerActivationTypeDropdown.options.Add(new(starPowerActivationType.ToLocalizedName()));
-            }
+            DropdownOption<StarPowerActivationType>.Populate(
+                dropdown: _starPowerActivationTypeDropdown,
+                values: ProfileSettingsCatalog.STAR_POWER_ACTIVATION_TYPES,
+                label: value => value.ToLocalizedName());
 
-            _openLaneDisplayTypeDropdown.options.Clear();
-            foreach (var openLaneDisplayType in ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES)
-            {
-                _openLaneDisplayTypesByIndex.Add(openLaneDisplayType);
-                _openLaneDisplayTypeDropdown.options.Add(new(openLaneDisplayType.ToLocalizedName()));
-            }
+            DropdownOption<OpenLaneDisplayType>.Populate(
+                dropdown: _openLaneDisplayTypeDropdown,
+                values: ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES,
+                label: value => value.ToLocalizedName());
 
             _borderColorDropdown.options.Clear();
             for (int choice = 0; choice < ProfileBorderColors.ChoiceCount; choice++)
@@ -206,18 +190,6 @@ namespace YARG.Menu.ProfileList
             }
         }
 
-        private void RemoveUnusedDropdownOptions(YargProfile profile)
-        {
-            for (int i = _enginePresetsByIndex.Count - 1; i >= 0; i--)
-            {
-                if (!ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, _enginePresetsByIndex[i]))
-                {
-                    _engineDropdown.options.RemoveAt(i);
-                    _enginePresetsByIndex.RemoveAt(i);
-                }
-            }
-        }
-
         public void UpdateCenterPane(YargProfile profile, ProfileView profileView)
         {
             Profile = profile;
@@ -225,52 +197,41 @@ namespace YARG.Menu.ProfileList
 
             if (!PlayerContainer.IsProfileTaken(Profile))
             {
-                HideContents();
+                _contents.SetActive(false);
+                ShowProfileActions(connected: false, unloaded: false);
                 return;
             }
 
-            PopulateDropdownOptions();
-            RemoveUnusedDropdownOptions(profile);
+            ShowProfileActions(connected: true, unloaded: false);
+            PopulateDropdownOptions(allowedEngine: id => ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, id));
 
             _contents.SetActive(true);
 
             // Display the profile's options
-            _profileName.text = Profile.Name;
-            _gameModeDropdown.SetValueWithoutNotify(_gameModesByIndex.IndexOf(profile.GameMode));
-            _starPowerActivationTypeDropdown.value = _starPowerActivationTypesByIndex
-                .IndexOf(profile.StarPowerActivationType);
+            DropdownOption<GameMode>.SelectWithoutNotify(_gameModeDropdown, profile.GameMode);
+            _starPowerActivationTypeDropdown.value =
+                DropdownOption<StarPowerActivationType>.IndexOf(_starPowerActivationTypeDropdown, profile.StarPowerActivationType);
             _noteSpeedField.text = profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
             _highwayLengthField.text = profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
-            _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
             _leftyFlipToggle.isOn = profile.LeftyFlip;
             _canControlMenusToggle.isOn = profile.CanControlMenus;
             _canControlOvershellToggle.isOn = profile.CanControlOvershell;
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
-            _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
+            _openLaneDisplayTypeDropdown.value =
+                DropdownOption<OpenLaneDisplayType>.IndexOf(_openLaneDisplayTypeDropdown, profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
             _proKeysChordNamesToggle.isOn = profile.ProKeysChordNames;
             RefreshControllers();
             RefreshMicrophones();
 
             // Update preset dropdowns
-            _engineDropdown.SetValueWithoutNotify(
-                _enginePresetsByIndex.IndexOf(profile.EnginePreset));
-            _themeDropdown.SetValueWithoutNotify(
-                _themesByIndex.IndexOf(profile.ThemePreset));
-            _colorProfileDropdown.SetValueWithoutNotify(
-                _colorProfilesByIndex.IndexOf(profile.ColorProfile));
-            _cameraPresetDropdown.SetValueWithoutNotify(
-                _cameraPresetsByIndex.IndexOf(profile.CameraPreset));
-            _highwayPresetDropdown.SetValueWithoutNotify(
-                _highwayPresetsByIndex.IndexOf(profile.HighwayPreset));
-            _openLaneDisplayTypeDropdown.SetValueWithoutNotify(
-                _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType));
-            _starPowerActivationTypeDropdown.SetValueWithoutNotify(
-                _starPowerActivationTypesByIndex.IndexOf(profile.StarPowerActivationType));
-            _rockMeterPresetDropdown.SetValueWithoutNotify(
-                _rockmeterPresetsByIndex.IndexOf(profile.RockMeterPreset));
+            PresetDropdownOptions.Select(_engineDropdown, profile.EnginePreset);
+            PresetDropdownOptions.Select(_themeDropdown, profile.ThemePreset);
+            PresetDropdownOptions.Select(_colorProfileDropdown, profile.ColorProfile);
+            PresetDropdownOptions.Select(_cameraPresetDropdown, profile.CameraPreset);
+            PresetDropdownOptions.Select(_highwayPresetDropdown, profile.HighwayPreset);
+            PresetDropdownOptions.Select(_rockMeterPresetDropdown, profile.RockMeterPreset);
             _borderColorDropdown.SetValueWithoutNotify(ProfileBorderColors.GetChoice(profile.Id));
-
 
             // Not all game modes support all engine presets.
             // If the current engine doesn't exist for the selected instrument, the above _engineDropdown
@@ -278,32 +239,8 @@ namespace YARG.Menu.ProfileList
             // to explicitly set it.
             ChangeEngine();
 
-            // Show the proper name container (hide the editing version)
-            _nameContainer.SetActive(true);
-            _editNameContainer.SetActive(false);
-
-            // Display the proper generic profile picture
-            _profilePicture.sprite = profile.IsBot ? _profileBotSprite : _profileGenericSprite;
-
-            // Show/hide the custom picture rawimage depending on bot/custom pic availability
-            if (!profile.IsBot && Profile.Avatar != null && Profile.Avatar.IsValid)
-            {
-                Destroy(_customProfilePicture.texture);
-                _customProfilePicture.texture = Profile.Avatar.LoadTexture(false);
-                _customProfilePicture.gameObject.SetActive(true);
-            }
-            else
-            {
-                _customProfilePicture.gameObject.SetActive(false);
-            }
-
-            // Enable/disable the overview button
-            _overviewButton.SetActive(!Profile.IsBot && PlayerContainer.IsProfileTaken(Profile));
-
-
-            // Enable/disable the avatar delete/edit buttons
-            _deleteButton.SetActive(!profile.IsBot && Profile.Avatar != null);
-            _editButton.SetActive(!profile.IsBot);
+            _removePictureButton.gameObject.SetActive(!profile.IsBot && profile.Avatar != null);
+            _changePictureButton.gameObject.SetActive(!profile.IsBot);
             _controllersList.SetActive(!profile.IsBot);
             _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals));
 
@@ -314,82 +251,121 @@ namespace YARG.Menu.ProfileList
         {
             var possibleSettings = Profile.GameMode.PossibleProfileSettings();
 
-            for (var i = 0; i < _sidebarContent.transform.childCount; i++)
+            foreach (Transform child in _sidebarContent.transform)
             {
-                // Disable if the child's gameObject.name is not found in possibleSettings
-                var child = _sidebarContent.transform.GetChild(i);
+                if (child == _disconnectGroup.transform || child == _profileActionsRow || child == _controllersHeaderSlot)
+                    continue;
 
-#nullable enable
-                (string setting, string? overrideText)? settingInfo = null;
-#nullable disable
-
-                foreach (var possibleSetting in possibleSettings)
+                var setting = possibleSettings.Find(option => option.setting == child.name);
+                bool hiddenForBot = Profile.IsBot && ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(child.name);
+                bool visible = setting.setting != null && !hiddenForBot;
+                child.gameObject.SetActive(visible);
+                if (visible && setting.overrideText != null)
                 {
-                    if (possibleSetting.setting == child.gameObject.name)
-                    {
-                        settingInfo = possibleSetting;
-                        break;
-                    }
-                }
-
-                if (settingInfo is null)
-                {
-                    child.gameObject.SetActive(false);
-                }
-                else if (Profile.IsBot && ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(settingInfo.Value.setting))
-                {
-                    child.gameObject.SetActive(false);
-                }
-                else
-                {
-                    child.gameObject.SetActive(true);
-                    if (settingInfo.Value.overrideText is not null)
-                    {
-                        child.gameObject.transform.Find("Option Name").GetComponent<TextMeshProUGUI>().text = settingInfo.Value.overrideText;
-                    }
+                    child.Find("Option Name").GetComponent<TextMeshProUGUI>().text = setting.overrideText;
                 }
             }
+
+            _controllersHeaderSlot.gameObject.SetActive(
+                _controllersList.activeSelf && _controllersList.transform.parent.gameObject.activeSelf);
+            RefreshRowBackgrounds();
         }
+
+        public void ShowUnloadedProfile(ProfileView profileView)
+        {
+            Profile = null;
+            _profileView = profileView;
+            _contents.SetActive(false);
+            ShowProfileActions(connected: false, unloaded: true);
+        }
+
+        private void ShowProfileActions(bool connected, bool unloaded)
+        {
+            if (_connectButton.isActiveAndEnabled && (connected || unloaded))
+            {
+                _connectButton.EnableButton();
+            }
+
+            _disconnectGroup.SetActive(connected);
+            _connectGroup.SetActive(!connected);
+            _connectButton.gameObject.SetActive(!unloaded);
+
+            if (connected)
+            {
+                var player = PlayerContainer.GetPlayerFromProfile(Profile);
+                int index = PlayerContainer.GetPlayerIndex(player);
+                _moveUpButton.Interactable = index > 0;
+                _moveDownButton.Interactable = index < PlayerContainer.Players.Count - 1;
+            }
+            else if (!unloaded)
+            {
+                if (_profileView.CanConnect)
+                    _connectButton.EnableButton();
+                else
+                    _connectButton.DisableButton();
+            }
+
+            if (!connected)
+            {
+                RefreshRowBackgrounds();
+            }
+        }
+
+        public void ConnectButtonAction() => _profileView?.ConnectButtonAction();
+        public void Disconnect() => _profileView?.Disconnect();
+        public void MoveUp() => _profileView?.MoveUp();
+        public void MoveDown() => _profileView?.MoveDown();
+        public void RemoveProfile() => _profileView?.RemoveProfile();
 
         public void HideContents()
         {
             _contents.SetActive(false);
+            if (_connectButton.isActiveAndEnabled)
+            {
+                _connectButton.EnableButton();
+            }
+            _connectGroup.SetActive(false);
+            _disconnectGroup.SetActive(false);
         }
 
-        public void SetNameEditMode(bool editing)
+        private void ApplyActionColors()
         {
-            _nameContainer.SetActive(!editing);
-            _editNameContainer.SetActive(editing);
-
-            if (editing)
-            {
-                _nameInput.text = Profile.Name;
-                _nameInput.Select();
-            }
-            else
-            {
-                // Set the name. Make sure to record the name change in the scores.
-                Profile.Name = _nameInput.text.Replace("\r", "").Replace("\n", "");
-                ScoreContainer.RecordPlayerInfo(Profile.Id, Profile.Name);
-
-                // Update the UI
-                _profileName.text = Profile.Name;
-                _profileView.UpdateDisplay(Profile);
-            }
+            ApplyActionColor(_moveUpButton, _colors.BrightButton);
+            ApplyActionColor(_moveDownButton, _colors.BrightButton);
+            ApplyActionColor(_disconnectButton, _colors.CancelButton);
+            ApplyActionColor(_changePictureButton, _colors.BrightButton);
+            ApplyActionColor(_removePictureButton, _colors.CancelButton);
+            ApplyActionColor(_renameButton, _colors.BrightButton);
+            ApplyActionColor(_addControllerButton, _colors.ConfirmButton);
         }
 
-        public void OpenOverview()
+        private void ApplyActionColor(ColoredButton button, Color color)
         {
-            // Only allow profile editing if it's taken
-            if (!PlayerContainer.IsProfileTaken(Profile))
+            button.SetBackgroundAndTextColor(
+                background: color,
+                brightColor: _colors.BrightText,
+                darkColor: _colors.DarkText);
+        }
+
+        internal void RefreshRowBackgrounds()
+        {
+            var content = _connectGroup.activeSelf ? _connectGroup : _sidebarContent;
+            SettingRowBackground.Refresh(content.transform, _colors);
+        }
+
+        private void RenameProfile()
+        {
+            var profile = Profile;
+            var view = _profileView;
+            DialogManager.Instance.ShowRenameDialog(Localize.Key("Menu.ProfileList.RenameProfile"), value =>
             {
-                return;
-            }
-
-            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.ProfileInfo, false);
-
-            menu.GetComponent<ProfileInfoMenu>().CurrentProfile = Profile;
-            menu.gameObject.SetActive(true);
+                profile.Name = value.Replace("\r", "").Replace("\n", "");
+                ScoreContainer.RecordPlayerInfo(profile.Id, profile.Name);
+                if (view != null)
+                {
+                    view.UpdateDisplay(profile);
+                }
+            }, profile.Name, characterLimit: 32);
         }
 
         public void EditProfilePicture()
@@ -437,7 +413,7 @@ namespace YARG.Menu.ProfileList
                 .Select(e => e.Controller)
                 .ToHashSet();
 
-            _controllersList.transform.DestroyChildren();
+            ClearDeviceRows(_controllersList.transform);
             foreach (var controller in player.DeviceInfo.Controllers)
             {
                 var entry = Instantiate(_controllerEntryViewPrefab, _controllersList.transform);
@@ -445,12 +421,13 @@ namespace YARG.Menu.ProfileList
             }
 
             _noControllersText.gameObject.SetActive(player.DeviceInfo.Controllers.Count is 0);
+            RefreshRowBackgrounds();
         }
 
         public void RefreshMicrophones()
         {
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
-            _microphonesList.transform.DestroyChildren();
+            ClearDeviceRows(_microphonesList.transform);
             foreach (var microphone in player.DeviceInfo.Microphones)
             {
                 var entry = Instantiate(_microphoneEntryViewPrefab, _microphonesList.transform);
@@ -465,11 +442,21 @@ namespace YARG.Menu.ProfileList
 
             _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count +
                 player.DeviceInfo.UnresolvedMicrophones.Count is 0);
+            RefreshRowBackgrounds();
+        }
+
+        private static void ClearDeviceRows(Transform list)
+        {
+            foreach (Transform child in list)
+            {
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
         }
 
         public void ChangeGameMode()
         {
-            ProfileSettingsCatalog.ApplyGameModeDefaults(Profile, _gameModesByIndex[_gameModeDropdown.value]);
+            ProfileSettingsCatalog.ApplyGameModeDefaults(Profile, DropdownOption<GameMode>.Selected(_gameModeDropdown));
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
             player.DeviceInfo.RefreshGameMode();
 
@@ -480,90 +467,63 @@ namespace YARG.Menu.ProfileList
             UpdateCenterPane(Profile, _profileView);
         }
 
+        internal Action<int> GetNumericAdjustment(TMP_InputField input)
+        {
+            if (input == _noteSpeedField)
+                return direction => SetNoteSpeed(Profile.NoteSpeed + direction * ProfileSettingsCatalog.NOTE_SPEED_STEP);
+            if (input == _highwayLengthField)
+                return direction => SetHighwayLength(Profile.HighwayLength + direction * ProfileSettingsCatalog.HIGHWAY_LENGTH_STEP);
+            return null;
+        }
+
+        private void SetNoteSpeed(float value)
+        {
+            Profile.NoteSpeed = ProfileSettingsCatalog.ClampNoteSpeed(value);
+            _noteSpeedField.SetTextWithoutNotify(Profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture));
+        }
+
+        private void SetHighwayLength(float value)
+        {
+            Profile.HighwayLength = ProfileSettingsCatalog.ClampHighwayLength(value);
+            _highwayLengthField.SetTextWithoutNotify(Profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture));
+        }
+
         public void ChangeNoteSpeed()
         {
-            if (float.TryParse(_noteSpeedField.text, out var speed))
-            {
-                Profile.NoteSpeed = ProfileSettingsCatalog.ClampNoteSpeed(speed);
-            }
-
-            // Always format it after
-            _noteSpeedField.text = Profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            SetNoteSpeed(float.TryParse(_noteSpeedField.text, out var speed) && !float.IsNaN(speed)
+                ? speed : Profile.NoteSpeed);
         }
 
         public void ChangeHighwayLength()
         {
-            if (float.TryParse(_highwayLengthField.text, out var speed))
-            {
-                Profile.HighwayLength = ProfileSettingsCatalog.ClampHighwayLength(speed);
-            }
-
-            // Always format it after
-            _highwayLengthField.text = Profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            SetHighwayLength(float.TryParse(_highwayLengthField.text, out var length) && !float.IsNaN(length)
+                ? length : Profile.HighwayLength);
         }
 
-        public void ChangeInputCalibration()
-        {
-            if (long.TryParse(_inputCalibrationField.text, out long calibration))
-            {
-                Profile.InputCalibrationMilliseconds = calibration;
-            }
-
-            // Always format it after
-            _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
-        }
-
-        public void ChangeLeftyFlip()
-        {
-            Profile.LeftyFlip = _leftyFlipToggle.isOn;
-        }
+        public void ChangeLeftyFlip() => Profile.LeftyFlip = _leftyFlipToggle.isOn;
 
         /// <summary>
         /// Saves the menu control toggle to the profile.
         /// </summary>
-        public void ChangeCanControlMenus()
-        {
-            Profile.CanControlMenus = _canControlMenusToggle.isOn;
-        }
+        public void ChangeCanControlMenus() => Profile.CanControlMenus = _canControlMenusToggle.isOn;
 
-        public void ChangeCanControlOvershell()
-        {
-            Profile.CanControlOvershell = _canControlOvershellToggle.isOn;
-        }
+        public void ChangeCanControlOvershell() => Profile.CanControlOvershell = _canControlOvershellToggle.isOn;
 
-        public void ChangeRangeDisabled()
-        {
-            Profile.RangeEnabled = _rangeDisabledToggle.isOn;
-        }
+        public void ChangeRangeDisabled() => Profile.RangeEnabled = _rangeDisabledToggle.isOn;
 
-        public void ChangeUseCymbalModels()
-        {
-            Profile.UseCymbalModels = _useCymbalModelsToggle.isOn;
-        }
+        public void ChangeUseCymbalModels() => Profile.UseCymbalModels = _useCymbalModelsToggle.isOn;
 
-        public void ChangeProKeysChordNames()
-        {
-            Profile.ProKeysChordNames = _proKeysChordNamesToggle.isOn;
-        }
+        public void ChangeProKeysChordNames() => Profile.ProKeysChordNames = _proKeysChordNamesToggle.isOn;
 
-        public void ChangeEngine()
-        {
-            Profile.EnginePreset = _enginePresetsByIndex[_engineDropdown.value];
-        }
+        public void ChangeEngine() => Profile.EnginePreset = PresetDropdownOptions.Selected(_engineDropdown).Id;
 
-        public void ChangeOpenLaneDisplayType()
-        {
-            Profile.OpenLaneDisplayType = _openLaneDisplayTypesByIndex[_openLaneDisplayTypeDropdown.value];
-        }
+        public void ChangeOpenLaneDisplayType() => Profile.OpenLaneDisplayType = DropdownOption<OpenLaneDisplayType>.Selected(_openLaneDisplayTypeDropdown);
 
-        public void ChangeStarPowerActivationType()
-        {
-            Profile.StarPowerActivationType = _starPowerActivationTypesByIndex[_starPowerActivationTypeDropdown.value];
-        }
+        public void ChangeStarPowerActivationType() => Profile.StarPowerActivationType = DropdownOption<StarPowerActivationType>.Selected(_starPowerActivationTypeDropdown);
 
         public void ChangeTheme()
         {
-            var themeGuid = _themesByIndex[_themeDropdown.value];
+            var themeGuid = PresetDropdownOptions.Selected(_themeDropdown).Id;
 
             // Skip if there are no changes
             if (themeGuid == Profile.ThemePreset) return;
@@ -602,10 +562,10 @@ namespace YARG.Menu.ProfileList
 
             // Add buttons
 
-            dialog.AddDialogButton("Menu.Common.DontApply", MenuData.Colors.CancelButton,
+            dialog.AddDialogButton("Menu.Common.DontApply", _colors.CancelButton,
                 () => DialogManager.Instance.ClearDialog());
 
-            dialog.AddDialogButton("Menu.Common.Apply", MenuData.Colors.ConfirmButton, () =>
+            dialog.AddDialogButton("Menu.Common.Apply", _colors.ConfirmButton, () =>
             {
                 Profile.CameraPreset = cameraPreset?.Id ?? CameraPreset.Default.Id;
                 Profile.ColorProfile = colorProfile?.Id ?? ColorProfile.Default.Id;
@@ -616,10 +576,7 @@ namespace YARG.Menu.ProfileList
             });
         }
 
-        public void ChangeColorProfile()
-        {
-            Profile.ColorProfile = _colorProfilesByIndex[_colorProfileDropdown.value];
-        }
+        public void ChangeColorProfile() => Profile.ColorProfile = PresetDropdownOptions.Selected(_colorProfileDropdown).Id;
 
         public void ChangeBorderColor()
         {
@@ -628,19 +585,10 @@ namespace YARG.Menu.ProfileList
                 choice: _borderColorDropdown.value);
         }
 
-        public void ChangeCameraPreset()
-        {
-            Profile.CameraPreset = _cameraPresetsByIndex[_cameraPresetDropdown.value];
-        }
+        public void ChangeCameraPreset() => Profile.CameraPreset = PresetDropdownOptions.Selected(_cameraPresetDropdown).Id;
 
-        public void ChangeHighwayPreset()
-        {
-            Profile.HighwayPreset = _highwayPresetsByIndex[_highwayPresetDropdown.value];
-        }
+        public void ChangeHighwayPreset() => Profile.HighwayPreset = PresetDropdownOptions.Selected(_highwayPresetDropdown).Id;
 
-        public void ChangeRockMeterPreset()
-        {
-            Profile.RockMeterPreset = _rockmeterPresetsByIndex[_rockMeterPresetDropdown.value];
-        }
+        public void ChangeRockMeterPreset() => Profile.RockMeterPreset = PresetDropdownOptions.Selected(_rockMeterPresetDropdown).Id;
     }
 }

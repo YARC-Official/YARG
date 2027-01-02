@@ -44,6 +44,7 @@ namespace YARG.Input.Serialization
 
     public class SerializedPlayerDeviceInfo
     {
+        public bool InputCalibrationMigrated;
         public List<SerializedInputDevice> Controllers = new();
         public List<SerializedMic> Microphones = new();
 
@@ -75,6 +76,7 @@ namespace YARG.Input.Serialization
         public int? Version;
         public GameMode Mode;
         public ControllerFamily Family;
+        public long InputCalibrationMilliseconds;
 
         // Key is binding name, like "FiveFret.Green" or "FourDrums.RedPad"
         // These names come from BindingCollection.Templates.cs; they are YARG's, not PlasticBand's
@@ -130,8 +132,8 @@ namespace YARG.Input.Serialization
 
     public static partial class BindingSerialization
     {
-        public const int CURRENT_VERSION = 5;
-        public const int STANDALONE_SET_VERSION = SerializedBindingsV4.VERSION;
+        public const int CURRENT_VERSION = SerializedBindingsV6.VERSION;
+        public const int STANDALONE_SET_VERSION = SerializedBindingsV6.VERSION;
 
         public const string REPORT_ID_SUFFIX = "_ReportId";
 
@@ -173,7 +175,7 @@ namespace YARG.Input.Serialization
         {
             try
             {
-                var serialized = new SerializedBindingsV5(bindings);
+                var serialized = new SerializedBindingsV6(bindings);
                 string bindingsJson = JsonConvert.SerializeObject(serialized, Formatting.Indented);
                 return AtomicDataFile.TryWrite(bindingsPath, bindingsJson,
                     path => DeserializeBindings(path) is { } written &&
@@ -215,6 +217,7 @@ namespace YARG.Input.Serialization
                     3 => DeserializeBindingsV3(jObject),
                     4 => DeserializeBindingsV4(jObject),
                     5 => DeserializeBindingsV5(jObject),
+                    6 => DeserializeBindingsV6(jObject),
                     _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
                 };
 
@@ -252,7 +255,8 @@ namespace YARG.Input.Serialization
                 };
 
                 var deserialized = version switch {
-                    STANDALONE_SET_VERSION => DeserializeBindingSetV4(jObject),
+                    SerializedBindingsV4.VERSION => DeserializeBindingSetV4(jObject),
+                    STANDALONE_SET_VERSION => DeserializeBindingSetV6(jObject),
                     _ => throw new NotImplementedException($"Unhandled bindings version {version}!")
                 };
 

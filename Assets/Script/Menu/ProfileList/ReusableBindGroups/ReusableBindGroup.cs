@@ -102,6 +102,9 @@ namespace YARG.Menu.ProfileList
 
         public void RefreshBindings()
         {
+            foreach (var view in _singleViews)
+                view.gameObject.SetActive(false);
+
             _bindingList.ClearDrawer();
             _singleViews.Clear();
 
@@ -111,6 +114,7 @@ namespace YARG.Menu.ProfileList
             }
 
             _bindingList.RebuildLayout();
+            CenterPane.RequestRowBackgroundRefresh();
         }
 
         public async void AddNewBinding()
@@ -156,6 +160,7 @@ namespace YARG.Menu.ProfileList
                 SetSettingsDrawer(false);
 
             _header.SetArrowOpen(_bindingList.DrawerOpened || _settingsList.DrawerOpened);
+            CenterPane.RequestRowBackgroundRefresh();
         }
 
         public void SetSettingsDrawer(bool open)
@@ -166,6 +171,7 @@ namespace YARG.Menu.ProfileList
             _header.SetArrowOpen(
                 _bindingList.DrawerOpened || _settingsList.DrawerOpened
             );
+            CenterPane.RequestRowBackgroundRefresh();
         }
 
         public void ToggleSettingsDrawer() => SetSettingsDrawer(!_settingsList.DrawerOpened);

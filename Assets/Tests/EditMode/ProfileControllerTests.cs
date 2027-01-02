@@ -167,10 +167,12 @@ namespace YARG.Tests.EditMode
             var player = AddPlayer(GameMode.FourLaneDrums);
             var profile = (YargProfile) Property(player, "Profile");
             PlayersByProfile.Add(profile, player);
+            var activePlayers = (IList) Field(ContainerType, "_players").GetValue(null);
             var menu = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(MENU_PREFAB));
 
             try
             {
+                activePlayers.Add(player);
                 var pane = menu.GetComponentInChildren(CenterPaneType, includeInactive: true);
                 Call(pane, "Awake");
                 var dropdown = Field(CenterPaneType, "_gameModeDropdown").GetValue(pane);
@@ -180,14 +182,78 @@ namespace YARG.Tests.EditMode
 
                 Call(pane, "UpdateCenterPane", profile, null);
 
-                var modes = (IList) Field(CenterPaneType, "_gameModesByIndex").GetValue(pane);
+                var catalog = Production("YARG.Menu.ProfileList.ProfileSettingsCatalog");
+                var modes = (GameMode[]) Field(catalog, "GAME_MODES").GetValue(null);
                 Assert.That(modes[(int) Property(dropdown, "value")], Is.EqualTo(GameMode.FourLaneDrums));
                 Assert.That(changes, Is.Zero);
             }
             finally
             {
+                activePlayers.Remove(player);
                 Object.DestroyImmediate(menu);
             }
+        }
+
+        [Test]
+        public void SwitchingProfilesRebuildsAllowedEnginesAndPreservesTheSelectedPreset()
+        {
+            var guitar = AddPlayer(GameMode.FiveFretGuitar);
+            var drums = AddPlayer(GameMode.FourLaneDrums);
+            var guitarist = (YargProfile) Property(guitar, "Profile");
+            var drummer = (YargProfile) Property(drums, "Profile");
+            guitarist.EnginePreset = EnginePreset.SoloTaps.Id;
+            drummer.EnginePreset = EnginePreset.SoloTaps.Id;
+            PlayersByProfile.Add(guitarist, guitar);
+            PlayersByProfile.Add(drummer, drums);
+            var activePlayers = (IList) Field(ContainerType, "_players").GetValue(null);
+            var menu = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(MENU_PREFAB));
+
+            try
+            {
+                activePlayers.Add(guitar);
+                activePlayers.Add(drums);
+                var pane = menu.GetComponentInChildren(CenterPaneType, includeInactive: true);
+                Call(pane, "Awake");
+                Call(pane, "UpdateCenterPane", guitarist, null);
+                Assert.That(guitarist.EnginePreset, Is.EqualTo(EnginePreset.SoloTaps.Id));
+
+                Call(pane, "UpdateCenterPane", drummer, null);
+                Assert.That(drummer.EnginePreset, Is.Not.EqualTo(EnginePreset.SoloTaps.Id));
+
+                Call(pane, "UpdateCenterPane", guitarist, null);
+                Assert.That(guitarist.EnginePreset, Is.EqualTo(EnginePreset.SoloTaps.Id));
+            }
+            finally
+            {
+                activePlayers.Remove(guitar);
+                activePlayers.Remove(drums);
+                Object.DestroyImmediate(menu);
+            }
+        }
+
+        [Test]
+        public void SettingsVisualsReferenceTheirSharedRowBackground()
+        {
+            const string DIRECTORY = "Assets/Prefabs/Menu/Settings/Visuals";
+            const string BACKGROUND = "Assets/Prefabs/Menu/Common/Even Background.prefab";
+            var visualType = Production("YARG.Menu.Settings.Visuals.BaseSettingVisual");
+            int checkedVisuals = 0;
+            foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { DIRECTORY }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var visual = prefab.GetComponent(visualType);
+                if (visual == null)
+                    continue;
+
+                var background = (GameObject) Field(visualType, "_evenBackground").GetValue(visual);
+                Assert.That(background, Is.Not.Null, path);
+                var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(background);
+                Assert.That(AssetDatabase.GetAssetPath(source), Is.EqualTo(BACKGROUND), path);
+                checkedVisuals++;
+            }
+
+            Assert.That(checkedVisuals, Is.Positive);
         }
 
         private object AddGamepad()

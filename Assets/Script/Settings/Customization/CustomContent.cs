@@ -8,6 +8,7 @@ using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Core.Utility;
 using YARG.Helpers;
+using YARG.Menu;
 using YARG.Menu.Persistent;
 using YARG.Settings.Metadata;
 
@@ -61,25 +62,8 @@ namespace YARG.Settings.Customization
         /// </returns>
         public List<BasePreset> AddOptionsToDropdown(TMP_Dropdown dropdown)
         {
-            var list = new List<BasePreset>();
-
-            dropdown.options.Clear();
-
-            // Add defaults
-            foreach (var preset in DefaultBasePresets)
-            {
-                dropdown.options.Add(new($"<color=#1CCFFF>{preset.Name}</color>"));
-                list.Add(preset);
-            }
-
-            // Add customs
-            foreach (var preset in CustomBasePresets)
-            {
-                dropdown.options.Add(new(preset.Name));
-                list.Add(preset);
-            }
-
-            return list;
+            PresetDropdownOptions.Populate(dropdown, this);
+            return dropdown.options.ConvertAll(option => ((DropdownOption<BasePreset>) option).Value);
         }
 
         protected static string GetFileNameForPreset(BasePreset preset)

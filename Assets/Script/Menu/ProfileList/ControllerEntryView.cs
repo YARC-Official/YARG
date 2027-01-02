@@ -1,13 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using YARG.Core;
 using YARG.Core.Game;
-using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Input.Bindings;
 using YARG.Localization;
@@ -17,6 +14,8 @@ namespace YARG.Menu.ProfileList
 {
     public class ControllerEntryView : MonoBehaviour
     {
+        private const float ROW_HEIGHT = 84f;
+
         [SerializeField]
         private TextMeshProUGUI _name;
         [SerializeField]
@@ -37,27 +36,23 @@ namespace YARG.Menu.ProfileList
         private TextMeshProUGUI _gameplayBindingsTitle;
         [SerializeField]
         private TextMeshProUGUI _menuBindingsTitle;
-        [SerializeField]
-        private Button _jumpToGameplayBindingsButton;
-        [SerializeField]
-        private Button _jumpToMenuBindingsButton;
 
         public YargProfile Profile { get; private set; }
         private ProfileView _profileView;
         private ProfileCenterPane _centerPane;
         public InputDevice Controller { get; private set; }
 
-        private List<ReusableBindingSet> _gameplayBindingSetsByIndex = new();
-        public bool GameplayBindingSetsExist => _gameplayBindingSetsByIndex.Count > 1; // Account for null entry
-        private List<ReusableBindingSet> _menuBindingSetsByIndex = new();
-        public bool MenuBindingSetsExist => _menuBindingSetsByIndex.Count > 1; // Account for null entry
+        public bool GameplayBindingSetsExist => _gameplayBindingSetDropdown.options.Count > 1; // Account for null entry
+        public bool MenuBindingSetsExist => _menuBindingSetDropdown.options.Count > 1; // Account for null entry
 
 #nullable enable
-        public ReusableBindingSet? GameplayBindingSet => _gameplayBindingSetsByIndex[_gameplayBindingSetDropdown.value];
-        public ReusableBindingSet? MenuBindingSet => _menuBindingSetsByIndex[_menuBindingSetDropdown.value];
+        public ReusableBindingSet? GameplayBindingSet => DropdownOption<ReusableBindingSet>.Selected(_gameplayBindingSetDropdown);
+        public ReusableBindingSet? MenuBindingSet => DropdownOption<ReusableBindingSet>.Selected(_menuBindingSetDropdown);
 #nullable disable
 
         public bool DrawerOpen => _drawer.activeSelf;
+
+        internal bool IsHeaderButton(Selectable control) => control.transform == _name.transform.parent;
 
         public void Init(YargProfile profile, ProfileView profileView, ProfileCenterPane centerPane, InputDevice controller, bool drawerOpen)
         {
@@ -69,8 +64,8 @@ namespace YARG.Menu.ProfileList
             PopulateDropdownOptions();
             SetDrawerOpen(drawerOpen);
 
-            _gameplayBindingsTitle.text = $"{Localize.Key("Menu.ProfileList.BindingsTitle", Profile.GameMode)}:";
-            _menuBindingsTitle.text = $"{Localize.Key("Menu.ProfileList.BindingsTitle.Menu")}:";
+            _gameplayBindingsTitle.text = Localize.Key("Menu.ProfileList.BindingsTitle", Profile.GameMode);
+            _menuBindingsTitle.text = Localize.Key("Menu.ProfileList.BindingsTitle.Menu");
         }
 
         public void Remove()
@@ -86,77 +81,67 @@ namespace YARG.Menu.ProfileList
 
             var family = LayoutHelper.InputDeviceToControllerFamily(Controller);
 
-            _gameplayBindingSetsByIndex.Clear();
-            _gameplayBindingSetsByIndex.Add(null); // Always start with the None option
-            _gameplayBindingSetsByIndex.AddRange(BindingsContainer.GetBindingSetsForControllerInMode(family, Profile.GameMode));
-            _gameplayBindingSetDropdown.options.Clear();
-
-            foreach (var bindingSet in _gameplayBindingSetsByIndex)
-            {
-                if (bindingSet is null)
-                {
-                    _gameplayBindingSetDropdown.options.Add(new(GameplayBindingSetsExist ?
-                        "<i>No gameplay bindings</i>" :
-                        "<i><color=grey>No gameplay bindings available</color></i>"
-                        
-                    ));
-                    continue;
-                }
-
-                _gameplayBindingSetDropdown.options.Add(new(bindingSet.Name));
-            }
-
-            _gameplayBindingSetDropdown.interactable = GameplayBindingSetsExist;
-            _gameplayBindingSetDropdown.SetValueWithoutNotify(_gameplayBindingSetsByIndex.IndexOf(player.DeviceInfo.GetSelectedGameplayBindingsForController(Controller)));
+            PopulateBindingSets(
+                dropdown: _gameplayBindingSetDropdown,
+                sets: BindingsContainer.GetBindingSetsForControllerInMode(family, Profile.GameMode),
+                selected: player.DeviceInfo.GetSelectedGameplayBindingsForController(Controller),
+                none: "<i>No gameplay bindings</i>",
+                unavailable: "<i><color=grey>No gameplay bindings available</color></i>");
             UpdateGameplayBindingsStatus();
 
-            _menuBindingSetsByIndex.Clear();
-            _menuBindingSetsByIndex.Add(null); // Always start with the None option
-            _menuBindingSetsByIndex.AddRange(BindingsContainer.GetBindingSetsForControllerInMode(family, GameMode.Menu));
-            _menuBindingSetDropdown.options.Clear();
+            PopulateBindingSets(
+                dropdown: _menuBindingSetDropdown,
+                sets: BindingsContainer.GetBindingSetsForControllerInMode(family, GameMode.Menu),
+                selected: player.DeviceInfo.GetActiveMenuBindingsForController(Controller),
+                none: "<i>No menu bindings</i>",
+                unavailable: "<i><color=grey>No menu bindings available</color></i>");
+            UpdateMenuBindingsStatus();
+        }
 
-            foreach (var bindingSet in _menuBindingSetsByIndex)
+        private static void PopulateBindingSets(
+            TMP_Dropdown dropdown,
+            List<ReusableBindingSet> sets,
+            ReusableBindingSet selected,
+            string none,
+            string unavailable)
+        {
+            bool available = sets.Count > 0;
+            dropdown.options.Clear();
+            dropdown.options.Add(new DropdownOption<ReusableBindingSet>(
+                value: null,
+                label: available ? none : unavailable));
+
+            foreach (var set in sets)
             {
-                if (bindingSet is null)
-                {
-                    _menuBindingSetDropdown.options.Add(new(MenuBindingSetsExist ?
-                        "<i>No menu bindings</i>" :
-                        "<i><color=grey>No menu bindings available</color></i>"
-                    ));
-                    continue;
-                }
-
-                _menuBindingSetDropdown.options.Add(new(bindingSet.Name));
+                dropdown.options.Add(new DropdownOption<ReusableBindingSet>(set, set.Name));
             }
 
-            _menuBindingSetDropdown.interactable = MenuBindingSetsExist;
-
-            _menuBindingSetDropdown.SetValueWithoutNotify(_menuBindingSetsByIndex.IndexOf(player.DeviceInfo.GetActiveMenuBindingsForController(Controller)));
-            UpdateMenuBindingsStatus();
+            dropdown.interactable = available;
+            DropdownOption<ReusableBindingSet>.SelectWithoutNotify(dropdown, selected);
         }
 
         public void ChangeGameplayBindingSet()
         {
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
-            player.DeviceInfo.SetGameplayBindingsForController(Controller, _gameplayBindingSetsByIndex[_gameplayBindingSetDropdown.value]);
+            player.DeviceInfo.SetGameplayBindingsForController(Controller, GameplayBindingSet);
             UpdateGameplayBindingsStatus();
         }
 
         public void ChangeMenuBindingSet()
         {
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
-            player.DeviceInfo.SetMenuBindingsForController(Controller, _menuBindingSetsByIndex[_menuBindingSetDropdown.value]);
+            player.DeviceInfo.SetMenuBindingsForController(Controller, MenuBindingSet);
             UpdateMenuBindingsStatus();
         }
 
         private void UpdateGameplayBindingsStatus()
         {
-            _gameplayIndicator.SetLit(_gameplayBindingSetDropdown.value is not 0);
+            _gameplayIndicator.SetLit(GameplayBindingSet != null);
         }
 
         private void UpdateMenuBindingsStatus()
         {
-            _menuIndicator.SetLit(_menuBindingSetDropdown.value is not 0);
+            _menuIndicator.SetLit(MenuBindingSet != null);
         }
 
         // Lights the name while a button is held on the controller, to tell which one this is
@@ -177,37 +162,32 @@ namespace YARG.Menu.ProfileList
         public void ToggleDrawer()
         {
             SetDrawerOpen(!DrawerOpen);
+            _centerPane.RefreshRowBackgrounds();
         }
 
         private void SetDrawerOpen(bool open)
         {
             _drawer.SetActive(open);
             _arrow.localScale = _arrow.localScale.WithY(open ? -1f : 1f);
-            _layoutElement.preferredHeight = open ? 240 : 60;
+            _layoutElement.preferredHeight = ROW_HEIGHT * (open ? 3 : 1);
         }
 
-        public void JumpToGameplayBindingSet()
-        {
-            if (GameplayBindingSet is null)
-            {
-                _centerPane.ProfileMenu.JumpToBindingSetCategory(Controller.GetFamily());
-            }
-            else
-            {
-                _centerPane.ProfileMenu.JumpToBindingSet(GameplayBindingSet, Controller, Profile.LeftyFlip);
-            }
-        }
+        public void JumpToGameplayBindingSet() => JumpToBindingSet(GameplayBindingSet);
 
-        public void JumpToMenuBindingSet()
+        public void JumpToMenuBindingSet() => JumpToBindingSet(MenuBindingSet);
+
+        private void JumpToBindingSet(ReusableBindingSet bindingSet)
         {
-            if (MenuBindingSet is null)
+            if (bindingSet == null)
             {
                 _centerPane.ProfileMenu.JumpToBindingSetCategory(Controller.GetFamily());
+                return;
             }
-            else
-            {
-                _centerPane.ProfileMenu.JumpToBindingSet(MenuBindingSet, Controller, Profile.LeftyFlip);
-            }
+
+            _centerPane.ProfileMenu.JumpToBindingSet(
+                bindingSet: bindingSet,
+                dummyController: Controller,
+                lefty: Profile.LeftyFlip);
         }
     }
 }

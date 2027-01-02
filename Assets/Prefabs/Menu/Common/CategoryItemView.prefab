@@ -1,5 +1,20 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &905100000000001022
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8305133745971307085}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c69cbd2d4e4942d2a057d1dc9f7c331c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Data.MenuStyleBinding
+  _label: {fileID: 2314251699062404670}
+  _typography: {fileID: 11400000, guid: 353a045573444340af483b1ba33c690a, type: 2}
+  _textRole: 3
 --- !u!1 &912248102867524099
 GameObject:
   m_ObjectHideFlags: 0
@@ -473,7 +488,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5dd094a124cf46ee3913402ed69fe7fa, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Settings.CategoryItemView
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.CategoryItemView
   _selectOnHover: 0
   _selectOnClick: 1
   _selectedVisual: {fileID: 1785859008911981832}
@@ -494,6 +509,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.Settings.SettingsItemVisual
   _background: {fileID: 3799604689547016735}
+  _colors: {fileID: 11400000, guid: 8d1613cfd8baba7469ae5fb576fc2691, type: 2}
   _marker: {fileID: 2783553669390465113}
   _focus: {fileID: 1025944230835477199}
   _focusFill: {fileID: 0}
@@ -607,6 +623,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 905100000000001022}
   - component: {fileID: 1387425070360925915}
   - component: {fileID: 6516728216793217024}
   - component: {fileID: 2314251699062404670}

@@ -18,6 +18,7 @@ namespace YARG.Input.Bindings
         public ControllerFamily ControllerFamily { get; private set; }
         public string Name;
         public string Description;
+        public long InputCalibrationMilliseconds { get; set; }
         public bool IsHardcoded { get; private set; }
 
         // Key is binding name, like "FiveFret.Green" or "FourDrums.RedPad"
@@ -42,6 +43,7 @@ namespace YARG.Input.Bindings
         // For making a copy
         public ReusableBindingSet(ReusableBindingSet original) : this(BindingsContainer.GetNameWithNumber($"Copy of {original.Name}", original.ControllerFamily, original.Mode), original.Mode, original.ControllerFamily, Guid.NewGuid(), false)
         {
+            InputCalibrationMilliseconds = original.InputCalibrationMilliseconds;
             foreach (var (key, binding) in original.Bindings)
             {
                 AddBinding(key, binding switch
@@ -62,6 +64,7 @@ namespace YARG.Input.Bindings
             Mode = serialized.Mode;
             Description = serialized.Description?.Replace("\r", "") ?? string.Empty;
             ControllerFamily = serialized.Family;
+            InputCalibrationMilliseconds = serialized.InputCalibrationMilliseconds;
 
             var template = ReusableBindingSetTemplates.GetTemplate(Mode);
 
@@ -113,7 +116,8 @@ namespace YARG.Input.Bindings
                 Guid = export ? null : Guid, // When exporting, don't include a GUID; we'll make a fresh one on import
                 Version = export ? BindingSerialization.STANDALONE_SET_VERSION : null, // But DO include a version number, since we'll deserialize this in a vacuum
                 Bindings = serializedBindings,
-                Description = Description ?? string.Empty
+                Description = Description ?? string.Empty,
+                InputCalibrationMilliseconds = InputCalibrationMilliseconds
             };
         }
 

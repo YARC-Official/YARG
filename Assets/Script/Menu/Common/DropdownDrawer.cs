@@ -12,6 +12,7 @@ namespace YARG.Menu
         private GameObject _arrow;
 
         private bool _drawerOpened;
+        public event System.Action DrawerChanged;
         public bool DrawerOpened
         {
             get => _drawerOpened;
@@ -51,6 +52,7 @@ namespace YARG.Menu
         public void SetDrawerWithoutRebuild(bool open)
         {
             // Set the state of the drawer
+            bool changed = _drawerOpened != open;
             _drawerOpened = open;
             _foldout.SetActive(open);
 
@@ -60,6 +62,9 @@ namespace YARG.Menu
                 float arrowScale = open ? -1f : 1f;
                 _arrow.transform.localScale = _arrow.transform.localScale.WithY(arrowScale);
             }
+
+            if (changed)
+                DrawerChanged?.Invoke();
         }
 
         public void ToggleDrawer() => DrawerOpened = !DrawerOpened;

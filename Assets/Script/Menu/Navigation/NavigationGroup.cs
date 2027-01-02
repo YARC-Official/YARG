@@ -158,6 +158,36 @@ namespace YARG.Menu.Navigation
             _navigatables.Clear();
         }
 
+        public void RefreshNavigatables(IReadOnlyList<NavigatableBehaviour> controls)
+        {
+            if (HasSameControls(controls))
+                return;
+
+            var selected = SelectedBehaviour;
+            ClearNavigatables();
+            for (int i = 0; i < controls.Count; i++)
+            {
+                var control = controls[i];
+                AddNavigatable(control);
+                if (control == selected)
+                    SelectAt(i, SelectionOrigin.Navigation);
+            }
+        }
+
+        private bool HasSameControls(IReadOnlyList<NavigatableBehaviour> controls)
+        {
+            if (controls.Count != Count)
+                return false;
+
+            for (int i = 0; i < controls.Count; i++)
+            {
+                if (controls[i] != _navigatables[i])
+                    return false;
+            }
+
+            return true;
+        }
+
         public void SelectFirst(SelectionOrigin selectionOrigin = SelectionOrigin.Programmatically)
         {
             for (int i = 0; i < _navigatables.Count; i++)
@@ -323,6 +353,13 @@ namespace YARG.Menu.Navigation
             {
                 SelectedBehaviour.Confirm();
             }
+        }
+
+        public void Focus()
+        {
+            PushNavGroupToStack();
+            if (SelectedBehaviour == null)
+                SelectFirst(SelectionOrigin.Navigation);
         }
 
         public void PushNavGroupToStack()

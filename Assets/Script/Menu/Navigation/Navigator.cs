@@ -562,6 +562,15 @@ namespace YARG.Menu.Navigation
             UpdateHelpBar().Forget();
         }
 
+        public void ReplaceSchemeEntry(NavigationScheme scheme, NavigationScheme.Entry entry)
+        {
+            scheme.ReplaceEntry(entry);
+            if (_schemeStack.Count > 0 && _schemeStack.Peek() == scheme)
+            {
+                UpdateHelpBar().Forget();
+            }
+        }
+
         public void PopScheme()
         {
             if (_schemeStack.Count == 0)

@@ -108,6 +108,16 @@ namespace YARG.Menu.Navigation
         public static readonly NavigationScheme EmptyWithoutMusicPlayer = new(new(), false);
         public static readonly NavigationScheme EmptyWithMusicPlayer = new(new(), true);
 
+        public static NavigationScheme NumericEdit(Action<int> adjust)
+        {
+            return new NavigationScheme(new()
+            {
+                new Entry(MenuAction.Red, "Menu.Common.Confirm", () => Navigator.Instance.PopScheme()),
+                new Entry(MenuAction.Up, "Menu.Common.Increase", () => adjust(1)),
+                new Entry(MenuAction.Down, "Menu.Common.Decrease", () => adjust(-1))
+            }, true);
+        }
+
         private readonly List<Entry> _entries;
         public IReadOnlyList<Entry> Entries => _entries;
 
