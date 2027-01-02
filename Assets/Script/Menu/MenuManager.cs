@@ -101,6 +101,8 @@ namespace YARG.Menu
 
         private void OnDisable()
         {
+            Setlist.SetLibraryOpen(false);
+
             SettingsMenu.OpenStateChanged -= OnSettingsOpenStateChanged;
             FiltersMenu.OpenStateChanged -= OnFiltersOpenStateChanged;
             if (_overshell != null)
@@ -152,6 +154,8 @@ namespace YARG.Menu
                 RefreshOvershell();
             }
 
+            Setlist.SetLibraryOpen(menu == Menu.MusicLibrary);
+
             return newMenu;
         }
 
@@ -174,6 +178,7 @@ namespace YARG.Menu
                 _menus.TryGetValue(newMenuEnum, out var newMenu))
             {
                 newMenu.gameObject.SetActive(true);
+                Setlist.SetLibraryOpen(newMenuEnum == Menu.MusicLibrary);
             }
             else
             {
