@@ -33,10 +33,14 @@ namespace YARG.Gameplay.Visuals
         private Color _soloTapsPresetColor;
 
         private TextMeshPro[] _textCache;
+        private int _displayedMultiplier;
+        private int _spriteIndex;
 
         public void Initialize(EnginePreset preset, int maxMultiplier, bool isMultiplayer)
         {
             _multiplierText.enabled = false;
+            _displayedMultiplier = 0;
+            _spriteIndex = -1;
             _multiplierText.text = string.Empty;
             _textCache = MultiplierTextHelper.CreateMultiplierTextCache(maxMultiplier, _multiplierText, isMultiplayer);
 
@@ -61,32 +65,35 @@ namespace YARG.Gameplay.Visuals
 
         public void SetCombo(int multiplier, int displayMultiplier, int maxMultiplier, int combo, bool codaStarted)
         {
-            _multiplierText.enabled = false;
-
-            // No multiplier text or updates while coda is active
-            if (codaStarted)
+            // Toggling a cached TMP label forces it to rebuild even when the text is unchanged.
+            int visibleMultiplier = codaStarted || displayMultiplier <= 1 ? 0 : displayMultiplier;
+            if (visibleMultiplier != _displayedMultiplier)
             {
-                _comboMesh.material.SetFloat(_spriteIndexProperty, 0);
-                return;
-            }
+                _multiplierText.enabled = false;
+                if (visibleMultiplier > 0)
+                {
+                    _multiplierText = _textCache[visibleMultiplier - 2];
+                    _multiplierText.enabled = true;
+                }
 
-            if (displayMultiplier > 1)
-            {
-                _multiplierText = _textCache[displayMultiplier - 2];
-                _multiplierText.enabled = true;
+                _displayedMultiplier = visibleMultiplier;
             }
 
             int index = combo % 10;
-            if (combo != 0 && index == 0)
+            if (codaStarted)
             {
-                index = 10;
+                index = 0;
             }
-            else if (multiplier == maxMultiplier)
+            else if ((combo != 0 && index == 0) || multiplier == maxMultiplier)
             {
                 index = 10;
             }
 
-            _comboMesh.material.SetFloat(_spriteIndexProperty, index);
+            if (index != _spriteIndex)
+            {
+                _comboMesh.material.SetFloat(_spriteIndexProperty, index);
+                _spriteIndex = index;
+            }
         }
 
         public void SetFullCombo(bool isFc)

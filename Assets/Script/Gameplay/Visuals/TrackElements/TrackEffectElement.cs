@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Serialization;
 using YARG.Core;
@@ -10,6 +11,15 @@ namespace YARG.Gameplay.Visuals
 {
     public class TrackEffectElement : TrackElement<TrackPlayer>
     {
+#if ENABLE_PROFILER
+        private static readonly ProfilerMarker _initializeMarker = new("YARG.TrackEffect.Initialize");
+        private static readonly ProfilerMarker _materialsMarker = new("YARG.TrackEffect.SetMaterials");
+        private static readonly ProfilerMarker _visibilityMarker = new("YARG.TrackEffect.Visibility");
+        private static readonly ProfilerMarker _transitionMarker = new("YARG.TrackEffect.Transition");
+        private static readonly ProfilerMarker _fillMarker = new("YARG.TrackEffect.DrumFill");
+        private static readonly ProfilerMarker _fadeMarker = new("YARG.TrackEffect.InitializeMaterials");
+#endif
+
         private static readonly float HIGHWAY_WIDTH                  = 10f;
         private const           float VISIBILITY_TRANSITION_DURATION = 10f / 60f;
 
@@ -87,6 +97,8 @@ namespace YARG.Gameplay.Visuals
         private float  _visibilityStartValue;
         private float  _visibilityTargetValue;
 
+        private TrackEffectType? _preparedMaterials;
+
         public TrackEffect EffectRef { get; set; }
 
         private static readonly int _visibility = Shader.PropertyToID("_Visibility");
@@ -104,6 +116,29 @@ namespace YARG.Gameplay.Visuals
 
         private CancellationTokenSource _visibilityToken;
 
+        internal async UniTask PrewarmAsync(TrackEffect effect)
+        {
+            try
+            {
+                EffectRef = effect;
+                EnableFromPool();
+                _preparedMaterials = effect.EffectType;
+
+                // A future effect is outside the camera frustum. Draw it on the
+                // highway under the loading screen so the real render pass compiles
+                // its shader variants with the gameplay mesh and target format.
+                transform.localPosition = transform.localPosition.WithZ(0f);
+                await UniTask.WaitForEndOfFrame();
+            }
+            finally
+            {
+                if (this != null)
+                {
+                    ParentPool.Return(this);
+                }
+            }
+        }
+
         public void Reinitialize()
         {
             InitializeElement();
@@ -111,6 +146,9 @@ namespace YARG.Gameplay.Visuals
 
         protected override void InitializeElement()
         {
+#if ENABLE_PROFILER
+            using var initializeSample = _initializeMarker.Auto();
+#endif
             EnableStartTransition = EffectRef.StartTransitionEnable;
             EnableEndTransition = EffectRef.EndTransitionEnable;
             _previousStartTransitionEnable = EffectRef.StartTransitionEnable;
@@ -120,7 +158,13 @@ namespace YARG.Gameplay.Visuals
             EndVisibility = EnableEndTransition ? Visibility : 0.0f;
             _visibilityInTransition = false;
 
-            SetMaterials();
+            // Only reuse untouched materials from loading. Gameplay can animate
+            // their mask properties, so later pool uses still need fresh state.
+            if (_preparedMaterials != EffectRef.EffectType)
+            {
+                SetMaterials();
+            }
+            _preparedMaterials = null;
             RescaleForZ();
             ScaleAndRepositionDrumFill();
             InitializeMaterials();
@@ -130,6 +174,9 @@ namespace YARG.Gameplay.Visuals
 
         private void InitializeMaterials()
         {
+#if ENABLE_PROFILER
+            using var fadeSample = _fadeMarker.Auto();
+#endif
             // Set all fade values for meshes
             var meshRenderers = GetComponentsInChildren<MeshRenderer>(true);
             foreach (var meshRenderer in meshRenderers)
@@ -156,6 +203,9 @@ namespace YARG.Gameplay.Visuals
 
         private void SetMaterials()
         {
+#if ENABLE_PROFILER
+            using var materialsSample = _materialsMarker.Auto();
+#endif
             var children = GetComponentsInChildren<Renderer>(true);
 
             foreach (var child in children)
@@ -190,6 +240,9 @@ namespace YARG.Gameplay.Visuals
 
         public void SetTransitionState()
         {
+#if ENABLE_PROFILER
+            using var transitionSample = _transitionMarker.Auto();
+#endif
             var cachedTransform = _meshRenderer.transform;
 
             var children = cachedTransform.GetComponentsInChildren<Transform>(true);
@@ -247,6 +300,9 @@ namespace YARG.Gameplay.Visuals
 
         public void MakeVisible(bool enable = true, bool useMask = true)
         {
+#if ENABLE_PROFILER
+            using var visibilitySample = _visibilityMarker.Auto();
+#endif
             // In case the async version is running, cancel it
             _visibilityToken?.Cancel();
             _visibilityToken?.Dispose();
@@ -337,7 +393,6 @@ namespace YARG.Gameplay.Visuals
             if (z < REMOVE_POINT - RemovePointOffset)
             {
                 ParentPool.Return(this);
-                Active = false;
                 return false;
             }
 
@@ -354,9 +409,8 @@ namespace YARG.Gameplay.Visuals
 
             var cachedTransform = _meshRenderer.transform;
 
-            // This is necessary to avoid the rescaling of the
-            // parent from messing up the scaling of the children
-            var children = cachedTransform.GetComponentsInChildren<Transform>();
+            // A transition hidden during warmup may be enabled again after scaling.
+            var children = cachedTransform.GetComponentsInChildren<Transform>(true);
             var scaleFactor = zScale / zSize;
             foreach (var child in children)
             {
@@ -418,6 +472,9 @@ namespace YARG.Gameplay.Visuals
         // Used for positioning drum fill lead-ups
         protected void ScaleAndRepositionDrumFill()
         {
+#if ENABLE_PROFILER
+            using var fillSample = _fillMarker.Auto();
+#endif
             var cachedTransform = _meshRenderer.transform;
             var children = cachedTransform.GetComponentsInChildren<Transform>();
             foreach (var child in children)
@@ -608,7 +665,7 @@ namespace YARG.Gameplay.Visuals
 
         protected override void HideElement()
         {
-
+            Active = false;
         }
 
         protected override void UpdateElement()

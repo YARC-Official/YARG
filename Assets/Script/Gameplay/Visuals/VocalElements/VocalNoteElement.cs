@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using UnityEngine;
+﻿using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Core.Logging;
 
@@ -33,7 +32,11 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private float _glowWidthMultiplier;
 
-        private readonly List<Vector3> _points = new();
+        private Vector3[] _points;
+        private float _leftEdge;
+        private float _rightEdge;
+        private bool _linesCulled;
+        private bool _glowCulled;
 
         private bool _isSpGlow;
 
@@ -102,8 +105,17 @@ namespace YARG.Gameplay.Visuals
 
         public void UpdateLinePoints()
         {
-            // Create points
-            _points.Clear();
+            // A parent and each pitch change contribute two endpoints. Reuse
+            // the buffer across line layers, range changes and pool recycling.
+            int count = (NoteRef.ChildNotes.Count + 1) * 2;
+            if (_points == null || _points.Length != count)
+            {
+                _points = new Vector3[count];
+            }
+
+            int index = 0;
+            _leftEdge = 0f;
+            _rightEdge = 0f;
             var glowLength = 0f;
             Vector3? lastPoint = null;
             foreach (var note in NoteRef.AllNotes)
@@ -111,8 +123,10 @@ namespace YARG.Gameplay.Visuals
                 var z = VocalTrack.GetPosForPitch(note.Pitch);
                 var p1 = new Vector3(VocalTrack.GetPosForTime(note.Time - NoteRef.Time), 0f, z);
                 var p2 = new Vector3(VocalTrack.GetPosForTime(note.TimeEnd - NoteRef.Time), 0f, z);
-                _points.Add(p1);
-                _points.Add(p2);
+                _points[index++] = p1;
+                _points[index++] = p2;
+                _leftEdge = Mathf.Min(_leftEdge, p1.x);
+                _rightEdge = Mathf.Max(_rightEdge, p2.x);
                 if (lastPoint.HasValue)
                 {
                     glowLength += Vector3.Distance(lastPoint.Value, p1);
@@ -124,14 +138,9 @@ namespace YARG.Gameplay.Visuals
 
             float width = VocalTrack.CurrentNoteWidth;
 
-            // Add padding on the note (start and end)
-            if (_points.Count >= 2)
-            {
-                _points[0] = _points[0].AddX(NOTE_POINT_PADDING);
-                _points[^1] = _points[^1].AddX(-NOTE_POINT_PADDING);
-
-                glowLength += 2 * width;
-            }
+            _points[0] = _points[0].AddX(NOTE_POINT_PADDING);
+            _points[^1] = _points[^1].AddX(-NOTE_POINT_PADDING);
+            glowLength += 2 * width;
 
             // Set line info
             for (int lineIndex = 0; lineIndex < _lineRenderers.Length; lineIndex++)
@@ -142,24 +151,47 @@ namespace YARG.Gameplay.Visuals
                 // that doesn't seem to work correctly for some reason
                 line.widthMultiplier = width * _lineWidthMultipliers[lineIndex];
 
-
-                line.positionCount = _points.Count;
-                line.SetPositions(_points.ToArray());
+                line.positionCount = count;
+                line.SetPositions(_points);
             }
 
             var glowLineWidth = width * _glowWidthMultiplier;
             _glowLineRenderer.widthMultiplier = glowLineWidth;
-            _glowLineRenderer.positionCount = _points.Count;
+            _glowLineRenderer.positionCount = count;
             var endPadding = (width * 0.75f) + NOTE_POINT_PADDING;
-            _glowLineRenderer.SetPosition(0, _points[0].AddX(-endPadding));
-            for (int pointIndex = 1; pointIndex < _points.Count - 1; pointIndex++)
-            {
-                _glowLineRenderer.SetPosition(pointIndex, _points[pointIndex]);
-            }
-            _glowLineRenderer.SetPosition(_points.Count - 1, _points[^1].AddX(endPadding));
+            _points[0] = _points[0].AddX(-endPadding);
+            _points[^1] = _points[^1].AddX(endPadding);
+            _glowLineRenderer.SetPositions(_points);
+
+            // Leave space for end caps and the glow around bends in a slide.
+            _leftEdge -= endPadding + glowLineWidth;
+            _rightEdge += endPadding + glowLineWidth;
 
             MaterialPropertyInstance.Instance.SetVector(Dimensions, new Vector2(glowLength, glowLineWidth));
             _glowLineRenderer.SetPropertyBlock(MaterialPropertyInstance.Instance);
+        }
+
+        internal void UpdateVisibility(float halfWidth)
+        {
+            float x = transform.localPosition.x;
+            // Removing upcoming solid layers can change the rendering of
+            // overlapping notes at the left edge. Keep them until they pass.
+            bool past = x + _rightEdge < -halfWidth;
+            if (_linesCulled != past)
+            {
+                _linesCulled = past;
+                foreach (var line in _lineRenderers)
+                {
+                    line.forceRenderingOff = past;
+                }
+            }
+
+            bool hideGlow = past || x + _leftEdge > halfWidth;
+            if (_glowCulled != hideGlow)
+            {
+                _glowCulled = hideGlow;
+                _glowLineRenderer.forceRenderingOff = hideGlow;
+            }
         }
 
         protected override void UpdateElement()

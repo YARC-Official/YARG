@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
@@ -161,6 +162,7 @@ namespace YARG.Gameplay.Player
 
             _percussionTrack = percussionTrack;
             Engine = CreateEngine();
+            HitWarmup = PrewarmHitAsync();
             percussionTrack.Initialize(NoteTrack.Notes);
             RebuildPercussionNoteLookup();
 
@@ -200,6 +202,51 @@ namespace YARG.Gameplay.Player
                 Engine.SetSpeed(GameManager.SongSpeed);
             }
 
+        }
+
+        internal UniTask HitWarmup { get; private set; }
+
+        private async UniTask PrewarmHitAsync()
+        {
+            if (_needles.Count == 0 || NoteTrack.Notes.Count == 0) return;
+
+            // Score one isolated pitched note. Never advance the chart or register this
+            // engine with the band, microphone, replay or scoring callbacks.
+            uint beat = SyncTrack.Resolution;
+            double time = SyncTrack.TickToTime(beat);
+            double length = SyncTrack.TickToTime(2 * beat) - time;
+            var lyric = new VocalNote(60, 0, VocalNoteType.Lyric, time, length, beat, beat);
+            var phrase = new VocalNote(NoteFlags.None, false, time, length, beat, beat);
+            phrase.AddChildNote(lyric);
+            var track = new InstrumentDifficulty<VocalNote>(Instrument.Vocals, Difficulty.Expert);
+            track.Notes.Add(phrase);
+            VocalsEngine warmup;
+            if (Engine is PartyVocalsCoordinatorEngine)
+            {
+                var part = new VocalsPart(false, new() { new VocalsPhrase(time, length, beat, beat, phrase, new()) },
+                    new(), new(), new(), new());
+                warmup = new PartyVocalsCoordinatorEngine(track, new[] { part }, SyncTrack, EngineParams, true, 1);
+            }
+            else
+            {
+                warmup = new YargVocalsEngine(track, SyncTrack, EngineParams, true);
+            }
+
+            warmup.Update(time);
+            warmup.Update(time + length / 4);
+
+            // Render the needle for one loading frame, then clear particles and pose.
+            var view = _needles[0].View;
+            try
+            {
+                view.Update(lyric, lyric.Pitch, true, true, GetNeedleColor(Player.Profile.HarmonyIndex),
+                    GameManager, EngineParams, false);
+                await UniTask.WaitForEndOfFrame();
+            }
+            finally
+            {
+                if (this != null) view.Reset();
+            }
         }
 
         protected override void FinishDestruction()

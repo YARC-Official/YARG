@@ -107,6 +107,15 @@ namespace YARG.Gameplay.Visuals
             _keys[index].SetPressed(pressed);
         }
 
+        internal Fret PrewarmHit(int index)
+        {
+            var key = _keys[index];
+            if (!key.isActiveAndEnabled) return null;
+
+            key.PrewarmHit();
+            return key;
+        }
+
         public void PlayHitAnimation(int index)
         {
             _keys[index].PlayHitAnimation();

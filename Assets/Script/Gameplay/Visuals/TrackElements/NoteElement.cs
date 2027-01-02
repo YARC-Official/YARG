@@ -18,6 +18,7 @@ namespace YARG.Gameplay.Visuals
 
     public interface INoteElement
     {
+        void HitNote();
         void OnRewind();
     }
 

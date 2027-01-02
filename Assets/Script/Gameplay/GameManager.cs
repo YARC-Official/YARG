@@ -357,6 +357,9 @@ namespace YARG.Gameplay
 
             foreach (var player in _players)
             {
+#if ENABLE_PROFILER
+                using var playerUpdate = player.UpdateMarker.Auto();
+#endif
                 player.GameplayUpdate();
             }
 
