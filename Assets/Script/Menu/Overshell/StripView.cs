@@ -242,7 +242,14 @@ namespace YARG.Menu.Overshell
             _bound = false;
         }
 
-        private void OnCardsChanged() => UpdateSortingOrder();
+        private void OnCardsChanged()
+        {
+            UpdateSortingOrder();
+            foreach (var view in _cardsByModel.Values)
+            {
+                view.RefreshMicReadyHint();
+            }
+        }
 
         private void OnCardChangedSorting(Card card, CardUpdate update) => UpdateSortingOrder();
 

@@ -65,11 +65,6 @@ namespace YARG.Menu.Overshell
             selectRow: selectRow,
             motion: CardMotion.FromTopEdge);
 
-        public static CardUpdate SlideDownThenRefresh() => new(
-            newScreen: false,
-            selectRow: null,
-            motion: CardMotion.SlideDownThenShow);
-
         public static CardUpdate SlideDownThenNewScreen() => new(
             newScreen: true,
             selectRow: null,
@@ -649,7 +644,7 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            Publish(IsReady ? CardUpdate.SlideDownThenRefresh() : CardUpdate.RefreshFromTop());
+            Publish(CardUpdate.RefreshFromTop());
         }
 
         private void PickInstrument(Instrument instrument, PartyVocalsChartPreference? chart)

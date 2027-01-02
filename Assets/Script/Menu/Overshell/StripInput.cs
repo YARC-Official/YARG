@@ -10,8 +10,8 @@ namespace YARG.Menu.Overshell
     /// <summary>
     /// How menu input reaches the strip. Song mode installs its own navigation scheme (pushed once
     /// no dialog is open) whose actions arrive as strip keys; menu-strip mode installs an
-    /// interceptor that sees every menu action first and may consume it. Also toggles the song
-    /// scheme's Confirm action and blocks all input while the song starts.
+    /// interceptor that sees every menu action first and may consume it. Also blocks all input
+    /// while the song starts.
     /// </summary>
     internal sealed class StripInput
     {
@@ -20,7 +20,8 @@ namespace YARG.Menu.Overshell
         private NavigationScheme _songScheme;
         private Func<NavigationContext, bool> _menuInterceptor;
 
-        public void InstallSongNavigation(Action<StripKey> onKey, Action<YargPlayer> onHoldStart)
+        public void InstallSongNavigation(Action<StripKey> onKey, Action<YargPlayer> onHoldStart,
+            Action<YargPlayer> onSongOptions)
         {
             Remove();
             var greenHoldEntry = new NavigationScheme.Entry(
@@ -38,9 +39,13 @@ namespace YARG.Menu.Overshell
                 SongEntry(MenuAction.Green, "Menu.Common.Confirm", onKey),
                 greenHoldEntry,
                 SongEntry(MenuAction.Red, "Menu.Common.Back", onKey),
+                new NavigationScheme.Entry(
+                    action: MenuAction.Blue,
+                    localizationKey: "Menu.DifficultySelect.Band.SongOptions",
+                    handler: context => onSongOptions(context.Player)),
                 SongEntry(MenuAction.Left, "Menu.Common.Left", onKey, hide: true),
                 SongEntry(MenuAction.Right, "Menu.Common.Right", onKey, hide: true),
-            }, allowsMusicPlayer: false);
+            }, allowsMusicPlayer: false, suppressHelpBar: true);
             PushWhenNoDialog(_songScheme).Forget();
         }
 
@@ -49,20 +54,6 @@ namespace YARG.Menu.Overshell
             Remove();
             _menuInterceptor = context => onKey(KeyFor(context));
             Navigator.Instance.AddInputInterceptor(_menuInterceptor);
-        }
-
-        public void SetConfirmEnabled(bool enabled)
-        {
-            if (_songScheme == null)
-            {
-                return;
-            }
-
-            bool confirmChanged = _songScheme.SetActionDisabled(action: MenuAction.Green, disabled: !enabled);
-            if (confirmChanged && HelpBar.Instance != null)
-            {
-                HelpBar.Instance.RefreshDisabledActions(_songScheme);
-            }
         }
 
         public IDisposable BlockInput() => Navigator.Instance.PushInputBlocker();

@@ -241,6 +241,7 @@ namespace YARG.Menu.Overshell
         public string Header { get; private set; }
         public string Body { get; private set; }
         public string Reason { get; private set; }
+        public string Hint { get; private set; }
         public Color? AccentColor { get; private set; }
         public Color? SelectedAccentColor { get; private set; }
         public Color? BodyColor { get; private set; }
@@ -295,10 +296,11 @@ namespace YARG.Menu.Overshell
                 BaseHeight = height,
             };
 
-        public static ShownRow ReadyButton(string body) =>
+        public static ShownRow ReadyButton(string body, string hint) =>
             new(key: RowId.Ready, kind: RowKind.ReadyButton, pick: RowPick.READY)
             {
                 Body = body,
+                Hint = hint,
             };
 
         public static ShownRow SittingOut(string body, string reason) =>

@@ -28,6 +28,7 @@ namespace YARG.Menu.Overshell
 
         private readonly Band _band;
         private readonly Game _game;
+        private readonly MicReadyTaps _readyTaps;
         private readonly List<MicLevel> _levels = new();
         private bool _ambientMetering;
 
@@ -35,6 +36,7 @@ namespace YARG.Menu.Overshell
         {
             _band = band;
             _game = game;
+            _readyTaps = new MicReadyTaps(band);
         }
 
         public event Action MicTaken;
@@ -124,7 +126,7 @@ namespace YARG.Menu.Overshell
             foreach (var level in _levels)
             {
                 level.SensitivityDb = instructions.SensitivityDb;
-                level.Update(deltaTime: deltaSeconds, trackTaps: isListening);
+                level.Update(deltaTime: deltaSeconds, trackTaps: isListening || !_band.IsEverywhere);
                 if (level.IsLoud)
                 {
                     loudest = Mathf.Max(loudest, level.Decibels);
@@ -133,9 +135,11 @@ namespace YARG.Menu.Overshell
 
             if (!isListening)
             {
+                _readyTaps.Update(_levels, loudest, deltaSeconds);
                 return;
             }
 
+            _readyTaps.Reset();
             int meteredCount = _levels.Count;
             bool added = AddTappedMics(loudest, instructions.TapOwner);
             if (added || _levels.Count != meteredCount)
@@ -489,7 +493,7 @@ namespace YARG.Menu.Overshell
             level.Device.SetMonitoringLevel(_game.Machine.VocalMonitoringLevel);
         }
 
-        private static bool IsLoudEnough(MicLevel level, float loudest) =>
+        internal static bool IsLoudEnough(MicLevel level, float loudest) =>
             level.LastTap != MicTap.None && level.Decibels >= loudest - BLEED_BELOW_LOUDEST_DB;
 
         private static bool HasSiblingOnSameDevice(IReadOnlyList<MicLevel> levels, MicLevel target)
