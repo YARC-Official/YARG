@@ -38,6 +38,10 @@ namespace YARG.Gameplay
         private float[] _rawWave = new float[FFT_SIZE];
         private readonly ushort[] _gameStateData = new ushort[GAME_STATE_TEX_WIDTH];
 
+        private int   _previousPlayersInStarPower;
+        private float _starPowerActivatedAt = -LONGEST_TIME_SINCE_STAR_POWER;
+        private float _starPowerEndedAt = -LONGEST_TIME_SINCE_STAR_POWER;
+
         private bool _videoTexFound = false;
 
         private List<Material> _videoMaterials = new List<Material>();
@@ -81,7 +85,11 @@ namespace YARG.Gameplay
         //  13: band accuracy, average note hit % (0.0-1.0)
         //  14: band combo multiplier, average player (>= 1)
         //  15: stars earned incl. progress into next star (0.0-6.0)
-        private const int GAME_STATE_TEX_WIDTH = 16;
+        //  16: seconds since any player last activated star power
+        //  17: seconds since star power last ended for every player
+        private const int GAME_STATE_TEX_WIDTH = 18;
+        // Shown in texels 16 and 17 until star power has been activated or has ended
+        private const float LONGEST_TIME_SINCE_STAR_POWER = 1000f;
         private const int VIDEO_TEX_WIDTH = 256;
         private const int VIDEO_TEX_HEIGHT = 144;
 
@@ -347,6 +355,8 @@ namespace YARG.Gameplay
             _gameStateData[11] = ToF16(0f);
             _gameStateData[12] = ToF16(0f);
             _gameStateData[13] = ToF16(0f);
+            _gameStateData[16] = ToF16(LONGEST_TIME_SINCE_STAR_POWER);
+            _gameStateData[17] = ToF16(LONGEST_TIME_SINCE_STAR_POWER);
 
             var engineManager = GameManager.EngineManager;
             if (engineManager == null)
@@ -358,6 +368,7 @@ namespace YARG.Gameplay
             float accuracySum = 0f;
             float multiplierSum = 0f;
             int playerCount = 0;
+            int playersInStarPower = 0;
 
             foreach (var engine in engineManager.Engines)
             {
@@ -367,6 +378,7 @@ namespace YARG.Gameplay
                 if (stats.IsStarPowerActive)
                 {
                     _gameStateData[10] = ToF16(1f);
+                    playersInStarPower++;
                 }
 
                 spCharge = MathF.Max(spCharge, (float) baseEngine.GetStarPowerBarAmount());
@@ -382,6 +394,19 @@ namespace YARG.Gameplay
 
             _gameStateData[12] = ToF16(GetCrowdIntensity());
             _gameStateData[15] = ToF16(math.clamp(engineManager.Stars, 0f, 6f));
+
+            if (playersInStarPower > _previousPlayersInStarPower)
+            {
+                _starPowerActivatedAt = Time.time;
+            }
+            else if (playersInStarPower == 0 && _previousPlayersInStarPower > 0)
+            {
+                _starPowerEndedAt = Time.time;
+            }
+
+            _previousPlayersInStarPower = playersInStarPower;
+            _gameStateData[16] = ToF16(math.min(Time.time - _starPowerActivatedAt, LONGEST_TIME_SINCE_STAR_POWER));
+            _gameStateData[17] = ToF16(math.min(Time.time - _starPowerEndedAt, LONGEST_TIME_SINCE_STAR_POWER));
         }
 
         private float GetCrowdIntensity()
