@@ -254,10 +254,8 @@ namespace YARG.Audio.BASS
 
             _lastPitch = _pitchTracker.ProcessBuffer(samples) ?? _lastPitch;
 
-            if (_lastPitch is { } pitch)
-            {
-                _outputFrames.Enqueue(new MicOutputFrame(frameEndTime, false, pitch, amplitude));
-            }
+            // Voice with no pitch, such as a whisper, still sings non-pitched notes.
+            _outputFrames.Enqueue(new MicOutputFrame(frameEndTime, false, _lastPitch ?? UNAVAILABLE_VALUE, amplitude));
         }
 
         private static float MeasureAmplitude(ReadOnlySpan<float> samples)

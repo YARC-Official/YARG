@@ -44,11 +44,15 @@ namespace YARG.Input
         }
 
         /// <summary>
-        /// Starts recording the output.
+        /// Starts recording the output, discarding anything queued before. Does nothing if already recording.
         /// </summary>
         public void Start()
         {
-            Stop();
+            if (_recording)
+            {
+                return;
+            }
+
             for (int mic = 0; mic < _devices.Count; mic++)
             {
                 var device = _separateMicrophones ? RefreshSlot(mic) : _devices[mic];
@@ -123,17 +127,19 @@ namespace YARG.Input
                 if (device == null) continue;
                 while (device.DequeueOutputFrame(out var frame))
                 {
-                    // frame.VoiceDetected will ALWAYS be true here, as it wouldn't be queued otherwise
-
                     // Queue it up!
                     GameInput gameInput;
-                    if (!frame.IsHit)
+                    if (frame.IsHit)
+                    {
+                        gameInput = GameInput.Create(frame.Time, VocalsAction.Hit, true);
+                    }
+                    else if (frame.HasPitch)
                     {
                         gameInput = GameInput.Create(frame.Time, VocalsAction.Pitch, frame.PitchAsMidiNote);
                     }
                     else
                     {
-                        gameInput = GameInput.Create(frame.Time, VocalsAction.Hit, true);
+                        gameInput = GameInput.Create(frame.Time, VocalsAction.UnpitchedVoice, true);
                     }
 
                     if (_separateMicrophones)
