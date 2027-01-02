@@ -458,7 +458,7 @@ namespace LibVLCSharp
             // context we render into, so the video would freeze on its first frame.
             if (SystemInfo.graphicsDeviceVendor.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                args.Add("--codec=avcodec");
+                args.Add("--no-hw-dec");
             }
 #endif
 

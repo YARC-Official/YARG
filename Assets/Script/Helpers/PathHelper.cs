@@ -11,6 +11,8 @@ namespace YARG.Helpers
     [DefaultExecutionOrder(-3000)]
     public static class PathHelper
     {
+        internal const string SONG_CACHE_FILE = "songcache.bin";
+
         private static readonly Regex _fileNameSanitize = new("([^a-zA-Z0-9])", RegexOptions.Compiled);
 
         /// <summary>
@@ -101,6 +103,9 @@ namespace YARG.Helpers
             {
                 return;
             }
+            // Reads the -persistent-data-path override, even when this runs before its own hook.
+            CommandLineArgs.EnsureParsed();
+
             // Save this data as Application.* is main thread only (why Unity)
             RealPersistentDataPath = SanitizePath(Application.persistentDataPath);
 #if UNITY_EDITOR || YARG_DEV_BUILD
@@ -141,7 +146,7 @@ namespace YARG.Helpers
             StreamingAssetsPath = SanitizePath(Application.streamingAssetsPath);
 
             // Get song scanning paths
-            SongCachePath = Path.Combine(PersistentDataPath, "songcache.bin");
+            SongCachePath = Path.Combine(PersistentDataPath, SONG_CACHE_FILE);
             BadSongsPath = Path.Combine(PersistentDataPath, "badsongs.txt");
 
             // Get the launcher paths
@@ -331,39 +336,7 @@ namespace YARG.Helpers
             }
 
             // Since we don't have testing path, that means this is fresh, so we should copy nightly or release
-            if (Directory.Exists(nightlyPath))
-            {
-                DirectoryCopy(nightlyPath, testingPath);
-            }
-            else if (Directory.Exists(stablePath))
-            {
-                DirectoryCopy(stablePath, testingPath);
-            }
-        }
-
-        private static void DirectoryCopy(string source, string dest)
-        {
-            var dir = new DirectoryInfo(source);
-
-            if (!dir.Exists)
-            {
-                return;
-            }
-
-            DirectoryInfo[] dirs = dir.GetDirectories();
-            Directory.CreateDirectory(dest);
-
-            foreach (var file in dir.GetFiles())
-            {
-                var target = Path.Combine(dest, file.Name);
-                file.CopyTo(target, true);
-            }
-
-            foreach (var subDir in dirs)
-            {
-                var newDir = Path.Combine(dest, subDir.Name);
-                DirectoryCopy(subDir.FullName, newDir);
-            }
+            UserDataCopier.CopyFirstReadable(new[] { nightlyPath, stablePath }, testingPath);
         }
     }
 }

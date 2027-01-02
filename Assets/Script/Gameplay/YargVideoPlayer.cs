@@ -15,15 +15,19 @@ using YARG.Core.Logging;
 /// (e.g. WSA), the VLC code path is compiled out entirely
 /// (see VLC_SUPPORTED) and the class behaves as a thin Unity VideoPlayer wrapper.
 /// </summary>
+// Before VLCMediaPlayer's Awake, which creates its libVLC player; see Awake.
+[DefaultExecutionOrder(-100)]
 public class YargVideoPlayer : MonoBehaviour
 {
     [SerializeField] private VideoPlayer _unityVideoPlayer;
 
 #if VLC_SUPPORTED
+    // The scene's player. Only Awake uses it; everything else goes through _vlc.
     [SerializeField] private LibVLCSharp.VLCMediaPlayer _vlcPlayer;
+    private IVlcPlayer _vlc;
+    // Unity's null check, through the component: IVlcPlayer's own would miss a destroyed one.
+    private bool VlcAlive => _vlc != null && _vlc.component != null;
     private bool _usingVLC = false;
-    // The 180-degree flip happens in BlitContained rather than in VLCMediaPlayer; see TryInitializeVLC.
-    private bool _flipInBlit;
     // Latches prepareCompleted to one fire per Prepare() -- see OnVLCTextureResized.
     private bool _vlcPreparedFired = false;
     private VlcTimeWatch _timeWatch;
@@ -99,7 +103,7 @@ public class YargVideoPlayer : MonoBehaviour
 #if VLC_SUPPORTED
             if (usingVlc)
             {
-                return _vlcPlayer.OutputTexture;
+                return _vlc.OutputTexture;
             }
 #endif
             // Blit mode: the coded texture being rendered into. Direct mode: targetTexture.
@@ -109,6 +113,9 @@ public class YargVideoPlayer : MonoBehaviour
         set
         {
             _targetTexture = value;
+#if VLC_SUPPORTED
+            _vlc?.SetMaxOutputSize(value != null ? value.width : 0, value != null ? value.height : 0);
+#endif
             ApplyUnityMode();
         }
     }
@@ -143,9 +150,9 @@ public class YargVideoPlayer : MonoBehaviour
 #if VLC_SUPPORTED
             if (_usingVLC)
             {
-                if (_vlcPlayer != null)
+                if (VlcAlive)
                 {
-                    _vlcPlayer.enabled = value;
+                    _vlc.enabled = value;
                 }
             }
             else
@@ -165,9 +172,9 @@ public class YargVideoPlayer : MonoBehaviour
         {
 #if VLC_SUPPORTED
             // MediaPlayer.Time is in microseconds; VLCMediaPlayer.Time truncates it to milliseconds.
-            if (usingVlc && _vlcPlayer.MediaPlayer != null)
+            if (usingVlc && _vlc.MediaPlayer != null)
             {
-                return _vlcPlayer.MediaPlayer.Time / 1_000_000.0;
+                return _vlc.MediaPlayer.Time / 1_000_000.0;
             }
 
             if (usingVlc)
@@ -202,12 +209,12 @@ public class YargVideoPlayer : MonoBehaviour
             // which can be seconds out on a long-GOP video. SeekTo returns false when there's
             // no input to seek within (e.g. after Stop()); it returns true for a seek issued
             // while paused, which is dropped all the same.
-            if (!_vlcPlayer.MediaPlayer.SeekTo(TimeSpan.FromSeconds(target), fast: false))
+            if (!_vlc.MediaPlayer.SeekTo(TimeSpan.FromSeconds(target), fast: false))
             {
                 YargLogger.LogFormatWarning(
                     "[YargVideoPlayer] Seek to {0:F4} failed (state={1})",
                     target,
-                    _vlcPlayer.MediaPlayer.State);
+                    _vlc.MediaPlayer.State);
             }
             return;
         }
@@ -222,7 +229,7 @@ public class YargVideoPlayer : MonoBehaviour
     public double length
     {
 #if VLC_SUPPORTED
-        get => usingVlc ? _vlcPlayer.Duration / 1000.0 : _unityVideoPlayer.length;
+        get => usingVlc ? _vlc.Duration / 1000.0 : _unityVideoPlayer.length;
 #else
         get => _unityVideoPlayer.length;
 #endif
@@ -231,7 +238,7 @@ public class YargVideoPlayer : MonoBehaviour
     public float playbackSpeed
     {
 #if VLC_SUPPORTED
-        get => usingVlc ? _vlcPlayer.MediaPlayer.Rate : _unityVideoPlayer.playbackSpeed;
+        get => usingVlc ? _vlc.MediaPlayer.Rate : _unityVideoPlayer.playbackSpeed;
 #else
         get => _unityVideoPlayer.playbackSpeed;
 #endif
@@ -240,7 +247,7 @@ public class YargVideoPlayer : MonoBehaviour
 #if VLC_SUPPORTED
             if (usingVlc)
             {
-                _vlcPlayer.MediaPlayer.SetRate(value);
+                _vlc.MediaPlayer.SetRate(value);
             }
             else if (_unityVideoPlayer != null)
             {
@@ -270,7 +277,7 @@ public class YargVideoPlayer : MonoBehaviour
     public bool isPaused
     {
 #if VLC_SUPPORTED
-        get => usingVlc ? !_vlcPlayer.MediaPlayer.IsPlaying : !_unityVideoPlayer.isPlaying;
+        get => usingVlc ? !_vlc.MediaPlayer.IsPlaying : !_unityVideoPlayer.isPlaying;
 #else
         get => !_unityVideoPlayer.isPlaying;
 #endif
@@ -280,8 +287,7 @@ public class YargVideoPlayer : MonoBehaviour
     /// player silently, and the two do not behave alike.</summary>
     public bool usingVlc =>
 #if VLC_SUPPORTED
-        // Unity's null check: the VLCMediaPlayer can already be destroyed.
-        _usingVLC && _vlcPlayer != null;
+        _usingVLC && VlcAlive;
 #else
         false;
 #endif
@@ -385,7 +391,7 @@ public class YargVideoPlayer : MonoBehaviour
     {
         try
         {
-            await _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
+            await _vlc.OpenAsync(_url, VLC_MEDIA_OPTIONS);
         }
         catch (Exception ex)
         {
@@ -416,7 +422,7 @@ public class YargVideoPlayer : MonoBehaviour
             return false;
         }
 
-        var state = _vlcPlayer.MediaPlayer?.State;
+        var state = _vlc.MediaPlayer?.State;
         if (state != LibVLCSharp.VLCState.Error && Time.realtimeSinceStartup <= _vlcFirstPictureDeadline)
         {
             return false;
@@ -469,7 +475,7 @@ public class YargVideoPlayer : MonoBehaviour
         if (usingVlc)
         {
             _vlcStopRequested = false;
-            _vlcPlayer.Play();
+            _vlc.Play();
             return;
         }
 #endif
@@ -486,7 +492,7 @@ public class YargVideoPlayer : MonoBehaviour
         {
             // SetPause, never Pause(): VLCMediaPlayer.Pause() is libvlc_media_player_pause, which
             // toggles -- on a player that hasn't reached Playing yet it starts playback instead.
-            _vlcPlayer.MediaPlayer.SetPause(true);
+            _vlc.MediaPlayer.SetPause(true);
             return;
         }
 #endif
@@ -503,7 +509,7 @@ public class YargVideoPlayer : MonoBehaviour
         {
             _vlcStopRequested = true;
             _vlcFirstPictureDeadline = -1f;
-            _vlcPlayer.Stop();
+            _vlc.Stop();
             return;
         }
 #endif
@@ -514,6 +520,13 @@ public class YargVideoPlayer : MonoBehaviour
     }
 
     // ─── Unity lifecycle ───
+
+    private void Awake()
+    {
+#if VLC_SUPPORTED
+        _vlc = VlcPlayerFactory.Create(_vlcPlayer);
+#endif
+    }
 
     private void Start()
     {
@@ -555,10 +568,10 @@ public class YargVideoPlayer : MonoBehaviour
 
         // libVLC 4 stops at the end of the media, and Play on a stopped player restarts it from
         // the start. Only a stop we didn't request loops.
-        if (LoopsOnStop && _vlcPlayer.MediaPlayer?.State == LibVLCSharp.VLCState.Stopped)
+        if (LoopsOnStop && _vlc.MediaPlayer?.State == LibVLCSharp.VLCState.Stopped)
         {
             _loopRestartPictures = _timeWatch.PicturesPresented;
-            _vlcPlayer.Play();
+            _vlc.Play();
         }
     }
 
@@ -599,7 +612,7 @@ public class YargVideoPlayer : MonoBehaviour
     {
         // Across a loop restart VLC's output goes black until the reopened media presents its first
         // picture, so hold the last frame blitted until then.
-        var playerState = _vlcPlayer.MediaPlayer?.State;
+        var playerState = _vlc.MediaPlayer?.State;
         bool playerStopping = playerState == LibVLCSharp.VLCState.Stopping ||
                                playerState == LibVLCSharp.VLCState.Stopped;
         if (LoopsOnStop && playerStopping)
@@ -621,14 +634,14 @@ public class YargVideoPlayer : MonoBehaviour
         }
 
         // Re-read each frame: VLC replaces the instance on a resize and drops it on Stop().
-        var source = _vlcPlayer.OutputTexture;
+        var source = _vlc.OutputTexture;
         if (!HasSource(source))
         {
             return;
         }
 
         float displayAspect = RefreshVlcDisplayAspect(source);
-        BlitContained(source, _targetTexture, displayAspect, _flipInBlit);
+        BlitContained(source, _targetTexture, displayAspect, _vlc.FlipInBlit);
     }
 #endif
 
@@ -665,7 +678,7 @@ public class YargVideoPlayer : MonoBehaviour
             return _vlcDisplayAspect;
         }
 
-        bool canReadTrack = usingVlc && _vlcPlayer.MediaPlayer != null;
+        bool canReadTrack = usingVlc && _vlc.MediaPlayer != null;
         if (!canReadTrack)
         {
             return textureAspect;
@@ -690,10 +703,10 @@ public class YargVideoPlayer : MonoBehaviour
         LibVLCSharp.MediaTrack track = null;
         try
         {
-            track = _vlcPlayer.MediaPlayer.SelectedTrack(LibVLCSharp.TrackType.Video);
+            track = _vlc.MediaPlayer.SelectedTrack(LibVLCSharp.TrackType.Video);
             if (track == null)
             {
-                tracks = _vlcPlayer.MediaPlayer.Tracks(LibVLCSharp.TrackType.Video);
+                tracks = _vlc.MediaPlayer.Tracks(LibVLCSharp.TrackType.Video);
                 bool hasTracks = tracks != null && tracks.Count > 0;
                 if (!hasTracks)
                 {
@@ -755,19 +768,32 @@ public class YargVideoPlayer : MonoBehaviour
             return textureAspect;
         }
 
-        bool atCodedSize = texture.width == codedWidth && texture.height == codedHeight;
+        bool atCodedSize = IsSizeOrScaledDown(texture, codedWidth, codedHeight);
         if (atCodedSize)
         {
             return textureAspect * sar;
         }
 
-        bool quarterTurned = texture.width == codedHeight && texture.height == codedWidth;
+        bool quarterTurned = IsSizeOrScaledDown(texture, codedHeight, codedWidth);
         if (quarterTurned)
         {
             return textureAspect / sar;
         }
 
         return textureAspect;
+    }
+
+    // VlcCpuMediaPlayer scales a video larger than its target down at the coded aspect, give or take
+    // the rounding to whole pixels.
+    private static bool IsSizeOrScaledDown(Texture texture, uint width, uint height)
+    {
+        if (texture.width == width && texture.height == height)
+        {
+            return true;
+        }
+
+        return texture.width <= width && texture.height <= height &&
+            Mathf.Abs(texture.width - (float) texture.height * width / height) <= 4f;
     }
 
     // Centers source inside dest at its display aspect, black bars in the remainder.
@@ -829,17 +855,17 @@ public class YargVideoPlayer : MonoBehaviour
     private void OnDestroy()
     {
 #if VLC_SUPPORTED
-        if (_vlcPlayer != null)
+        if (VlcAlive)
         {
             try
             {
-                _vlcPlayer.Stop();
+                _vlc.Stop();
             }
             catch (Exception ex)
             {
                 YargLogger.LogWarning("[YargVideoPlayer] Error stopping VLC player: " + ex.Message);
             }
-            Destroy(_vlcPlayer.gameObject);
+            Destroy(_vlc.component.gameObject);
         }
 #endif
     }
@@ -851,42 +877,36 @@ public class YargVideoPlayer : MonoBehaviour
     {
         try
         {
-            _vlcPlayer.enabled = true;
-            _vlcPlayer.playOnAwake = false;
-            // On Linux Vulkan, any flip makes vlc-unity copy each frame into a Texture2D and
-            // Graphics.Blit it into a second texture. Without one, the plugin writes straight into
-            // OutputTexture, and the flip rides along in our own blit.
-            _flipInBlit = (Application.platform is RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor) &&
-                SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Vulkan;
-            _vlcPlayer.flipTextureX = !_flipInBlit;
-            _vlcPlayer.flipTextureY = !_flipInBlit;
-            YargLogger.LogInfo(_flipInBlit
-                ? "[YargVideoPlayer] VLC output: direct Vulkan, flip in blit"
-                : "[YargVideoPlayer] VLC output: vlc-unity flip");
-            _vlcPlayer.logPlayerActivity = false;
-            _vlcPlayer.OnTextureResized += OnVLCTextureResized;
+            if (!VlcAlive)
+            {
+                throw new InvalidOperationException("no VLC player");
+            }
 
-            bool playerNotReady = !_vlcPlayer.enabled ||
-                                  !_vlcPlayer.didAwake ||
-                                  _vlcPlayer.MediaPlayer == null;
+            _vlc.enabled = true;
+            _vlc.Configure();
+            _vlc.OnTextureResized += OnVLCTextureResized;
+
+            bool playerNotReady = !_vlc.enabled ||
+                                  !_vlc.didAwake ||
+                                  _vlc.MediaPlayer == null;
             if (playerNotReady)
             {
                 throw new InvalidOperationException("VLC player failed initialization");
             }
 
             _usingVLC = true;
-            _timeWatch = new VlcTimeWatch(_vlcPlayer);
+            _timeWatch = new VlcTimeWatch(_vlc);
             _timeWatch.Start();
             YargLogger.LogInfo("[YargVideoPlayer] VLC initialized successfully");
         }
         catch (Exception ex)
         {
-            if (_vlcPlayer != null)
+            if (VlcAlive)
             {
                 // It was already enabled above, so it would otherwise keep updating.
-                Destroy(_vlcPlayer);
-                _vlcPlayer = null;
+                Destroy(_vlc.component);
             }
+            _vlc = null;
             FallBackToUnity("VLC initialization failed: " + ex.Message);
         }
     }
@@ -1028,5 +1048,22 @@ public class YargVideoPlayer : MonoBehaviour
     private void OnUnityVideoError(VideoPlayer vp, string message)
     {
         YargLogger.LogError(message);
+#if VLC_SUPPORTED
+        // Once per session: every later video that fails would repeat the same advice.
+        if (!_vlcHintLogged)
+        {
+            _vlcHintLogged = true;
+            YargLogger.LogWarning(
+                $"[YargVideoPlayer] Unity's video player can't play '{_url}'. {VlcLibraryLoader.MissingVlcHint()}");
+        }
+#endif
     }
+
+#if VLC_SUPPORTED
+    private static bool _vlcHintLogged;
+
+    // Statics survive Editor Play sessions when domain reload is disabled.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetVlcHint() => _vlcHintLogged = false;
+#endif
 }
