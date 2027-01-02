@@ -40,6 +40,7 @@ namespace YARG.Gameplay.Visuals
         private bool _hasPressedParam;
         private bool _hasSustainParam;
         private bool _hasOpenMissTrigger;
+        private bool _hasCymbalHitTrigger;
         private bool _hasSecondaryPressedParam;
 
         // These need to be saved since the colors can now change during play
@@ -111,6 +112,7 @@ namespace YARG.Gameplay.Visuals
             _hasPressedParam = ThemeBind.Animator.HasParameter(_pressed);
             _hasSustainParam = ThemeBind.Animator.HasParameter(_sustain);
             _hasOpenMissTrigger = ThemeBind.Animator.HasParameter(_openMiss);
+            _hasCymbalHitTrigger = ThemeBind.Animator.HasParameter(_cymbalHit);
         }
 
         // Initialize dual-half fret (primary + secondary)
@@ -326,7 +328,10 @@ namespace YARG.Gameplay.Visuals
         public void PlayCymbalHitAnimation()
         {
             ThemeBind.MissEffect.StopImmediate();
-            ThemeBind.Animator.SetTrigger(_cymbalHit);
+            if (_hasCymbalHitTrigger)
+            {
+                ThemeBind.Animator.SetTrigger(_cymbalHit);
+            }
         }
 
         // Extra scale "pop" used only by Circular drums (see PlayDrumJumpBoost below) - layered
