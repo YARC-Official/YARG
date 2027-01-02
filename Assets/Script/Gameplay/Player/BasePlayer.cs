@@ -77,6 +77,8 @@ namespace YARG.Gameplay.Player
 
         public abstract bool ShouldUpdateInputsOnResume { get; }
 
+        public abstract double? FirstNoteTime { get; }
+
         public HitWindowSettings HitWindow { get; protected set; }
 
         public float Stars => BaseStats.Stars;
@@ -212,6 +214,15 @@ namespace YARG.Gameplay.Player
             }
 
             UpdateVisuals(GameManager.VisualTime);
+        }
+
+        public void UpdateVisualsWhileSeeking()
+        {
+            UpdateVisuals(GameManager.VisualTime);
+        }
+
+        public virtual void JumpVisualsTo(double visualTime)
+        {
         }
 
         protected abstract void UpdateVisuals(double visualTime);

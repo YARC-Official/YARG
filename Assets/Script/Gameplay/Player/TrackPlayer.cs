@@ -218,6 +218,15 @@ namespace YARG.Gameplay.Player
                 );
             }
 
+            if (GameManager.CanSkipToPlaytime)
+            {
+                playerMenuItems.Add(new PlayerMenuItem(
+                    label: Localize.Key("Menu.Pause.Generic.SkipToPlaytime"),
+                    onConfirm: GameManager.SkipToPlaytime,
+                    isEnabled: () => GameManager.CanSkipToPlaytime)
+                );
+            }
+
             return playerMenuItems;
         }
 
@@ -365,6 +374,9 @@ namespace YARG.Gameplay.Player
         public InstrumentDifficulty<TNote> NoteTrack { get; private set; }
 
         private InstrumentDifficulty<TNote> OriginalNoteTrack { get; set; }
+
+        public override double? FirstNoteTime =>
+            NoteTrack == null || NoteTrack.Notes.Count == 0 ? (double?) null : NoteTrack.Notes[0].Time;
 
         private int _currentMultiplier;
         private int _previousMultiplier;
@@ -719,6 +731,16 @@ namespace YARG.Gameplay.Player
         public override void PostRewind(double visualTime)
         {
 
+        }
+
+        public override void JumpVisualsTo(double visualTime)
+        {
+            BeatlinePool.ReturnAllObjects();
+
+            while (BeatlineIndex < Beatlines.Count && Beatlines[BeatlineIndex].Time < visualTime)
+            {
+                BeatlineIndex++;
+            }
         }
 
         protected override void UpdateVisuals(double visualTime)
