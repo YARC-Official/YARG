@@ -67,6 +67,10 @@ namespace YARG.Gameplay
 
         private int _venueLayerMask;
 
+        // Positions in the High quality asset's renderer list
+        private const int NO_AMBIENT_OCCLUSION_RENDERER = 1;
+        private const int HALF_AMBIENT_OCCLUSION_RENDERER = 2;
+
         private static float _frameAccumulator = 0f;
         private static float _fpsWindowStart = 0f;
         private static int _fpsWindowFrames = 0;
@@ -102,6 +106,7 @@ namespace YARG.Gameplay
                     cameraData.antialiasing = AntialiasingMode.TemporalAntiAliasing;
                     break;
             }
+            cameraData.SetRenderer(FindRendererIndexForAmbientOcclusion());
             UniversalRenderPipelineAsset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             _originalFactor = UniversalRenderPipelineAsset.renderScale;
 
@@ -113,6 +118,22 @@ namespace YARG.Gameplay
             {
                 _venueOutput = venueOutputObject.GetComponent<RawImage>();
             }
+        }
+
+        private static int FindRendererIndexForAmbientOcclusion()
+        {
+            // The Low quality asset's default renderer already has no ambient occlusion
+            if (GraphicsManager.Instance.LowQuality)
+            {
+                return -1;
+            }
+
+            return GraphicsManager.Instance.VenueAmbientOcclusion switch
+            {
+                VenueAmbientOcclusionQuality.Off  => NO_AMBIENT_OCCLUSION_RENDERER,
+                VenueAmbientOcclusionQuality.Half => HALF_AMBIENT_OCCLUSION_RENDERER,
+                _                                 => -1,
+            };
         }
 
         private void RecreateTextures()
