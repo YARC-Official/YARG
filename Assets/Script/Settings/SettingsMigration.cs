@@ -164,23 +164,12 @@ namespace YARG.Settings
             bool wasSavedBy015 = !settings.ContainsKey(FIRST_SETTING_ADDED_AFTER_015);
             if (wasSavedBy015)
             {
-                ResetDisabledPlaybackBuffer(settings);
                 RenumberSetting<LegacyHighScoreHistoryMode, HighScoreHistoryMode>(settings,
                     LEGACY_HIGH_SCORE_HISTORY_SETTING);
                 RenumberSetting<LegacySortAttribute, SortAttribute>(settings,
                     nameof(SettingsManager.SettingContainer.LibrarySort));
                 RenumberSetting<LegacySortAttribute, SortAttribute>(settings,
                     nameof(SettingsManager.SettingContainer.PreviousLibrarySort));
-            }
-        }
-
-        private static void ResetDisabledPlaybackBuffer(JObject settings)
-        {
-            if (settings.TryGetValue(PLAYBACK_BUFFER_LENGTH_SETTING, out var token) &&
-                TryGetInteger(token, out var length) &&
-                length == 0)
-            {
-                settings.Remove(PLAYBACK_BUFFER_LENGTH_SETTING);
             }
         }
 
