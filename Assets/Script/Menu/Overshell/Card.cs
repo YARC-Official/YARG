@@ -166,6 +166,7 @@ namespace YARG.Menu.Overshell
         public Band Band { get; }
         public YargPlayer Player { get; private set; }
         public InputDevice JoinDevice => _joinDevice;
+        public GameMode? LastPlayedMode { get; private set; }
         public CardOptions Options { get; private set; } = new();
         public RowKey? OpenerRow => IsAtHome ? null : _opened[^1].OpenedFrom;
 
@@ -244,6 +245,14 @@ namespace YARG.Menu.Overshell
             _pendingProfileTake = null;
             IsConfirmingIgnore = false;
             _opened.Clear();
+        }
+
+        public void RememberPlayedMode()
+        {
+            if (!IsJoining)
+            {
+                LastPlayedMode = Player.Profile.GameMode;
+            }
         }
 
         public void AttachToProfile(YargPlayer player, InputDevice joinDevice)
