@@ -46,6 +46,13 @@ namespace YARG.Settings
         Pages,
     }
 
+    public enum HighwayReadabilityMode
+    {
+        Off,
+        Overlap,
+        OverlapAndCameraAdjustments,
+    }
+
     public enum DateAddedSortMode
     {
         ChartFileDate,
@@ -987,6 +994,14 @@ namespace YARG.Settings
                 ? TempoEngine.YargStretch
                 : TempoEngine.BassFx;
             public ToggleSetting SaveScoresWithBots { get; } = new(false);
+            public DropdownSetting<HighwayReadabilityMode> HighwayReadability { get; } =
+                new(HighwayReadabilityMode.Off, HighwayReadabilityCallback)
+                {
+                    HighwayReadabilityMode.Off,
+                    HighwayReadabilityMode.Overlap,
+                    HighwayReadabilityMode.OverlapAndCameraAdjustments,
+                };
+            public SliderSetting MultiplayerCameraAdjustments { get; } = new(100f, 0f, 100f, wholeNumbers: true);
             public SliderSetting FontScaling { get; } = new(0f, 0f, 100f, FontScalingCallback);
 
             public DropdownSetting<AudioOutputMode> OutputMode { get; } = new(AudioOutputMode.Shared,
@@ -1139,6 +1154,11 @@ namespace YARG.Settings
                     return;
                 }
                 DataStreamController.Instance?.HandleEnabledChanged(value);
+            }
+
+            private static void HighwayReadabilityCallback(HighwayReadabilityMode mode)
+            {
+                SettingsMenu.Instance?.RefreshSettingsKeepPosition();
             }
 
             private static void FontScalingCallback(float value)

@@ -1,8 +1,13 @@
 #ifndef YARG_HIGHWAYS_INCLUDED
 #define YARG_HIGHWAYS_INCLUDED
 #define MAX_MATRICES 32
+
+#define YARG_HIGHWAY_DEPTH_STEP 0.02
 uniform int _YargHighwaysN;
+uniform float _YargHighwayOrderedDepth;
+uniform float _YargIgnoreHighwayTilt;
 uniform float4x4 _YargCamViewMatrices[MAX_MATRICES];
+uniform float4x4 _YargCamUntiltedViewMatrices[MAX_MATRICES];
 uniform float4x4 _YargCamInvViewMatrices[MAX_MATRICES];
 uniform float4x4 _YargCamProjMatrices[MAX_MATRICES];
 uniform float _YargCurveFactors[MAX_MATRICES];
@@ -43,12 +48,17 @@ inline float4x4 YargCamProjMatrix(float3 positionWS)
     }
 }
 
+inline float4x4 YargHighwayViewMatrix(int index)
+{
+    return _YargIgnoreHighwayTilt > 0.5 ? _YargCamUntiltedViewMatrices[index] : _YargCamViewMatrices[index];
+}
+
 inline float4x4 YargViewMatrix(float3 positionWS)
 {
     if (_YargHighwaysN > 0)
     {
         int index = WorldPosToIndex(positionWS);
-        return _YargCamViewMatrices[index];
+        return YargHighwayViewMatrix(index);
     } else {
         return UNITY_MATRIX_V;
     }
@@ -74,6 +84,18 @@ inline float3 YargWorldSpaceViewDir(float4 localPos)
     }
 }
 #endif
+
+inline float YargHighwayDepthBias(int index)
+{
+    float bias = _YargHighwayOrderedDepth > 0.5
+        ? YARG_HIGHWAY_DEPTH_STEP * (_YargHighwaysN - 1 - index)
+        : 0.005 * (index % (uint) 2);
+#ifdef UNITY_REVERSED_Z
+    return bias;
+#else
+    return -bias;
+#endif
+}
 
 // Tranforms position from world to homogenous space
 inline float4 YargTransformWorldToHClip(float3 positionWS)
@@ -131,7 +153,7 @@ inline float4 YargTransformWorldToHClip(float3 positionWS)
 
     // Present as if its a single highway, using corresponding
     // camera's matrices
-    float4 viewPOS = mul(_YargCamViewMatrices[index], float4(positionWS, 1.0));
+    float4 viewPOS = mul(YargHighwayViewMatrix(index), float4(positionWS, 1.0));
     float4 clipPOS = mul(_YargCamProjMatrices[index], viewPOS);
 
 #ifdef _RAISE_Z
@@ -145,13 +167,7 @@ inline float4 YargTransformWorldToHClip(float3 positionWS)
 #endif
 
     // separate highways to avoid clashes when there are a lot of them on at the same time
-    float ndcZ = clipPOS.z / clipPOS.w;
-#ifdef UNITY_REVERSED_Z
-    ndcZ += 0.005 * (index % (uint) 2);
-#else
-    ndcZ -= 0.005 * (index % (uint) 2);
-#endif
-    clipPOS.z = ndcZ * clipPOS.w;
+    clipPOS.z += YargHighwayDepthBias(index) * clipPOS.w;
 
     return clipPOS;
 }
@@ -160,5 +176,18 @@ inline float4 YargTransformWorldToHClip(float3 positionWS)
 inline float4 YargObjectToClipPos( in float3 pos )
 {
     return YargTransformWorldToHClip(mul(unity_ObjectToWorld, float4(pos, 1.0)).xyz);
+}
+
+inline float4 YargClampNearClip(float4 positionCS, float3 positionWS)
+{
+    float clipZBias = _YargHighwaysN > 0 && _YargHighwayOrderedDepth > 0.5
+        ? YargHighwayDepthBias(WorldPosToIndex(positionWS)) * positionCS.w
+        : 0.0;
+#if UNITY_REVERSED_Z
+    positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE + clipZBias);
+#else
+    positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE + clipZBias);
+#endif
+    return positionCS;
 }
 #endif

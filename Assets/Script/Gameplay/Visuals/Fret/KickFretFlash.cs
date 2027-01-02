@@ -20,6 +20,7 @@ namespace YARG.Gameplay.Visuals
         private void Awake()
         {
             _flashMaterial = _kickFlashMesh.material;
+            HighwayTilt.Ignore(_kickFlashMesh);
 
             _currentSprite = _kickFlashTextures.Length - 1;
             UpdateTexture();

@@ -17,6 +17,8 @@ namespace YARG.Gameplay.Visuals
         private void Start()
         {
             _animator = GetComponent<Animator>();
+            HighwayTilt.Ignore(_leftParticles.GetComponent<ParticleSystemRenderer>());
+            HighwayTilt.Ignore(_rightParticles.GetComponent<ParticleSystemRenderer>());
 
             // Set up wildcard color
             var rainbowGradient1 = new Gradient();
