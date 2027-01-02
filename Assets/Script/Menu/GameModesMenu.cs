@@ -1,5 +1,6 @@
 ﻿using TMPro;
 using UnityEngine;
+using YARG.Career;
 using YARG.Core.Input;
 using YARG.Menu.Career;
 using YARG.Menu.MusicLibrary;
@@ -32,6 +33,7 @@ namespace YARG.Menu
 
         public void CareerList()
         {
+            CareerBands.Active = null;
             var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.CareerList, false);
             menu.gameObject.SetActive(true);
         }

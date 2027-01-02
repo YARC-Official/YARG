@@ -1,4 +1,5 @@
 using System;
+using YARG.Core;
 
 namespace YARG.Scores
 {
@@ -14,7 +15,9 @@ namespace YARG.Scores
         public byte[] SongChecksum;
         public int GameRecordId;
         public int BandStars;
+        public bool IsGold;
         public int BandScore;
+        public Difficulty? LowestDifficulty;
         public DateTime CompletedAt;
         public CareerCompletionSource Source;
     }

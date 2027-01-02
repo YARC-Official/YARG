@@ -79,6 +79,11 @@ namespace YARG.Menu
             }
             else if (_lastOpenMenu != Menu.None)
             {
+                if (_lastOpenMenu == Menu.Career)
+                {
+                    PushMenu(Menu.CareerList, false);
+                }
+
                 PushMenu(_lastOpenMenu);
             }
         }

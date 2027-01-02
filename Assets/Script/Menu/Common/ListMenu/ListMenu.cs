@@ -34,6 +34,7 @@ namespace YARG.Menu.ListMenu
         private bool _allowWrapAround;
 
         public IReadOnlyList<TViewType> ViewList => _viewList;
+        protected Transform ViewObjectParent => _viewObjectParent;
 
         private int _selectedIndex;
         public int SelectedIndex

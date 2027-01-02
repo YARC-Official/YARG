@@ -160,6 +160,11 @@ namespace YARG.Menu.MusicLibrary
         {
             base.PrimaryButtonClick();
 
+            if (_musicLibrary.TryPickSong(SongEntry))
+            {
+                return;
+            }
+
             // Reset library's main index so we don't return to the index set by play a show
             MusicLibraryMenu.ResetMainLibraryIndex();
             MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial);

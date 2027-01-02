@@ -423,7 +423,8 @@ namespace YARG.Menu.MusicLibrary
 
         private static bool HasSongsForShow()
         {
-            if (SongContainer.Count > 0)
+            var isAllowed = LibraryFilter() ?? (_ => true);
+            if (SongContainer.Songs.Any(isAllowed))
             {
                 return true;
             }
