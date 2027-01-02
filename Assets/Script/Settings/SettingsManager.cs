@@ -161,15 +161,27 @@ namespace YARG.Settings
                 nameof(Settings.FpsStats),
 
                 new HeaderMetadata("Visuals", showPreview: true),
-                nameof(Settings.LowQuality),
-                nameof(Settings.DisableBloom),
-                nameof(Settings.DisableFilmGrain),
+                nameof(Settings.GraphicsPreset),
+                nameof(Settings.HighwayRenderScale),
+                nameof(Settings.HighwayAmbientOcclusion),
+                nameof(Settings.HighwayAntiAliasing),
+                nameof(Settings.HighwayBloomQuality),
+                nameof(Settings.EnableBloom),
+                nameof(Settings.EnableFilmGrain),
                 nameof(Settings.StarPowerHighwayFx),
                 nameof(Settings.SongBackgroundOpacity),
+                nameof(Settings.ReduceFlashingLights),
+
+                new HeaderMetadata("AdvancedGraphics"),
+                nameof(Settings.SceneDetail),
+                nameof(Settings.Multisampling),
+                nameof(Settings.ShadowRange),
+                nameof(Settings.SoftShadows),
+
+                new HeaderMetadata("VenueGraphics"),
                 nameof(Settings.VenueRenderingQuality),
                 nameof(Settings.VenueAntiAliasing),
                 nameof(Settings.VenuePostProcessing),
-                nameof(Settings.ReduceFlashingLights),
 
                 new HeaderMetadata("Gameplay", showPreview: true),
                 nameof(Settings.StaticVocalsMode),
@@ -304,7 +316,6 @@ namespace YARG.Settings
         public static void LoadSettings()
         {
             Settings = SettingsFile.Load() ?? new SettingContainer();
-
             AudioOutputMode outputMode = GlobalAudioHandler.GetOutputMode(Settings.OutputDevice.Value);
             Settings.OutputMode.SetValueWithoutNotify(outputMode);
             Settings.RememberOutputDevice(outputMode, Settings.OutputDevice.Value);
@@ -326,6 +337,8 @@ namespace YARG.Settings
 
                 settingType.ForceInvokeCallback();
             }
+
+            Settings.InitializeGraphics();
         }
 
         public static void SaveSettings()

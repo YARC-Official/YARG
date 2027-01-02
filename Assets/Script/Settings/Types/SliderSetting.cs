@@ -9,6 +9,7 @@ namespace YARG.Settings.Types
 
         public float Min { get; private set; }
         public float Max { get; private set; }
+        public string DisplaySuffix { get; set; } = string.Empty;
         public bool WholeNumbers { get; }
         public bool ClampMax { get; }
         public Func<float> InputMax { get; }

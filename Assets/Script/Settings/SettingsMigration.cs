@@ -129,6 +129,7 @@ namespace YARG.Settings
             }
 
             SetCurrentSchemaVersion(settings);
+            MigrateGraphics(settings);
             MigrateLegacyEffectsMode(settings);
             MigrateLegacyAutomaticPlaybackBuffer(settings);
             return true;
@@ -265,6 +266,47 @@ namespace YARG.Settings
 
             return Enum.TryParse(token.ToString(), true, out mode) &&
                 mode is LegacyCrowdFxMode.Disabled or LegacyCrowdFxMode.StarpowerClapsOnly or LegacyCrowdFxMode.Enabled;
+        }
+
+        private static void MigrateGraphics(JObject settings)
+        {
+            // Older saves stored whether each effect was disabled.
+            if (settings["DisableBloom"]?.Type == JTokenType.Boolean)
+            {
+                settings[nameof(SettingsManager.SettingContainer.EnableBloom)] ??= !(bool) settings["DisableBloom"];
+            }
+            if (settings["DisableFilmGrain"]?.Type == JTokenType.Boolean)
+            {
+                settings[nameof(SettingsManager.SettingContainer.EnableFilmGrain)] ??= !(bool) settings["DisableFilmGrain"];
+            }
+
+            // Preserve the old quality level and any independent highway overrides.
+            // Applying the new Low preset here would also lower highway resolution.
+            bool low = settings["LowQuality"]?.Type == JTokenType.Boolean && (bool) settings["LowQuality"];
+            bool reduced = settings.TryGetValue("HighwayPostProcessing", out var mode) &&
+                TryGetInteger(mode, out var value) && value == 1;
+            bool noOcclusion = settings["DisableHighwayAmbientOcclusion"]?.Type == JTokenType.Boolean &&
+                (bool) settings["DisableHighwayAmbientOcclusion"];
+
+            if (low)
+            {
+                settings[nameof(SettingsManager.SettingContainer.SceneDetail)] ??= (int) DetailLevel.Low;
+                settings[nameof(SettingsManager.SettingContainer.Multisampling)] ??= (int) MsaaMode.Off;
+                settings[nameof(SettingsManager.SettingContainer.ShadowRange)] ??= (int) ShadowDistance.Near;
+                settings[nameof(SettingsManager.SettingContainer.SoftShadows)] ??= false;
+            }
+            if (low || noOcclusion)
+            {
+                settings[nameof(SettingsManager.SettingContainer.HighwayAmbientOcclusion)] ??= false;
+            }
+            if (low || reduced)
+            {
+                settings[nameof(SettingsManager.SettingContainer.HighwayAntiAliasing)] ??= false;
+            }
+            if (reduced)
+            {
+                settings[nameof(SettingsManager.SettingContainer.HighwayBloomQuality)] ??= (int) DetailLevel.Low;
+            }
         }
 
         private static void MigrateLegacyEffectsMode(JObject settings)
