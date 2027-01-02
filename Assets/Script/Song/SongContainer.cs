@@ -67,7 +67,8 @@ namespace YARG.Song
         Harmony,
         Band,
         FreeHarmony,
-        SixLaneKeys // this sucks, but to preserve saved filters it needs to go at the end
+        SixLaneKeys,
+        LastPlayed
     }
 
     public readonly struct SongCategory
@@ -330,6 +331,9 @@ namespace YARG.Song
                     SortAttribute.Artist_Album => _sortArtistAlbums,
                     SortAttribute.SongLength   => _sortSongLengths,
                     SortAttribute.DateAdded    => _sortDatesAdded,
+                    SortAttribute.LastPlayed   => LastPlayedSorting.Sort(
+                        songs: _songs,
+                        records: ScoreContainer.GetAllGameRecords()),
                     SortAttribute.Playcount    => GetPlaycounts(),
                     SortAttribute.Playable     => GetPlayableSongs(),
                     SortAttribute.Stars        => GetStars(),

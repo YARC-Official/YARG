@@ -38,7 +38,9 @@ namespace YARG.Menu
 
         public void Practice()
         {
-            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary, false);
+            var menu = MenuManager.Instance.PushMenu(
+                menu: MenuManager.Menu.MusicLibrary,
+                setActiveImmediate: false);
 
             MusicLibraryMenu.LibraryMode = MusicLibraryMode.Practice;
 
@@ -47,7 +49,11 @@ namespace YARG.Menu
 
         public void Replays()
         {
-            MenuManager.Instance.PushMenu(MenuManager.Menu.History);
+            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary, false);
+
+            MusicLibraryMenu.LibraryMode = MusicLibraryMode.History;
+
+            menu.gameObject.SetActive(true);
         }
 
         public void Back()

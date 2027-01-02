@@ -165,7 +165,12 @@ namespace YARG.Menu.Common
         {
             var btn = Instantiate(_menuItemPrefab, _container);
             btn.Initialize(body, action, inUse);
+            OnItemCreated(btn);
             _navGroup.AddNavigatable(btn.Button);
+        }
+
+        protected virtual void OnItemCreated(PopupMenuItem item)
+        {
         }
 
         protected void ResetScroll()

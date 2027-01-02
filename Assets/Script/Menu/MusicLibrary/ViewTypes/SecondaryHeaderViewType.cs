@@ -61,16 +61,16 @@ namespace YARG.Menu.MusicLibrary
 
         public override string GetPrimaryText(bool selected)
         {
-            return TextColorer.StyleString(_text, MenuData.Colors.HeaderPrimary, 550);
+            return MusicLibraryMenu.StyleText(_text, MenuData.Colors.HeaderPrimary, 550);
         }
 
         public override string GetSecondaryText(bool selected)
         {
-            var count = TextColorer.StyleString(
+            var count = MusicLibraryMenu.StyleText(
                 ZString.Format("{0:N0}", _songCount),
                 MenuData.Colors.HeaderSecondary,
                 500);
-            var label = TextColorer.StyleString(
+            var label = MusicLibraryMenu.StyleText(
                 _songCount == 1 ? "SONG" : "SONGS",
                 MenuData.Colors.HeaderTertiary,
                 550);
@@ -79,12 +79,12 @@ namespace YARG.Menu.MusicLibrary
 
         public override string GetSideText(bool selected)
         {
-            var obtainedStars = TextColorer.StyleString(
+            var obtainedStars = MusicLibraryMenu.StyleText(
                 ZString.Format("{0}", TotalStarsCount),
                 MenuData.Colors.HeaderSecondary,
                 600);
 
-            var totalStars = TextColorer.StyleString(
+            var totalStars = MusicLibraryMenu.StyleText(
                 ZString.Format(" / {0}", _songCount * 5),
                 MenuData.Colors.HeaderTertiary,
                 550);

@@ -78,6 +78,8 @@ namespace YARG.Menu.ListMenu
         public TViewType CurrentSelection => _viewList?.Count == 0 ? null : _viewList?[_selectedIndex];
 
         protected virtual bool CanScroll => true;
+        protected virtual void OnViewObjectCreated(TViewObject viewObject) { }
+
         private float _scrollTimer;
 
         private float _viewObjectHeight;
@@ -350,8 +352,9 @@ namespace YARG.Menu.ListMenu
             bool poolChanged = previousPadding != _effectiveListViewPadding;
             while (_viewObjects.Count < requiredCount)
             {
-                var gameObject = Instantiate(_viewObjectPrefab, _viewObjectParent);
-                _viewObjects.Add(gameObject.GetComponent<TViewObject>());
+                var viewObject = Instantiate(_viewObjectPrefab, _viewObjectParent);
+                _viewObjects.Add(viewObject);
+                OnViewObjectCreated(viewObject);
                 poolChanged = true;
             }
 

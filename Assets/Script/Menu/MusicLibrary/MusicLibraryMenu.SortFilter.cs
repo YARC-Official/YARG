@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Text;
@@ -58,7 +58,7 @@ namespace YARG.Menu.MusicLibrary
 
             if (!HasSortHeaders) return;
 
-            var collapsedHeaders = _collapsedHeaders[SettingsManager.Settings.LibrarySort];
+            var collapsedHeaders = _collapsedHeaders[CurrentSort];
             foreach (var section in _sortedSongs)
             {
                 if (collapsedHeaders.Contains(section))
@@ -143,7 +143,7 @@ namespace YARG.Menu.MusicLibrary
             int previousSelectedIndex = SelectedIndex;
             if (!PlaylistMode)
             {
-                _sortedSongs = _searchField.Search(SettingsManager.Settings.LibrarySort);
+                _sortedSongs = _searchField.Search(CurrentSort);
                 // _sortedSongs = ApplyCollapsedSectionsForCurrentSort(_sortedSongs);
                 _searchField.gameObject.SetActive(MenuState == MenuState.Library);
             }
@@ -180,14 +180,18 @@ namespace YARG.Menu.MusicLibrary
             var predicate = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
             bool inLibrary = !PlaylistMode && MenuState == MenuState.Library;
             bool shouldApplyFilters = inLibrary && predicate != null;
-            bool shouldShowFilteredCounts = inLibrary && (_searchField.IsSearching || predicate != null);
+            bool shouldShowFilteredCounts = inLibrary &&
+                (_searchField.IsSearching || predicate != null || LibraryMode == MusicLibraryMode.History);
 
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
 
+            if (LibraryMode == MusicLibraryMode.History && CurrentSort != SortAttribute.LastPlayed)
+                _sortedSongs = ApplyFilterPredicate(_sortedSongs, HasHistoryForSong);
+
             if (shouldShowFilteredCounts)
             {
-                var baseList = SongContainer.GetSortedCategory(SettingsManager.Settings.LibrarySort);
+                var baseList = SongContainer.GetSortedCategory(CurrentSort);
                 _totalSongCountUnfiltered = CountSongs(baseList);
             }
             else
@@ -323,19 +327,7 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            SortAttribute nextSort;
-            if (SettingsManager.Settings.LibrarySort >= SortAttribute.Random)
-            {
-                nextSort = SortAttribute.Name;
-            }
-            else
-            {
-                nextSort = (SortAttribute) ((int) SettingsManager.Settings.LibrarySort + 1);
-                if (nextSort == SortAttribute.Playable)
-                    nextSort = SortAttribute.Random;
-            }
-
-            ChangeSort(nextSort);
+            ChangeSort(_sortSelection.GetNext(LibraryMode));
         }
 
         private bool SetIndexToFirstRecommendedSong()
@@ -349,15 +341,19 @@ namespace YARG.Menu.MusicLibrary
 
         public void ChangeSort(SortAttribute sort)
         {
+            if (!LibrarySortSelection.IsAvailable(mode: LibraryMode, sort: sort))
+            {
+                return;
+            }
+
             var snapshot = CaptureSelectionSnapshot();
 
-            // Keep the previous sort attribute, too, so it can be used to
-            // sort the list of unplayed songs and possibly for other things
-            if (!IsDynamicScoreSort(sort))
+            _sortSelection.Select(mode: LibraryMode, sort: sort);
+            if (sort == SortAttribute.LastPlayed)
             {
-                SettingsManager.Settings.PreviousLibrarySort = sort;
+                _searchField.Reset();
             }
-            SettingsManager.Settings.LibrarySort = sort;
+
             UpdateSearch(true);
             RestoreSelectionSnapshot(snapshot);
         }
@@ -406,18 +402,18 @@ namespace YARG.Menu.MusicLibrary
             {
                 if (_searchField.IsSearching)
                 {
-                    _sortInfoHeaderPrimaryText.text = TextColorer.StyleString(
+                    _sortInfoHeaderPrimaryText.text = StyleText(
                         Localize.Key("Menu.MusicLibrary.SearchResults"),
                         MenuData.Colors.HeaderSecondary,
                         700);
                 }
                 else
                 {
-                    var sortingBy = TextColorer.StyleString("SORTED BY ",
+                    var sortingBy = StyleText("SORTED BY ",
                         MenuData.Colors.HeaderTertiary,
                         600);
 
-                    var sortKey = TextColorer.StyleString(SettingsManager.Settings.LibrarySort.ToLocalizedName(),
+                    var sortKey = StyleText(CurrentSort.ToLocalizedName(),
                         MenuData.Colors.HeaderSecondary,
                         700);
 
@@ -427,31 +423,31 @@ namespace YARG.Menu.MusicLibrary
                 string countText;
                 if (_totalSongCountUnfiltered > 0 && _totalSongCount != _totalSongCountUnfiltered)
                 {
-                    var filtered = TextColorer.StyleString(ZString.Format("{0:N0}", _totalSongCount),
+                    var filtered = StyleText(ZString.Format("{0:N0}", _totalSongCount),
                         MenuData.Colors.HeaderSecondary, 500);
-                    var total = TextColorer.StyleString(ZString.Format("{0:N0}", _totalSongCountUnfiltered),
+                    var total = StyleText(ZString.Format("{0:N0}", _totalSongCountUnfiltered),
                         MenuData.Colors.HeaderTertiary, 600);
 
                     countText = ZString.Concat(filtered, " / ", total);
                 }
                 else
                 {
-                    countText = TextColorer.StyleString(ZString.Format("{0:N0}", _totalSongCount),
+                    countText = StyleText(ZString.Format("{0:N0}", _totalSongCount),
                         MenuData.Colors.HeaderSecondary, 500);
                 }
 
-                var songs = TextColorer.StyleString(
+                var songs = StyleText(
                     _totalSongCount == 1 ? "SONG" : "SONGS",
                     MenuData.Colors.HeaderTertiary, 600);
 
                 _sortInfoHeaderSongCountText.text = ZString.Concat(countText, " ", songs);
 
-                var obtainedStars = TextColorer.StyleString(
+                var obtainedStars = StyleText(
                     ZString.Format("{0}", _totalStarCount),
                     MenuData.Colors.HeaderSecondary,
                     700);
 
-                var totalStars = TextColorer.StyleString(
+                var totalStars = StyleText(
                     ZString.Format(" / {0}", _totalSongCount * 5),
                     MenuData.Colors.HeaderTertiary,
                     600);
@@ -467,15 +463,15 @@ namespace YARG.Menu.MusicLibrary
                 _numPlaylists = GetPlaylistCountForHeader();
 
                 _sortInfoHeaderPrimaryText.text = ZString.Concat(
-                    TextColorer.StyleString("SHOWING ", MenuData.Colors.HeaderTertiary, 600),
-                    TextColorer.StyleString("ALL PLAYLISTS", MenuData.Colors.HeaderSecondary, 700));
+                    StyleText("SHOWING ", MenuData.Colors.HeaderTertiary, 600),
+                    StyleText("ALL PLAYLISTS", MenuData.Colors.HeaderSecondary, 700));
 
-                var count = TextColorer.StyleString(
+                var count = StyleText(
                     ZString.Format("{0:N0}", _numPlaylists),
                     MenuData.Colors.HeaderSecondary,
                     500);
 
-                var playlists = TextColorer.StyleString(
+                var playlists = StyleText(
                     _numPlaylists == 1 ? "PLAYLIST" : "PLAYLISTS",
                     MenuData.Colors.HeaderTertiary,
                     600);
@@ -490,21 +486,21 @@ namespace YARG.Menu.MusicLibrary
                     ? Localize.Key("Menu.MusicLibrary.PlayShow")
                     : GetPlaylistDisplayName(SelectedPlaylist);
                 _sortInfoHeaderPrimaryText.text = ZString.Concat(
-                    TextColorer.StyleString("PLAYLIST ", MenuData.Colors.HeaderTertiary, 600),
-                    TextColorer.StyleString(playlistName, MenuData.Colors.HeaderSecondary, 700));
+                    StyleText("PLAYLIST ", MenuData.Colors.HeaderTertiary, 600),
+                    StyleText(playlistName, MenuData.Colors.HeaderSecondary, 700));
 
-                var countText = TextColorer.StyleString(ZString.Format("{0:N0}", _totalSongCount),
+                var countText = StyleText(ZString.Format("{0:N0}", _totalSongCount),
                     MenuData.Colors.HeaderSecondary, 500);
-                var songs = TextColorer.StyleString(
+                var songs = StyleText(
                     _totalSongCount == 1 ? "SONG" : "SONGS",
                     MenuData.Colors.HeaderTertiary, 600);
                 _sortInfoHeaderSongCountText.text = ZString.Concat(countText, " ", songs);
 
-                var obtainedStars = TextColorer.StyleString(
+                var obtainedStars = StyleText(
                     ZString.Format("{0}", _totalStarCount),
                     MenuData.Colors.HeaderSecondary,
                     700);
-                var totalStars = TextColorer.StyleString(
+                var totalStars = StyleText(
                     ZString.Format(" / {0}", _totalSongCount * 5),
                     MenuData.Colors.HeaderTertiary,
                     600);
