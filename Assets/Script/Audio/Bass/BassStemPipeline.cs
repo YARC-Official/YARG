@@ -41,13 +41,15 @@ namespace YARG.Audio.BASS
         private readonly BassNormalizer? _normalizer;
         private readonly List<StemData>  _stemDatas = new();
         private readonly BassTempoStream _tempoStream;
+        private readonly BassStreamConverter _streamConverter;
         private readonly bool            _whammyFxEnabled;
         private          bool            _disposed;
         private          bool            _normalizationEnabled;
 
-        private BassStemPipeline(BassMixer mixer, BassTempoStream tempoStream,
+        private BassStemPipeline(BassStreamConverter streamConverter, BassMixer mixer, BassTempoStream tempoStream,
             BassNormalizer? normalizer, BassGainDsp? gainDsp, bool whammyFxEnabled)
         {
+            _streamConverter = streamConverter;
             _mixer = mixer;
             _tempoStream = tempoStream;
             _normalizer = normalizer;
@@ -60,8 +62,9 @@ namespace YARG.Audio.BASS
         public double AlignmentDelay { get; private set; }
         internal double CommandDelay => _tempoStream.CommandDelay;
 
-        public static BassStemPipeline? Create(int sampleRate, int channelCount, BassFlags flags,
-            bool withWhammyFx, bool withCompressor = true, bool withNormalization = false, int processingThreads = 0)
+        public static BassStemPipeline? Create(BassStreamConverter streamConverter, int sampleRate, int channelCount,
+            BassFlags flags, bool withWhammyFx, bool withCompressor = true, bool withNormalization = false,
+            int processingThreads = 0)
         {
             var mixer = BassMixer.Create(sampleRate, channelCount, flags, processingThreads);
             if (mixer == null)
@@ -106,7 +109,7 @@ namespace YARG.Audio.BASS
                 }
             }
 
-            return new BassStemPipeline(mixer, tempoStream, normalizer, gainDsp, withWhammyFx);
+            return new BassStemPipeline(streamConverter, mixer, tempoStream, normalizer, gainDsp, withWhammyFx);
         }
 
         public bool AddStems(Stream stream, IEnumerable<StemMixer.StemInfo> stemInfos,
@@ -118,6 +121,13 @@ namespace YARG.Audio.BASS
             {
                 return false;
             }
+
+            if (_streamConverter.MakeDecodable(stream) is not Stream decodable)
+            {
+                return false;
+            }
+
+            stream = decodable;
 
             var stemInfoList = stemInfos as IReadOnlyCollection<StemMixer.StemInfo> ?? stemInfos.ToArray();
             if (_normalizationEnabled && !_normalizer!.AddStream(stream, stemInfoList.ToArray()))

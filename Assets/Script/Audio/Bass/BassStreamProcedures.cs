@@ -10,13 +10,22 @@ namespace YARG.Audio.BASS
         private readonly long _start;
         private readonly long _length;
 
-        public BassStreamProcedures(Stream stream)
+        /// <param name="leaveOpen">
+        /// Keeps the stream open when BASS is done with it. BASS otherwise closes it, even when it can't open it.
+        /// </param>
+        public BassStreamProcedures(Stream stream, bool leaveOpen = false)
         {
             _stream = stream;
             _start = stream.Position;
             _length = stream.Length - _start;
 
-            Close = (IntPtr) => _stream.Close();
+            Close = (IntPtr) =>
+            {
+                if (!leaveOpen)
+                {
+                    _stream.Close();
+                }
+            };
             Length = (IntPtr) => _length;
             Read = (IntPtr Buffer, int Length, IntPtr User) =>
             {
