@@ -28,52 +28,6 @@ using Random = UnityEngine.Random;
 
 namespace YARG.Menu.MusicLibrary
 {
-    internal readonly struct ScoreContext : IEquatable<ScoreContext>
-    {
-        public readonly Guid ProfileId;
-        public readonly Instrument Instrument;
-        public readonly Difficulty Difficulty;
-        public readonly int HumanPlayerCount;
-        public readonly HighScoreHistoryMode HighScoreHistoryMode;
-
-        private ScoreContext(
-            Guid profileId,
-            Instrument instrument,
-            Difficulty difficulty,
-            int humanPlayerCount,
-            HighScoreHistoryMode highScoreHistoryMode)
-        {
-            ProfileId = profileId;
-            Instrument = instrument;
-            Difficulty = difficulty;
-            HumanPlayerCount = humanPlayerCount;
-            HighScoreHistoryMode = highScoreHistoryMode;
-        }
-
-        public static ScoreContext Capture()
-        {
-            YargProfile profile = PlayerContainer.Players
-                .Select(player => player.Profile)
-                .FirstOrDefault(profile => !profile.IsBot);
-
-            return new ScoreContext(
-                profile?.Id ?? Guid.Empty,
-                profile?.CurrentInstrument ?? Instrument.FiveFretGuitar,
-                profile?.CurrentDifficulty ?? Difficulty.Expert,
-                PlayerContainer.Players.Count(player => !player.Profile.IsBot),
-                SettingsManager.Settings.HighScoreHistory);
-        }
-
-        public bool Equals(ScoreContext other)
-        {
-            return ProfileId == other.ProfileId &&
-                Instrument == other.Instrument &&
-                Difficulty == other.Difficulty &&
-                HumanPlayerCount == other.HumanPlayerCount &&
-                HighScoreHistoryMode == other.HighScoreHistoryMode;
-        }
-    }
-
     public enum MusicLibraryMode
     {
         QuickPlay,

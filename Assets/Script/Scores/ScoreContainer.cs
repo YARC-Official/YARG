@@ -43,6 +43,7 @@ namespace YARG.Scores
     {
         public static string ScoreDirectory { get; private set; }
         public static string ScoreReplayDirectory { get; private set; }
+        public static int Revision => _db?.ScoreRevision ?? 0;
         public static CareerDatabase Careers { get; private set; }
 
         private static string _scoreDatabaseFile;
@@ -182,6 +183,7 @@ namespace YARG.Scores
                 }
 
                 SongContainer.InvalidateStarsCache();
+                _db.MarkScoresChanged();
                 YargLogger.LogInfo("Recorded score for song.");
 
                 try
@@ -459,6 +461,40 @@ namespace YARG.Scores
                     songChecksum, player.Profile.Id, drumInstruments)
                 : GetPreferredHighScore(
                     songChecksum, player.Profile.Id, player.Profile.CurrentInstrument);
+        }
+
+        public static List<InstrumentScoreSlot> GetPreferredHighScoresForActiveInstruments(HashWrapper songChecksum) =>
+            ActiveInstrumentScores.Collect(songChecksum);
+
+        internal static bool IsPreferredRecord(PlayerScoreRecord candidate, PlayerScoreRecord current) =>
+            UseHighestScore
+                ? IsBetterScore(candidate, current)
+                : IsBetterPercentage(candidate, current);
+
+        internal static List<InstrumentScoreSlot> GetPreferredHighScoresForLibraryInstruments(HashWrapper songChecksum)
+        {
+            try
+            {
+                SongEntry song = null;
+                if (SongContainer.SongsByHash.TryGetValue(songChecksum, out var songs) && songs.Count > 0)
+                {
+                    song = songs[0];
+                }
+
+                return _db.GetLibraryInstrumentScores(
+                    songChecksum: songChecksum,
+                    currentLibrarySongHashes: SongContainer.SongsByHash.Keys,
+                    libraryRevision: SongContainer.LibraryRevision,
+                    historyMode: SettingsManager.Settings.HighScoreHistory,
+                    highestDifficultyOnly: HighestDifficultyOnly,
+                    useHighestScore: UseHighestScore,
+                    song: song);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to load library instrument scores.");
+                return new List<InstrumentScoreSlot>();
+            }
         }
 
         private static Difficulty CurrentDifficultyOf(Guid playerId) =>
@@ -905,7 +941,11 @@ namespace YARG.Scores
 
             if (instruments.Count == 1)
             {
-                return GetHighScore(songChecksum, playerId, instruments[0]);
+                return GetHighScore(
+                    songChecksum: songChecksum,
+                    playerId: playerId,
+                    instrument: instruments[0],
+                    allowCacheUpdate: allowCacheUpdate);
             }
 
             if (allowCacheUpdate)
@@ -941,7 +981,11 @@ namespace YARG.Scores
 
             if (instruments.Count == 1)
             {
-                return GetBestPercentageScore(songChecksum, playerId, instruments[0]);
+                return GetBestPercentageScore(
+                    songChecksum: songChecksum,
+                    playerId: playerId,
+                    instrument: instruments[0],
+                    allowCacheUpdate: allowCacheUpdate);
             }
 
             if (allowCacheUpdate)

@@ -74,6 +74,14 @@ namespace YARG.Menu.MusicLibrary
 
         [Space]
         [SerializeField]
+        private RectTransform _rollingInstrument;
+        [SerializeField]
+        private RectTransform _rollingStars;
+        [SerializeField]
+        private RectTransform _rollingScore;
+
+        [Space]
+        [SerializeField]
         private Image _trackGradient;
         [SerializeField]
         private Image _normalCategoryHeaderGradient;
@@ -95,8 +103,23 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private Sprite _starWhiteSprite;
 
+        private SongScoreRotation _scoreRotation;
+
+        private void Awake()
+        {
+            _scoreRotation = new SongScoreRotation(
+                instrumentContainer: (RectTransform) _instrumentDifficultyViewContainer.transform,
+                instrumentView: _instrumentDifficultyView,
+                starView: _starView,
+                scoreText: _scoreText,
+                rollingInstrument: _rollingInstrument,
+                rollingStars: _rollingStars,
+                rollingScore: _rollingScore);
+        }
+
         public override void Show(bool selected, ViewType viewType)
         {
+            _scoreRotation.Clear();
             base.Show(selected, viewType);
 
             if (viewType is SecondaryHeaderViewType && viewType.GetIcon() == null)
@@ -126,6 +149,7 @@ namespace YARG.Menu.MusicLibrary
             var scoreInfo = viewType.GetScoreInfo();
             bool isSong = viewType is SongViewType;
             bool isHeader = viewType is SortHeaderViewType or SecondaryHeaderViewType;
+            var rotatingScores = (viewType as SongViewType)?.GetActiveInstrumentScoreRecords();
             // The centered FC badge leaves room inside its column for the header text.
             var categoryMargin = _categoryText.margin;
             categoryMargin.z = isHeader ? -24 : 0;
@@ -200,6 +224,8 @@ namespace YARG.Menu.MusicLibrary
                 _scoreText.text = string.Empty;
             }
 
+            _scoreRotation.Show(rotatingScores);
+
             // Show/hide favorite button
             var favoriteInfo = viewType.GetFavoriteInfo();
 
@@ -267,6 +293,20 @@ namespace YARG.Menu.MusicLibrary
             {
                 _categoryText.gameObject.SetActive(true);
                 _starHeaderGroup.SetActive(false);
+            }
+        }
+
+        public override void Hide()
+        {
+            _scoreRotation.Clear();
+            base.Hide();
+        }
+
+        private void Update()
+        {
+            if (Showing)
+            {
+                _scoreRotation.Tick();
             }
         }
 
