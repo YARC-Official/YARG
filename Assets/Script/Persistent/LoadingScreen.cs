@@ -19,6 +19,7 @@ namespace YARG
     {
         public TextMeshProUGUI LoadingPhrase;
         public TextMeshProUGUI SubPhrase;
+        public TextMeshProUGUI SongPhrase;
 
         public static bool IsActive => Instance.gameObject.activeSelf;
 
@@ -153,7 +154,7 @@ namespace YARG
         private struct QueuedTask
         {
             public string Text;
-            public string SubText;
+            public string SongPhrase;
             public UniTask Task;
         }
 
@@ -167,10 +168,11 @@ namespace YARG
             LoadingScreen.Instance.gameObject.SetActive(true);
         }
 
-        public void SetLoadingText(string phrase, string sub = null)
+        public void SetLoadingText(string phrase, string sub = null, string songPhrase = null)
         {
             LoadingScreen.Instance.LoadingPhrase.text = phrase;
             LoadingScreen.Instance.SubPhrase.text = sub;
+            LoadingScreen.Instance.SongPhrase.text = songPhrase;
         }
 
         public void SetSubText(string sub)
@@ -182,12 +184,12 @@ namespace YARG
         /// Adds a parallelizable action to the loading queue
         /// </summary>
         /// <remarks>Only add tasks that don't explicitly require the main thread</remarks>
-        public void Queue(UniTask task, string title = "Loading...", string sub = null)
+        public void Queue(UniTask task, string title = "Loading...", string songPhrase = null)
         {
             _queue.Enqueue(new QueuedTask
             {
                 Text = title,
-                SubText = sub,
+                SongPhrase = songPhrase,
                 Task = task,
             });
         }
@@ -196,7 +198,7 @@ namespace YARG
         {
             while (_queue.TryDequeue(out var node))
             {
-                SetLoadingText(node.Text, node.SubText);
+                SetLoadingText(node.Text, songPhrase: node.SongPhrase);
 
                 try
                 {
@@ -227,6 +229,7 @@ namespace YARG
                 _activeContextCount = Math.Max(0, _activeContextCount - 1);
                 if (_activeContextCount == 0)
                 {
+                    LoadingScreen.Instance.SongPhrase.text = null;
                     LoadingScreen.Instance.gameObject.SetActive(false);
                 }
 
