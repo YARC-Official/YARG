@@ -22,6 +22,21 @@ namespace YARG.Audio.BASS
             return Bass.CreateStream(StreamSystem.NoBuffer, FLAGS, new BassStreamProcedures(stream));
         }
 
+        /// <summary>Whether BASS can open the stream. Leaves it open, at the same position.</summary>
+        internal static bool CanDecode(Stream stream)
+        {
+            long position = stream.Position;
+            int handle = Bass.CreateStream(StreamSystem.NoBuffer, BassFlags.Decode,
+                new BassStreamProcedures(stream, leaveOpen: true));
+            if (handle != 0)
+            {
+                Bass.StreamFree(handle);
+            }
+
+            stream.Position = position;
+            return handle != 0;
+        }
+
         public static bool SetProcessingThreads(int mixer, int count) =>
             Check(Bass.ChannelSetAttribute(mixer, PROCESSING_THREADS_ATTRIBUTE, count),
                 $"set processing threads for mixer {mixer}");

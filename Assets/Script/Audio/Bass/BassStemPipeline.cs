@@ -119,6 +119,20 @@ namespace YARG.Audio.BASS
                 return false;
             }
 
+#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
+            // BASS decodes AAC through the OS's codecs, and Linux has none.
+            if (VlcAudioConverter.IsMp4(stream) && !BassX.CanDecode(stream))
+            {
+                if (!VlcAudioConverter.TryConvertToWav(stream, out var wav))
+                {
+                    return false;
+                }
+
+                stream.Dispose();
+                stream = wav!;
+            }
+#endif
+
             var stemInfoList = stemInfos as IReadOnlyCollection<StemMixer.StemInfo> ?? stemInfos.ToArray();
             if (_normalizationEnabled && !_normalizer!.AddStream(stream, stemInfoList.ToArray()))
             {
