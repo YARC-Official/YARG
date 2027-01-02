@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using YARG.Core.IO;
 using YARG.Gameplay;
 using YARG.Venue.Instruments;
@@ -24,6 +25,35 @@ namespace YARG.Venue
         [SerializeField]
         private Camera mainCamera;
 
+        [Header("Ambient Light")]
+        [Tooltip("Replaces the game's ambient light (a daylight sky) while the venue is loaded. Dark venues need this, " +
+            "since no light in the venue can take ambient light away.")]
+        [SerializeField]
+        private bool _overrideAmbientLight;
+
+        [SerializeField]
+        private AmbientMode _ambientMode = AmbientMode.Flat;
+
+        [Tooltip("The ambient colour in Flat mode, the colour from above in Trilight mode")]
+        [ColorUsage(false, true)]
+        [SerializeField]
+        private Color _ambientSkyColor = new(0.02f, 0.02f, 0.03f);
+
+        [ColorUsage(false, true)]
+        [SerializeField]
+        private Color _ambientEquatorColor = new(0.02f, 0.02f, 0.03f);
+
+        [ColorUsage(false, true)]
+        [SerializeField]
+        private Color _ambientGroundColor = new(0.01f, 0.01f, 0.01f);
+
+        private bool _gameAmbientLightSaved;
+        private AmbientMode _gameAmbientMode;
+        private Color _gameAmbientSkyColor;
+        private Color _gameAmbientEquatorColor;
+        private Color _gameAmbientGroundColor;
+        private SphericalHarmonicsL2 _gameAmbientProbe;
+
         public AssetBundle       Bundle        { get; set; }
         public List<AssetBundle> ShaderBundles { get; set; } = new();
         public List<AssetBundle> CharacterBundles { get; set; } = new();
@@ -37,6 +67,43 @@ namespace YARG.Venue
             // Move object out of the way, so its effects don't collide with the tracks
             transform.position += Vector3.forward * 10_000f;
             _venueLayerNumber = LayerMask.NameToLayer(VENUE_LAYER_NAME);
+
+            ApplyVenueAmbientLight();
+        }
+
+        private void ApplyVenueAmbientLight()
+        {
+            if (!_overrideAmbientLight)
+            {
+                return;
+            }
+
+            _gameAmbientMode = RenderSettings.ambientMode;
+            _gameAmbientSkyColor = RenderSettings.ambientSkyColor;
+            _gameAmbientEquatorColor = RenderSettings.ambientEquatorColor;
+            _gameAmbientGroundColor = RenderSettings.ambientGroundColor;
+            _gameAmbientProbe = RenderSettings.ambientProbe;
+            _gameAmbientLightSaved = true;
+
+            RenderSettings.ambientMode = _ambientMode;
+            RenderSettings.ambientSkyColor = _ambientSkyColor;
+            RenderSettings.ambientEquatorColor = _ambientEquatorColor;
+            RenderSettings.ambientGroundColor = _ambientGroundColor;
+        }
+
+        private void RestoreGameAmbientLight()
+        {
+            if (!_gameAmbientLightSaved)
+            {
+                return;
+            }
+
+            RenderSettings.ambientMode = _gameAmbientMode;
+            RenderSettings.ambientSkyColor = _gameAmbientSkyColor;
+            RenderSettings.ambientEquatorColor = _gameAmbientEquatorColor;
+            RenderSettings.ambientGroundColor = _gameAmbientGroundColor;
+            RenderSettings.ambientProbe = _gameAmbientProbe;
+            _gameAmbientLightSaved = false;
         }
 
         public void SetupVenueCamera(GameObject bgInstance)
@@ -67,6 +134,8 @@ namespace YARG.Venue
 
         private void OnDestroy()
         {
+            RestoreGameAmbientLight();
+
             if (Bundle != null)
             {
                 Bundle.Unload(true);
