@@ -208,10 +208,12 @@ namespace YARG.Editor
                 }), $"Star ranking follows chart categories in {mode}.");
             }
 
-            var plays = database.QueryPlayerMostPlayedSongs(profile, SortOrdering.Descending);
-            Check(plays.Count == expected.Count && plays.All(play =>
-                play.Count == expected[play.VocalChartSelection.Value].PlayCount),
-                "Library play counts group known sources and current scores by the effective selection.");
+            foreach (var pair in expected)
+            {
+                var plays = database.QueryPlayersMostPlayedSongs(new[] { profile }, SortOrdering.Descending, pair.Key);
+                Check(plays.Count == 1 && plays[0].Count == pair.Value.PlayCount,
+                    $"Library play counts group known sources and current scores for {pair.Key}.");
+            }
 
             Check(database.QueryPlayerSongHighScoreForSelection(hash, id, cooperative, false, false, difficulty, null)
                 == null, "Unknown score history cannot claim a cooperative personal best.");
