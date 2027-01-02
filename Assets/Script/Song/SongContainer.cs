@@ -126,6 +126,7 @@ namespace YARG.Song
         private static Guid _starsCacheProfileId = Guid.Empty;
         private static Instrument _starsCacheInstrument = Instrument.Band;
         private static Difficulty _starsCacheDifficulty = Difficulty.Easy;
+        private static Guid _starsCacheEnginePreset = Guid.Empty;
         private static HighScoreHistoryMode _starsCacheHighScoreHistoryMode;
         private static bool _starsCacheUsesBandScores;
         private static VocalChartSelection _starsCacheVocalPreference;
@@ -474,6 +475,7 @@ namespace YARG.Song
 
         public static void InvalidateStarsCache()
         {
+            _starsCacheEnginePreset = Guid.Empty;
             _starsCacheValid = false;
             _sortStars = Array.Empty<SongCategory>();
             _runtimeStars.Clear();
@@ -641,6 +643,7 @@ namespace YARG.Song
                 _starsCacheProfileId == profile.Id &&
                 _starsCacheInstrument == cacheInstrument &&
                 _starsCacheDifficulty == profile.CurrentDifficulty &&
+                _starsCacheEnginePreset == profile.EnginePreset &&
                 _starsCacheHighScoreHistoryMode == SettingsManager.Settings.HighScoreHistory &&
                 _starsCacheUsesBandScores == useBandScores &&
                 _starsCacheVocalPreference == vocalPreference)
@@ -714,6 +717,7 @@ namespace YARG.Song
             _starsCacheProfileId = profile.Id;
             _starsCacheInstrument = cacheInstrument;
             _starsCacheDifficulty = profile.CurrentDifficulty;
+            _starsCacheEnginePreset = profile.EnginePreset;
             _starsCacheHighScoreHistoryMode = SettingsManager.Settings.HighScoreHistory;
             _starsCacheUsesBandScores = useBandScores;
             _starsCacheVocalPreference = vocalPreference;
@@ -821,10 +825,12 @@ namespace YARG.Song
             {
                 if (drumInstruments != null)
                     ScoreContainer.GetPreferredHighScoreForInstruments(
-                        _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true);
+                        _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile));
                 else
                     ScoreContainer.GetPreferredHighScore(
-                        _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true);
+                        _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile));
             }
 
             foreach (SongEntry song in _songs)
@@ -842,9 +848,11 @@ namespace YARG.Song
 
                 PlayerScoreRecord record = drumInstruments != null
                     ? ScoreContainer.GetPreferredHighScoreForInstruments(
-                        song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false)
+                        song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile))
                     : ScoreContainer.GetPreferredHighScoreForSelection(
-                        song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false);
+                        song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile));
                 if (record == null || record.GetPercent() <= 0f)
                 {
                     InsertSorted(unplayed, song, comparer);
@@ -952,10 +960,12 @@ namespace YARG.Song
             {
                 if (drumInstruments != null)
                     ScoreContainer.GetPreferredHighScoreForInstruments(
-                        _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true);
+                        _songs[0].Hash, profile.Id, drumInstruments, allowCacheUpdate: true,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile));
                 else
                     ScoreContainer.GetPreferredHighScore(
-                        _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true);
+                        _songs[0].Hash, profile.Id, instrument, allowCacheUpdate: true,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile));
             }
 
             foreach (SongEntry song in _songs)
@@ -973,9 +983,11 @@ namespace YARG.Song
 
                 PlayerScoreRecord record = drumInstruments != null
                     ? ScoreContainer.GetPreferredHighScoreForInstruments(
-                        song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false)
+                        song.Hash, profile.Id, drumInstruments, allowCacheUpdate: false,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile))
                     : ScoreContainer.GetPreferredHighScoreForSelection(
-                        song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false);
+                        song.Hash, profile.Id, instrument, selection, allowCacheUpdate: false,
+                        preferredEnginePresetId: ScoreContainer.GetPreferredEnginePresetId(profile));
                 if (record == null || record.Score <= 0)
                 {
                     InsertSorted(unplayed, song, comparer);
