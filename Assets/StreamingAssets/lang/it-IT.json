@@ -3521,6 +3521,7 @@
                     "DefaultEngine": "Motore predefinito",
                     "CasualEngine": "Motore Casual",
                     "PrecisionEngine": "Motore di Precisione",
+                    "TournamentEngine": "Tournament Engine",
                     "SoloTapsEngine": "Motore Assoli tappati",
                     "CustomEnginePreset": "Motore preset personalizzato"
                 },

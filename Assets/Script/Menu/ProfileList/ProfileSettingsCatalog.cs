@@ -70,6 +70,11 @@ namespace YARG.Menu.ProfileList
                 return mode is GameMode.FiveFretGuitar or GameMode.Vocals or GameMode.SixFretGuitar;
             }
 
+            if (enginePresetId == EnginePreset.Tournament.Id)
+            {
+                return mode is not (GameMode.Vocals or GameMode.PartyVocals);
+            }
+
             return enginePresetId != EnginePreset.Precision.Id || mode is not GameMode.ProKeys;
         }
 

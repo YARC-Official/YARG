@@ -276,7 +276,9 @@ namespace YARG.Menu.History
                     IsHighScore = isHighScore,
                     Player = replayPlayer,
                     Stats = playerResult.ResultStats,
-                    IsReplay = playerEntry.IsReplayPlayer
+                    IsReplay = playerEntry.IsReplayPlayer,
+                    Percent = playerResult.ResultStats.GetScorePercent(
+                        playerResult.Frame.EngineParameters, playerResult.MaxScoreWithoutStarPower),
                 };
             }
 
