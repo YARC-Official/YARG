@@ -111,6 +111,7 @@ namespace YARG.Menu.Navigation
         public bool MusicPlayerActive => HelpBar.Instance.MusicPlayer.isActiveAndEnabled;
 
         private bool _disableMenuInputs;
+        private bool _preserveHelpBarUntilNextScheme;
         private NavigationInputBlockState _inputBlockState;
         private int _textInputSchemeCount;
 
@@ -496,6 +497,7 @@ namespace YARG.Menu.Navigation
                 await DialogManager.Instance.WaitUntilCurrentClosed();
             }
 
+            _preserveHelpBarUntilNextScheme = false;
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -509,6 +511,7 @@ namespace YARG.Menu.Navigation
         /// </summary>
         public void PushSchemeImmediate(NavigationScheme scheme)
         {
+            _preserveHelpBarUntilNextScheme = false;
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -589,6 +592,11 @@ namespace YARG.Menu.Navigation
             UpdateHelpBar().Forget();
         }
 
+        public void PreserveHelpBarUntilNextScheme()
+        {
+            _preserveHelpBarUntilNextScheme = true;
+        }
+
         private async UniTask UpdateHelpBar()
         {
             // Wait until just before this frame's canvases are drawn, in case another one gets pushed.
@@ -597,7 +605,10 @@ namespace YARG.Menu.Navigation
 
             if (_schemeStack.Count <= 0)
             {
-                HelpBar.Instance.Reset();
+                if (!_preserveHelpBarUntilNextScheme)
+                {
+                    HelpBar.Instance.Reset();
+                }
             }
             else
             {

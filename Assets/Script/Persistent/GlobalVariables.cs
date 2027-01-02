@@ -173,6 +173,13 @@ namespace YARG
 
         public void LoadScene(SceneIndex scene)
         {
+            var openingCharacters = CurrentScene == SceneIndex.Menu && scene == SceneIndex.Content;
+            var returningFromCharacters = CurrentScene == SceneIndex.Content && scene == SceneIndex.Menu;
+            if (openingCharacters || returningFromCharacters)
+            {
+                Navigator.Instance.PreserveHelpBarUntilNextScheme();
+            }
+
             // The setlist lives only as long as a menu scene: every load of the menu starts it empty,
             // except LoadMenuForNextSetlistSong.
             if (scene == SceneIndex.Menu)

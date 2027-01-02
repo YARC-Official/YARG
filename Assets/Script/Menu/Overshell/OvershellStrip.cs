@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Input;
 using YARG.Menu.MusicLibrary;
@@ -45,6 +46,10 @@ namespace YARG.Menu.Overshell
         private IDisposable _songStartBlocker;
 
         public bool IsEverywhere => _band != null && _band.IsEverywhere;
+
+        internal event Action CardsChanged;
+
+        internal Sprite GetProfileAvatar(YargProfile profile) => _game.AvatarSpriteFor(profile);
 
         /// <summary>Whether the strip (and its footer) currently takes space at the bottom of the screen.</summary>
         public bool IsStripVisible => _footerBackground.gameObject.activeSelf;
@@ -276,6 +281,7 @@ namespace YARG.Menu.Overshell
             _metering.SyncListening();
             UpdateHoldStartButton();
             CheckSongStart();
+            CardsChanged?.Invoke();
         }
 
         private void SetHelpBarOffset(bool stripVisible)
