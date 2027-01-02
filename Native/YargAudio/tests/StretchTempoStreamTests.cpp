@@ -3,7 +3,8 @@
 
 #include <cmath>
 #include <cstdint>
-#include <cstring>
+#include <functional>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -18,13 +19,18 @@ struct MockBass {
     BassStreamProc callback = nullptr;
     void* callbackUser = nullptr;
     std::vector<std::string> events;
+    std::function<float(std::uint64_t)> source;
+    std::uint64_t sourceFrame = 0;
 };
 
 MockBass* mock = nullptr;
 
 int YARG_BASS_CALL setDevice(std::uint32_t) { return 1; }
 std::uint32_t YARG_BASS_CALL getData(std::uint32_t, void* buffer, std::uint32_t bytes) {
-    std::memset(buffer, 0, bytes);
+    auto* samples = static_cast<float*>(buffer);
+    for (std::uint32_t i = 0; i < bytes / sizeof(float); ++i) {
+        samples[i] = mock->source ? mock->source(mock->sourceFrame++) : 0.0f;
+    }
     return bytes;
 }
 int YARG_BASS_CALL error() { return 0; }
@@ -160,6 +166,56 @@ void testLatencyBoundsSpeedChangeResponse() {
     }
 }
 
+float testSignal(double frame) {
+    return static_cast<float>(0.3 * std::sin(2 * std::numbers::pi * 60 * frame / 44100) +
+        0.2 * std::sin(2 * std::numbers::pi * 700 * frame / 44100) +
+        0.1 * std::sin(2 * std::numbers::pi * 5100 * frame / 44100));
+}
+
+void testMatchingPitchPlaysResampledSource() {
+    for (float speed : {0.5f, 0.7f, 1.0f, 1.5f, 3.0f}) {
+        MockBass state;
+        state.source = [](std::uint64_t frame) { return testSignal(static_cast<double>(frame)); };
+        auto core = makeCore(state);
+        int bassError = -1;
+        auto stream = StretchTempoStream::create(core, 7, &bassError);
+        REQUIRE(stream);
+        stream->setSpeed(speed, speed);
+        std::vector<float> output(40000);
+        const auto bytes = static_cast<std::uint32_t>(output.size() * sizeof(float));
+        REQUIRE(state.callback(19, output.data(), bytes, state.callbackUser) == bytes);
+        for (int frame = 2000; frame < static_cast<int>(output.size()); ++frame) {
+            double seconds = 0;
+            REQUIRE(stream->position(frame, seconds));
+            REQUIRE(std::abs(seconds * 44100 - frame * static_cast<double>(speed)) < 0.01);
+            REQUIRE(std::abs(output[frame] - testSignal(seconds * 44100)) < 2e-3f);
+        }
+    }
+}
+
+void testPositionStaysContinuousAcrossPitchChanges() {
+    MockBass state;
+    auto core = makeCore(state);
+    int bassError = -1;
+    auto stream = StretchTempoStream::create(core, 7, &bassError);
+    REQUIRE(stream);
+    double previous = 0;
+    int delivered = 0;
+    for (float speed : {1.0f, 1.5f, 0.6f, 2.0f, 1.0f}) {
+        stream->setSpeed(speed, speed);
+        std::vector<float> output(20000);
+        const auto bytes = static_cast<std::uint32_t>(output.size() * sizeof(float));
+        REQUIRE(state.callback(19, output.data(), bytes, state.callbackUser) == bytes);
+        for (int frame = 0; frame < static_cast<int>(output.size()); ++frame, ++delivered) {
+            double seconds = 0;
+            REQUIRE(stream->position(delivered, seconds));
+            REQUIRE(seconds >= previous - 1.0 / 44100);
+            REQUIRE(seconds - previous < 8.0 / 44100);
+            previous = seconds;
+        }
+    }
+}
+
 } // namespace
 
 void runStretchTempoStreamTests() {
@@ -167,4 +223,6 @@ void runStretchTempoStreamTests() {
     testDestroyReleasesLockWhenFreeFails();
     testDestroyFailsWhenLockFails();
     testLatencyBoundsSpeedChangeResponse();
+    testMatchingPitchPlaysResampledSource();
+    testPositionStaysContinuousAcrossPitchChanges();
 }

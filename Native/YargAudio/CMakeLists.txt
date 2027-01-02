@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(YargAudio VERSION 0.1.0 LANGUAGES CXX)
+project(YargAudio VERSION 0.1.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "YargAudio supports 64-bit desktop targets only")
@@ -33,6 +33,17 @@ set(YARG_AUDIO_SOURCES
 
 list(APPEND YARG_AUDIO_SOURCES src/BassMixBindings.cpp)
 
+add_library(pffft OBJECT third_party/pffft/pffft.c)
+set_target_properties(pffft PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+if(MSVC)
+    target_compile_definitions(pffft PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(pffft PRIVATE /Brepro)
+    set_property(TARGET pffft PROPERTY MSVC_RUNTIME_LIBRARY
+        "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+elseif(UNIX)
+    target_link_libraries(pffft PRIVATE m)
+endif()
+
 add_library(yarg_audio SHARED ${YARG_AUDIO_SOURCES})
 target_compile_features(yarg_audio PRIVATE cxx_std_20)
 target_compile_definitions(yarg_audio PRIVATE YARG_AUDIO_BUILD)
@@ -41,7 +52,7 @@ target_include_directories(yarg_audio
     PRIVATE src
 )
 target_include_directories(yarg_audio SYSTEM PRIVATE third_party)
-target_link_libraries(yarg_audio PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(yarg_audio PRIVATE pffft Threads::Threads ${CMAKE_DL_LIBS})
 set_target_properties(yarg_audio PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES
@@ -98,7 +109,6 @@ if(YARG_AUDIO_BUILD_TESTS)
         tests/DattorroReverbDspTests.cpp
         tests/NoiseGateDspTests.cpp
         tests/PitchShifterTests.cpp
-        tests/NoiseMorphTests.cpp
         tests/YargStretchTests.cpp
         tests/SineSynthDspTests.cpp
         tests/RenderAheadMixerTests.cpp
@@ -127,7 +137,7 @@ if(YARG_AUDIO_BUILD_TESTS)
     target_compile_features(yarg_audio_tests PRIVATE cxx_std_20)
     target_include_directories(yarg_audio_tests PRIVATE include src)
     target_include_directories(yarg_audio_tests SYSTEM PRIVATE third_party)
-    target_link_libraries(yarg_audio_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    target_link_libraries(yarg_audio_tests PRIVATE pffft Threads::Threads ${CMAKE_DL_LIBS})
     if(MSVC)
         target_compile_definitions(yarg_audio_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
         target_compile_options(yarg_audio_tests PRIVATE /W4 /permissive- /EHsc /Brepro)

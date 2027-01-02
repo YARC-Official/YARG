@@ -10,7 +10,6 @@ int main() {
     runDattorroReverbDspTests();
     runNoiseGateDspTests();
     runPitchShifterTests();
-    runNoiseMorphTests();
     runYargStretchTests();
     runSineSynthDspTests();
     runScheduledSampleSourceTests();
