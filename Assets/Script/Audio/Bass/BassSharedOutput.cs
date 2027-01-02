@@ -81,8 +81,10 @@ namespace YARG.Audio.BASS
             var info = Bass.Info;
             var sampleRate = info.SampleRate > 0 ? info.SampleRate : DEFAULT_SAMPLE_RATE;
             var channelCount = info.SpeakerCount > 0 ? info.SpeakerCount : DEFAULT_CHANNEL_COUNT;
-            if (!CreateOutputGraph(sampleRate, channelCount, BassFlags.Default,
-                    MINIMUM_READ_BLOCK_FRAMES))
+            int devicePeriod = Math.Max(0, Bass.GetConfig(Configuration.DevicePeriod));
+            int devicePeriodFrames = (int) Math.Round(sampleRate * (devicePeriod / 1000.0));
+            int minimumBlockFrames = Math.Max(MINIMUM_READ_BLOCK_FRAMES, devicePeriodFrames);
+            if (!CreateOutputGraph(sampleRate, channelCount, BassFlags.Default, minimumBlockFrames))
             {
                 return false;
             }

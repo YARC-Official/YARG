@@ -2867,7 +2867,7 @@
             },
             "PlaybackBufferLength": {
                 "Name": "Playback Buffer Length",
-                "Description": "The size of the song playback read-ahead buffer, in milliseconds. Set to 0 to use the minimum size. Larger buffers provide more stability, but increase latency."
+                "Description": "The size of the song playback read-ahead buffer, in milliseconds. Set to 0 for the lowest latency. If songs crackle, raise this a few milliseconds at a time."
             },
             "ShowTime": {
                 "Name": "Show Time",
