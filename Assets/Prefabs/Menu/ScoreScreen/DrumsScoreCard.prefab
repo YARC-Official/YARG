@@ -579,7 +579,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2885240813551093153, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
       propertyPath: m_Name
-      value: DrumsScoreCard2
+      value: DrumsScoreCard
       objectReference: {fileID: 0}
     - target: {fileID: 2885240813714138371, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
       propertyPath: m_AnchorMax.y
@@ -1394,6 +1394,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &1815521897058782110 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5156731228884683187, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
+  m_PrefabInstance: {fileID: 6819122947273523757}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c5fcedc1e5177b448bd3591a2fd30c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.ScoreScreen.LeaderboardView
 --- !u!114 &2341799777366937082 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 9141702845278425047, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
@@ -1631,6 +1642,7 @@ MonoBehaviour:
   _timeInStarPower: {fileID: 3110283809029276094}
   _advancedStatsRect: {fileID: 7471212761959061806}
   _basicStatsRect: {fileID: 6667534138086066}
+  _leaderboardView: {fileID: 1815521897058782110}
   _enginePresetTag: {fileID: 8080462445594121134}
   _modifiersUsedTag: {fileID: 8126458331043436131}
   _modifiersUsedContainer: {fileID: 7173119022540619809}

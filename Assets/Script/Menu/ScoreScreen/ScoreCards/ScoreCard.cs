@@ -8,14 +8,23 @@ using YARG.Helpers.Extensions;
 using YARG.Core.Engine;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
+using YARG.Core.Song;
 using YARG.Gameplay.HUD;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
+using YARG.Scores;
 using YARG.Settings;
 
 namespace YARG.Menu.ScoreScreen
 {
+    public enum ScoreCardStatsView
+    {
+        Basic,
+        Leaderboard,
+        Advanced
+    }
+
     public abstract class ScoreCard<T> : MonoBehaviour, IScoreCard<T> where T : BaseStats
     {
         private const int OFFSET_HISTOGRAM_BIN_COUNT = 35;
@@ -91,6 +100,8 @@ namespace YARG.Menu.ScoreScreen
         private RectTransform _advancedStatsRect;
         [SerializeField]
         private RectTransform _basicStatsRect;
+        [SerializeField]
+        private LeaderboardView _leaderboardView;
 
         [SerializeField]
         private ColoredPillElement _enginePresetTag;
@@ -215,6 +226,10 @@ namespace YARG.Menu.ScoreScreen
             string timeInStarPower = TimeSpan.FromSeconds(Stats.TimeInStarPower).ToString(@"m\:ss");
             _timeInStarPower.text = ColorizePrimary(timeInStarPower);
             BuildOffsetHistogram();
+            if (!HasOffsetStats)
+            {
+                ShowNoOffsetStatsNote();
+            }
 
             // Set engine preset tag
             var enginePresetId = Player.EnginePreset.Id;
@@ -278,6 +293,27 @@ namespace YARG.Menu.ScoreScreen
             _modifiersUsedTag.gameObject.SetActive(nonEngineModifiersUsed);
             _modifiersUsedContainer.gameObject.SetActive(anyModifiersUsed);
             _modifiersUsedSeparator.gameObject.SetActive(anyModifiersUsed);
+        }
+
+        protected virtual bool HasOffsetStats => true;
+
+        private void ShowNoOffsetStatsNote()
+        {
+            var row = _averageOffset.transform.parent;
+            foreach (Transform child in row.parent)
+            {
+                child.gameObject.SetActive(true);
+            }
+
+            foreach (var label in row.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (label != _averageOffset)
+                {
+                    label.text = Localize.Key("Menu.ScoreScreen.NoOffsetStats");
+                }
+            }
+
+            _averageOffset.gameObject.SetActive(false);
         }
 
         private void BuildOffsetHistogram()
@@ -624,14 +660,35 @@ namespace YARG.Menu.ScoreScreen
 
         protected void ScrollStatsToTop()
         {
-            _statsRect.verticalNormalizedPosition = 1f;
+            _statsRect.StopMovement();
+            _statsRect.content.anchoredPosition = Vector2.zero;
         }
 
-        public virtual void SetAdvancedStatsShown(bool showAdvanced)
+        public void SetStatsView(ScoreCardStatsView view)
         {
-            _advancedStatsRect.gameObject.SetActive(showAdvanced);
-            _basicStatsRect.gameObject.SetActive(!showAdvanced);
+            _basicStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Basic);
+            _advancedStatsRect.gameObject.SetActive(view == ScoreCardStatsView.Advanced);
+
+            _leaderboardView.SetShown(view == ScoreCardStatsView.Leaderboard);
+
+            _statsRect.content = view switch
+            {
+                ScoreCardStatsView.Advanced => _advancedStatsRect,
+                ScoreCardStatsView.Leaderboard => _leaderboardView.Content,
+                _ => _basicStatsRect,
+            };
+
             ScrollStatsToTop();
+        }
+
+        public void SetLeaderboardData(HashWrapper songChecksum, IReadOnlyCollection<Guid> highlightedPlayerIds,
+            IReadOnlyList<LeaderboardEntryRecord> sessionBotEntries)
+        {
+            _leaderboardView.LoadScores(
+                songChecksum: songChecksum,
+                cardOwner: Player,
+                highlightedPlayerIds: highlightedPlayerIds,
+                sessionBotEntries: sessionBotEntries);
         }
 
         public abstract Sprite GetInstrumentSprite();
@@ -642,7 +699,9 @@ namespace YARG.Menu.ScoreScreen
         YargPlayer Player { get; }
         void ScrollStats(float delta);
         void SetCardContents();
-        void SetAdvancedStatsShown(bool showAdvanced);
+        void SetStatsView(ScoreCardStatsView view);
+        void SetLeaderboardData(HashWrapper songChecksum, IReadOnlyCollection<Guid> highlightedPlayerIds,
+            IReadOnlyList<LeaderboardEntryRecord> sessionBotEntries);
         Sprite GetInstrumentSprite();
     }
 }

@@ -462,7 +462,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2885240813551093153, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
       propertyPath: m_Name
-      value: KeysScoreCard2
+      value: KeysScoreCard
       objectReference: {fileID: 0}
     - target: {fileID: 2885240813714138371, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
       propertyPath: m_AnchorMax.y
@@ -1372,6 +1372,7 @@ MonoBehaviour:
   _timeInStarPower: {fileID: 7331706903495288829}
   _advancedStatsRect: {fileID: 2970566354708741997}
   _basicStatsRect: {fileID: 5656862144262534385}
+  _leaderboardView: {fileID: 6315315219852340701}
   _enginePresetTag: {fileID: 4518544156755162605}
   _modifiersUsedTag: {fileID: 4490226248249831456}
   _modifiersUsedContainer: {fileID: 3250067926952896098}
@@ -1486,6 +1487,17 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 6824594073045700767, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
   m_PrefabInstance: {fileID: 1167806695846405230}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &6315315219852340701 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5156731228884683187, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}
+  m_PrefabInstance: {fileID: 1167806695846405230}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c5fcedc1e5177b448bd3591a2fd30c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Menu.ScoreScreen.LeaderboardView
 --- !u!114 &7118843276314323656 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 8286575205096869542, guid: 2025f8ef58ef1ef46a59478fdc3fe13d, type: 3}

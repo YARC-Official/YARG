@@ -29,6 +29,7 @@ using YARG.Menu.Persistent;
 using YARG.Scores;
 using YARG.Song;
 using YARG.Playlists;
+using YARG.Player;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Core.Engine;
@@ -93,7 +94,8 @@ namespace YARG.Menu.ScoreScreen
 
         private bool _analyzingReplay;
         private bool _restartingSong;
-        private bool _showAdvancedStats;
+        private ScoreCardStatsView _statsView = ScoreCardStatsView.Basic;
+        private bool _leaderboardAvailable;
         private bool _offsetModified;
         private int _humanPlayerCount;
         private string _songHashKey;
@@ -220,10 +222,72 @@ namespace YARG.Menu.ScoreScreen
             _nextSongSourceIcon.sprite = SongSources.SourceToIcon(nextSong.Source);
         }
 
+        private static List<LeaderboardEntryRecord> CreateSessionBotEntries(ScoreScreenStats scoreScreenStats)
+        {
+            var entries = new List<LeaderboardEntryRecord>();
+
+            int nextEntryId = -1;
+            foreach (var botScore in scoreScreenStats.PlayerScores.Where(score => score.Player.Profile.IsBot))
+            {
+                var profile = botScore.Player.Profile;
+                entries.Add(new LeaderboardEntryRecord
+                {
+                    Id = nextEntryId--,
+                    PlayerId = profile.Id,
+                    PlayerName = profile.Name,
+                    Instrument = profile.CurrentInstrument,
+                    Difficulty = profile.CurrentDifficulty,
+                    Score = botScore.Stats.TotalScore,
+                    NotesHit = botScore.Stats.NotesHit,
+                    NotesMissed = botScore.Stats.NotesMissed,
+                    IsFc = botScore.Stats.IsFullCombo,
+                    Percent = botScore.Stats.Percent,
+                });
+            }
+
+            return entries;
+        }
+
+        private static List<YargPlayer> FindPlayersWithListedScores(ScoreScreenStats scoreScreenStats,
+            bool showBotScores)
+        {
+            var songSpeed = GlobalVariables.State.SongSpeed;
+            var players = scoreScreenStats.PlayerScores.Select(score => score.Player).ToList();
+            bool bandScoreSaved = ScoreContainer.IsBandScoreValid(songSpeed, players);
+
+            return players
+                .Where(player => player.Profile.IsBot
+                    ? showBotScores
+                    : bandScoreSaved && ScoreContainer.IsSoloScoreValid(songSpeed, player))
+                .ToList();
+        }
+
+        private void FillLeaderboards(ScoreScreenStats scoreScreenStats)
+        {
+            var songHash = GlobalVariables.State.CurrentSong.Hash;
+            bool showBotScores = SettingsManager.Settings.SaveScoresWithBots.Value;
+            var sessionBotEntries = showBotScores
+                ? CreateSessionBotEntries(scoreScreenStats)
+                : new List<LeaderboardEntryRecord>();
+            var playersWithListedScores = FindPlayersWithListedScores(scoreScreenStats, showBotScores);
+
+            foreach (var card in _scoreCards)
+            {
+                var instrument = card.Player.Profile.CurrentInstrument;
+                var highlightedPlayerIds = playersWithListedScores
+                    .Where(player => player.Profile.CurrentInstrument == instrument)
+                    .Select(player => player.Profile.Id)
+                    .ToHashSet();
+                card.SetLeaderboardData(songHash, highlightedPlayerIds, sessionBotEntries);
+            }
+        }
+
         private void CreateScoreCards(ScoreScreenStats scoreScreenStats)
         {
             int fcCount = 0;
             int highScoreCount = 0;
+
+            _leaderboardAvailable = !GlobalVariables.State.IsReplay;
 
             foreach (var score in scoreScreenStats.PlayerScores)
             {
@@ -278,6 +342,11 @@ namespace YARG.Menu.ScoreScreen
                 Debug.Assert(card != null, $"ScoreCard not initialized for GameMode: {score.Player.Profile.GameMode}");
                 card.SetCardContents();
                 _scoreCards.Add(card);
+            }
+
+            if (_leaderboardAvailable)
+            {
+                FillLeaderboards(scoreScreenStats);
             }
 
             // Mark that the music library should refresh when next opened
@@ -628,26 +697,51 @@ namespace YARG.Menu.ScoreScreen
             card?.ScrollStats(delta);
         }
 
-        private void ToggleAdvancedStats()
+        private void CycleStatsView()
         {
-            _showAdvancedStats = !_showAdvancedStats;
+            _statsView = GetNextStatsView();
             UpdateShowAdvancedButton();
 
             foreach (var scoreCard in _scoreCards)
             {
-                scoreCard.SetAdvancedStatsShown(_showAdvancedStats);
+                scoreCard.SetStatsView(_statsView);
             }
 
             UpdateNavigationScheme(true);
         }
 
+        private ScoreCardStatsView GetNextStatsView()
+        {
+            if (_statsView == ScoreCardStatsView.Basic && _leaderboardAvailable)
+            {
+                return ScoreCardStatsView.Leaderboard;
+            }
+
+            if (_statsView != ScoreCardStatsView.Advanced && HasAdvancedStatsCard())
+            {
+                return ScoreCardStatsView.Advanced;
+            }
+
+            return ScoreCardStatsView.Basic;
+        }
+
+        private bool HasAdvancedStatsCard()
+        {
+            return _scoreCards.Any(card => card is not ScoreCard<VocalsStats>);
+        }
+
         private void UpdateShowAdvancedButton()
         {
-            var key = _showAdvancedStats ? "Menu.ScoreScreen.HideAdvanced" : "Menu.ScoreScreen.ShowAdvanced";
+            var key = GetNextStatsView() switch
+            {
+                ScoreCardStatsView.Basic       => "Menu.ScoreScreen.ShowBasic",
+                ScoreCardStatsView.Leaderboard => "Menu.ScoreScreen.ShowLeaderboard",
+                _                               => "Menu.ScoreScreen.ShowAdvanced",
+            };
             _showAdvancedButtonEntry = new NavigationScheme.Entry(
                 MenuAction.Orange,
                 key,
-                ToggleAdvancedStats,
+                CycleStatsView,
                 allowsRestrictedPlayers: true
             );
         }
@@ -736,7 +830,7 @@ namespace YARG.Menu.ScoreScreen
                 buttons.Add(_addFavoriteButtonEntry);
             }
 
-            if (_scoreCards.Any(card => card is not ScoreCard<VocalsStats>))
+            if (_leaderboardAvailable || HasAdvancedStatsCard())
             {
                 buttons.Add(_showAdvancedButtonEntry);
             }
@@ -754,7 +848,7 @@ namespace YARG.Menu.ScoreScreen
                 _                                                => false,
             };
 
-            if (showMeanOffset && _showAdvancedStats)
+            if (showMeanOffset && _statsView == ScoreCardStatsView.Advanced)
             {
                 buttons.Add(_toggleOffsetEntry);
             }
