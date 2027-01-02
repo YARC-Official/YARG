@@ -68,6 +68,8 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _useCymbalModelsToggle;
         [SerializeField]
+        private Toggle _randomColorsToggle;
+        [SerializeField]
         private Toggle _proKeysChordNamesToggle;
         [SerializeField]
         private TMP_Dropdown _starPowerActivationTypeDropdown;
@@ -248,6 +250,7 @@ namespace YARG.Menu.ProfileList
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
+            _randomColorsToggle.isOn = profile.RandomColors;
             _proKeysChordNamesToggle.isOn = profile.ProKeysChordNames;
             RefreshControllers();
             RefreshMicrophones();
@@ -539,6 +542,11 @@ namespace YARG.Menu.ProfileList
         public void ChangeUseCymbalModels()
         {
             Profile.UseCymbalModels = _useCymbalModelsToggle.isOn;
+        }
+
+        public void ChangeRandomColors()
+        {
+            Profile.RandomColors = _randomColorsToggle.isOn;
         }
 
         public void ChangeProKeysChordNames()
