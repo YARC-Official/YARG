@@ -127,6 +127,17 @@ namespace YARG.Menu.DifficultySelect
             _body.text = body;
         }
 
+        public float BodyRightMargin
+        {
+            get => _body.margin.z;
+            set
+            {
+                var margin = _body.margin;
+                margin.z = value;
+                _body.margin = margin;
+            }
+        }
+
         public void SetBodyColor(Color? color, Color? selectedColor = null)
         {
             CaptureDefaults();
