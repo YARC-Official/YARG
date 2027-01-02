@@ -179,6 +179,8 @@ namespace YARG.Gameplay.Player
 
         private readonly List<VocalsPlayer> _vocalPlayers = new();
 
+        public event Action AllVocalistsDroppedOut;
+
         private RectTransform _vocalsImage;
 
         private float _currentTrackTop;
@@ -617,17 +619,52 @@ namespace YARG.Gameplay.Player
         public VocalPercussionTrack CreatePercussionTrack()
         {
             var percussionTrack = Instantiate(_percussionTrackPrefab, _percussionTrackContainer);
+            SpacePercussionTracks();
+            return percussionTrack;
+        }
 
-            // Space out the percussion tracks evenly
+        private void SpacePercussionTracks()
+        {
             const float FULL_HEIGHT = TRACK_TOP_ONE_LANE - TRACK_BOTTOM;
-            var offset = FULL_HEIGHT / (_percussionTrackContainer.childCount + 1);
-            for (int i = 0; i < _percussionTrackContainer.childCount; i++)
+
+            int visibleCount = 0;
+            foreach (Transform child in _percussionTrackContainer)
             {
-                var child = _percussionTrackContainer.GetChild(i);
-                child.localPosition = child.localPosition.WithZ(TRACK_TOP_ONE_LANE - offset * (i + 1));
+                if (child.gameObject.activeSelf)
+                {
+                    visibleCount++;
+                }
             }
 
-            return percussionTrack;
+            var offset = FULL_HEIGHT / (visibleCount + 1);
+            int position = 0;
+            foreach (Transform child in _percussionTrackContainer)
+            {
+                if (!child.gameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                position++;
+                child.localPosition = child.localPosition.WithZ(TRACK_TOP_ONE_LANE - offset * position);
+            }
+        }
+
+        public void HandleVocalistDroppedOut()
+        {
+            SpacePercussionTracks();
+
+            foreach (var player in _vocalPlayers)
+            {
+                if (player.IsActive)
+                {
+                    player.TakeOverCountdown();
+                    return;
+                }
+            }
+
+            AllVocalistsDroppedOut?.Invoke();
+            gameObject.SetActive(false);
         }
 
         public void UpdateCountdown(double countdownLength, double endTime)
@@ -710,9 +747,9 @@ namespace YARG.Gameplay.Player
 
         private bool IsAnyStarPowerActive()
         {
-            for (int i = 0; i < _vocalPlayers.Count; i++)
+            foreach (var player in _vocalPlayers)
             {
-                if (_vocalPlayers[i].Engine.EngineStats.IsStarPowerActive)
+                if (player.IsActive && player.Engine.EngineStats.IsStarPowerActive)
                 {
                     return true;
                 }

@@ -468,7 +468,7 @@ namespace YARG.Integration
                 var engine = player.BaseEngine;
                 snapshot[i] = new PlayerStarPowerState(
                     EncodeStarPowerAmount(engine.GetStarPowerBarAmount()),
-                    engine.BaseStats.IsStarPowerActive);
+                    player.IsActive && engine.BaseStats.IsStarPowerActive);
             }
 
             lock (_playerStarPowerLock)

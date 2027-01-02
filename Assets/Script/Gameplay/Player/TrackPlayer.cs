@@ -10,13 +10,11 @@ using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
 using YARG.Core.Extensions;
-using YARG.Core.Input;
 using YARG.Core.Logging;
 using YARG.Gameplay.HUD;
 using YARG.Gameplay.Visuals;
 using YARG.Helpers;
 using YARG.Localization;
-using YARG.Menu.Persistent;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Playlists;
@@ -37,126 +35,11 @@ namespace YARG.Gameplay.Player
 
         public static int HighwayCount = 1;
 
-        private const float START_HOLD_SECONDS = 0.5f;
-
         public double SpawnTimeOffset => (ZeroFadePosition + _spawnAheadDelay + -STRIKE_LINE_POS) / NoteSpeed;
 
         protected TrackView TrackView { get; private set; }
 
-        private readonly HoldTracker _startHold = new(
-            holdTime: START_HOLD_SECONDS,
-            cancelThreshold: START_HOLD_SECONDS);
-
-        public bool IsPlayerMenuOpen => TrackView.IsPlayerMenuOpen;
-
-        public void OpenPlayerMenu() => TrackView.OpenPlayerMenu(GetPlayerMenuItems());
-
-        public void ClosePlayerMenu()
-        {
-            _startHold.Cancel();
-            TrackView.ClosePlayerMenu();
-        }
-
-        public void RefreshPlayerMenu()
-        {
-            if (!CanOpenPlayerMenu)
-            {
-                ClosePlayerMenu();
-                return;
-            }
-
-            TrackView.RefreshPlayerMenu();
-        }
-
-        private void OnStartTapped() => GameManager.TogglePause();
-
-        protected void UpdateStartHold()
-        {
-            if (IsStartBlocked)
-            {
-                _startHold.Cancel();
-                return;
-            }
-
-            _startHold.Tick();
-        }
-
-        protected override void OnMenuInput(YargPlayer _, ref GameInput input)
-        {
-            if (input.Action != (int) MenuAction.Start)
-            {
-                return;
-            }
-
-            if (IsStartBlocked)
-            {
-                _startHold.Cancel();
-                return;
-            }
-
-            if (!CanOpenPlayerMenu)
-            {
-                if (input.Button)
-                {
-                    GameManager.TogglePause();
-                }
-
-                return;
-            }
-
-            if (input.Button)
-            {
-                _startHold.StartHolding();
-            }
-            else
-            {
-                _startHold.Tick();
-                _startHold.StopHolding();
-            }
-        }
-
-        private void OnStartHeld()
-        {
-            if (CanOpenPlayerMenu)
-            {
-                OpenPlayerMenu();
-                return;
-            }
-
-            GameManager.TogglePause();
-        }
-
-        private bool CanDropOut => GameManager.ActivePlayerCount > 1 &&
-            !GameManager.IsReplay &&
-            !GameManager.IsPractice &&
-            !GameManager.PlayingAShow;
-
         private bool CanChangeDifficulty => !GameManager.IsReplay && !GameManager.IsPractice;
-
-        private bool CanOpenPlayerMenu => GetPlayerMenuItems().HasUsable();
-
-        private bool IsStartBlocked => !IsActive || IsPlayerMenuOpen || !GameManager.CanPause;
-
-        public void DropOut()
-        {
-            if (!CanDropOut)
-            {
-                return;
-            }
-
-            IsFc = false;
-
-            Player.IsScoreValid = false;
-            PlayerHasFailed = false;
-            EndStarPowerEffects();
-            Player.DropOut();
-            GameManager.EngineManager.Unregister(EngineContainer);
-
-            SetStemMuteState(muted: false);
-            ClosePlayerMenu();
-
-            GameManager.RefreshAllPlayerMenus();
-        }
 
         public void ShowDifficulties()
         {
@@ -172,7 +55,7 @@ namespace YARG.Gameplay.Player
                 }
             }
 
-            TrackView.SetPlayerMenuItems(difficultyItems);
+            ShowPlayerMenuItems(difficultyItems);
         }
 
         private bool CanSwitchTo(Difficulty difficulty)
@@ -196,19 +79,11 @@ namespace YARG.Gameplay.Player
 
         public abstract void ChangeDifficulty(Difficulty difficulty);
 
-        protected override bool IsMenuOpen => IsPlayerMenuOpen;
+        protected override PlayerMenuAnchor? GetPlayerMenuAnchor() => TrackView.GetPlayerMenuAnchor();
 
-        private IReadOnlyList<PlayerMenuItem> GetPlayerMenuItems()
+        protected override List<PlayerMenuItem> GetPlayerMenuItems()
         {
-            var playerMenuItems = new List<PlayerMenuItem>();
-
-            if (CanDropOut)
-            {
-                playerMenuItems.Add(new PlayerMenuItem(
-                    label: Localize.Key("Menu.Pause.Generic.DropOut"),
-                    onConfirm: DropOut)
-                );
-            }
+            var playerMenuItems = base.GetPlayerMenuItems();
 
             if (CanChangeDifficulty)
             {
@@ -279,14 +154,14 @@ namespace YARG.Gameplay.Player
         protected LaneElement[] BRELanes;
 
         public virtual void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView,
-            StemMixer mixer, int? lastHighScore)
+            StemMixer mixer, int? lastHighScore, TrackPlayerMenu playerMenu)
         {
             if (IsInitialized)
             {
                 return;
             }
 
-            Initialize(index, player, chart, lastHighScore);
+            Initialize(index, player, chart, lastHighScore, playerMenu);
 
             TrackView = trackView;
 
@@ -322,14 +197,6 @@ namespace YARG.Gameplay.Player
                 or Instrument.ProBass_22Fret;
 
             TrackView.ShowPlayerName(player);
-
-            if (!player.IsReplay)
-            {
-                TrackView.CreatePlayerMenu(player, GameManager);
-            }
-
-            _startHold.OnClick += OnStartTapped;
-            _startHold.OnHoldComplete += OnStartHeld;
         }
 
         protected override void ResetVisuals()
@@ -399,7 +266,7 @@ namespace YARG.Gameplay.Player
         private SoloSection _currentSolo;
 
         public override void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView,
-            StemMixer mixer, int? currentHighScore)
+            StemMixer mixer, int? currentHighScore, TrackPlayerMenu playerMenu)
         {
             if (IsInitialized)
             {
@@ -420,7 +287,7 @@ namespace YARG.Gameplay.Player
             // Consolidate tracks into a parent object for animation purposes
             transform.SetParent(GameObject.Find("Visuals").transform);
 
-            base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
+            base.Initialize(index, player, chart, trackView, mixer, currentHighScore, playerMenu);
 
             SetupTheme();
 
@@ -604,7 +471,7 @@ namespace YARG.Gameplay.Player
                 CameraPositioner.Raise(false);
             }
 
-            TrackView.ClosePlayerMenu();
+            ClosePlayerMenu();
         }
 
         protected override void ResetDifficulty(double time)
@@ -1577,7 +1444,6 @@ namespace YARG.Gameplay.Player
         public override void GameplayUpdate()
         {
             base.GameplayUpdate();
-            UpdateStartHold();
 
             if (LastHighScore != null && !_newHighScoreShown && Score > LastHighScore)
             {

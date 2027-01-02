@@ -10,6 +10,16 @@ namespace YARG.Gameplay.HUD
         [SerializeField]
         private float _topPaddingForVocals = 200f;
 
+        protected override void GameplayAwake()
+        {
+            GameManager.VocalTrack.AllVocalistsDroppedOut += RemoveVocalsPadding;
+        }
+
+        protected override void GameplayDestroy()
+        {
+            GameManager.VocalTrack.AllVocalistsDroppedOut -= RemoveVocalsPadding;
+        }
+
         protected override void OnChartLoaded(SongChart chart)
         {
             // At the time the chart is loaded, all of the players should be initialized/added
@@ -20,9 +30,19 @@ namespace YARG.Gameplay.HUD
 
             if (usePadding)
             {
-                var rt = GetComponent<RectTransform>();
-                rt.offsetMax = new Vector2(rt.offsetMax.x, -_topPaddingForVocals);
+                SetTopPadding(_topPaddingForVocals);
             }
+        }
+
+        private void RemoveVocalsPadding()
+        {
+            SetTopPadding(0f);
+        }
+
+        private void SetTopPadding(float padding)
+        {
+            var rt = GetComponent<RectTransform>();
+            rt.offsetMax = rt.offsetMax.WithY(-padding);
         }
     }
 }

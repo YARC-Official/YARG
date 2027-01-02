@@ -989,7 +989,7 @@ namespace YARG.Gameplay
 
         private void CloseAllPlayerMenus()
         {
-            foreach (var player in _players.OfType<TrackPlayer>())
+            foreach (var player in _players)
             {
                 player.ClosePlayerMenu();
             }
@@ -997,7 +997,7 @@ namespace YARG.Gameplay
 
         public void RefreshAllPlayerMenus()
         {
-            foreach (var player in _players.OfType<TrackPlayer>())
+            foreach (var player in _players)
             {
                 player.RefreshPlayerMenu();
             }

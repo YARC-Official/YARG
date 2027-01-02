@@ -119,7 +119,8 @@ namespace YARG.Assets.Script.Gameplay.Player
         private SongStem _stem;
         private double _practiceSectionStartTime;
 
-        public override void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView, StemMixer mixer, int? currentHighScore)
+        public override void Initialize(int index, YargPlayer player, SongChart chart, TrackView trackView, StemMixer mixer, int? currentHighScore,
+            TrackPlayerMenu playerMenu)
         {
             _stem = player.Profile.CurrentInstrument.ToSongStems().First();
             if (_stem == SongStem.Bass && mixer[SongStem.Bass] == null)
@@ -127,7 +128,7 @@ namespace YARG.Assets.Script.Gameplay.Player
                 _stem = SongStem.Rhythm;
             }
 
-            base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
+            base.Initialize(index, player, chart, trackView, mixer, currentHighScore, playerMenu);
         }
 
         protected override InstrumentDifficulty<GuitarNote> GetNotes(SongChart chart)
