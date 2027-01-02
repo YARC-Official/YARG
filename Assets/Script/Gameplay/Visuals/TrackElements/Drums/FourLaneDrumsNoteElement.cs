@@ -80,12 +80,6 @@ namespace YARG.Gameplay.Visuals
             UpdateColor();
         }
 
-        protected override void UpdateElement()
-        {
-            // Potentially update flash in case of activation note
-            UpdateColor();
-        }
-
         protected override void UpdateColor()
         {
             var colors = Player.Player.ColorProfile.FourLaneDrums;

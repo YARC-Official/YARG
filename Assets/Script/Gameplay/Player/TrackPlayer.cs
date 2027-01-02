@@ -827,7 +827,7 @@ namespace YARG.Gameplay.Player
                 NoteIndex++;
 
                 // Don't spawn the note if it is under a BRE
-                if (note.IsBigRockEnding)
+                if (IsNoteHidden(note))
                 {
                     continue;
                 }
@@ -846,6 +846,16 @@ namespace YARG.Gameplay.Player
                     SpawnNote(child);
                 }
             }
+        }
+
+        protected virtual bool IsNoteHidden(TNote note)
+        {
+            return note.IsBigRockEnding;
+        }
+
+        protected virtual bool IsEffectHidden(TrackEffect effect)
+        {
+            return false;
         }
 
         private void UpdateBeatlines(double time)
@@ -960,7 +970,14 @@ namespace YARG.Gameplay.Player
         {
             if (_upcomingEffects.TryPeek(out var nextEffect) && nextEffect.Time <= time + SpawnTimeOffset)
             {
-                SpawnEffect(nextEffect, false);
+                if (IsEffectHidden(nextEffect))
+                {
+                    _upcomingEffects.Dequeue();
+                }
+                else
+                {
+                    SpawnEffect(nextEffect, false);
+                }
             }
 
             // If any of the current effects are drum fill, we need to react
@@ -1050,7 +1067,7 @@ namespace YARG.Gameplay.Player
             trackEffectElement.MakeVisible(true);
         }
 
-        private void SpawnEffect(TrackEffect nextEffect, bool seeking)
+        protected void SpawnEffect(TrackEffect nextEffect, bool seeking)
         {
             var poolable = EffectPool.TakeWithoutEnabling();
             if (poolable == null)
@@ -1143,9 +1160,10 @@ namespace YARG.Gameplay.Player
 
                 newLane.SetTimeRange(timeStart, timeEnd);
                 InitializeBRELane(newLane, i);
+                newLane.WidenAt(timeStart);
                 newLane.EnableFromPool();
 
-                newLane.SetEmissionColor(0);
+                newLane.SetEmissionColor(1);
 
                 BRELanes[i] = newLane;
             }
@@ -1352,7 +1370,7 @@ namespace YARG.Gameplay.Player
                 if (effect.Time >= time)
                 {
                     _upcomingEffects.Enqueue(effect);
-                } else if (effect.Time < time && time < effect.TimeEnd)
+                } else if (effect.Time < time && time < effect.TimeEnd && !IsEffectHidden(effect))
                 {
                     // current effect, spawn it
                     SpawnEffect(effect, true);

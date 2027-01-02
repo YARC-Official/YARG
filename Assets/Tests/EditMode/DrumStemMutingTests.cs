@@ -145,6 +145,27 @@ namespace YARG.Tests.EditMode
             AssertAudible(1, 1, 1, 1);
         }
 
+        [TestCase("Off")]
+        [TestCase("On")]
+        public void FreestyleFillMutesAllDrumStemsUntilItEnds(string muteOnMiss)
+        {
+            SetSetting(_settingsProperty.GetValue(null), "MuteOnMiss", muteOnMiss);
+            var player = CreatePlayer(Instrument.ProDrums);
+            var note = Note(FourLaneDrumPad.RedDrum, DrumStem.Snare);
+
+            Mute(player, note, true);
+            MuteForFill(player, true);
+            AssertAudible(0, 0, 0, 0);
+            Assert.That(GlobalAudioHandler.GetVolumeSetting(SongStem.Drums1), Is.Zero);
+
+            Mute(player, note, false);
+            AssertAudible(0, 0, 0, 0);
+
+            MuteForFill(player, false);
+            AssertAudible(1, 1, 1, 1);
+            Assert.That(GlobalAudioHandler.GetVolumeSetting(SongStem.Drums1), Is.EqualTo(1));
+        }
+
         private Component CreatePlayer(Instrument output, SongStem lastStem = SongStem.Drums4,
             int total = 1, Difficulty difficulty = Difficulty.Expert)
         {
@@ -191,6 +212,9 @@ namespace YARG.Tests.EditMode
 
         private static void Mute(Component player, DrumNote note, bool muted) =>
             player.GetType().GetMethod("UpdateMuteState", INSTANCE).Invoke(player, new object[] { note, muted });
+
+        private static void MuteForFill(Component player, bool muted) =>
+            player.GetType().GetMethod("SetFillMuteState", INSTANCE).Invoke(player, new object[] { muted });
 
         private static Type Production(string name) => AppDomain.CurrentDomain.GetAssemblies()
             .Select(assembly => assembly.GetType(name)).First(type => type != null);

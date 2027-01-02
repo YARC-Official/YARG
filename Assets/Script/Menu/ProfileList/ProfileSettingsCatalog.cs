@@ -37,6 +37,7 @@ namespace YARG.Menu.ProfileList
         {
             StarPowerActivationType.RightmostNote,
             StarPowerActivationType.AllNotes,
+            StarPowerActivationType.Freestyle,
         };
 
         public static readonly OpenLaneDisplayType[] OPEN_LANE_DISPLAY_TYPES =
