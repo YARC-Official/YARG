@@ -11,7 +11,15 @@ namespace YARG.Gameplay
 {
     public partial class GameManager
     {
-        private const double DEFAULT_VOLUME = 1.0;
+        private const    double DEFAULT_VOLUME         = 1.0;
+        private const    double MAX_END_SILENCE        = 0.333;
+        private const    float  SILENCE_THRESHOLD_DBFS = -65.22f;
+        private readonly float  _silenceThreshold      = Mathf.Pow(10, SILENCE_THRESHOLD_DBFS / 20);
+
+        private double? _lastAudioCheck;
+        private double _silenceLength;
+        private readonly float[] _audioLevel = new float[1];
+
         public class StemState
         {
             private SongStem _stem;
@@ -207,6 +215,37 @@ namespace YARG.Gameplay
             // Set the pitch
             float percentActive = state.SetWhammyPitch(percent);
             GlobalAudioHandler.SetWhammyPitchSetting(stem, percentActive);
+        }
+
+        private bool CheckForSilence(double silenceTime = MAX_END_SILENCE)
+        {
+            double audioTime = _songRunner.AudioTime;
+
+            if (!_lastAudioCheck.HasValue)
+            {
+                _lastAudioCheck = audioTime;
+                return false;
+            }
+
+            double elapsedTime = audioTime - _lastAudioCheck.Value;
+            _lastAudioCheck = audioTime;
+
+            int status = _mixer.GetLevel(_audioLevel);
+
+            if (status != 0 || _audioLevel[0] > _silenceThreshold)
+            {
+                _silenceLength = 0;
+                return false;
+            }
+
+            _silenceLength += elapsedTime;
+
+            if (_silenceLength > silenceTime)
+            {
+                return true;
+            }
+
+            return false;
         }
     }
 }
