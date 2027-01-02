@@ -40,6 +40,7 @@ namespace YARG.Menu.Overshell
         private const string SEAT_TAG_ALPHA = "#99";
         private const float MIN_PROFILE_NAME_FONT_SIZE = 14f;
         private const float MIN_CENTERED_NAME_FONT_SIZE = 22f;
+        private const int HISTOGRAM_MARGIN = 16;
         private const float SMALL_FONT_SIZE = 20f;
         private const string REASON_TEXT_SIZE = "70%";
         private const float SCROLLBAR_WIDTH = 15f;
@@ -119,6 +120,8 @@ namespace YARG.Menu.Overshell
         private readonly List<RowView> _rows = new();
         private readonly Dictionary<RowView, MicDevice> _meterFills = new();
 
+        private OffsetHistogram _histogram;
+        private RowView _histogramRow;
         private Card _cardModel;
         private MicMetering _metering;
         private RowPools _pools;
@@ -963,6 +966,8 @@ namespace YARG.Menu.Overshell
         {
             return shown.Kind switch
             {
+                RowKind.Histogram => RenderHistogram(shown),
+                RowKind.Stat => RenderStat(shown),
                 RowKind.Label => RenderLabel(shown),
                 RowKind.Toggle => RenderToggle(shown),
                 RowKind.ReadyButton => RenderButton(_readyPrefab, shown),
@@ -1004,10 +1009,36 @@ namespace YARG.Menu.Overshell
                 row.Picked -= OnRowPicked;
                 row.Stepped -= OnRowStepped;
                 row.HoverEntered -= OnRowHoverEntered;
+                if (row == _histogramRow)
+                {
+                    _histogram.SetActive(false);
+                    continue;
+                }
+
                 row.ReturnToPool(_pools);
             }
 
             _rows.Clear();
+        }
+
+        private RowView RenderHistogram(ShownRow shown)
+        {
+            // The card width settles after the rows are built. Use proportional bar anchors.
+            _histogram ??= new OffsetHistogram(_heading,
+                padding: new RectOffset(HISTOGRAM_MARGIN, HISTOGRAM_MARGIN, HISTOGRAM_MARGIN, 8),
+                snapToPixels: false, labelSize: 17f);
+            _histogram.Show(Rows, 0, shown.RawOffsets, _borderColors.Lit, shown.Calibration);
+            _histogramRow ??= new RowView(_histogram.Root);
+            return Track(_histogramRow, shown);
+        }
+
+        private RowView RenderStat(ShownRow shown)
+        {
+            var row = RentRow(_itemPrefab.gameObject);
+            row.Item.InitializeAsStat(shown.Header, shown.Body, HISTOGRAM_MARGIN);
+            row.Item.UseCompactText(headerSize: 18f, bodySize: SMALL_FONT_SIZE);
+            row.Root.GetComponent<LayoutElement>().preferredHeight = 40f;
+            return Track(row, shown);
         }
 
         private RowView RenderLabel(ShownRow shown)

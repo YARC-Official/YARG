@@ -28,6 +28,7 @@ namespace YARG.Menu.Overshell
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
+        private const string INPUT_CALIBRATION_LABEL = "InputCalibration";
         private const string INPUT_MODE_LABEL = "InputMode";
         private const string NOTE_SPEED_LABEL = "NoteSpeed";
         private const string HIGHWAY_LENGTH_LABEL = "HighwayLength";
@@ -92,6 +93,9 @@ namespace YARG.Menu.Overshell
                     break;
                 case ScreenId.Settings:
                     BuildSettings(card, rows);
+                    break;
+                case ScreenId.HitTiming:
+                    BuildHitTiming(card.Player.Profile, rows);
                     break;
                 case ScreenId.Highway:
                     BuildHighway(card, rows);
@@ -753,6 +757,13 @@ namespace YARG.Menu.Overshell
                 AddSettingRow(card, rows, setting: ScreenId.EnginePreset);
             }
 
+            if (!profile.IsBot && !card.Player.IsReplay)
+            {
+                rows.Add(ScreenLinkRow(
+                    body: _game.Text("Menu.DifficultySelect.Band.HitTiming"),
+                    screen: ScreenId.HitTiming));
+            }
+
             AddBorderColorStepper(rows, profile);
             if (available.Contains(ProfileSettingStrings.MENU_CONTROL))
             {
@@ -770,6 +781,27 @@ namespace YARG.Menu.Overshell
             }
 
             rows.Add(ScreenLinkRow(body: _game.Text("Menu.DifficultySelect.Band.Position"), screen: ScreenId.Position));
+            AddDoneRow(rows);
+        }
+
+        private void BuildHitTiming(YargProfile profile, List<ShownRow> rows)
+        {
+            var timing = SessionTiming.For(profile.Id);
+            double calibration = profile.InputCalibrationSeconds;
+            string average = timing.Count == 0
+                ? "—"
+                : $"{timing.GetAverageOffset(calibration) * 1000:+0.0;-0.0;0.0} ms";
+
+            rows.Add(ShownRow.Histogram(timing.RawOffsets, calibration));
+            rows.Add(ShownRow.Stat(_game.Text("Menu.DifficultySelect.Band.AverageOffset"), average));
+            rows.Add(ShownRow.Stat(_game.Text("Menu.DifficultySelect.Band.SessionHits"), timing.Count.ToString("N0")));
+            AddNumberStepper(rows, INPUT_CALIBRATION_LABEL, StepperKind.InputCalibration,
+                $"{profile.InputCalibrationMilliseconds} ms");
+            rows.Add(ShownRow.Button(
+                key: RowId.ClearSessionHits,
+                body: _game.Text("Menu.DifficultySelect.Band.ClearSessionHits"),
+                pick: RowPick.CLEAR_SESSION_HITS,
+                enabled: timing.Count > 0));
             AddDoneRow(rows);
         }
 
